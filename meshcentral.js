@@ -2006,6 +2006,15 @@ function CreateMeshCentralServer(config, args) {
         if (obj.agentDefaults.status().busy) { console.log('Default agent downloads are still running. Starting without them; they load when they finish.'); }
         obj.agentDefaults.start();
 
+        // Server defaults chosen in the Agents tab. Starting without them would serve the release files again and
+        // move every device back to those, so a database that cannot be read stops the start instead.
+        obj.agentCatalog = require('./agentbuilds').CreateAgentCatalog(obj);
+        obj.agentBuildDefaults = require('./agentbuilds').CreateAgentBuildDefaults(obj, obj.agentCatalog);
+        try { for (const problem of await obj.agentBuildDefaults.load()) { addServerWarning(problem); } }
+        catch (ex) { console.log('ERROR: Unable to read the server default agents: ' + ex.message); process.exit(1); return; }
+        obj.agentBuildDefaults.activate();
+        obj.agentBuildAdmin = require('./agentbuilds').CreateAgentBuildAdmin(obj, obj.agentCatalog, obj.agentBuildDefaults);
+
         // Load the list of MeshCentral tools
         obj.updateMeshTools();
 
@@ -3264,6 +3273,8 @@ function CreateMeshCentralServer(config, args) {
     };
 
     obj.getAgentBinaryPath = function (name) {
+        const chosen = obj.agentBuildDefaults ? obj.agentBuildDefaults.sourcePath(name) : null;
+        if (chosen != null) return chosen;
         return obj.agentDefaults ? obj.agentDefaults.sourcePath(name) : obj.path.join(__dirname, 'agents', name);
     };
 
@@ -3719,15 +3730,15 @@ function CreateMeshCentralServer(config, args) {
         return null;
     }
 
-    // Late default agent downloads: swap the new paths in, run the signing pass and rebuild the default
-    // domain's table, as startup does, so no restart is needed. One pass runs at a time; a request made
-    // during a pass queues one more. reloadMeshAgents waits out the signing so it never builds a table
-    // from a half-rewritten signedagents folder.
-    obj.activateAgentDefaults = function (func) {
+    // Late default agent downloads and server default changes: swap the new paths in, run the signing pass and
+    // rebuild the default domain's table, as startup does, so no restart is needed. One pass runs at a time; a
+    // request made during a pass queues one more. reloadMeshAgents waits out the signing so it never builds a
+    // table from a half-rewritten signedagents folder. Force runs a pass when only the agents folder changed.
+    obj.activateAgentDefaults = function (func, force) {
         if (typeof func != 'function') func = function () { };
         var state = obj.agentActivationState;
-        if (state != null) { state.waiting.push(func); state.rerun = true; return; }
-        state = obj.agentActivationState = { waiting: [func], rerun: false };
+        if (state != null) { state.waiting.push(func); state.rerun = true; state.force = state.force || (force === true); return; }
+        state = obj.agentActivationState = { waiting: [func], rerun: false, force: (force === true) };
         function done(err) {
             const callbacks = state.waiting;
             delete obj.agentActivationState;
@@ -3735,15 +3746,21 @@ function CreateMeshCentralServer(config, args) {
         }
         function pass() {
             state.rerun = false;
-            if ((obj.agentDefaults == null) || !obj.agentDefaults.activate()) { done(); return; }
-            console.log('Default agent files downloaded, loading them.');
+            const downloaded = (obj.agentDefaults != null) && obj.agentDefaults.activate();
+            const chosen = (obj.agentBuildDefaults != null) && obj.agentBuildDefaults.activate();
+            if (!downloaded && !chosen && !state.force) { done(); return; }
+            state.force = false;
+            if (downloaded) { console.log('Default agent files downloaded, loading them.'); }
+            // The signing pass drops a type's codesign flag while an agents folder file stands in for it.
+            const types = require('./agenttypes')();
+            for (var id in types) { if ((types[id].codesign === true) && (obj.meshAgentsArchitectureNumbers[id] != null)) { obj.meshAgentsArchitectureNumbers[id].codesign = true; } }
             obj.agentActivation = new Promise(function (resolve) { obj.signMeshAgents(obj.config.domains[''], resolve); });
             obj.agentActivation.then(function () {
                 obj.agentActivation = null;
                 obj.updateMeshTools();
                 obj.reloadMeshAgents(obj.config.domains[''], function (err) {
-                    if (err) { addServerWarning('Unable to load the downloaded default agent files: ' + (err.message || err)); }
-                    else { console.log('Default agent files loaded.'); }
+                    if (err) { addServerWarning((downloaded ? 'Unable to load the downloaded default agent files: ' : 'Unable to load the agent files: ') + (err.message || err)); }
+                    else if (downloaded) { console.log('Default agent files loaded.'); }
                     if (state.rerun) { pass(); return; }
                     done(err);
                 });
@@ -3836,8 +3853,10 @@ function CreateMeshCentralServer(config, args) {
             agentTable[archid] = Object.assign({}, obj.meshAgentsArchitectureNumbers[archid]);
             if (domain.id != '') delete agentTable[archid].codesign;
             agentTable[archid].path = agentpath;
-            const release = obj.agentDefaults && obj.agentDefaults.info(obj.meshAgentsArchitectureNumbers[archid].base || obj.meshAgentsArchitectureNumbers[archid].localname);
-            if (release && domain.id === '' && agentpath !== override) agentTable[archid].release = release;
+            const source = obj.meshAgentsArchitectureNumbers[archid].base || obj.meshAgentsArchitectureNumbers[archid].localname;
+            const chosen = obj.agentBuildDefaults && obj.agentBuildDefaults.info(source);
+            const release = !chosen && obj.agentDefaults && obj.agentDefaults.info(source);
+            if (domain.id === '' && agentpath !== override) { if (chosen) { agentTable[archid].build = chosen; } else if (release) { agentTable[archid].release = release; } }
             agentTable[archid].url = 'http://' + obj.certificates.CommonName + ':' + ((typeof obj.args.aliasport == 'number') ? obj.args.aliasport : obj.args.port) + '/meshagents?id=' + archid;
             agentTable[archid].size = stats.size;
             if ((agentInfo[archid] != null) && (agentInfo[archid].mtime != null)) { agentTable[archid].mtime = new Date(agentInfo[archid].mtime); } // Set agent time if available

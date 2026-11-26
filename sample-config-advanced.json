@@ -77,6 +77,10 @@
       "minFreeSpaceMiB": 256,
       "_manifest": "agentbuilds/defaults.json"
     },
+    "_agentBuilds": {
+      "githubToken": "YOUR_GITHUB_TOKEN",
+      "artifactNames": [ "meshagent*", "meshservice*" ]
+    },
     "_noAgentUpdate": 1,
     "_agentUpdateSystem": 1,
     "_temporaryAgentUpdate": false,

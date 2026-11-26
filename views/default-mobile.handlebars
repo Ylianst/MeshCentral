@@ -13,6 +13,8 @@
     <link rel="icon" type="image/png" sizes="32x32" href="{{{domainurl}}}favicon-32x32.png">
     <link rel="apple-touch-icon" href="/favicon-303x303.png" />
     <link type="text/css" href="styles/xterm.css" media="screen" rel="stylesheet" title="CSS" />
+    <link type="text/css" href="styles/agentcatalog.css?v={{{agentBuildStyleVersion}}}" media="screen" rel="stylesheet" />
+    <script src="{{{agentBuildScript}}}?v={{{agentBuildScriptVersion}}}"></script>
     {{{customCSSTags}}}
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="#ffffff">
@@ -763,6 +765,25 @@
         </div>
         <div id=page_content style="position:absolute;bottom:32px;top:50px;width:100%">
             <div id=column_l style="width:100%;padding:0;position:absolute;bottom:0px;top:0px">
+                <div id=p44 style="display:none;height:100%">
+                    <table cellspacing=0 style="margin:0;padding:0;border-spacing:0;border:0">
+                        <tr style=padding:0>
+                            <td style="padding:0;color:#c8c8c8;text-align:center;cursor:pointer" width=60px valign=top onclick=goBack() tabindex=0 title="Back" onkeypress="if (event.key == 'Enter') goBack()">
+                                <div style="padding:0;background-color:#036;width:10px;height:10px;float:right;border:0"><div class="menucurve"></div></div>
+                                <div style="padding:0;font-size:25px;background-color:#036;width:50px;border-radius:0 0 10px 0;height:36px">&#9664;</div>
+                            </td>
+                            <td><strong style="font-size:large">Agents</strong></td>
+                        </tr>
+                    </table>
+                    <div id="p44info" style="position:absolute;top:55px;bottom:0px;width:100%;padding:0 8px;box-sizing:border-box">
+                        <div id="p44head">
+                            <div class="areaHead"><div class="agent-catalog-toolbar"><div class="agent-catalog-actions"><input id="p44upload" value="Upload build" type="button" onclick="agentManagerOpen('upload')" /><input id="p44import" value="Import build" type="button" onclick="agentManagerOpen('import')" /><input id="p44defaults" value="Default downloads" type="button" style="display:none" onclick="agentManagerOpen('defaults')" /></div><div class="agent-catalog-filters"><label for="p44group">Show</label><select id="p44group" onchange="filterAgentCatalog()"><option notransval=1 value="all">All agent files</option><option notransval=1 value="defaults">Current defaults</option><option notransval=1 value="builds">Builds</option></select><label for="p44search" class="visually-hidden">Filter agent files</label><input id="p44search" type="search" placeholder="Filter agent files" oninput="filterAgentCatalog()" /><input id="p44refresh" value="Refresh" type="button" onclick="refreshAgentCatalog()" /></div></div></div>
+                            <p id="p44count" role="status" aria-live="polite"></p>
+                            <p id="p44status" role="status" aria-live="polite"></p>
+                        </div>
+                        <div id="p44list"><div id="p44content"></div><p id="p44empty"></p></div>
+                    </div>
+                </div>
                 <div id=p0 style=display:none;width:100%;height:100%>
                     <div style="display:flex;align-items:center;width:100%;height:100%">
                         <div id=p0message style=text-align:center;width:100%><span id="p0span">Server disconnected</span>, <href onclick=reload() style=cursor:pointer><u>click to reconnect</u></href>.</div>
@@ -1359,6 +1380,7 @@
     <div id=topMenu style="z-index:1000;background-color:#EEE;box-shadow:0px 0px 15px #666;font-family:Arial,Helvetica,sans-serif;border-radius:0px 0px 5px 5px;position:fixed;top:50px;right:5px;width:170px;display:none">
         <div style="padding:12px;border-top:1px solid gray;color:black;cursor:pointer" onclick=topMenu(2)>My Files</div>
         <div style="padding:12px;border-top:1px solid gray;color:black;cursor:pointer" onclick=topMenu(1)>My Account</div>
+        <div id="ServerAgentBuilds" style="padding:12px;border-top:1px solid gray;color:black;cursor:pointer;display:none" onclick=topMenu(3)>Agents</div>
         <div id="logoutMenuOption"><a id="logoutMenuOptionRef" href=/logout><div style="padding:12px;border-top:1px solid gray;color:black;cursor:pointer">Logout</div></a></div>
     </div>
     <audio id="chimes"><source src="sounds/chimes.mp3" type="audio/mp3" /></audio>
@@ -1562,6 +1584,7 @@
         }
 
         function updateSelf() {
+            QV('ServerAgentBuilds', canManageAgentBuilds());
             var accountSettingsLocked = ((features2 & 0x100) != 0);
             if (userinfo) { accountSettingsLocked = ((userinfo.siteadmin != 0xFFFFFFFF) && ((userinfo.siteadmin & 1024) != 0)) || ((features2 & 0x100) != 0); } // Not admin and have account features locked, or using a loginToken
             QV('p3AccountActions', ((features & 4) == 0) && (serverinfo.domainauth == false) && (accountSettingsLocked == false)); // Hide Account Actions if in single user mode or domain authentication
@@ -1628,6 +1651,7 @@
 
         function onMessage(server, message) {
             switch (message.action) {
+                case 'agentbuildadmin': { onAgentBuildAdmin(message); break; }
                 case 'serverinfo': {
                     serverinfo = message.serverinfo;
                     if (serverinfo.timeout) { setInterval(checkIdleSessionTimeout, 10000); checkIdleSessionTimeout(); }
@@ -2352,6 +2376,7 @@
         // Go to the correct starting view page
         function gotoStartViewPage() {
             var xviewmode = parseInt('{{viewmode}}');
+            if ((xviewmode == 44) && (userinfo == null)) return;
             if (xxcurrentView > 1) return;
             if ('{{currentNode}}'.toLowerCase() != '') { // The .toLowerCase here is the minifier will not optimize this out.
                 if (getNodeFromId('{{currentNode}}') == null) return; // This node is not loaded yet
@@ -2402,6 +2427,7 @@
                 QV('topMenu', false);
                 xxdialogMode = 0;
                 if ((select == 1) && (xxcurrentView != 3)) { goForward('account'); } // My Account
+                if ((select == 3) && (xxcurrentView != 44)) { goForward('agentbuilds'); }
                 if ((select == 2) && (xxcurrentView != 5)) { goForward('files'); } // My Files
             }
         }
@@ -2415,6 +2441,7 @@
             if (idtype == 'node') { setupDeviceMenu(0); gotoDevice(id); }
             if (idtype == 'mesh') { gotoMesh(id); }
             if (idtype == 'account') { go(3); }
+            if (idtype == 'agentbuilds') { go(44); }
             if (idtype == 'devices') { go(2); }
             if (idtype == 'files') {
                 // Remind the user to add two factor authentication
@@ -8283,14 +8310,28 @@
         //
 
         var xxcurrentView = -1;
+        // The Agents tab dialogs live in agentbuildmanager.js and open in this page's dialog.
+        var agentManagerLang = '{{{lang}}}';
+        function showAgentManagerDialog(title, size) {
+            setDialogMode(2, title, 43, function (ok) { if (ok) agentManagerSubmit(); else agentManagerClosed(); }, '<div id="agentManagerBody"></div>');
+            // id_dialogclose calls setDialogMode() directly and never reaches xxdialogFunc, and it is tabindex=0
+            // with its own onkeypress, so both paths need wiring or an upload or import is left running.
+            var manager = agentManager, closer = Q('id_dialogclose');
+            var cleanup = function () { if (agentManager === manager) agentManagerClosed(); };
+            if (closer) { closer.addEventListener('click', cleanup, { once: true }); closer.addEventListener('keypress', cleanup, { once: true }); }
+        }
+        function closeAgentManagerDialog(after) { setDialogMode(0); if (after) after(); }
+
         function go(x) {
+            if ((x == 44) && !canManageAgentBuilds()) x = 3;
             setSessionActivity();
             if (xxdialogMode || xxcurrentView == x) return;
             updateFooterMenu();
             setDialogMode(0);
             // Edit this line when adding a new screen
-            for (var i = 0; i < 32; i++) { QV('p' + i, i == x); }
+            for (var i = 0; i < 45; i++) { QV('p' + i, i == x); }
             xxcurrentView = x;
+            if (x == 44) refreshAgentCatalog();
             updateCurrentUrl();
         }
 
@@ -8343,6 +8384,8 @@
             var f = xxdialogFunc;
             var b = xxdialogButtons;
             var t = xxdialogTag;
+            // Keep asynchronous actions open so they can display their result.
+            if (x && (b & 32) && f) { f(x, t); return; }
             setDialogMode();
             if (((b & 8) || x) && f) f(x, t);
         }

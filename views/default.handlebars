@@ -14,6 +14,8 @@
     <link type="text/css" href="styles/ol3-contextmenu.min.css" media="screen" rel="stylesheet" title="CSS" />
     <link type="text/css" href="styles/xterm.css" media="screen" rel="stylesheet" title="CSS" />
     <link type="text/css" href="styles/flatpickr.min.css" media="screen" rel="stylesheet" title="CSS">
+    <link type="text/css" href="styles/agentcatalog.css?v={{{agentBuildStyleVersion}}}" media="screen" rel="stylesheet" />
+    <script src="{{{agentBuildScript}}}?v={{{agentBuildScriptVersion}}}"></script>
     {{{customCSSTags}}}
     <link rel="apple-touch-icon" href="/favicon-303x303.png" />
     <script type="text/javascript" src="scripts/common-0.0.1{{{min}}}.js"></script>
@@ -290,6 +292,7 @@
                                 <td tabindex=0 id=ServerStats class="topbar_td style3x" onmouseup=go(40,event) onkeypress="if (event.key == 'Enter') go(40)">Stats</td>
                                 <td tabindex=0 id=ServerConsole class="topbar_td style3x" onmouseup=go(115,event) onkeypress="if (event.key == 'Enter') go(115)">Console</td>
                                 <td tabindex=0 id=ServerTrace class="topbar_td style3x" onmouseup=go(41,event) onkeypress="if (event.key == 'Enter') go(41)">Trace</td>
+                                <td tabindex=0 id=ServerAgentBuilds class="topbar_td style3x" style="display:none" onmouseup=go(44,event) onkeypress="if (event.key == 'Enter') go(44)">Agents</td>
                                 <td tabindex=0 id=ServerPlugins class="topbar_td style3x" onmouseup=go(42,event) onkeypress="if (event.key == 'Enter') go(42)">Plugins</td>
                                 <td class="topbar_td_end style3">&nbsp;</td>
                             </tr>
@@ -1358,6 +1361,17 @@
                 <h1>My Server Plugins - <span id="p43title"></span></h1>
                 <iframe id="p43iframe" frameBorder=0 style="width:100%;height:calc(100vh - 245px);max-height:calc(100vh - 245px)"></iframe>
             </div>
+            <div id=p44 style="display:none">
+                <div id="p44info">
+                    <div id="p44head">
+                        <div id="p44title"><h1>Agents</h1></div>
+                        <div class="areaHead"><div class="agent-catalog-toolbar"><div class="agent-catalog-actions"><input id="p44upload" value="Upload build" type="button" onclick="agentManagerOpen('upload')" /><input id="p44import" value="Import build" type="button" onclick="agentManagerOpen('import')" /><input id="p44defaults" value="Default downloads" type="button" style="display:none" onclick="agentManagerOpen('defaults')" /></div><div class="agent-catalog-filters"><label for="p44group">Show</label><select id="p44group" onchange="filterAgentCatalog()"><option notransval=1 value="all">All agent files</option><option notransval=1 value="defaults">Current defaults</option><option notransval=1 value="builds">Builds</option></select><label for="p44search" class="visually-hidden">Filter agent files</label><input id="p44search" type="search" placeholder="Filter agent files" oninput="filterAgentCatalog()" /><input id="p44refresh" value="Refresh" type="button" onclick="refreshAgentCatalog()" /></div></div></div>
+                        <p id="p44count" role="status" aria-live="polite"></p>
+                        <p id="p44status" role="status" aria-live="polite"></p>
+                    </div>
+                    <div id="p44list"><div id="p44content"></div><p id="p44empty"></p></div>
+                </div>
+            </div>
             <div id=p50 style="display:none">
                 <div id="p50title"><h1>My User Groups</h1></div>
                 <table class="pTable">
@@ -2205,6 +2219,8 @@
             }
             QS('p43iframe')['height'] = 'calc(100vh - ' + (84 + xh) + 'px)';
             QS('p43iframe')['max-height'] = 'calc(100vh - ' + (84 + xh) + 'px)';
+            // p44info holds its own scroller, so it ends at the viewport bottom. The -50 the other panels carry would overshoot.
+            QS('p44info')['height'] = 'calc(100vh - ' + (xh + xh2) + 'px)';
             QS('p6info')['height'] = 'calc(100vh - ' + (-50 + xh + xh2) + 'px)';
             QS('p6info')['max-height'] = 'calc(100vh - ' + (-50 + xh + xh2) + 'px)';
             QS('p10info')['height'] = 'calc(100vh - ' + (20 + xh + xh2) + 'px)';
@@ -2443,6 +2459,7 @@
         function updateSiteAdmin() {
             var serverFeatures = parseInt('{{{serverfeatures}}}');
             var siteRights = userinfo.siteadmin;
+            QV('ServerAgentBuilds', canManageAgentBuilds());
             var accountSettingsLocked = ((siteRights != 0xFFFFFFFF) && ((siteRights & 1024) != 0)) || ((features2 & 0x100) != 0); // Not admin and have account features locked, or using a loginToken
 
             // Update account actions
@@ -2647,6 +2664,7 @@
 
         function onMessage(server, message) {
             switch (message.action) {
+                case 'agentbuildadmin': { onAgentBuildAdmin(message); break; }
                 case 'trace': {
                     serverTrace.unshift(message);
                     displayServerTrace();
@@ -4322,6 +4340,7 @@
         // Go to the correct starting view page
         function gotoStartViewPage() {
             var xviewmode = parseInt('{{viewmode}}');
+            if ((xviewmode == 44) && (userinfo == null)) return;
             if (xxcurrentView != -1) return;
             if ('{{currentNode}}'.toLowerCase() != '') { // The .toLowerCase here is the minifier will not optimize this out.
                 if (getNodeFromId('{{currentNode}}') == null) return; // This node is not loaded yet
@@ -20848,6 +20867,8 @@
         function dialogclose(x) {
             setSessionActivity();
             var f = xxdialogFunc, b = xxdialogButtons, t = xxdialogTag;
+            // Keep asynchronous actions open so they can display their result.
+            if (x && (b & 32) && f) { f(x, t); return; }
             setDialogMode();
             if (((b & 8) || x) && f) f(x, t);
         }
@@ -20873,7 +20894,20 @@
             return (v === 9) ? 1 : Math.floor(v / 10);
         }
 
+        // The Agents tab dialogs live in agentbuildmanager.js and open in this page's dialog.
+        var agentManagerLang = '{{{lang}}}';
+        function showAgentManagerDialog(title, size) {
+            setDialogMode(2, title, 43, function (ok) { if (ok) agentManagerSubmit(); else agentManagerClosed(); }, '<div id="agentManagerBody"></div>');
+            // id_dialogclose calls setDialogMode() directly and never reaches xxdialogFunc, and it is tabindex=0
+            // with its own onkeypress, so both paths need wiring or an upload or import is left running.
+            var manager = agentManager, closer = Q('id_dialogclose');
+            var cleanup = function () { if (agentManager === manager) agentManagerClosed(); };
+            if (closer) { closer.addEventListener('click', cleanup, { once: true }); closer.addEventListener('keypress', cleanup, { once: true }); }
+        }
+        function closeAgentManagerDialog(after) { setDialogMode(0); if (after) after(); }
+
         function go(x, event) {
+            if ((x == 44) && !canManageAgentBuilds()) x = 2;
             if(event && ((event.which == 3) || (event.button == 2))) return; // ignore right clicks as they are handled elsewhere
             // Remind the user to add two factor authentication
             if ((features & 0x00040000) && (count2factoraAuths() == 0) && (x > 2)) { x = 2; setDialogMode(2, "Account Security", 1, null, "Unable to access this feature until two-factor authentication is enabled. This is required for extra security. Go to the \"My Account\" tab and look at the \"Account Security\" section."); }
@@ -20921,6 +20955,7 @@
             // Edit this line when adding a new screen
             for (var i = 0; i < 61; i++) { QV('p' + i, i == x); }
             xxcurrentView = x;
+            if (x == 44) refreshAgentCatalog();
 
             // Get out of fullscreen if needed
             if (fullscreen) { deskToggleFull(); }
@@ -20957,7 +20992,7 @@
 
             // Define class for Menu(s) as fully or semi active.
             var mainMenuActiveClass = (x < 9 ? 'fullselect' : 'semiselect');
-            var leftMenuActiveClass = (((x < 9) || (x == 115) || (x == 40) || (x == 41) || (x == 42)) ? 'lbbuttonsel2' : 'lbbuttonsel');
+            var leftMenuActiveClass = (((x < 9) || (x == 115) || (x == 40) || (x == 41) || (x == 42) || (x == 44)) ? 'lbbuttonsel2' : 'lbbuttonsel');
 
             var backView = 0;
             if (goBackStack.length > 0) { backView = goBackStack[goBackStack.length - 1]; }
@@ -21000,10 +21035,10 @@
             QV('UserDummyMenuSpan', (x == 51) || ((x < 10) && (x != 6) && webPageFullScreen));
             QV('MeshSubMenuSpan', (x >= 20) && (x < 30));
             QV('UserSubMenuSpan', (x >= 30) && (x < 40));
-            QV('ServerSubMenuSpan', x == 6 || x == 115 || x == 40 || x == 41 || x == 42 || x == 43);
+            QV('ServerSubMenuSpan', x == 6 || x == 115 || x == 40 || x == 41 || x == 42 || x == 43 || x == 44);
             QV('UsersSubMenuSpan', x == 4 || x == 50 || x == 52);
             QV('EventsSubMenuSpan', (x == 3) || (x == 60));
-            var panels = { 3: 'EventsLive', 4: 'UsersGeneral', 9: 'MainDevRegistry', 10: 'MainDev', 11: 'MainDevDesktop', 12: 'MainDevTerminal', 13: 'MainDevFiles', 14: 'MainDevAmt', 15: 'MainDevConsole', 16: 'MainDevEvents', 17: 'MainDevInfo', 18: 'MainDevApps', 19: 'MainDevPlugins', 20: 'MeshGeneral', 21: 'MeshSummary', 30: 'UserGeneral', 31: 'UserEvents', 6: 'ServerGeneral', 40: 'ServerStats', 41: 'ServerTrace', 42: 'ServerPlugins', 50: 'UsersGroups', 52: 'UsersRecordings', 60: 'EventsReport', 115: 'ServerConsole' };
+            var panels = { 3: 'EventsLive', 4: 'UsersGeneral', 9: 'MainDevRegistry', 10: 'MainDev', 11: 'MainDevDesktop', 12: 'MainDevTerminal', 13: 'MainDevFiles', 14: 'MainDevAmt', 15: 'MainDevConsole', 16: 'MainDevEvents', 17: 'MainDevInfo', 18: 'MainDevApps', 19: 'MainDevPlugins', 20: 'MeshGeneral', 21: 'MeshSummary', 30: 'UserGeneral', 31: 'UserEvents', 6: 'ServerGeneral', 40: 'ServerStats', 41: 'ServerTrace', 42: 'ServerPlugins', 44: 'ServerAgentBuilds', 50: 'UsersGroups', 52: 'UsersRecordings', 60: 'EventsReport', 115: 'ServerConsole' };
             for (var i in panels) {
                 QC(panels[i]).remove('style3x');
                 QC(panels[i]).remove('style3sel');
@@ -21011,6 +21046,8 @@
             }
 
             // If going to the remote desktop tab, adjust the tab.
+            if (x == 44) { Q('ServerAgentBuilds').scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+
             if (x == 11) { deskAdjust(); }
 
             // Panel 115 is weird, it's panel 15 for device console but used as a server console.

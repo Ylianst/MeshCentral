@@ -4867,6 +4867,23 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         try { res.sendFile(obj.parent.path.join(parent.webPublicPath, 'commander.htm')); } catch (ex) { }
     }
 
+    // Upload agent files for review in the Agents tab. Only a same-origin script can send the custom header, so a
+    // form posted from another site never gets this far.
+    async function handleAgentBuildUpload(req, res) {
+        const domain = checkUserIpAddress(req, res);
+        if (domain == null) return;
+        const user = req.session && obj.users[req.session.userid];
+        var origin;
+        try { origin = new URL(req.headers.origin); } catch (ex) { }
+        if ((user == null) || (obj.parent.agentBuildAdmin == null) || (req.headers['x-meshcentral-agentbuild'] !== '1') || !origin || (['http:', 'https:'].indexOf(origin.protocol) == -1) || (origin.host !== req.headers.host) ||
+            (req.headers['sec-fetch-site'] && (req.headers['sec-fetch-site'] !== 'same-origin')) ||
+            ((domain.loginkey != null) && (domain.loginkey.indexOf(req.query.key) == -1))) { res.sendStatus(404); return; }
+        res.set('Cache-Control', 'no-store');
+        req.setTimeout(120000, function () { req.destroy(); });
+        try { res.json(await obj.parent.agentBuildAdmin.receive(domain, user, req)); }
+        catch (ex) { if (!res.headersSent && !res.destroyed) { res.status(400).json({ error: ex.message }); } }
+    }
+
     // Upload a MeshCore.js file to the server
     function handleUploadMeshCoreFile(req, res) {
         const domain = checkUserIpAddress(req, res);
@@ -6437,6 +6454,37 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             if ((updatecookie == null) || (updatecookie.a != 'aupd') || (req.query.id == null) || (updatecookie.i != req.query.id)) { res.sendStatus(401); return; }
         }
 
+        // The Agents tab: the catalog page fragment, and build and default files as stored, unsigned
+        if (req.query.catalog != null) {
+            domain = checkUserIpAddress(req, res);
+            if (domain == null) return;
+            const user = req.session && obj.users[req.session.userid];
+            if ((user == null) || (user.siteadmin != 0xFFFFFFFF) || (user.domain != '') || (domain.id != '') || (obj.parent.agentBuildAdmin == null) || req.session.loginToken ||
+                ((domain.loginkey != null) && (domain.loginkey.indexOf(req.query.key) == -1))) { res.sendStatus(404); return; }
+            res.set('Cache-Control', 'no-store');
+            res.set('Referrer-Policy', 'no-referrer');
+            const key = (typeof req.query.key == 'string') ? ('&key=' + encodeURIComponent(req.query.key)) : '';
+            if ((req.query.build != null) || (req.query['default'] != null)) {
+                if (req.query.build != null) {
+                    obj.parent.agentCatalog.resolve(req.query.build, req.query.file).then(function (chosen) {
+                        setContentDispositionHeader(res, 'application/octet-stream', chosen.file.filename, null, chosen.file.filename);
+                        res.sendFile(chosen.path, { dotfiles: 'allow' });
+                    }).catch(function () { if (!res.headersSent) res.sendStatus(404); });
+                    return;
+                }
+                const agent = obj.parent.meshAgentBinaries[parseInt(req.query['default'])];
+                if ((agent == null) || (typeof agent.path != 'string')) { res.sendStatus(404); return; }
+                setContentDispositionHeader(res, 'application/octet-stream', agent.localname, null, agent.localname);
+                res.sendFile(agent.path, { dotfiles: 'allow' });
+                return;
+            }
+            if (req.query.fragment != '1') { res.redirect(domain.url + '?viewmode=44' + key); return; }
+            obj.parent.agentBuildAdmin.list().then(function (catalog) {
+                render(req, res, getRenderPage('agentcatalog', req, domain), getRenderArgs({ catalog: catalog, catalogUrl: domain.url + 'meshagents?catalog=1' + key }, req, domain), user);
+            }).catch(function (err) { parent.debug('web', 'Unable to read the agent catalog: ' + err.message); if (!res.headersSent) res.sendStatus(500); });
+            return;
+        }
+
         if ((req.query.meshinstall != null) && (req.query.id != null)) {
             if ((domain.loginkey != null) && (domain.loginkey.indexOf(req.query.key) == -1)) { try { res.sendStatus(404); } catch (ex) { } return; } // Check 3FA URL key
 
@@ -6913,6 +6961,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             }
             response += '</table>';
             response += '<a href="' + originalUrl + '?cores=1' + (req.query.key ? ('&key=' + encodeURIComponent(req.query.key)) : '') + '">MeshCores</a> ';
+            if ((user.siteadmin == 0xFFFFFFFF) && (user.domain == '') && (domain.id == '')) { response += '<a href="' + originalUrl + '?catalog=1' + (req.query.key ? ('&key=' + encodeURIComponent(req.query.key)) : '') + '">Agents</a> '; }
             if (coreDumpsAllowed) { response += '<a href="' + originalUrl + '?dumps=1' + (req.query.key ? ('&key=' + encodeURIComponent(req.query.key)) : '') + '">MeshAgent Crash Dumps</a>'; }
             response += '</body></html>';
             res.send(response);
@@ -7777,6 +7826,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 obj.app.post(url + 'customicondelete.ashx', obj.bodyParser.urlencoded({ extended: false }), handleCustomIconDelete);
                 obj.app.get(url + 'icons/custom/*', handleCustomIconDownload);
                 obj.app.post(url + 'uploadmeshcorefile.ashx', obj.bodyParser.urlencoded({ extended: false }), handleUploadMeshCoreFile);
+                obj.app.post(url + 'agentbuildupload.ashx', handleAgentBuildUpload);
                 obj.app.post(url + 'oneclickrecovery.ashx', obj.bodyParser.urlencoded({ extended: false }), handleOneClickRecoveryFile);
                 obj.app.get(url + 'userfiles/*', handleDownloadUserFiles);
                 obj.app.ws(url + 'echo.ashx', handleEchoWebSocket);
@@ -10782,11 +10832,49 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         return jsTags;
     }
 
+    var staticAssetVersions = {};
+    // The Agents tab dialogs keep their strings in a shared script rather than inline in the view, so the
+    // translated copy of that script is picked the way the view is. An empty version means the file is not
+    // there, which is how a missing translation falls back to English.
+    function setAgentBuildScript(xargs, domain, lang) {
+        if (lang && (lang != 'en')) {
+            var translated = 'scripts/translations/agentbuildmanager' + xargs.min + '_' + lang + '.js';
+            var version = getStaticAssetVersion(domain, translated);
+            if (version != '') { xargs.agentBuildScript = translated; xargs.agentBuildScriptVersion = version; return; }
+        }
+        xargs.agentBuildScript = 'scripts/agentbuildmanager' + xargs.min + '.js';
+        xargs.agentBuildScriptVersion = getStaticAssetVersion(domain, xargs.agentBuildScript);
+        // Without a minified copy the request falls back to the plain script, which is the one to version.
+        if ((xargs.agentBuildScriptVersion == '') && (xargs.min != '')) { xargs.agentBuildScriptVersion = getStaticAssetVersion(domain, 'scripts/agentbuildmanager.js'); }
+    }
+
+    function getStaticAssetVersion(domain, filename) {
+        var override = (domain.webpublicpath != null) ? domain.webpublicpath : obj.parent.webPublicOverridePath;
+        var roots = override ? [override, obj.parent.webPublicPath] : [obj.parent.webPublicPath];
+        for (var i = 0; i < roots.length; i++) {
+            var filepath = obj.path.join(roots[i], filename);
+            try {
+                var stat = obj.fs.statSync(filepath);
+                if (!stat.isFile()) continue;
+                var stamp = stat.size + ':' + stat.mtimeMs + ':' + stat.ctimeMs, cached = staticAssetVersions[filepath];
+                if (!cached || cached.stamp !== stamp) {
+                    cached = staticAssetVersions[filepath] = { stamp: stamp, version: obj.crypto.createHash('sha256').update(obj.fs.readFileSync(filepath)).digest('hex').substring(0, 16) };
+                }
+                return cached.version;
+            } catch (ex) { }
+        }
+        return '';
+    }
+
     // Return the correct render page arguments.
     function getRenderArgs(xargs, req, domain, page) {
         var minify = (domain.minify == true);
         if (req.query.minify == '1') { minify = true; } else if (req.query.minify == '0') { minify = false; }
         xargs.min = minify ? '-min' : '';
+        if ((page === 'default') || (page === 'default3')) {
+            setAgentBuildScript(xargs, domain, null);
+            xargs.agentBuildStyleVersion = getStaticAssetVersion(domain, 'styles/agentcatalog.css');
+        }
         xargs.titlehtml = domain.titlehtml;
         xargs.title = (domain.title != null) ? domain.title : 'MeshCentral';
         if (
@@ -10970,7 +11058,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                     if (foundLanguage != null) {
                         // Found a match. If the file no longer exists, default to English.
                         obj.fs.exists(fileOptions[foundLanguage] + '.handlebars', function (exists) {
-                            if (exists) { args.lang = foundLanguage; res.render(fileOptions[foundLanguage], args); } else { args.lang = 'en'; res.render(filename, args); }
+                            if (exists) { args.lang = foundLanguage; if (args.agentBuildScript != null) { setAgentBuildScript(args, domain, foundLanguage); } res.render(fileOptions[foundLanguage], args); } else { args.lang = 'en'; res.render(filename, args); }
                         });
                         if (user && (user.llang != foundLanguage)) { user.llang = foundLanguage; obj.db.SetUser(user); }  // Set user 'last language' used if needed.
                         return;
