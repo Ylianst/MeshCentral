@@ -912,6 +912,10 @@ function onUserSessionChangedNow(user, locked) {
         meshCoreObj.lusers = meshCoreObj.lusers;
         meshCoreObj.users = u;
         meshCoreObjChanged();
+    }, function (e) {
+        // The coalesce timer can fire inside another call's waitExit(), as it does while a desktop session
+        // restarts its capture, and agents that do not retry reject there. Ask again rather than lose the change.
+        if ((process.platform == 'linux') && (user == null) && (String(e).indexOf('already in progress') >= 0)) { onUserSessionChanged(null, false); }
     });
 }
 
