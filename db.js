@@ -322,7 +322,7 @@ module.exports.CreateDB = function (parent, func) {
             obj.eventsfile.deleteMany({ domain: domainName }, { multi: true }, function () { if (--pendingCalls == 0) { func(); } });
             obj.powerfile.deleteMany({ domain: domainName }, { multi: true }, function () { if (--pendingCalls == 0) { func(); } });
         } else {
-            // NeDB or MongoJS
+            // NeDB
             pendingCalls = 3;
             obj.file.remove({ domain: domainName }, { multi: true }, function () { if (--pendingCalls == 0) { func(); } });
             obj.eventsfile.remove({ domain: domainName }, { multi: true }, function () { if (--pendingCalls == 0) { func(); } });
@@ -345,8 +345,8 @@ module.exports.CreateDB = function (parent, func) {
             obj.file.deleteMany({ type: 'event' }, { multi: true });
             obj.file.deleteMany({ type: 'power' }, { multi: true });
             obj.file.deleteMany({ type: 'smbios' }, { multi: true });
-        } else if ((obj.databaseType == DB_NEDB) || (obj.databaseType == DB_MONGOJS)) {
-            // NeDB or MongoJS
+        } else if (obj.databaseType == DB_NEDB) {
+            // NeDB
             obj.file.remove({ type: 'event' }, { multi: true });
             obj.file.remove({ type: 'power' }, { multi: true });
             obj.file.remove({ type: 'smbios' }, { multi: true });
@@ -462,7 +462,7 @@ module.exports.CreateDB = function (parent, func) {
                             // MongoDB
                             obj.file.deleteMany({ meshid: { $exists: true, $nin: meshlist } }, { multi: true });
                         } else {
-                            // NeDB or MongoJS
+                            // NeDB
                             obj.file.remove({ meshid: { $exists: true, $nin: meshlist } }, { multi: true });
                         }
 
@@ -578,13 +578,6 @@ module.exports.CreateDB = function (parent, func) {
         } else if (obj.databaseType == DB_MONGODB) {
             // MongoDB
             obj.file.aggregate([{ "$group": { _id: "$type", count: { $sum: 1 } } }]).toArray(function (err, docs) {
-                var counters = {}, totalCount = 0;
-                if (err == null) { for (var i in docs) { if (docs[i]._id != null) { counters[docs[i]._id] = docs[i].count; totalCount += docs[i].count; } } }
-                func(counters);
-            });
-        } else if (obj.databaseType == DB_MONGOJS) {
-            // MongoJS
-            obj.file.aggregate([{ "$group": { _id: "$type", count: { $sum: 1 } } }], function (err, docs) {
                 var counters = {}, totalCount = 0;
                 if (err == null) { for (var i in docs) { if (docs[i]._id != null) { counters[docs[i]._id] = docs[i].count; totalCount += docs[i].count; } } }
                 func(counters);
@@ -995,22 +988,22 @@ module.exports.CreateDB = function (parent, func) {
                 }
             });
         }
-    } else if (parent.args.mongodb) {
-        // Use MongoDB
+    } else if (parent.args.mongodb || parent.args.xmongodb) {
+        // Use MongoDB. xmongodb was the setting for the MongoJS driver, it runs on this driver now.
         obj.databaseType = DB_MONGODB;
 
         // If running an older NodeJS version, TextEncoder/TextDecoder is required
         if (global.TextEncoder == null) { global.TextEncoder = require('util').TextEncoder; }
         if (global.TextDecoder == null) { global.TextDecoder = require('util').TextDecoder; }
 
-        require('mongodb').MongoClient.connect(parent.args.mongodb, { useNewUrlParser: true, useUnifiedTopology: true, enableUtf8Validation: false }, function (err, client) {
+        require('mongodb').MongoClient.connect(parent.args.mongodb || parent.args.xmongodb, { useNewUrlParser: true, useUnifiedTopology: true, enableUtf8Validation: false }, function (err, client) {
             if (err != null) { console.log("Unable to connect to database: " + err); process.exit(); return; }
             Datastore = client;
             parent.debug('db', 'Connected to MongoDB database...');
 
             // Get the database name and setup the database client
             var dbname = 'meshcentral';
-            if (parent.args.mongodbname) { dbname = parent.args.mongodbname; }
+            if (parent.args.mongodbname) { dbname = parent.args.mongodbname; } else if (parent.args.mongodb == null) { dbname = null; } // MongoJS used the database named in the xmongodb connection string, which the driver picks when given none
             const dbcollectionname = (parent.args.mongodbcol) ? (parent.args.mongodbcol) : 'meshcentral';
             const db = client.db(dbname);
 
@@ -1232,147 +1225,6 @@ module.exports.CreateDB = function (parent, func) {
 
             setupFunctions(func); // Completed setup of MongoDB
         });
-    } else if (parent.args.xmongodb) {
-        // Use MongoJS, this is the old system.
-        obj.databaseType = DB_MONGOJS;
-        Datastore = require('mongojs');
-        var db = Datastore(parent.args.xmongodb);
-        var dbcollection = 'meshcentral';
-        if (parent.args.mongodbcol) { dbcollection = parent.args.mongodbcol; }
-
-        // Setup MongoDB main collection and indexes
-        obj.file = db.collection(dbcollection);
-        obj.file.getIndexes(function (err, indexes) {
-            var indexesByName = {};
-            for (var i in indexes) { indexesByName[indexes[i].name] = indexes[i]; }
-
-            // Ensure standard indexes exist
-            if (indexesByName['TypeDomainMesh1'] == null) {
-                obj.file.createIndex({ type: 1, domain: 1, meshid: 1 }, { sparse: 1, name: 'TypeDomainMesh1' });       // Speeds up GetAllTypeNoTypeField() and GetAllTypeNoTypeFieldMeshFiltered()
-            }
-            if (indexesByName['Email1'] == null) {
-                obj.file.createIndex({ email: 1 }, { sparse: 1, name: 'Email1' });                                     // Speeds up GetUserWithEmail() and GetUserWithVerifiedEmail()
-            }
-            if (indexesByName['Mesh1'] == null) {
-                obj.file.createIndex({ meshid: 1 }, { sparse: 1, name: 'Mesh1' });                                     // Speeds up RemoveMesh()
-            }
-            if (indexesByName['AmtUuid1'] == null) {
-                obj.file.createIndex({ 'intelamt.uuid': 1 }, { sparse: 1, name: 'AmtUuid1' });                         // Speeds up getAmtUuidMeshNode()
-            }
-
-            // Indexes to prevent COLLSCAN and in-memory sort in device list with collation
-            if (indexesByName['TypeDomainMeshNameCollation1'] == null && indexesByName['type_1_domain_1_meshid_1_name_1'] == null) {
-                obj.file.createIndex({ type: 1, domain: 1, meshid: 1, name: 1 }, { collation: { locale: 'en', strength: 2 }, name: 'TypeDomainMeshNameCollation1' });
-            }
-            if (indexesByName['TypeDomainIdNameCollation1'] == null && indexesByName['type_1_domain_1__id_1_name_1'] == null) {
-                obj.file.createIndex({ type: 1, domain: 1, _id: 1, name: 1 }, { collation: { locale: 'en', strength: 2 }, name: 'TypeDomainIdNameCollation1' });
-            }
-
-            // Additional indexes to prevent COLLSCAN in Domain and Node/Token operations
-            if (indexesByName['Domain1'] == null && indexesByName['domain_1'] == null) {
-                obj.file.createIndex({ domain: 1 }, { sparse: 1, name: 'Domain1' });                                   // Speeds up DeleteDomain() and removeDomain()
-            }
-            if (indexesByName['TypeDomainNode1'] == null && indexesByName['type_1_domain_1_nodeid_1'] == null) {
-                obj.file.createIndex({ type: 1, domain: 1, nodeid: 1 }, { sparse: 1, name: 'TypeDomainNode1' });       // Speeds up GetAllTypeNodeFiltered()
-            }
-        });
-
-        // Setup MongoDB events collection and indexes
-        obj.eventsfile = db.collection('events');                               // Collection containing all events
-        obj.eventsfile.getIndexes(function (err, indexes) {
-            var indexesByName = {};
-            for (var i in indexes) { indexesByName[indexes[i].name] = indexes[i]; }
-
-            // Ensure standard event indexes exist
-            if (indexesByName['UseridAction1'] == null) {
-                obj.eventsfile.createIndex({ userid: 1, action: 1 }, { sparse: 1, name: 'UseridAction1' });
-            }
-            if (indexesByName['DomainNodeTime1'] == null) {
-                obj.eventsfile.createIndex({ domain: 1, nodeid: 1, time: -1 }, { sparse: 1, name: 'DomainNodeTime1' });
-            }
-            if (indexesByName['IdsAndTime1'] == null) {
-                obj.eventsfile.createIndex({ ids: 1, time: -1 }, { sparse: 1, name: 'IdsAndTime1' });
-            }
-            if (indexesByName['ExpireTime1'] == null) {
-                obj.eventsfile.createIndex({ time: 1 }, { expireAfterSeconds: expireEventsSeconds, name: 'ExpireTime1' });
-            } else if (indexesByName['ExpireTime1'].expireAfterSeconds != expireEventsSeconds) {
-                // Reset the timeout index if expiration setting changed
-                obj.eventsfile.dropIndex('ExpireTime1', function (err) {
-                    obj.eventsfile.createIndex({ time: 1 }, { expireAfterSeconds: expireEventsSeconds, name: 'ExpireTime1' });
-                });
-            }
-
-            // Indexes to prevent COLLSCAN and in-memory sort in event log queries
-            if (indexesByName['DomainIdsTime1'] == null && indexesByName['domain_1_ids_1_time_-1'] == null) {
-                obj.eventsfile.createIndex({ domain: 1, ids: 1, time: -1 }, { name: 'DomainIdsTime1' });               // Speeds up GetEvents() and GetEventsWithLimit()
-            }
-            if (indexesByName['DomainUserTime1'] == null && indexesByName['domain_1_userid_1_time_-1'] == null) {
-                obj.eventsfile.createIndex({ domain: 1, userid: 1, time: -1 }, { sparse: 1, name: 'DomainUserTime1' }); // Speeds up GetUserEvents()
-            }
-            if (indexesByName['DomainUserActionTime1'] == null && indexesByName['domain_1_userid_1_action_1_time_-1'] == null) {
-                obj.eventsfile.createIndex({ domain: 1, userid: 1, action: 1, time: -1 }, { name: 'DomainUserActionTime1' }); // Speeds up GetUserLoginEvents() and GetFailedLoginCount()
-            }
-        });
-
-        // Setup MongoDB power events collection and indexes
-        obj.powerfile = db.collection('power');                                 // Collection containing all power events
-        obj.powerfile.getIndexes(function (err, indexes) {
-            var indexesByName = {};
-            for (var i in indexes) { indexesByName[indexes[i].name] = indexes[i]; }
-
-            if (indexesByName['NodeIdAndTime1'] == null) {
-                obj.powerfile.createIndex({ nodeid: 1, time: 1 }, { sparse: 1, name: 'NodeIdAndTime1' });
-            }
-            if (indexesByName['Domain1'] == null && indexesByName['domain_1'] == null) {
-                obj.powerfile.createIndex({ domain: 1 }, { sparse: 1, name: 'Domain1' });                               // Avoids COLLSCAN on removeDomain()
-            }
-            if (indexesByName['ExpireTime1'] == null) {
-                obj.powerfile.createIndex({ 'time': 1 }, { expireAfterSeconds: expirePowerEventsSeconds, name: 'ExpireTime1' });
-            } else if (indexesByName['ExpireTime1'].expireAfterSeconds != expirePowerEventsSeconds) {
-                // Reset the timeout index
-                obj.powerfile.dropIndex('ExpireTime1', function (err) {
-                    // Reset the expire power events index
-                    obj.powerfile.createIndex({ 'time': 1 }, { expireAfterSeconds: expirePowerEventsSeconds, name: 'ExpireTime1' });
-                });
-            }
-        });
-
-        // Setup MongoDB smbios collection, no indexes needed
-        obj.smbiosfile = db.collection('smbios');                               // Collection containing all smbios information
-
-        // Setup MongoDB server stats collection
-        obj.serverstatsfile = db.collection('serverstats');                     // Collection of server stats
-        obj.serverstatsfile.getIndexes(function (err, indexes) {
-            var indexesByName = {};
-            for (var i in indexes) { indexesByName[indexes[i].name] = indexes[i]; }
-
-            if (indexesByName['ExpireTime1'] == null) {
-                obj.serverstatsfile.createIndex({ 'time': 1 }, { expireAfterSeconds: expireServerStatsSeconds, name: 'ExpireTime1' });
-            } else if (indexesByName['ExpireTime1'].expireAfterSeconds != expireServerStatsSeconds) {
-                // Reset the timeout index
-                obj.serverstatsfile.dropIndex('ExpireTime1', function (err) {
-                    // Reset the expire server stats index
-                    obj.serverstatsfile.createIndex({ 'time': 1 }, { expireAfterSeconds: expireServerStatsSeconds, name: 'ExpireTime1' });
-                });
-            }
-            if (indexesByName['ExpireTime2'] == null) {
-                obj.serverstatsfile.createIndex({ 'expire': 1 }, { expireAfterSeconds: 0, name: 'ExpireTime2' });  // Auto-expire events
-            }
-        });
-
-        // Setup plugin info collection
-        if (obj.pluginsActive) {
-            obj.pluginsfile = db.collection('plugins');
-            obj.pluginsfile.getIndexes(function (err, indexes) {
-                var indexesByName = {};
-                for (var i in indexes) { indexesByName[indexes[i].name] = indexes[i]; }
-                if (indexesByName['TypeAndName1'] == null && indexesByName['type_1_name_1'] == null) {
-                    obj.pluginsfile.createIndex({ type: 1, name: 1 }, { name: 'TypeAndName1' });
-                }
-            });
-        }
-
-        setupFunctions(func); // Completed setup of MongoJS
     } else {
         // Use NeDB (The default)
         obj.databaseType = DB_NEDB;
@@ -3088,7 +2940,7 @@ module.exports.CreateDB = function (parent, func) {
             }
 
         } else {
-            // Database actions on the main collection (NeDB and MongoJS)
+            // Database actions on the main collection (NeDB)
             obj.Set = function (data, func) {
                 obj.dbCounters.fileSet++;
                 data = common.escapeLinksFieldNameEx(data);
@@ -3168,70 +3020,38 @@ module.exports.CreateDB = function (parent, func) {
             obj.GetEvents = function (ids, domain, filter, func) {
                 var finddata = { domain: domain, ids: { $in: ids } };
                 if (filter != null) finddata.action = filter; 
-                if (obj.databaseType == DB_NEDB) {
-                    obj.eventsfile.find(finddata, { _id: 0, domain: 0, ids: 0, node: 0 }).sort({ time: -1 }).exec(func);
-                } else {
-                    obj.eventsfile.find(finddata, { type: 0, _id: 0, domain: 0, ids: 0, node: 0 }).sort({ time: -1 }, func);
-                }
+                obj.eventsfile.find(finddata, { _id: 0, domain: 0, ids: 0, node: 0 }).sort({ time: -1 }).exec(func);
             };
             obj.GetEventsWithLimit = function (ids, domain, limit, filter, func) {
                 var finddata = { domain: domain, ids: { $in: ids } };
                 if (filter != null) finddata.action = filter; 
-                if (obj.databaseType == DB_NEDB) {
-                    obj.eventsfile.find(finddata, { _id: 0, domain: 0, ids: 0, node: 0 }).sort({ time: -1 }).limit(limit).exec(func);
-                } else {
-                    obj.eventsfile.find(finddata, { type: 0, _id: 0, domain: 0, ids: 0, node: 0 }).sort({ time: -1 }).limit(limit, func);
-                }
+                obj.eventsfile.find(finddata, { _id: 0, domain: 0, ids: 0, node: 0 }).sort({ time: -1 }).limit(limit).exec(func);
             };
             obj.GetUserEvents = function (ids, domain, userid, filter, func) {
                 var finddata = { domain: domain, $or: [{ ids: { $in: ids } }, { userid: userid }] };
                 if (filter != null) finddata.action = filter; 
-                if (obj.databaseType == DB_NEDB) {
-                    obj.eventsfile.find(finddata, { type: 0, _id: 0, domain: 0, ids: 0, node: 0 }).sort({ time: -1 }).exec(func);
-                } else {
-                    obj.eventsfile.find(finddata, { type: 0, _id: 0, domain: 0, ids: 0, node: 0 }).sort({ time: -1 }, func);
-                }
+                obj.eventsfile.find(finddata, { type: 0, _id: 0, domain: 0, ids: 0, node: 0 }).sort({ time: -1 }).exec(func);
             };
             obj.GetUserEventsWithLimit = function (ids, domain, userid, limit, filter, func) {
                 var finddata = { domain: domain, $or: [{ ids: { $in: ids } }, { userid: userid }] };
                 if (filter != null) finddata.action = filter; 
-                if (obj.databaseType == DB_NEDB) {
-                    obj.eventsfile.find(finddata, { type: 0, _id: 0, domain: 0, ids: 0, node: 0 }).sort({ time: -1 }).limit(limit).exec(func);
-                } else {
-                    obj.eventsfile.find(finddata, { type: 0, _id: 0, domain: 0, ids: 0, node: 0 }).sort({ time: -1 }).limit(limit, func);
-                }
+                obj.eventsfile.find(finddata, { type: 0, _id: 0, domain: 0, ids: 0, node: 0 }).sort({ time: -1 }).limit(limit).exec(func);
             };
             obj.GetEventsTimeRange = function (ids, domain, msgids, start, end, func) {
-                if (obj.databaseType == DB_NEDB) {
-                    obj.eventsfile.find({ domain: domain, $or: [{ ids: { $in: ids } }], msgid: { $in: msgids }, time: { $gte: start, $lte: end } }, { type: 0, _id: 0, domain: 0, node: 0 }).sort({ time: 1 }).exec(func);
-                } else {
-                    obj.eventsfile.find({ domain: domain, $or: [{ ids: { $in: ids } }], msgid: { $in: msgids }, time: { $gte: start, $lte: end } }, { type: 0, _id: 0, domain: 0, node: 0 }).sort({ time: 1 }, func);
-                }
+                obj.eventsfile.find({ domain: domain, $or: [{ ids: { $in: ids } }], msgid: { $in: msgids }, time: { $gte: start, $lte: end } }, { type: 0, _id: 0, domain: 0, node: 0 }).sort({ time: 1 }).exec(func);
             };
             obj.GetUserLoginEvents = function (domain, userid, func) {
-                if (obj.databaseType == DB_NEDB) {
-                    obj.eventsfile.find({ domain: domain, action: { $in: ['authfail', 'login'] }, userid: userid, msgArgs: { $exists: true } }, { action: 1, time: 1, msgid: 1, msgArgs: 1, tokenName: 1 }).sort({ time: -1 }).exec(func);
-                } else {
-                    obj.eventsfile.find({ domain: domain, action: { $in: ['authfail', 'login'] }, userid: userid, msgArgs: { $exists: true } }, { action: 1, time: 1, msgid: 1, msgArgs: 1, tokenName: 1 }).sort({ time: -1 }, func);
-                }
+                obj.eventsfile.find({ domain: domain, action: { $in: ['authfail', 'login'] }, userid: userid, msgArgs: { $exists: true } }, { action: 1, time: 1, msgid: 1, msgArgs: 1, tokenName: 1 }).sort({ time: -1 }).exec(func);
             };
             obj.GetNodeEventsWithLimit = function (nodeid, domain, limit, filter, func) {
                 var finddata = { domain: domain, nodeid: nodeid };
                 if (filter != null) finddata.action = filter;
-                if (obj.databaseType == DB_NEDB) {
-                    obj.eventsfile.find(finddata, { type: 0, etype: 0, _id: 0, domain: 0, ids: 0, node: 0, nodeid: 0 }).sort({ time: -1 }).limit(limit).exec(func);
-                } else {
-                    obj.eventsfile.find(finddata, { type: 0, etype: 0, _id: 0, domain: 0, ids: 0, node: 0, nodeid: 0 }).sort({ time: -1 }).limit(limit, func);
-                }
+                obj.eventsfile.find(finddata, { type: 0, etype: 0, _id: 0, domain: 0, ids: 0, node: 0, nodeid: 0 }).sort({ time: -1 }).limit(limit).exec(func);
             };
             obj.GetNodeEventsSelfWithLimit = function (nodeid, domain, userid, limit, filter, func) {
                 var finddata = { domain: domain, nodeid: nodeid, userid: { $in: [userid, null] } };
                 if (filter != null) finddata.action = filter;
-                if (obj.databaseType == DB_NEDB) {
-                    obj.eventsfile.find(finddata, { type: 0, etype: 0, _id: 0, domain: 0, ids: 0, node: 0, nodeid: 0 }).sort({ time: -1 }).limit(limit).exec(func);
-                } else {
-                    obj.eventsfile.find(finddata, { type: 0, etype: 0, _id: 0, domain: 0, ids: 0, node: 0, nodeid: 0 }).sort({ time: -1 }).limit(limit, func);
-                }
+                obj.eventsfile.find(finddata, { type: 0, etype: 0, _id: 0, domain: 0, ids: 0, node: 0, nodeid: 0 }).sort({ time: -1 }).limit(limit).exec(func);
             };
             obj.RemoveAllEvents = function (domain) { obj.eventsfile.remove({ domain: domain }, { multi: true }); };
             obj.RemoveAllNodeEvents = function (domain, nodeid) { if ((domain == null) || (nodeid == null)) return; obj.eventsfile.remove({ domain: domain, nodeid: nodeid }, { multi: true }); };
@@ -3241,7 +3061,7 @@ module.exports.CreateDB = function (parent, func) {
             // Database actions on the power collection
             obj.getAllPower = function (func) { obj.powerfile.find({}, func); };
             obj.storePowerEvent = function (event, multiServer, func) { if (multiServer != null) { event.server = multiServer.serverid; } obj.powerfile.insert(event, func); };
-            obj.getPowerTimeline = function (nodeid, func) { if (obj.databaseType == DB_NEDB) { obj.powerfile.find({ nodeid: { $in: ['*', nodeid] } }, { _id: 0, nodeid: 0, s: 0 }).sort({ time: 1 }).exec(func); } else { obj.powerfile.find({ nodeid: { $in: ['*', nodeid] } }, { _id: 0, nodeid: 0, s: 0 }).sort({ time: 1 }, func); } };
+            obj.getPowerTimeline = function (nodeid, func) { obj.powerfile.find({ nodeid: { $in: ['*', nodeid] } }, { _id: 0, nodeid: 0, s: 0 }).sort({ time: 1 }).exec(func); };
             obj.removeAllPowerEvents = function () { obj.powerfile.remove({}, { multi: true }); };
             obj.removeAllPowerEventsForNode = function (nodeid) { if (nodeid == null) return; obj.powerfile.remove({ nodeid: nodeid }, { multi: true }); };
 
@@ -3449,7 +3269,7 @@ module.exports.CreateDB = function (parent, func) {
     }
 
     function buildMongoDumpCommand() {
-        const dburl = parent.args.mongodb;
+        const dburl = parent.args.mongodb || parent.args.xmongodb;
 
         var mongoDumpPath = 'mongodump';
         if (parent.config.settings.autobackup && parent.config.settings.autobackup.mongodumppath) {
@@ -3509,7 +3329,7 @@ module.exports.CreateDB = function (parent, func) {
         }
 
         // Check database dumptools
-        if ((obj.databaseType == DB_MONGOJS) || (obj.databaseType == DB_MONGODB)) {
+        if (obj.databaseType == DB_MONGODB) {
             // Check that we have access to MongoDump
             var cmd = buildMongoDumpCommand();
             cmd += (parent.platform == 'win32') ? ' --archive=\"nul\"' : ' --archive=\"/dev/null\"';
@@ -3522,7 +3342,7 @@ module.exports.CreateDB = function (parent, func) {
 						if (typeof parent?.config?.settings?.postgres?.password === "string" &&	parent.config.settings.postgres.password.length > 0) {
 							processedError = processedError.replaceAll(encodeURIComponent(parent.config.settings.postgres.password), "****");
 						}
-						parent.debug('backup', 'MongoDB/MongoJS DumpTool: ' + processedError);
+						parent.debug('backup', 'MongoDB DumpTool: ' + processedError);
 						
                         return;
                 } else {parent.config.settings.autobackup.backupintervalhours = backupInterval;}
@@ -3707,10 +3527,10 @@ module.exports.CreateDB = function (parent, func) {
             obj.newAutoBackupFile = path.join(backupPath, parent.config.settings.autobackup.backupname + fileSuffix + '.zip');
             parent.debug('backup','newAutoBackupFile=' + obj.newAutoBackupFile);
 
-            if ((obj.databaseType == DB_MONGOJS) || (obj.databaseType == DB_MONGODB)) {
+            if (obj.databaseType == DB_MONGODB) {
                 // Perform a MongoDump
                 const dbname = (parent.args.mongodbname) ? (parent.args.mongodbname) : 'meshcentral';
-                const dburl = parent.args.mongodb;
+                const dburl = parent.args.mongodb || parent.args.xmongodb;
     
                 obj.newDBDumpFile = path.join(backupPath, (dbname + '-mongodump-' + fileSuffix + '.archive'));
 
