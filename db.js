@@ -2103,26 +2103,26 @@ module.exports.CreateDB = function (parent, func) {
                 // obj.file.indexes.create('events', 'ids', { type: 'array' });
                 // db.query('events').filter('ids', 'array:contains-one-of', ids)
                 if (filter != null) {
-                    obj.file.query('events').filter('domain', '==', domain).filter('action', '==', filter).take(limit).sort('time', false).get({ exclude: ['_id', 'domain', 'node', 'type'] }, function (snapshots) {
+                    obj.file.query('events').filter('domain', '==', domain).filter('action', '==', filter).sort('time', false).get({ exclude: ['_id', 'domain', 'node', 'type'] }, function (snapshots) {
                         const docs = [];
                         for (var i in snapshots) {
                             const doc = common.aceUnEscapeKeys(snapshots[i].val());
                             if ((doc.ids == null) || (!Array.isArray(doc.ids))) continue;
                             var found = false;
                             for (var j in doc.ids) { if (ids.indexOf(doc.ids[j]) >= 0) { found = true; } } // Check if one of the items in both arrays matches
-                            if (found) { delete doc.ids; docs.push(doc); }
+                            if (found) { delete doc.ids; docs.push(doc); if (docs.length == limit) break; } // Take the limit after the ids match, most events in the domain can belong to others
                         }
                         func(null, docs);
                     });
                 } else {
-                    obj.file.query('events').filter('domain', '==', domain).take(limit).sort('time', false).get({ exclude: ['_id', 'domain', 'node', 'type'] }, function (snapshots) {
+                    obj.file.query('events').filter('domain', '==', domain).sort('time', false).get({ exclude: ['_id', 'domain', 'node', 'type'] }, function (snapshots) {
                         const docs = [];
                         for (var i in snapshots) {
                             const doc = common.aceUnEscapeKeys(snapshots[i].val());
                             if ((doc.ids == null) || (!Array.isArray(doc.ids))) continue;
                             var found = false;
                             for (var j in doc.ids) { if (ids.indexOf(doc.ids[j]) >= 0) { found = true; } } // Check if one of the items in both arrays matches
-                            if (found) { delete doc.ids; docs.push(doc); }
+                            if (found) { delete doc.ids; docs.push(doc); if (docs.length == limit) break; }
                         }
                         func(null, docs);
                     });
@@ -2211,8 +2211,8 @@ module.exports.CreateDB = function (parent, func) {
                     const docs = []; for (var i in snapshots) { docs.push(snapshots[i].val()); } func(null, docs);
                 });
             };
-            obj.removeAllPowerEvents = function () {
-                obj.file.ref('power').remove();
+            obj.removeAllPowerEvents = function (func) {
+                obj.file.ref('power').remove().then(function () { if (func) { func(); } });
             };
             obj.removeAllPowerEventsForNode = function (nodeid) {
                 if (nodeid == null) return;
