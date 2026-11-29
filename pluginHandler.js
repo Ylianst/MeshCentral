@@ -857,27 +857,9 @@ module.exports.pluginHandler = function (parent) {
         var targetNode = nodeId;
         
         if (targetNode && !targetMesh) {
-            // Try to get mesh from node cache
-            // MeshCentral typically stores nodes at parent.nodes
-            var node = null;
-            
-            // Try to get node from parent.nodes
-            if (obj.parent.nodes && obj.parent.nodes[targetNode]) {
-                node = obj.parent.nodes[targetNode];
-            } else if (parent.meshes) {
-                // Check each mesh's nodes
-                for (var mid in parent.meshes) {
-                    var mesh = parent.meshes[mid];
-                    if (mesh.nodes && mesh.nodes[targetNode]) {
-                        node = mesh.nodes[targetNode];
-                        break;
-                    }
-                }
-            }
-            
-            if (node && node.meshid) {
-                targetMesh = node.meshid;
-            }
+            // Only connected agents are known here, getAccessPermissions() looks the device up in the database
+            var agent = (parent.webserver != null) ? parent.webserver.wsagents[targetNode] : null;
+            if (agent != null) { targetMesh = agent.dbMeshKey; }
         }
         
         // 5. Check cascade: Node → Mesh → Global → Default
@@ -890,9 +872,8 @@ module.exports.pluginHandler = function (parent) {
         
         // B) Check mesh-specific
         if (targetMesh && permConfig.meshOverrides && permConfig.meshOverrides[targetMesh]) {
-            // Verify user has access to this mesh before applying mesh override
-            // User has mesh access if they have a link to the mesh
-            var userHasMeshAccess = (user.links && user.links[targetMesh]) ? true : false;
+            // Verify user has access to this mesh before applying mesh override, directly or through a user group
+            var userHasMeshAccess = (parent.webserver != null) && parent.webserver.IsMeshViewable(user, targetMesh);
             
             if (userHasMeshAccess) {
                 var result = evaluateAccessLevel(permConfig.meshOverrides[targetMesh], user);
