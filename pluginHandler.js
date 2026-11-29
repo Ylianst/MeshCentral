@@ -805,19 +805,19 @@ module.exports.pluginHandler = function (parent) {
         var allowed = entry.allowed || {};
         var denied = entry.denied || {};
         
-        // Check allowed lists first
-        if (allowed.users && allowed.users.indexOf(user._id) >= 0) return 'allowed';
-        if (allowed.userGroups) {
-            for (var i = 0; i < allowed.userGroups.length; i++) {
-                if (userIsInGroup(user, allowed.userGroups[i])) return 'allowed';
-            }
-        }
-        
-        // Check denied lists
+        // Check denied lists first, a deny wins over an allow at the same level
         if (denied.users && denied.users.indexOf(user._id) >= 0) return 'denied';
         if (denied.userGroups) {
             for (var i = 0; i < denied.userGroups.length; i++) {
                 if (userIsInGroup(user, denied.userGroups[i])) return 'denied';
+            }
+        }
+        
+        // Check allowed lists
+        if (allowed.users && allowed.users.indexOf(user._id) >= 0) return 'allowed';
+        if (allowed.userGroups) {
+            for (var i = 0; i < allowed.userGroups.length; i++) {
+                if (userIsInGroup(user, allowed.userGroups[i])) return 'allowed';
             }
         }
         
