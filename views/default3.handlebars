@@ -5,6 +5,10 @@
     <meta http-equiv="X-UA-Compatible" content="IE=edge" />
     <meta http-equiv="Content-Type" content="text/html;charset=utf-8" />
     <meta name="viewport" content="user-scalable=yes,initial-scale=1.0,minimum-scale=1.0" />
+    <script>
+        var _desktopSiteRequested = ((navigator.maxTouchPoints > 0) && (navigator.userAgent.toLowerCase().indexOf('mobile') < 0));
+        if (_desktopSiteRequested) { document.querySelector('meta[name=viewport]').setAttribute('content', 'width=1280,user-scalable=yes'); }
+    </script>
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="format-detection" content="telephone=no" />
     <meta name="robots" content="noindex,nofollow">
@@ -68,10 +72,20 @@
 <body id="body" oncontextmenu="handleContextMenu(event)" style="display:none;min-width:495px"
     onload="if (typeof(startup) !== 'undefined') startup();">
     <script>
-        if (('ontouchstart' in window || navigator.maxTouchPoints > 0) && window.matchMedia('(pointer: coarse)').matches) {
-            document.body.classList.add('is-mobile');
-            document.documentElement.classList.add('is-mobile');
+        // Mobile layout only on phone-sized touch screens (up to 768px wide), not in desktop view.
+        function _isMobileLayout() {
+            return (!_desktopSiteRequested && ('ontouchstart' in window || navigator.maxTouchPoints > 0) && window.matchMedia('(pointer: coarse)').matches && (window.innerWidth <= 768));
         }
+        function _updateMobileClass() {
+            var m = _isMobileLayout();
+            if (document.body.classList.contains('is-mobile') == m) return false;
+            document.body.classList.toggle('is-mobile', m);
+            document.documentElement.classList.toggle('is-mobile', m);
+            if (!m) { document.body.classList.remove('is-landscape', 'native-zoom'); }
+            if (typeof adjustPanels === 'function') { try { adjustPanels(); } catch (ex) { } }
+            return true;
+        }
+        _updateMobileClass();
         var _mobileZoomMode = 'fit'; // 'native' = 1:1 scrollable  |  'fit' = fill viewport
         var _nativePinchStartDist = 0, _nativePinchStartW = 0, _nativePinchStartH = 0;
         var _nativePinchMidX = 0, _nativePinchMidY = 0;
@@ -115,21 +129,21 @@
         }
 
         // Watch body class for fulldesk being added/removed and apply the right zoom
-        if (document.body.classList.contains('is-mobile')) {
-            new MutationObserver(function(muts) {
-                muts.forEach(function(m) {
-                    if (m.attributeName !== 'class') return;
-                    var inFull = document.body.classList.contains('fulldesk');
-                    if (inFull && !_prevHadFulldesk) {
-                        setTimeout(function() { _mobileSetZoom('native'); }, 200);
-                    } else if (!inFull && _prevHadFulldesk) {
-                        _mobileSetZoom('fit');
-                    }
-                    _prevHadFulldesk = inFull;
-                });
-            }).observe(document.body, { attributes: true });
-        }
+        new MutationObserver(function(muts) {
+            muts.forEach(function(m) {
+                if (m.attributeName !== 'class') return;
+                if (!document.body.classList.contains('is-mobile')) return;
+                var inFull = document.body.classList.contains('fulldesk');
+                if (inFull && !_prevHadFulldesk) {
+                    setTimeout(function() { _mobileSetZoom('native'); }, 200);
+                } else if (!inFull && _prevHadFulldesk) {
+                    _mobileSetZoom('fit');
+                }
+                _prevHadFulldesk = inFull;
+            });
+        }).observe(document.body, { attributes: true });
         function _doOrientationUpdate() {
+            _updateMobileClass();
             if (!document.body.classList.contains('is-mobile')) return;
             var landscape = window.matchMedia('(orientation: landscape)').matches;
             document.body.classList.toggle('is-landscape', landscape);
