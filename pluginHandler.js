@@ -254,7 +254,7 @@ module.exports.pluginHandler = function (parent) {
             const getme = new URL(configUrl);
             var options = { protocol: getme.protocol, hostname: getme.hostname, port: getme.port || undefined, path: getme.pathname + getme.search };
             if (typeof parent.config.settings.plugins.proxy == 'string' || process.env['HTTP_PROXY'] || process.env['HTTPS_PROXY'] || process.env['http_proxy'] || process.env['https_proxy']) { // Proxy support
-                options.agent = new (require('https-proxy-agent').HttpsProxyAgent)(new URL(parent.config.settings.plugins.proxy) || process.env['HTTP_PROXY'] || process.env['HTTPS_PROXY'] || process.env['http_proxy'] || process.env['https_proxy']);
+                options.agent = new (require('https-proxy-agent').HttpsProxyAgent)(parent.config.settings.plugins.proxy || process.env['HTTP_PROXY'] || process.env['HTTPS_PROXY'] || process.env['http_proxy'] || process.env['https_proxy']);
             }
             http.get(options, function (res) {
                 var configStr = '';
@@ -390,6 +390,7 @@ module.exports.pluginHandler = function (parent) {
 
     obj.installPlugin = function (id, version_only, force_url, func) {
         parent.db.getPlugin(id, function (err, docs) {
+            if ((docs == null) || (docs.length == 0)) { if (typeof func == 'function') { func('Unknown plugin'); } return; } // The page can still list a plugin another admin removed
             // the "id" would probably suffice, but is probably an sanitary issue, generate a random instead
             var randId = Math.random().toString(32).replace('0.', '');
             var tmpDir = require('os').tmpdir();
@@ -436,7 +437,7 @@ module.exports.pluginHandler = function (parent) {
                     method: 'GET'
                 };
                 if (typeof parent.config.settings.plugins.proxy == 'string' || process.env['HTTP_PROXY'] || process.env['HTTPS_PROXY'] || process.env['http_proxy'] || process.env['https_proxy']) { // Proxy support
-                    opts.agent = new (require('https-proxy-agent').HttpsProxyAgent)(new URL(parent.config.settings.plugins.proxy) || process.env['HTTP_PROXY'] || process.env['HTTPS_PROXY'] || process.env['http_proxy'] || process.env['https_proxy']);
+                    opts.agent = new (require('https-proxy-agent').HttpsProxyAgent)(parent.config.settings.plugins.proxy || process.env['HTTP_PROXY'] || process.env['HTTPS_PROXY'] || process.env['http_proxy'] || process.env['https_proxy']);
                 }
                 var done = false;
                 var request = http.get(opts, function (response) {
@@ -520,8 +521,9 @@ module.exports.pluginHandler = function (parent) {
     obj.getPluginVersions = function (id) {
         return new Promise(function (resolve, reject) {
             parent.db.getPlugin(id, function (err, docs) {
-                var plugin = docs[0];
-                if (plugin.versionHistoryUrl == null) reject("No version history available for this plugin.");
+                var plugin = (docs != null) ? docs[0] : null;
+                if (plugin == null) { reject("Unknown plugin."); return; }
+                if (plugin.versionHistoryUrl == null) { reject("No version history available for this plugin."); return; }
                 var q = new URL(plugin.versionHistoryUrl);
                 var http = (q.protocol == 'http:') ? require('http') : require('https');
                 var opts = {
@@ -534,7 +536,7 @@ module.exports.pluginHandler = function (parent) {
                     }
                 };
                 if (typeof parent.config.settings.plugins.proxy == 'string' || process.env['HTTP_PROXY'] || process.env['HTTPS_PROXY'] || process.env['http_proxy'] || process.env['https_proxy']) { // Proxy support
-                    options.agent = new (require('https-proxy-agent').HttpsProxyAgent)(new URL(parent.config.settings.plugins.proxy) || process.env['HTTP_PROXY'] || process.env['HTTPS_PROXY'] || process.env['http_proxy'] || process.env['https_proxy']);
+                    opts.agent = new (require('https-proxy-agent').HttpsProxyAgent)(parent.config.settings.plugins.proxy || process.env['HTTP_PROXY'] || process.env['HTTPS_PROXY'] || process.env['http_proxy'] || process.env['https_proxy']);
                 }
                 http.get(opts, function (res) {
                     var versStr = '';
@@ -565,6 +567,7 @@ module.exports.pluginHandler = function (parent) {
 
     obj.disablePlugin = function (id, func) {
         parent.db.getPlugin(id, function (err, docs) {
+            if ((docs == null) || (docs.length == 0)) { if (func) { func(); } return; }
             var plugin = docs[0];
             parent.db.setPluginStatus(id, 0, func);
             delete obj.plugins[plugin.shortName];
@@ -575,6 +578,7 @@ module.exports.pluginHandler = function (parent) {
 
     obj.removePlugin = function (id, func) {
         parent.db.getPlugin(id, function (err, docs) {
+            if ((docs == null) || (docs.length == 0)) { if (func) { func(); } return; }
             var plugin = docs[0];
             let pluginPath = obj.parent.path.join(obj.pluginPath, plugin.shortName);
             if (obj.fs.existsSync(pluginPath)) {
