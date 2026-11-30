@@ -3250,6 +3250,12 @@
                 "default": false,
                 "description": "When enabled, each user must accept a session recording notice after login. Until the notice is accepted the user can't access any device, including from MeshCtrl, MeshRouter and login tokens. The acceptance is stored on the user account and in the event log."
               },
+              "acceptanceExemptUsers": {
+                "type": "array",
+                "items": { "type": "string" },
+                "default": null,
+                "description": "List of user names that are not required to accept the session recording notice when requireUserAcceptance is enabled, intended for service accounts used by scripts. Each entry is a user name of this domain or a full user identifier like user/domain/name."
+              },
               "acceptanceText": {
                 "type": "string",
                 "default": null,

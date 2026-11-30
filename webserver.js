@@ -9988,8 +9988,17 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             }
             text = text.trim();
             if (text.length > 16384) { text = text.substring(0, 16384); }
+            // Users that are never asked, used for service accounts. Each entry is a user name or a full user identifier.
+            var exempt = {}, list = domain.sessionrecording.acceptanceexemptusers;
+            if (typeof list == 'string') { list = [list]; }
+            if (Array.isArray(list)) {
+                for (var i in list) {
+                    if ((typeof list[i] != 'string') || (list[i].length == 0)) continue;
+                    exempt[(list[i].startsWith('user/') ? list[i] : ('user/' + domain.id + '/' + list[i])).toLowerCase()] = 1;
+                }
+            }
             // An empty text means the built-in notice is displayed, the hash changes when the text changes so users are asked again.
-            domain.sessionrecordingacceptance = { text: text, hash: obj.crypto.createHash('sha256').update('recordingacceptance:' + text).digest('hex') };
+            domain.sessionrecordingacceptance = { text: text, exempt: exempt, hash: obj.crypto.createHash('sha256').update('recordingacceptance:' + text).digest('hex') };
         }
         return domain.sessionrecordingacceptance;
     }
@@ -9999,6 +10008,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         if ((user == null) || (typeof user != 'object') || (typeof user.domain != 'string')) { return false; }
         const acceptance = obj.getRecordingAcceptance(parent.config.domains[user.domain]);
         if (acceptance == null) { return false; }
+        if ((typeof user._id == 'string') && (acceptance.exempt[user._id.toLowerCase()] === 1)) { return false; } // Exempt user
         return ((typeof user.recaccept != 'object') || (user.recaccept == null) || (user.recaccept.hash !== acceptance.hash));
     }
 
