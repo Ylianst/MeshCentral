@@ -497,6 +497,7 @@ module.exports.pluginHandler = function (parent) {
                                             obj.exports[plugin.shortName] = obj.plugins[plugin.shortName].exports;
                                             if (typeof obj.plugins[plugin.shortName].server_startup == 'function') obj.plugins[plugin.shortName].server_startup();
                                         } catch (e) { console.log('Error instantiating new plugin: ', e); }
+                                        obj.loadPluginPermissions(plugin.shortName); // Startup only loads the permissions of plugins that were enabled then
                                         try {
                                             var plugin_config = obj.fs.readFileSync(obj.pluginPath + '/' + plugin.shortName + '/config.json');
                                             plugin_config = JSON.parse(plugin_config);
@@ -771,11 +772,12 @@ module.exports.pluginHandler = function (parent) {
         
         // Merge definitions from plugin registration with saved permissions
         var definitions = obj.pluginPermissions[pluginName] ? obj.pluginPermissions[pluginName].definitions : {};
+        var registeredDefaults = obj.pluginPermissions[pluginName] ? obj.pluginPermissions[pluginName].defaults : {};
         return {
             _id: cached._id,
             pluginName: pluginName,
             definitions: definitions,
-            defaults: cached.defaults || {},
+            defaults: Object.assign({}, registeredDefaults, cached.defaults), // Permissions added by a plugin update since the last save keep the plugin's default
             permissions: cached.permissions || {}
         };
     };
@@ -790,8 +792,9 @@ module.exports.pluginHandler = function (parent) {
             defaults: data.defaults || existing.defaults || {}
         };
         
-        obj.pluginPermissionsCache[pluginName] = doc;
+        // Only cache what was stored, or a failed save would look applied until the next restart
         parent.db.setPluginPermissions(pluginName, doc, function(err) {
+            if (!err) { obj.pluginPermissionsCache[pluginName] = doc; }
             if (callback) callback(err);
         });
     };
