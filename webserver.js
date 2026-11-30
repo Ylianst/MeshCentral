@@ -3233,7 +3233,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         if ((user == null) || (acceptance == null) || (req.body == null)) { res.redirect(domain.url + extras); return; }
 
         // Anything but an explicit acceptance logs the user out
-        if (req.body.action !== 'accept') {
+        if (req.body.accept == null) {
             parent.debug('web', 'handleRecordingAcceptRequest: declined by ' + user.name);
             res.redirect(domain.url + 'logout' + ((extras == '') ? '' : extras));
             return;
