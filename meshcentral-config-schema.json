@@ -3245,6 +3245,16 @@
                 "default": null,
                 "description": "Maximum number of days to keep a recording."
               },
+              "requireUserAcceptance": {
+                "type": "boolean",
+                "default": false,
+                "description": "When enabled, each user must accept a session recording notice after login. Until the notice is accepted the user can't access any device, including from MeshCtrl, MeshRouter and login tokens. The acceptance is stored on the user account and in the event log."
+              },
+              "acceptanceText": {
+                "type": "string",
+                "default": null,
+                "description": "Text of the session recording notice shown when requireUserAcceptance is enabled. This can also be the name of a .txt file in the meshcentral-data folder. When the text changes, users are asked to accept again. If not set, a default notice is displayed."
+              },
               "maxRecordingSizeMegabytes": {
                 "type": "integer",
                 "default": null,

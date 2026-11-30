@@ -3206,6 +3206,57 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         }
     }
 
+    // Show the session recording notice, the user must accept it before using the server
+    function handleRecordingAcceptPage(req, res, domain, user) {
+        const acceptance = obj.getRecordingAcceptance(domain);
+        if (typeof req.session.recaccepttoken != 'string') { req.session.recaccepttoken = obj.crypto.randomBytes(24).toString('hex'); }
+        const extras = (req.query.key != null) ? ('?key=' + encodeURIComponent(req.query.key)) : '';
+        res.set({ 'Cache-Control': 'no-store' });
+        render(req, res, getRenderPage('recordingaccept', req, domain), getRenderArgs({
+            acceptText: encodeURIComponent(acceptance.text).replace(/'/g, '%27'),
+            acceptHash: acceptance.hash,
+            acceptToken: req.session.recaccepttoken,
+            acceptUrl: encodeURIComponent(domain.url + 'recordingaccept' + extras).replace(/'/g, '%27'),
+            userName: encodeURIComponent(user.name).replace(/'/g, '%27')
+        }, req, domain));
+    }
+
+    // Handle the answer to the session recording notice
+    function handleRecordingAcceptRequest(req, res) {
+        const domain = checkUserIpAddress(req, res);
+        if (domain == null) { return; }
+        if ((domain.loginkey != null) && (domain.loginkey.indexOf(req.query.key) == -1)) { res.sendStatus(404); return; } // Check 3FA URL key
+        res.set({ 'Cache-Control': 'no-store' });
+        const extras = (req.query.key != null) ? ('?key=' + encodeURIComponent(req.query.key)) : '';
+        const user = (req.session && (typeof req.session.userid == 'string') && (req.session.userid.split('/')[1] == domain.id)) ? obj.users[req.session.userid] : null;
+        const acceptance = obj.getRecordingAcceptance(domain);
+        if ((user == null) || (acceptance == null) || (req.body == null)) { res.redirect(domain.url + extras); return; }
+
+        // Anything but an explicit acceptance logs the user out
+        if (req.body.action !== 'accept') {
+            parent.debug('web', 'handleRecordingAcceptRequest: declined by ' + user.name);
+            res.redirect(domain.url + 'logout' + ((extras == '') ? '' : extras));
+            return;
+        }
+
+        // The answer must come from the page we served and for the text that is currently configured
+        if ((typeof req.session.recaccepttoken != 'string') || (req.body.token !== req.session.recaccepttoken) || (req.body.hash !== acceptance.hash)) { res.redirect(domain.url + extras); return; }
+        delete req.session.recaccepttoken;
+
+        if (obj.userNeedsRecordingAcceptance(user)) {
+            // Record the acceptance on the user account and in the event log
+            user.recaccept = { time: Date.now(), hash: acceptance.hash };
+            obj.db.SetUser(user);
+            const targets = ['*', 'server-users', user._id];
+            if (user.groups) { for (var i in user.groups) { targets.push('server-users:' + i); } }
+            var event = { etype: 'user', userid: user._id, username: user.name, account: obj.CloneSafeUser(user), action: 'accountchange', msg: 'Accepted the session recording notice from ' + req.clientIp, domain: domain.id };
+            if (obj.db.changeStream) { event.noact = 1; } // If DB change stream is active, don't use this event to change the user. Another event will come.
+            parent.DispatchEvent(targets, obj, event);
+            parent.debug('web', 'handleRecordingAcceptRequest: accepted by ' + user.name);
+        }
+        res.redirect(domain.url + extras);
+    }
+
     function handleRootRequestEx(req, res, domain, direct) {
         var nologout = false, user = null;
         res.set({ 'Cache-Control': 'no-store' });
@@ -3338,6 +3389,9 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 res.redirect(domain.url);
                 return;
             }
+
+            // If session recording acceptance is required and this user has not accepted yet, show the notice instead of the application
+            if (obj.userNeedsRecordingAcceptance(user)) { handleRecordingAcceptPage(req, res, domain, user); return; }
 
             // If the request has a "meshmessengerid", redirect to MeshMessenger
             // This situation happens when you get a push notification for a chat session, but are not logged in.
@@ -7611,6 +7665,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 obj.app.post(url + 'login', obj.bodyParser.urlencoded({ extended: false }), handleRootPostRequest);
                 obj.app.post(url + 'tokenlogin', obj.bodyParser.urlencoded({ extended: false }), handleLoginRequest);
                 obj.app.get(url + 'logout', handleLogoutRequest);
+                obj.app.post(url + 'recordingaccept', obj.bodyParser.urlencoded({ extended: false }), handleRecordingAcceptRequest);
                 obj.app.get(url + 'MeshServerRootCert.cer', handleRootCertRequest);
                 obj.app.get(url + 'manifest.json', handleManifestRequest);
                 obj.app.post(url + 'changepassword', obj.bodyParser.urlencoded({ extended: false }), handlePasswordChangeRequest);
@@ -9166,7 +9221,21 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
     // This is a type of server authentication where the client will open the socket regardless of the TLS certificate and request that the server
     // sign a client nonce with the server agent cert and return the response. Only after that will the client send the client authentication username
     // and password or authentication cookie.
+    // Wrap a websocket authentication callback: an authenticated user that has not accepted the session recording notice is refused.
+    // Callbacks are called as func(ws, req, domain, user, ...), sessions without a user (guest sharing, no authentication) are not affected.
+    function requireRecordingAcceptance(func) {
+        return function (ws, req, domain, user) {
+            if ((user != null) && obj.userNeedsRecordingAcceptance(user)) {
+                parent.debug('web', 'WSERROR: Session recording notice not accepted.');
+                try { ws.send(JSON.stringify({ action: 'close', cause: 'noauth', msg: 'recordingacceptance-1' })); ws.close(); } catch (e) { }
+                return;
+            }
+            func.apply(this, arguments);
+        };
+    }
+
     function PerformWSSessionInnerAuth(ws, req, domain, func) {
+        func = requireRecordingAcceptance(func);
         // When data is received from the web socket
         ws.on('message', function (data) {
             var command;
@@ -9357,6 +9426,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
 
     // Authenticates a session and forwards. Device share guest cookies are ignored unless allowShareGuest is true.
     function PerformWSSessionAuth(ws, req, noAuthOk, func, allowShareGuest) {
+        func = requireRecordingAcceptance(func);
         // Check if the session expired
         if ((req.session != null) && (typeof req.session.expire == 'number') && (req.session.expire <= Date.now())) {
             parent.debug('web', 'WSERROR: Session expired.'); try { ws.send(JSON.stringify({ action: 'close', cause: 'expired', msg: 'expired-1' })); ws.close(); } catch (e) { } return;
@@ -9903,8 +9973,38 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
 
     /* Access Control Functions */
 
+    // Session recording acceptance: when "sessionRecording.requireUserAcceptance" is set in a domain, each user must accept
+    // a notice before using the server. Returns null if not required, otherwise the notice text and its hash.
+    obj.getRecordingAcceptance = function (domain) {
+        if ((domain == null) || (typeof domain.sessionrecording != 'object') || (domain.sessionrecording.requireuseracceptance !== true)) { return null; }
+        if (domain.sessionrecordingacceptance == null) {
+            var text = '';
+            if (typeof domain.sessionrecording.acceptancetext == 'string') {
+                text = domain.sessionrecording.acceptancetext;
+                // If this is the name of a text file in the data folder, use the content of that file
+                if (text.toLowerCase().endsWith('.txt') && (obj.common.IsFilenameValid(text) === true)) {
+                    try { text = obj.fs.readFileSync(obj.path.join(obj.parent.datapath, text)).toString('utf8'); } catch (ex) { text = ''; parent.addServerWarning('Unable to read the session recording acceptance text file, using the default text.', false); }
+                }
+            }
+            text = text.trim();
+            if (text.length > 16384) { text = text.substring(0, 16384); }
+            // An empty text means the built-in notice is displayed, the hash changes when the text changes so users are asked again.
+            domain.sessionrecordingacceptance = { text: text, hash: obj.crypto.createHash('sha256').update('recordingacceptance:' + text).digest('hex') };
+        }
+        return domain.sessionrecordingacceptance;
+    }
+
+    // Return true if this user must accept the session recording notice before being allowed to use the server
+    obj.userNeedsRecordingAcceptance = function (user) {
+        if ((user == null) || (typeof user != 'object') || (typeof user.domain != 'string')) { return false; }
+        const acceptance = obj.getRecordingAcceptance(parent.config.domains[user.domain]);
+        if (acceptance == null) { return false; }
+        return ((typeof user.recaccept != 'object') || (user.recaccept == null) || (user.recaccept.hash !== acceptance.hash));
+    }
+
     // Remove user rights
     function removeUserRights(rights, user) {
+        if (obj.userNeedsRecordingAcceptance(user)) return 0; // No rights on any device until the session recording notice is accepted
         if (user.removeRights == null) return rights;
         var add = 0, substract = 0;
         if ((user.removeRights & 0x00000008) != 0) { substract += 0x00000008; } // No Remote Control

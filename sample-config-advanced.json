@@ -513,6 +513,8 @@
         "_index": true,
         "_maxRecordings": 10,
         "_maxRecordingDays": 15,
+        "_requireUserAcceptance": true,
+        "_acceptanceText": "Sessions on this server are recorded. By continuing you accept the recording of your activity.",
         "_maxRecordingSizeMegabytes": 3,
         "__protocols__": "Is an array: 1 = Terminal, 2 = Desktop, 5 = Files, 100 = Intel AMT WSMAN, 101 = Intel AMT Redirection, 200 = Messenger",
         "protocols": [ 1, 2, 101 ]
