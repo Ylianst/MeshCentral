@@ -2666,6 +2666,8 @@ function serverConnect() {
                         console.log('Authentication token required, use --token [number].');
                     } else if (data.msg == 'nokey') {
                         console.log('URL key is invalid or missing, please specify ?key=xxx in url');
+                    } else if (data.msg == 'recordingacceptance-1') {
+                        console.log('Session recording notice not accepted, login to the web site with this account and accept it first.');
                     } else {
                         if ((args.loginkeyfile != null) || (args.loginkey != null)) {
                             console.log('Invalid login, check the login key and that this computer has the correct time.');

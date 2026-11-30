@@ -21377,6 +21377,35 @@
       ]
     },
     {
+      "bs": "Odbij i odjavi se",
+      "ca": "Rebutja i tanca la sessió",
+      "cs": "Odmítnout a odhlásit se",
+      "da": "Afvis og log ud",
+      "de": "Ablehnen und abmelden",
+      "en": "Decline and logout",
+      "es": "Rechazar y cerrar sesión",
+      "fi": "Hylkää ja kirjaudu ulos",
+      "fr": "Refuser et se déconnecter",
+      "hi": "अस्वीकार करें और लॉगआउट करें",
+      "hu": "Elutasítás és kijelentkezés",
+      "it": "Rifiuto ed esco",
+      "ja": "拒否してログアウト",
+      "ko": "거부하고 로그아웃",
+      "nl": "Weigeren en uitloggen",
+      "pl": "Odrzuć i wyloguj",
+      "pt": "Recusar e terminar sessão",
+      "pt-br": "Recusar e sair",
+      "ru": "Отклонить и выйти",
+      "sv": "Avböj och logga ut",
+      "tr": "Reddet ve oturumu kapat",
+      "uk": "Відхилити та вийти",
+      "zh-chs": "拒绝并注销",
+      "zh-cht": "拒絕並登出",
+      "xloc": [
+        "recordingaccept.handlebars->centralTable->1->0->1->5->acceptForm->7"
+      ]
+    },
+    {
       "ar": "فك التشفير قيد التقدم",
       "bs": "Dešifrovanje u toku",
       "cs": "Probíhá dešifrování",
@@ -37727,6 +37756,35 @@
       "xloc": [
         "default.handlebars->121->1411",
         "default3.handlebars->123->1418"
+      ]
+    },
+    {
+      "bs": "Prihvatam",
+      "ca": "Accepto",
+      "cs": "Souhlasím",
+      "da": "Jeg accepterer",
+      "de": "Ich stimme zu",
+      "en": "I accept",
+      "es": "Acepto",
+      "fi": "Hyväksyn",
+      "fr": "J'accepte",
+      "hi": "मैं स्वीकार करता/करती हूँ",
+      "hu": "Elfogadom",
+      "it": "Accetto",
+      "ja": "同意する",
+      "ko": "동의합니다",
+      "nl": "Ik accepteer",
+      "pl": "Akceptuję",
+      "pt": "Aceito",
+      "pt-br": "Aceito",
+      "ru": "Принимаю",
+      "sv": "Jag godkänner",
+      "tr": "Kabul ediyorum",
+      "uk": "Приймаю",
+      "zh-chs": "我接受",
+      "zh-cht": "我接受",
+      "xloc": [
+        "recordingaccept.handlebars->centralTable->1->0->1->5->acceptForm->5"
       ]
     },
     {
@@ -73618,6 +73676,36 @@
       ]
     },
     {
+      "bs": "Snimanje sesije",
+      "ca": "Enregistrament de la sessió",
+      "cs": "Nahrávání relace",
+      "da": "Sessionsoptagelse",
+      "de": "Sitzungsaufzeichnung",
+      "en": "Session Recording",
+      "es": "Grabación de sesiones",
+      "fi": "Istunnon tallennus",
+      "fr": "Enregistrement des sessions",
+      "hi": "सत्र रिकॉर्डिंग",
+      "hu": "Munkamenet rögzítése",
+      "it": "Registrazione delle sessioni",
+      "ja": "セッションの録画",
+      "ko": "세션 녹화",
+      "nl": "Sessie-opname",
+      "pl": "Nagrywanie sesji",
+      "pt": "Gravação de sessões",
+      "pt-br": "Gravação de sessões",
+      "ru": "Запись сеансов",
+      "sv": "Sessionsinspelning",
+      "tr": "Oturum Kaydı",
+      "uk": "Запис сеансів",
+      "zh-chs": "会话录制",
+      "zh-cht": "工作階段錄製",
+      "xloc": [
+        "recordingaccept.handlebars->13->1",
+        "recordingaccept.handlebars->centralTable->1->0->1->mainTitle"
+      ]
+    },
+    {
       "bs": "Sesija je istekla",
       "ca": "Sessió expirada",
       "cs": "Relace vypršela",
@@ -73841,6 +73929,35 @@
         "default.handlebars->container->column_l->p1->devListToolbarSpan->1->0->devListToolbar->DevFilterSelect->7",
         "default3.handlebars->123->510",
         "default3.handlebars->container->column_l->p1->devListToolbarSpan->devListToolbar->DevFilterSelect->7"
+      ]
+    },
+    {
+      "bs": "Sesije na ovom serveru se snimaju. Nastavkom prihvatate snimanje svoje aktivnosti.",
+      "ca": "Les sessions en aquest servidor s'enregistren. Si continueu, accepteu l'enregistrament de la vostra activitat.",
+      "cs": "Relace na tomto serveru se nahrávají. Pokračováním souhlasíte s nahráváním své činnosti.",
+      "da": "Sessioner på denne server optages. Ved at fortsætte accepterer du, at din aktivitet optages.",
+      "de": "Sitzungen auf diesem Server werden aufgezeichnet. Wenn Sie fortfahren, stimmen Sie der Aufzeichnung Ihrer Aktivitäten zu.",
+      "en": "Sessions on this server are recorded. By continuing you accept the recording of your activity.",
+      "es": "Las sesiones en este servidor se graban. Al continuar, acepta la grabación de su actividad.",
+      "fi": "Tämän palvelimen istunnot tallennetaan. Jatkamalla hyväksyt toimintasi tallentamisen.",
+      "fr": "Les sessions sur ce serveur sont enregistrées. En continuant, vous acceptez l'enregistrement de votre activité.",
+      "hi": "इस सर्वर पर सत्र रिकॉर्ड किए जाते हैं। जारी रखकर आप अपनी गतिविधि की रिकॉर्डिंग स्वीकार करते हैं।",
+      "hu": "A kiszolgálón a munkamenetek rögzítésre kerülnek. A folytatással elfogadja tevékenysége rögzítését.",
+      "it": "Le sessioni su questo server vengono registrate. Proseguendo accetti la registrazione della tua attività.",
+      "ja": "このサーバー上のセッションは録画されます。続行すると、操作内容の録画に同意したことになります。",
+      "ko": "이 서버의 세션은 녹화됩니다. 계속하면 활동 녹화에 동의하는 것입니다.",
+      "nl": "Sessies op deze server worden opgenomen. Door verder te gaan accepteert u de opname van uw activiteit.",
+      "pl": "Sesje na tym serwerze są nagrywane. Kontynuując, akceptujesz nagrywanie swojej aktywności.",
+      "pt": "As sessões neste servidor são gravadas. Ao continuar, aceita a gravação da sua atividade.",
+      "pt-br": "As sessões neste servidor são gravadas. Ao continuar, você aceita a gravação da sua atividade.",
+      "ru": "Сеансы на этом сервере записываются. Продолжая, вы соглашаетесь на запись своих действий.",
+      "sv": "Sessioner på den här servern spelas in. Genom att fortsätta godkänner du att din aktivitet spelas in.",
+      "tr": "Bu sunucudaki oturumlar kaydedilir. Devam ederek etkinliğinizin kaydedilmesini kabul etmiş olursunuz.",
+      "uk": "Сеанси на цьому сервері записуються. Продовжуючи, ви погоджуєтеся на запис своїх дій.",
+      "zh-chs": "此服务器上的会话会被录制。继续即表示您接受对您的操作进行录制。",
+      "zh-cht": "此伺服器上的工作階段會被錄製。繼續即表示您接受對您的操作進行錄製。",
+      "xloc": [
+        "recordingaccept.handlebars->centralTable->1->0->1->5->defaultText"
       ]
     },
     {
@@ -80355,7 +80472,8 @@
         "login.handlebars->container->footer->3->termsLinkFooter",
         "login2.handlebars->centralTable->1->6->1->1->flink->1",
         "message.handlebars->container->page_content->footer->1->1->0->3->1",
-        "message2.handlebars->centralTable->1->2->1->1->flink->1"
+        "message2.handlebars->centralTable->1->2->1->1->flink->1",
+        "recordingaccept.handlebars->centralTable->1->2->1->1->flink->1"
       ]
     },
     {
@@ -90093,7 +90211,8 @@
       "zh-cht": "歡迎{0}。",
       "xloc": [
         "default.handlebars->121->67",
-        "terms.handlebars->9->1"
+        "terms.handlebars->9->1",
+        "recordingaccept.handlebars->13->2"
       ]
     },
     {
@@ -91813,6 +91932,35 @@
       "zh-cht": "您可以使用以下命令從命令行運行文本版本",
       "xloc": [
         "agent-translations.json"
+      ]
+    },
+    {
+      "bs": "Ne možete pristupiti nijednom uređaju dok ne prihvatite.",
+      "ca": "No podeu accedir a cap dispositiu fins que no accepteu.",
+      "cs": "Dokud nepřijmete, nemáte přístup k žádnému zařízení.",
+      "da": "Du kan ikke få adgang til nogen enhed, før du accepterer.",
+      "de": "Sie können auf kein Gerät zugreifen, bis Sie zustimmen.",
+      "en": "You can't access any device until you accept.",
+      "es": "No puede acceder a ningún dispositivo hasta que acepte.",
+      "fi": "Et voi käyttää mitään laitetta ennen kuin hyväksyt.",
+      "fr": "Vous ne pouvez accéder à aucun appareil tant que vous n'avez pas accepté.",
+      "hi": "जब तक आप स्वीकार नहीं करते, आप किसी भी डिवाइस तक नहीं पहुँच सकते।",
+      "hu": "Amíg nem fogadja el, egyetlen eszközhöz sem férhet hozzá.",
+      "it": "Finché non accetti non puoi accedere a nessun dispositivo.",
+      "ja": "同意するまで、どのデバイスにもアクセスできません。",
+      "ko": "동의하기 전에는 어떤 장치에도 액세스할 수 없습니다.",
+      "nl": "U hebt geen toegang tot apparaten totdat u accepteert.",
+      "pl": "Dopóki nie zaakceptujesz, nie masz dostępu do żadnego urządzenia.",
+      "pt": "Não pode aceder a nenhum dispositivo até aceitar.",
+      "pt-br": "Você não pode acessar nenhum dispositivo até aceitar.",
+      "ru": "Вы не сможете получить доступ ни к одному устройству, пока не примете условия.",
+      "sv": "Du kan inte komma åt någon enhet förrän du godkänner.",
+      "tr": "Kabul edene kadar hiçbir cihaza erişemezsiniz.",
+      "uk": "Ви не зможете отримати доступ до жодного пристрою, доки не приймете умови.",
+      "zh-chs": "在您接受之前，无法访问任何设备。",
+      "zh-cht": "在您接受之前，無法存取任何裝置。",
+      "xloc": [
+        "recordingaccept.handlebars->centralTable->1->0->1->5->5"
       ]
     },
     {

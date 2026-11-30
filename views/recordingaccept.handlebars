@@ -1,0 +1,73 @@
+﻿<!DOCTYPE html>
+<html lang="en" dir="ltr" xmlns="http://www.w3.org/1999/xhtml">
+<head>
+    <meta http-equiv=X-UA-Compatible content="IE=edge" />
+    <meta content="text/html;charset=utf-8" http-equiv=Content-Type />
+    <meta name=viewport content="user-scalable=1.0,initial-scale=1.0,minimum-scale=1.0,maximum-scale=1.0" />
+    <meta name=apple-mobile-web-app-capable content=yes />
+    <meta name=format-detection content="telephone=no" />
+    <meta name="robots" content="noindex,nofollow">
+    <link type=text/css href="/styles/style.css" media="screen" rel="stylesheet" title="CSS" />
+    {{{customCSSTags}}}
+    <link rel="apple-touch-icon" href="/favicon-303x303.png" />
+    <script type="text/javascript" src="scripts/common-0.0.1{{min}}.js"></script>
+    {{{customJSTags}}}
+    <title id="topTitle">{{{title1}}}</title>
+    <style>
+        body {
+            background-color: cadetblue;
+            background: linear-gradient(to bottom right, #369, #036);
+            min-height: 100%;
+        }
+
+        a:link { color: #c8c8c8; }
+        a:visited { color: #c8c8c8; }
+        a:hover { color: #c8c8c8; }
+        a:active { color: #c8c8c8; }
+    </style>
+</head>
+<body>
+    <img style="position:fixed;left:0;bottom:0;z-index:-1;height:60%;opacity:0.1" src="../../images/login/back.png" />
+    <table id="centralTable" class="container" style="height:100%;z-index:1">
+        <tr>
+            <td style="width:100%;text-align:center;color:#c8c8c8;font-size:larger">
+                <h1 id="mainTitle">Session Recording</h1>
+                <p id="welcomeText" style="display:none"></p>
+                <div style="max-width:800px;margin:0 auto;padding:0 12px">
+                    <div id="defaultText" style="color:white">Sessions on this server are recorded. By continuing you accept the recording of your activity.</div>
+                    <div id="customText" style="display:none;color:white;text-align:left;white-space:pre-wrap;overflow-wrap:break-word"></div>
+                    <p>You can't access any device until you accept.</p>
+                    <form id="acceptForm" method="post" style="margin-top:20px">
+                        <input type="hidden" name="token" value="{{{acceptToken}}}" />
+                        <input type="hidden" name="hash" value="{{{acceptHash}}}" />
+                        <button type="submit" name="accept" style="font-size:larger;padding:6px 24px;margin:4px">I accept</button>
+                        <button type="submit" name="decline" style="font-size:larger;padding:6px 24px;margin:4px">Decline and logout</button>
+                    </form>
+                </div>
+            </td>
+        </tr>
+        <tr style="height:20px">
+            <td>
+                <div>
+                    <div id="flink" style="margin-left:4px">{{{footer}}}</div>
+                    <div id="flink" style="float:right;margin-right:4px">{{{rootCertLink}}}&nbsp;<a href=../../terms>Terms &amp; Privacy</a></div>
+                </div>
+            </td>
+        </tr>
+    </table>
+    <script>
+        var random = '{{{randomlength}}}' // Random length string for BREACH mitigation
+        var acceptText = decodeURIComponent('{{{acceptText}}}');
+        var userName = decodeURIComponent('{{{userName}}}');
+
+        QH('topTitle', Q('topTitle').innerText + ' - ' + "Session Recording");
+        Q('acceptForm').action = decodeURIComponent('{{{acceptUrl}}}');
+
+        // Display the notice set by the administrator as plain text, or keep the default one
+        if (acceptText != '') { Q('customText').textContent = acceptText; QV('customText', true); QV('defaultText', false); }
+        if (userName != '') { Q('welcomeText').textContent = format("Welcome {0}.", userName); QV('welcomeText', true); }
+
+        function format(format) { var args = Array.prototype.slice.call(arguments, 1); return format.replace(/{(\d+)}/g, function (match, number) { return typeof args[number] != 'undefined' ? args[number] : match; }); };
+    </script>
+</body>
+</html>
