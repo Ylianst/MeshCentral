@@ -3248,7 +3248,7 @@
               "requireUserAcceptance": {
                 "type": "boolean",
                 "default": false,
-                "description": "When enabled, each user must accept a session recording notice after login. Until the notice is accepted the user can't access any device, including from MeshCtrl, MeshRouter and login tokens. The acceptance is stored on the user account and in the event log."
+                "description": "When enabled, users whose sessions can be recorded must accept a session recording notice after login. Until the notice is accepted the user can't access any device, including from MeshCtrl, MeshRouter and login tokens. The acceptance is stored on the user account and in the event log. When recording is limited with onlySelectedUsers, onlySelectedUserGroups or onlySelectedDeviceGroups, only the users that are selected, members of a selected user group or with access to a selected device group are asked."
               },
               "acceptanceExemptUsers": {
                 "type": "array",

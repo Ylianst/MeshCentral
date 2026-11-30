@@ -10003,13 +10003,48 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         return domain.sessionrecordingacceptance;
     }
 
+    // Return true if sessions of this user can be recorded. This follows the rules used when a session starts: when recording
+    // is limited to selected users, user groups or device groups, only users that can fall under one of these are concerned.
+    obj.userCanBeRecorded = function (domain, user) {
+        const rec = domain.sessionrecording;
+        if (rec === true) { return true; }
+        if ((rec == null) || (typeof rec != 'object')) { return false; }
+        if ((rec.onlyselectedusers !== true) && (rec.onlyselectedusergroups !== true) && (rec.onlyselecteddevicegroups !== true)) { return true; } // Everyone is recorded
+        if ((rec.onlyselectedusers === true) && (typeof user.flags == 'number') && ((user.flags & 2) != 0)) { return true; } // This user is recorded
+        const links = (user.links != null) ? user.links : {};
+        var i, j, ugrp;
+        if (rec.onlyselectedusergroups === true) {
+            // Member of a user group that is recorded
+            for (i in links) { if (i.startsWith('ugrp/')) { ugrp = obj.userGroups[i]; if ((ugrp != null) && (typeof ugrp.flags == 'number') && ((ugrp.flags & 2) != 0)) { return true; } } }
+        }
+        if (rec.onlyselecteddevicegroups === true) {
+            // Access to a device group that is recorded, directly or thru a user group
+            const recorded = function (meshid) { const mesh = obj.meshes[meshid]; return ((mesh != null) && (mesh.deleted == null) && (typeof mesh.flags == 'number') && ((mesh.flags & 4) != 0)); }
+            var deviceLinks = false;
+            for (i in links) {
+                if (i.startsWith('mesh/')) { if (recorded(i)) { return true; } }
+                else if (i.startsWith('node/')) { deviceLinks = true; }
+                else if (i.startsWith('ugrp/')) {
+                    ugrp = obj.userGroups[i];
+                    if ((ugrp != null) && (ugrp.links != null)) { for (j in ugrp.links) { if (j.startsWith('mesh/')) { if (recorded(j)) { return true; } } else if (j.startsWith('node/')) { deviceLinks = true; } } }
+                }
+            }
+            // Users with access to individual devices or to all device groups are concerned as soon as one device group of the domain is recorded
+            const manageAll = ((user.siteadmin == 0xFFFFFFFF) && Array.isArray(parent.config.settings.managealldevicegroups) && ((parent.config.settings.managealldevicegroups.indexOf(user._id) >= 0) || Object.keys(links).some(function (key) { return parent.config.settings.managealldevicegroups.indexOf(key) >= 0; })));
+            if (deviceLinks || manageAll) { for (i in obj.meshes) { if (i.startsWith('mesh/' + domain.id + '/') && recorded(i)) { return true; } } }
+        }
+        return false;
+    }
+
     // Return true if this user must accept the session recording notice before being allowed to use the server
     obj.userNeedsRecordingAcceptance = function (user) {
         if ((user == null) || (typeof user != 'object') || (typeof user.domain != 'string')) { return false; }
-        const acceptance = obj.getRecordingAcceptance(parent.config.domains[user.domain]);
+        const domain = parent.config.domains[user.domain];
+        const acceptance = obj.getRecordingAcceptance(domain);
         if (acceptance == null) { return false; }
         if ((typeof user._id == 'string') && (acceptance.exempt[user._id.toLowerCase()] === 1)) { return false; } // Exempt user
-        return ((typeof user.recaccept != 'object') || (user.recaccept == null) || (user.recaccept.hash !== acceptance.hash));
+        if ((typeof user.recaccept == 'object') && (user.recaccept != null) && (user.recaccept.hash === acceptance.hash)) { return false; } // Already accepted
+        return obj.userCanBeRecorded(domain, user); // Only users whose sessions can be recorded are asked
     }
 
     // Remove user rights
