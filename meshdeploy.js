@@ -925,7 +925,7 @@ module.exports.CreateMeshDeploy = function (parent) {
                 break;
             }
             case 'cancelTarget': {
-                // Cancel one device of a running job, from the transfers tray
+                // Cancel one device of a running job
                 const job = getJob(); if (job == null) return;
                 const t = job.targets[command.idx];
                 if ((t == null) || (job.state != 'running')) { reply({ result: 'Device not found' }); return; }
