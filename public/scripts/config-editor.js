@@ -267,7 +267,7 @@ var ConfigEditor = (function () {
         }
         if (!isObj(original)) { original = {}; }
         config = clone(original);
-        if (section == null || section == 'review' || section == 'raw') { section = { kind: 'section', key: 'settings' }; }
+        if (section == null || typeof section == 'string') { section = { kind: 'section', key: 'settings' }; }
         render();
     }
 
@@ -461,6 +461,9 @@ var ConfigEditor = (function () {
         nav.appendChild(el('div', { cls: 'mce-navhead', text: 'File' }));
         nav.appendChild(navItem('Edit as JSON', 'raw', null, section == 'raw'));
         nav.appendChild(navItem('Review changes', 'review', null, section == 'review'));
+        nav.appendChild(navItem('Templates', 'templates', null, section == 'templates'));
+        nav.appendChild(el('div', { cls: 'mce-navitem', tabindex: '0', role: 'button', text: 'Load from a file...', title: 'Open a config.json from this computer in the editor. Nothing is saved until you press Save.', onclick: loadFromFile }));
+        nav.appendChild(el('div', { cls: 'mce-navitem', tabindex: '0', role: 'button', text: 'Download config.json', title: 'Save the configuration as it is in the editor, including changes not saved yet', onclick: downloadConfig }));
     }
 
     function addDomain() {
@@ -487,6 +490,7 @@ var ConfigEditor = (function () {
         if (config == null) return;
         if (section == 'raw') { renderRaw(serialize(config)); return; }
         if (section == 'review') { renderReview(main); return; }
+        if (section == 'templates') { renderTemplates(main); return; }
         var ctx = { filter: searchText, onlySet: onlySet, count: 0 };
         if (searchText) {
             // Search every section
@@ -670,6 +674,44 @@ var ConfigEditor = (function () {
         return plainField(s, path, name, types, ctx, null);
     }
 
+    // Secrets the administrator makes up, so the editor can fill in a random one. Passwords and keys given by another
+    // service (SMTP, OAuth, API keys...) are not listed, a random value would not work there.
+    var GENERATORS = [
+        { path: ['settings', 'sessionKey'], length: 48, warning: 'Changing the session key signs everyone out.' },
+        { path: ['settings', 'dbEncryptKey'], length: 48, warning: 'Changing this key on an existing NeDB database makes it unreadable. Only set it on a new server, or follow the MeshCentral guide for changing it.' },
+        { path: ['settings', 'dbRecordsEncryptKey'], length: 48, warning: 'Records already encrypted with the old key can no longer be read unless the old key is kept in dbRecordsDecryptKey.' },
+        { path: ['settings', 'localDiscovery', 'key'], length: 32, warning: 'Agents and tools using the old key can no longer find the server on the LAN.' },
+        { path: ['settings', 'autoBackup', 'zipPassword'], length: 32, warning: 'Backups already made keep the old password, save it somewhere first.' },
+        { path: ['domains', '*', 'loginKey'], length: 24, warning: 'Links with the old ?key= value stop working.' },
+        { path: ['domaindefaults', 'loginKey'], length: 24, warning: 'Links with the old ?key= value stop working.' },
+        { path: ['domains', '*', 'agentKey'], length: 24, warning: 'Agents installed with the old key can no longer connect until they are updated by hand.' },
+        { path: ['domaindefaults', 'agentKey'], length: 24, warning: 'Agents installed with the old key can no longer connect until they are updated by hand.' },
+        { path: ['domains', '*', 'newAccountsPass'], length: 16, warning: null },
+        { path: ['domaindefaults', 'newAccountsPass'], length: 16, warning: null }
+    ];
+
+    function generatorFor(path) {
+        for (var i = 0; i < GENERATORS.length; i++) {
+            var g = GENERATORS[i].path;
+            if (g.length != path.length) continue;
+            var match = true;
+            for (var j = 0; j < g.length && match; j++) { if (g[j] != '*' && g[j].toLowerCase() != String(path[j]).toLowerCase()) match = false; }
+            if (match) return GENERATORS[i];
+        }
+        return null;
+    }
+
+    // Random letters and digits from the browser's secure random generator, safe to put in a URL or JSON
+    function randomSecret(length) {
+        var chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789', out = '';
+        var buf = new Uint8Array(1);
+        while (out.length < length) {
+            window.crypto.getRandomValues(buf);
+            if (buf[0] < 248) { out += chars[buf[0] % 62]; } // 248 = 4 * 62, skip the rest so every character is equally likely
+        }
+        return out;
+    }
+
     function firstSentence(t) {
         var m = /^(.{0,140}?[.!?])(\s|$)/.exec(t);
         return m ? m[1] : (t.length > 140 ? (t.substring(0, 137) + '...') : t);
@@ -744,9 +786,15 @@ var ConfigEditor = (function () {
         var def = s['default'];
         switch (kind) {
             case 'bool': {
-                var effective = (value !== undefined) ? value : (def === true);
-                var cb = el('input', { type: 'checkbox', checked: effective === true, 'aria-label': name, onchange: function () { setValue(path, cb.checked); refreshField(cb); } });
-                return el('label', { cls: 'mce-check' }, [cb, ' ', el('span', { text: (value === undefined) ? ('Not set (' + (def === true ? 'on' : 'off') + ' by default)') : (cb.checked ? 'On' : 'Off') })]);
+                // Three states: not set (the default applies), explicitly on, explicitly off
+                var state = (value === true) ? 'on' : ((value === false) ? 'off' : 'unset');
+                var tri = el('div', { cls: 'mce-tri', role: 'radiogroup', 'aria-label': name });
+                [['unset', 'Default (' + ((def === true) ? 'on' : 'off') + ')', undefined], ['on', 'On', true], ['off', 'Off', false]].forEach(function (o) {
+                    var b = el('button', { type: 'button', cls: 'mce-tribtn' + ((state == o[0]) ? ' mce-on' : ''), role: 'radio', 'aria-checked': String(state == o[0]), text: o[1], title: (o[0] == 'unset') ? 'Leave this out of config.json so the default applies' : ('Set to ' + o[2] + ' in config.json') });
+                    b.addEventListener('click', function () { if (state == o[0]) return; setValue(path, o[2]); refreshField(b); });
+                    tri.appendChild(b);
+                });
+                return tri;
             }
             case 'enum': {
                 var sel = el('select', { cls: 'mce-input', 'aria-label': name });
@@ -766,9 +814,26 @@ var ConfigEditor = (function () {
                 var secret = /pass|secret|key$|token|auth$|apikey/i.test(name) && !/^(cert|.*file|.*path)$/i.test(name);
                 var inp = el('input', { cls: 'mce-input', type: secret ? 'password' : 'text', value: (value === undefined) ? '' : value, placeholder: (def != null && def !== '') ? String(def) : 'not set', 'aria-label': name, autocomplete: 'off', spellcheck: 'false' });
                 inp.addEventListener('input', function () { setValue(path, (inp.value === '') ? undefined : inp.value); markSet(inp, inp.value !== ''); });
-                if (!secret) return inp;
-                var show = el('button', { type: 'button', cls: 'mce-btn mce-small', text: 'Show', onclick: function () { inp.type = (inp.type == 'password') ? 'text' : 'password'; show.textContent = (inp.type == 'password') ? 'Show' : 'Hide'; } });
-                return el('div', { cls: 'mce-row' }, [inp, show]);
+                var gen = generatorFor(path);
+                if (!secret && !gen) return inp;
+                var row = el('div', { cls: 'mce-row' }, [inp]);
+                if (secret) {
+                    var show = el('button', { type: 'button', cls: 'mce-btn mce-small', text: 'Show', onclick: function () { inp.type = (inp.type == 'password') ? 'text' : 'password'; show.textContent = (inp.type == 'password') ? 'Show' : 'Hide'; } });
+                    row.appendChild(show);
+                }
+                if (gen) {
+                    row.appendChild(el('button', {
+                        type: 'button', cls: 'mce-btn mce-small', text: 'Generate', title: 'Fill in a new random value made in this browser',
+                        onclick: function () {
+                            if (inp.value !== '' && !confirm('Replace the current value with a new random one?' + (gen.warning ? ('\n\n' + gen.warning) : ''))) return;
+                            inp.value = randomSecret(gen.length);
+                            inp.type = 'text';
+                            if (show) { show.textContent = 'Hide'; }
+                            setValue(path, inp.value); markSet(inp, true);
+                        }
+                    }));
+                }
+                return row;
             }
             case 'number': {
                 var isInt = typesOf(s).indexOf('integer') >= 0 && typesOf(s).indexOf('number') < 0;
@@ -998,6 +1063,119 @@ var ConfigEditor = (function () {
         return [{ path: path, kind: 'changed', before: a, after: b }];
     }
 
+    //
+    // Download, load from a file, templates
+    //
+
+    function downloadConfig() {
+        if (section == 'raw' && !leaveRaw()) return;
+        var a = el('a', { href: URL.createObjectURL(new Blob([serialize(config)], { type: 'application/json' })), download: fileName });
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 10000);
+    }
+
+    function loadFromFile() {
+        if (section == 'raw' && !leaveRaw()) return;
+        var input = el('input', { type: 'file', accept: '.json,application/json', style: 'display:none' });
+        input.addEventListener('change', function () {
+            var file = input.files[0];
+            input.remove();
+            if (!file) return;
+            if (file.size > 4 * 1024 * 1024) { alert('That file is too large to be a config.json.'); return; }
+            var reader = new FileReader();
+            reader.onload = function () {
+                var parsed;
+                try { parsed = JSON.parse(String(reader.result).replace(/^\uFEFF/, '')); } catch (ex) { alert(file.name + ' is not valid JSON: ' + ex.message); return; }
+                if (!isObj(parsed)) { alert(file.name + ' is not a config.json, it must be a JSON object.'); return; }
+                if (!confirm('Replace everything in the editor with ' + file.name + '? The file on the server only changes when you press Save, and the review page shows the differences first.')) return;
+                config = parsed; invalid = {};
+                section = 'review';
+                render();
+                showNotice([el('span', { text: 'Loaded ' + file.name + '. The list below compares it with ' + fileName + ' on the server.' })]);
+            };
+            reader.readAsText(file);
+        });
+        document.body.appendChild(input);
+        input.click();
+    }
+
+    // Starting points for common setups. Applying one only fills in values that are not set yet, nothing is overwritten.
+    var TEMPLATES = [
+        {
+            title: "Public server with Let's Encrypt",
+            description: "A server reached from the internet on ports 443 and 80, with a free certificate from Let's Encrypt. Replace mesh.example.com and the email address, and set production to true once a test run works.",
+            values: [[['settings', 'cert'], 'mesh.example.com'], [['settings', 'port'], 443], [['settings', 'redirPort'], 80],
+                [['letsEncrypt', 'email'], 'admin@example.com'], [['letsEncrypt', 'names'], 'mesh.example.com'], [['letsEncrypt', 'production'], false]]
+        },
+        {
+            title: 'Behind a reverse proxy',
+            description: 'MeshCentral listens on 4430 without TLS and a proxy on the same machine (nginx, Caddy, Traefik...) handles HTTPS on 443. Set cert to the public name and trustedProxy to the address of the proxy.',
+            values: [[['settings', 'cert'], 'mesh.example.com'], [['settings', 'port'], 4430], [['settings', 'aliasPort'], 443], [['settings', 'redirPort'], 800], [['settings', 'redirAliasPort'], 80],
+                [['settings', 'tlsOffload'], '127.0.0.1'], [['settings', 'trustedProxy'], '127.0.0.1'], [['settings', 'agentPong'], 300]]
+        },
+        {
+            title: 'MongoDB database',
+            description: 'Store data in MongoDB instead of the built-in database. Existing data is not moved, see the MeshCentral guide for --dbexport and --dbimport.',
+            values: [[['settings', 'mongoDb'], 'mongodb://127.0.0.1:27017/meshcentral'], [['settings', 'mongoDbName'], 'meshcentral']]
+        },
+        {
+            title: 'Email with SMTP',
+            description: 'Lets the server send account verification, password reset and notification emails. Fill in your mail server, the account and its password (SMTP email section).',
+            values: [[['smtp', 'host'], 'smtp.example.com'], [['smtp', 'port'], 587], [['smtp', 'from'], 'meshcentral@example.com'], [['smtp', 'user'], 'meshcentral@example.com'], [['smtp', 'tls'], false]]
+        },
+        {
+            title: 'Daily backups',
+            description: 'A backup every 24 hours, kept for 10 days, in a ZIP file protected by a new random password. Keep that password somewhere safe, the backups cannot be opened without it.',
+            values: [[['settings', 'autoBackup', 'backupIntervalHours'], 24], [['settings', 'autoBackup', 'keepLastDaysBackup'], 10], [['settings', 'autoBackup', 'zipPassword'], function () { return randomSecret(32); }]]
+        },
+        {
+            title: 'Stricter sign-in for the default domain',
+            description: 'Only administrators can create accounts, and passwords must be at least 12 characters, not a common password and not one of the last 5 used.',
+            values: [[['domains', '', 'newAccounts'], false], [['domains', '', 'passwordRequirements', 'min'], 12],
+                [['domains', '', 'passwordRequirements', 'banCommonPasswords'], true], [['domains', '', 'passwordRequirements', 'oldPasswordBan'], 5]]
+        }
+    ];
+
+    function renderTemplates(main) {
+        main.appendChild(el('div', { cls: 'mce-sectiontitle', text: 'Templates' }));
+        main.appendChild(el('p', { cls: 'mce-muted', text: 'Starting points for common setups. A template only fills in values that are not set yet and never overwrites one. Check the result on the review page, the example names have to be replaced before saving.' }));
+        TEMPLATES.forEach(function (tpl) {
+            var list = el('ul', { cls: 'mce-tpllist' }, tpl.values.map(function (v) {
+                return el('li', null, [el('code', { text: pathText(v[0]) }), ': ', (typeof v[1] == 'function') ? 'a new random value' : JSON.stringify(v[1])]);
+            }));
+            main.appendChild(el('div', { cls: 'mce-tpl' }, [
+                el('div', { cls: 'mce-tplhead' }, [el('strong', { text: tpl.title }), button('Apply', function () { applyTemplate(tpl); }, 'mce-small mce-primary')]),
+                el('p', { cls: 'mce-muted', text: tpl.description }),
+                list
+            ]));
+        });
+    }
+
+    function applyTemplate(tpl) {
+        var added = [], kept = [];
+        tpl.values.forEach(function (v) {
+            if (hasAt(config, v[0])) { kept.push(pathText(v[0])); return; }
+            setAt(config, v[0], (typeof v[1] == 'function') ? v[1]() : v[1]);
+            added.push(pathText(v[0]));
+        });
+        section = 'review';
+        render();
+        var msg = [el('strong', { text: tpl.title + ': ' }), el('span', { text: added.length + ' value(s) added' + (added.length ? '' : ', everything was already set') + '.' })];
+        if (kept.length) { msg.push(el('span', { text: ' Already set, left as they were: ' + kept.join(', ') + '.' })); }
+        showNotice(msg);
+    }
+
+    function isSecretName(name) { return /pass|secret|token|apikey|key$/i.test(String(name)) && !/(file|path|size)$/i.test(String(name)); }
+
+    // Copy of a value with the secrets inside it hidden, for showing whole objects on the review page
+    function maskSecrets(v) {
+        if (Array.isArray(v)) return v.map(maskSecrets);
+        if (!isObj(v)) return v;
+        var out = {};
+        for (var k in v) { out[k] = (isSecretName(k) && (v[k] != null) && (typeof v[k] != 'object') && (typeof v[k] != 'boolean')) ? '••••' : maskSecrets(v[k]); }
+        return out;
+    }
+
     function renderReview(main) {
         main.appendChild(el('div', { cls: 'mce-sectiontitle', text: 'Review changes' }));
         var bad = Object.keys(invalid);
@@ -1009,8 +1187,8 @@ var ConfigEditor = (function () {
         if (changes.length == 0) { main.appendChild(el('p', { cls: 'mce-muted', text: 'No changes.' })); return; }
         var table = el('table', { cls: 'mce-diff' }, [el('tr', null, [el('th', { text: 'Setting' }), el('th', { text: 'Before' }), el('th', { text: 'After' })])]);
         changes.forEach(function (c) {
-            var secret = /pass|secret|token|key$/i.test(c.path[c.path.length - 1]);
-            var show = function (v) { return (v === undefined) ? '(not set)' : (secret ? '•••• (hidden)' : preview(v)); };
+            var secret = isSecretName(c.path[c.path.length - 1]);
+            var show = function (v) { return (v === undefined) ? '(not set)' : (secret ? '•••• (hidden)' : preview(maskSecrets(v))); };
             table.appendChild(el('tr', { cls: 'mce-' + c.kind }, [el('td', null, [el('code', { text: pathText(c.path) })]), el('td', { text: show(c.before) }), el('td', { text: show(c.after) })]));
         });
         main.appendChild(table);
@@ -1061,6 +1239,11 @@ var ConfigEditor = (function () {
         '.mce-bad{border-color:var(--mce-err) !important;outline:1px solid var(--mce-err)}',
         '.mce-row{display:flex;gap:6px;align-items:center}',
         '.mce-check{cursor:pointer;display:inline-flex;align-items:center;gap:4px;margin-right:14px}',
+        '.mce-tri{display:inline-flex;border:1px solid var(--mce-line);border-radius:4px;overflow:hidden}',
+        '.mce-tribtn{border:none;border-left:1px solid var(--mce-line);background:var(--mce-bg);color:var(--mce-fg);padding:4px 12px;cursor:pointer;font-size:13px}',
+        '.mce-tribtn:first-child{border-left:none}',
+        '.mce-tribtn.mce-on{background:var(--mce-accent);color:var(--mce-accentfg)}',
+        '.mce-tribtn:focus-visible{outline:2px solid var(--mce-accent);outline-offset:-2px}',
         '.mce-multi{display:flex;flex-wrap:wrap;gap:4px}',
         '.mce-typepick{width:220px !important;margin-bottom:6px}',
         '.mce-group{margin:6px 0;border:1px solid var(--mce-line);border-radius:6px}',
@@ -1086,6 +1269,9 @@ var ConfigEditor = (function () {
         '.mce-btn:disabled{opacity:.5;cursor:default}',
         '.mce-btn.mce-primary{background:var(--mce-accent);border-color:var(--mce-accent);color:var(--mce-accentfg)}',
         '.mce-btn.mce-small{padding:1px 8px;font-size:12px}',
+        '.mce-tpl{border:1px solid var(--mce-line);border-radius:6px;padding:10px 12px;margin:10px 0}',
+        '.mce-tplhead{display:flex;justify-content:space-between;align-items:center;gap:10px}',
+        '.mce-tpllist{margin:4px 0 0;padding-left:20px;font-size:12px;color:var(--mce-muted)}',
         '.mce-diff{border-collapse:collapse;width:100%;font-size:13px}',
         '.mce-diff th,.mce-diff td{border-bottom:1px solid var(--mce-line);padding:6px 8px;text-align:left;vertical-align:top;word-break:break-all}',
         '.mce-diff tr.mce-added td:last-child{color:#2e7d32}',
