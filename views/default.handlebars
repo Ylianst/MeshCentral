@@ -22263,8 +22263,8 @@
                     for (var userid in s) {
                         if ((typeof userid != 'string') || (userid.startsWith('user/') == false)) continue; // Skip "busy" and other non-user entries
                         if ((scope != 'all') && (userid != userinfo._id)) continue;
-                        if (users[userid] == null) { users[userid] = { labels: [], protocols: [] }; }
-                        if (users[userid].labels.indexOf(activeSessionsTypes[t]) == -1) { users[userid].labels.push(activeSessionsTypes[t]); }
+                        if (users[userid] == null) { users[userid] = { labels: [], kinds: [], protocols: [] }; }
+                        if (users[userid].labels.indexOf(activeSessionsTypes[t]) == -1) { users[userid].labels.push(activeSessionsTypes[t]); users[userid].kinds.push(((t == 'kvm') || (t == 'multidesk')) ? 'desktop' : t); } // kinds are not translated, used for the tag colors
                         if ((t != 'registry') && (users[userid].protocols.indexOf(t) == -1)) { users[userid].protocols.push(t); } // Registry sessions can't be ended remotely
                         found = true;
                     }
@@ -22297,30 +22297,30 @@
             x += '<img class=collapseImage src=images/c' + (collapsed ? '1' : '2') + '.png height=8 width=8 style=margin-left:2px;margin-right:2px;cursor:pointer onclick=toggleActiveSessionsPanel()></img>';
             x += '<span style=cursor:pointer onclick=toggleActiveSessionsPanel()>' + ((scope == 'all') ? "Active Sessions - All Users" : "My Active Sessions") + '</span></div>';
             if (collapsed == false) {
-                x += '<div style=padding:2px;padding-left:14px>';
+                x += '<div style=padding:0;padding-left:10px>';
                 if (list.length == 0) {
-                    x += '<div style=padding:4px><i>' + ((scope == 'all') ? "No devices have active sessions." : "You have no active sessions.") + '</i></div>';
+                    x += '<div style=padding:6px;opacity:.65><i>' + ((scope == 'all') ? "No devices have active sessions." : "You have no active sessions.") + '</i></div>';
                 } else {
-                    x += '<table style=width:100% cellpadding=0 cellspacing=0>';
+                    ensureActiveSessionsStyle();
+                    x += '<table class=aspTable cellpadding=0 cellspacing=0>';
+                    x += '<colgroup><col style=width:28px><col style=width:' + ((scope == 'all') ? '34%' : '42%') + '><col style=width:' + ((scope == 'all') ? '22%' : '26%') + '>' + ((scope == 'all') ? '<col style=width:18%>' : '') + '<col></colgroup>';
+                    x += '<tr class=aspHead><th></th><th>' + "Device" + '</th><th>' + "Group" + '</th>' + ((scope == 'all') ? ('<th>' + "User" + '</th>') : '') + '<th>' + "Sessions" + '</th></tr>';
                     for (var i in list) {
                         var node = list[i].node, mesh = meshes[node.meshid], fullRights = (GetNodeRights(node) == 0xFFFFFFFF);
                         for (var userid in list[i].users) {
-                            var u = list[i].users[userid], types = EscapeHtml(u.labels.join(', '));
+                            var u = list[i].users[userid], chips = '';
+                            for (var j in u.labels) { chips += '<span class="aspChip aspChip-' + u.kinds[j] + '">' + EscapeHtml(u.labels[j]) + '</span>'; }
                             // Users can end their own sessions, ending someone else's needs full rights on the device. The server and agent enforce the same rule.
                             var close = '';
                             if ((u.protocols.length > 0) && ((userid == userinfo._id) || fullRights)) {
-                                close = '<span tabindex=0 role=button style=cursor:pointer;padding:0 4px;font-weight:bold title="' + "Disconnect this session" + '" onclick=\'return confirmEndActiveSession(event,"' + encodeURIComponentEx(node._id) + '","' + encodeURIComponentEx(userid) + '")\' onkeypress="if (event.key==\'Enter\') { this.click(); }">&#x2715;</span>';
+                                close = '<span class=aspClose tabindex=0 role=button title="' + "Disconnect this session" + '" onclick=\'return confirmEndActiveSession(event,"' + encodeURIComponentEx(node._id) + '","' + encodeURIComponentEx(userid) + '")\' onkeypress="if (event.key==\'Enter\') { this.click(); }">&#x2715;</span>';
                             }
-                            x += '<tr style=cursor:pointer onclick=\'gotoDevice("' + node._id + '",10,null,event)\' title="' + "Go to device" + '">';
-                            x += '<td style=width:20px;padding:2px;text-align:center>' + close + '</td>';
-                            x += '<td style=width:20px;padding:2px><div class="j' + node.icon + '" style=width:16px;height:16px></div></td>';
-                            x += '<td style=width:30%;max-width:0;padding:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis><b>' + EscapeHtml(node.name) + '</b></td>';
-                            x += '<td style=width:20%;max-width:0;padding:2px;color:gray;white-space:nowrap;overflow:hidden;text-overflow:ellipsis>' + (mesh ? EscapeHtml(mesh.name) : ('<i>' + "Individual Devices" + '</i>')) + '</td>';
-                            if (scope == 'all') {
-                                x += '<td style=padding:2px><b>' + EscapeHtml(getUserName(userid)) + '</b>' + ((userid == userinfo._id) ? (' (' + "You" + ')') : '') + ': ' + types + '</td></tr>';
-                            } else {
-                                x += '<td style=padding:2px>' + types + '</td></tr>';
-                            }
+                            x += '<tr class=aspRow onclick=\'gotoDevice("' + node._id + '",10,null,event)\' title="' + "Go to device" + '">';
+                            x += '<td class=aspCloseCell>' + close + '</td>';
+                            x += '<td class=aspEllipsis><div class="j' + node.icon + ' aspIcon"></div><b>' + EscapeHtml(node.name) + '</b></td>';
+                            x += '<td class="aspEllipsis aspMuted">' + (mesh ? EscapeHtml(mesh.name) : ('<i>' + "Individual Devices" + '</i>')) + '</td>';
+                            if (scope == 'all') { x += '<td class=aspEllipsis>' + EscapeHtml(getUserName(userid)) + ((userid == userinfo._id) ? (' <span class=aspYou>' + "You" + '</span>') : '') + '</td>'; }
+                            x += '<td>' + chips + '</td></tr>';
                         }
                     }
                     x += '</table>';
@@ -22328,6 +22328,31 @@
                 x += '</div>';
             }
             panel.innerHTML = x;
+        }
+
+        // Styles of the active sessions panel. Colors are see-through so they work on light, dark and custom themes.
+        function ensureActiveSessionsStyle() {
+            if (Q('activeSessionsStyle') != null) return;
+            var st = document.createElement('style');
+            st.id = 'activeSessionsStyle';
+            st.textContent =
+                '.aspTable { width:100%; table-layout:fixed; border-collapse:collapse; font-size:13px; margin:2px 0 4px 0 }' +
+                '.aspTable td, .aspTable th { padding:5px 8px; vertical-align:middle; text-align:left !important }' +
+                '.aspHead th { font-size:11px; font-weight:normal; text-transform:uppercase; letter-spacing:.04em; opacity:.6; padding-top:2px; padding-bottom:3px }' +
+                '.aspRow { cursor:pointer; border-top:1px solid rgba(128,128,128,.2) }' +
+                '.aspRow:hover { background-color:rgba(128,128,128,.12) }' +
+                '.aspEllipsis { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }' +
+                '.aspMuted { opacity:.65 }' +
+                '.aspIcon { display:inline-block; width:16px; height:16px; vertical-align:middle; margin:-2px 8px 0 0 }' +
+                '.aspCloseCell { text-align:center !important; padding-left:4px !important; padding-right:0 !important }' +
+                '.aspClose { display:inline-block; width:18px; height:18px; line-height:18px; border-radius:50%; text-align:center; font-size:11px; font-weight:bold; opacity:.55; cursor:pointer }' +
+                '.aspClose:hover, .aspClose:focus { opacity:1; background-color:#d9534f; color:#fff; outline:none }' +
+                '.aspChip { display:inline-block; padding:1px 8px; margin:1px 4px 1px 0; border-radius:10px; font-size:11px; line-height:16px; white-space:nowrap; border:1px solid rgba(128,128,128,.45); background-color:rgba(128,128,128,.15) }' +
+                '.aspChip-desktop { border-color:rgba(59,130,246,.55); background-color:rgba(59,130,246,.18) }' +
+                '.aspChip-terminal { border-color:rgba(34,197,94,.55); background-color:rgba(34,197,94,.18) }' +
+                '.aspChip-files { border-color:rgba(245,158,11,.6); background-color:rgba(245,158,11,.18) }' +
+                '.aspYou { display:inline-block; padding:0 6px; margin-left:4px; border-radius:8px; font-size:10px; line-height:14px; vertical-align:1px; background-color:rgba(128,128,128,.25) }';
+            document.head.appendChild(st);
         }
 
         // Ask before ending all of a user's sessions on a device from the active sessions panel
