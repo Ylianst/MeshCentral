@@ -239,7 +239,7 @@ var MeshDeploy = (function () {
     function saveForm() {
         var f = state.form, x = load();
         x.winPath = f.winPath; x.linuxPath = f.linuxPath; x.createFolder = f.createFolder; x.overwrite = f.overwrite;
-        x.winType = f.winType; x.runAsUser = f.runAsUser; x.timeout = f.timeout; x.concurrency = f.concurrency; x.waitOffline = f.waitOffline;
+        x.winType = f.winType; x.runAsUser = f.runAsUser; x.timeout = f.timeout; x.concurrency = f.concurrency; x.waitOffline = f.waitOffline; x.transfers = f.transfers;
         x.winScript = f.winScript; x.linuxScript = f.linuxScript;
         save(x);
     }
@@ -285,6 +285,8 @@ var MeshDeploy = (function () {
             if (tg.posix.length) { grid.appendChild(el('label', { 'for': 'mdLinuxPath', text: 'Linux / macOS folder' })); grid.appendChild(input('mdLinuxPath', 'linuxPath', '/tmp/deploy')); }
             fileBody.appendChild(grid);
             fileBody.appendChild(el('div', { 'class': 'md-checks' }, [check('createFolder', 'Create the folder if missing'), check('overwrite', 'Overwrite existing files')]));
+            var big = 0; for (var i in f.files) { big += f.files[i].size; }
+            if (big > 104857600) { fileBody.appendChild(el('div', { 'class': 'md-hint', text: 'Large push: ' + f.transfers + ' device' + (f.transfers > 1 ? 's' : '') + ' download at the same time (Options). Lower this on slow links so the devices stay connected.' })); }
         }
         pane.appendChild(section('Files to push', true, fileBody, f.files.length ? (f.files.length + ' file' + (f.files.length > 1 ? 's' : '')) : null));
 
@@ -316,7 +318,8 @@ var MeshDeploy = (function () {
             el('label', { 'for': 'mdRunAs', text: 'Run as' }), select('mdRunAs', 'runAsUser', [[0, 'Agent (SYSTEM / root)'], [1, 'Logged in user, agent if none'], [2, 'Logged in user only']]),
             el('label', { 'for': 'mdOffline', text: 'Offline devices' }), select('mdOffline', 'waitOffline', [[0, 'Skip them'], [1, 'Run when online, up to 1 hour'], [4, 'Run when online, up to 4 hours'], [24, 'Run when online, up to 24 hours']]),
             el('label', { 'for': 'mdTimeout', text: 'Command timeout' }), select('mdTimeout', 'timeout', [[5, '5 minutes'], [15, '15 minutes'], [30, '30 minutes'], [60, '1 hour'], [120, '2 hours'], [240, '4 hours']]),
-            el('label', { 'for': 'mdConc', text: 'Devices at once' }), select('mdConc', 'concurrency', [[10, '10'], [25, '25'], [50, '50'], [100, '100'], [250, '250']])
+            el('label', { 'for': 'mdConc', text: 'Devices at once' }), select('mdConc', 'concurrency', [[10, '10'], [25, '25'], [50, '50'], [100, '100'], [250, '250']]),
+            el('label', { 'for': 'mdTransfers', text: 'Downloading at once' }), select('mdTransfers', 'transfers', [[1, '1 device'], [3, '3 devices'], [5, '5 devices'], [10, '10 devices'], [25, '25 devices']])
         ])]);
         var det = section('Options', false, opt, optSummary());
         pane.appendChild(det);
@@ -325,7 +328,7 @@ var MeshDeploy = (function () {
 
     function optSummary() {
         var f = state.form;
-        return ['Agent', 'User or agent', 'User only'][f.runAsUser] + ' · ' + (f.waitOffline ? ('wait ' + f.waitOffline + 'h for offline') : 'skip offline') + ' · ' + f.timeout + ' min timeout';
+        return ['Agent', 'User or agent', 'User only'][f.runAsUser] + ' · ' + (f.waitOffline ? ('wait ' + f.waitOffline + 'h for offline') : 'skip offline') + ' · ' + f.timeout + ' min timeout' + (f.files.length ? (' · ' + f.transfers + ' downloading at once') : '');
     }
 
     function section(title, open, body, note) {
@@ -439,7 +442,7 @@ var MeshDeploy = (function () {
         saveForm();
         var cmd = {
             op: 'create', nodeids: state.targets.all.map(function (n) { return n._id; }), name: (f.name || '').trim(),
-            runAsUser: f.runAsUser, timeout: f.timeout, concurrency: f.concurrency, waitOffline: f.waitOffline
+            runAsUser: f.runAsUser, timeout: f.timeout, concurrency: f.concurrency, waitOffline: f.waitOffline, transfers: f.transfers
         };
         if (state.targets.win.length && (f.winScript || '').trim() != '') { cmd.winScript = f.winScript; cmd.winType = f.winType; }
         if (state.targets.posix.length && (f.linuxScript || '').trim() != '') { cmd.linuxScript = f.linuxScript; }
@@ -682,7 +685,7 @@ var MeshDeploy = (function () {
         if (job.linuxScript != null) { f.linuxScript = job.linuxScript; }
         if (job.winPath) { f.winPath = job.winPath; }
         if (job.linuxPath) { f.linuxPath = job.linuxPath; }
-        f.runAsUser = job.runAsUser; f.timeout = job.timeout; f.concurrency = job.concurrency; f.waitOffline = job.waitOffline;
+        f.runAsUser = job.runAsUser; f.timeout = job.timeout; f.concurrency = job.concurrency; f.waitOffline = job.waitOffline; if (job.transfers) { f.transfers = job.transfers; }
         showTab('deploy');
         renderDeploy();
     }
@@ -735,7 +738,7 @@ var MeshDeploy = (function () {
                 winPath: saved.winPath || '', linuxPath: saved.linuxPath || '',
                 createFolder: (saved.createFolder !== false), overwrite: (saved.overwrite === true),
                 winType: (saved.winType === 1) ? 1 : 2, winScript: saved.winScript || '', linuxScript: saved.linuxScript || '',
-                runAsUser: saved.runAsUser || 0, timeout: saved.timeout || 15, concurrency: saved.concurrency || 50, waitOffline: saved.waitOffline || 0
+                runAsUser: saved.runAsUser || 0, timeout: saved.timeout || 15, concurrency: saved.concurrency || 50, waitOffline: saved.waitOffline || 0, transfers: saved.transfers || 5
             }
         };
         buildModal();
