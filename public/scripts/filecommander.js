@@ -705,6 +705,7 @@ var FileCommander = (function () {
         }
 
         var homeExtrasAsked = false, homeTreeAsked = false;
+        var connGen = 0; // Changes on every connect and disconnect, so work started on one device is not finished on another
         function refreshHomes() { panes.forEach(function (p) { if (p.type == 'home') { loadHome(p); } }); }
 
         function goHome(p) { var from = srcValue(p); setPaneType(p, 'home'); loadHome(p, from); }
@@ -1348,6 +1349,7 @@ var FileCommander = (function () {
 
         function onKey(p, ev) {
             if (modalEl) return;
+            if (root.offsetParent == null) { try { p.el.scroll.blur(); } catch (ex) { } return; } // Hidden: the keys are for the rest of the page
             var page = Math.max(1, Math.floor(p.el.scroll.clientHeight / 22) - 1), handled = true, k = ev.key;
             if (k == 'ArrowDown') { setCursor(p, p.cursor + 1, ev.shiftKey); }
             else if (k == 'ArrowUp') { setCursor(p, p.cursor - 1, ev.shiftKey); }
@@ -1437,10 +1439,12 @@ var FileCommander = (function () {
 
         // buttons: [[label, value, primary]], body: html. Resolves with the value of the button,
         // or { value, text } when an input is shown.
+        // input.keep: the dialog is not about the device and stays open when its connection ends.
+        // input.lost: the value the dialog answers with when the connection ends, null otherwise.
         function modal(title, body, buttons, input) {
             return new Promise(function (resolve) {
                 closeMenu();
-                if (modalEl) { modalEl.remove(); }
+                if (modalEl) { modalEl.fcDone(null); } // Answer the dialog this one replaces, so nothing waits for it forever
                 modalEl = h('div', 'fc-modal-bg');
                 var box = h('div', 'fc-modal');
                 box.append(h('div', 'fc-modal-title', esc(title)));
@@ -1454,7 +1458,7 @@ var FileCommander = (function () {
                     lab.append(extra);
                     content.append(lab);
                 }
-                if (input) {
+                if (input && (input.multiline || (input.value != null))) { // A text field only when asked for, keep and lost alone add none
                     inp = h(input.multiline ? 'textarea' : 'input', input.multiline ? 'fc-editor' : 'fc-input');
                     if (!input.multiline) { inp.type = 'text'; }
                     inp.spellcheck = false;
@@ -1471,7 +1475,11 @@ var FileCommander = (function () {
                 buttons.forEach(function (b) { var x = h('button', 'fc-btn' + (b[2] ? ' fc-primary' : '')); x.textContent = b[0]; x.onclick = function () { done(b[1]); }; bar.append(x); });
                 box.append(bar);
                 modalEl.append(box);
+                modalEl.fcDone = done;
+                modalEl.fcKeep = !!(input && input.keep);
+                modalEl.fcLost = (input && (input.lost != null)) ? input.lost : null;
                 modalEl.addEventListener('keydown', function (ev) {
+                    if (root.offsetParent == null) { try { document.activeElement.blur(); } catch (ex) { } return; } // Hidden: the keys are for the rest of the page
                     ev.stopPropagation();
                     if (ev.key == 'Escape') { ev.preventDefault(); done(null); }
                     else if ((ev.key == 'Enter') && !(input && input.multiline)) { ev.preventDefault(); var pr = buttons.filter(function (b) { return b[2]; })[0]; done(pr ? pr[1] : null); }
@@ -1624,30 +1632,42 @@ var FileCommander = (function () {
             if ((sel.length != 1) || (sel[0].kind != 'file') || busyCheck()) return;
             var row = sel[0];
             if ((row.size || 0) > maxEditSize) { alertBox('Edit', 'Only files smaller than ' + sizeStr(maxEditSize) + ' can be edited.'); return; }
+            // Where the file came from. It is saved there, and only while that connection lasts, whatever the pane shows by then.
+            var from = { type: p.type, segs: p.segs.slice(), ssegs: p.ssegs.slice(), gen: connGen, label: paneLabel(p), device: host.nodeName() };
             var bytes;
             try {
-                if (p.type == 'remote') {
+                if (from.type == 'remote') {
                     var sink = memorySink();
                     flash(p, 'Loading ' + row.name + '...', true);
-                    await rDownload(joinRemote(p.segs, row.name), row.size, sink);
+                    await rDownload(joinRemote(from.segs, row.name), row.size, sink);
                     bytes = new Uint8Array(await sink.blob().arrayBuffer());
-                } else if (p.type == 'server') {
-                    bytes = new Uint8Array(await (await sDownload(p.ssegs.concat([row.name]))).arrayBuffer());
+                } else if (from.type == 'server') {
+                    bytes = new Uint8Array(await (await sDownload(from.ssegs.concat([row.name]))).arrayBuffer());
                 } else {
                     bytes = new Uint8Array(await (await row.handle.getFile()).arrayBuffer());
                 }
             } catch (ex) { flash(p, ex.message); return; }
+            if ((from.type == 'remote') && (from.gen != connGen)) return; // Disconnected while loading
             var text = new TextDecoder('utf-8').decode(bytes);
             var crlf = (text.match(/\r\n/g) || []).length, lf = (text.match(/\n/g) || []).length - crlf;
             var readOnly = !canWrite(p); // Shown without Save in a read only server folder
-            var r = await modal((readOnly ? 'View - ' : 'Edit - ') + row.name, '<div class=fc-where>' + esc(paneLabel(p)) + (readOnly ? ' (read only)' : '') + '</div>', readOnly ? [['Close', null, true]] : [['Save', 'save', false], ['Close', null]], { multiline: true, value: text });
-            if (r.value != 'save') return;
+            var r = await modal((readOnly ? 'View - ' : 'Edit - ') + row.name, '<div class=fc-where>' + esc((from.type == 'remote') ? (from.device + ': ' + from.label) : from.label) + (readOnly ? ' (read only)' : '') + '</div>',
+                readOnly ? [['Close', null, true]] : [['Save', 'save', false], ['Close', null]], { multiline: true, value: text, keep: (from.type != 'remote'), lost: 'lost' });
             var out = r.text;
             if (crlf > lf) { out = out.replace(/\r?\n/g, '\r\n'); }
+            var changed = (r.text != text.replace(/\r\n?/g, '\n'));
+            if ((from.type == 'remote') && ((r.value == 'lost') || (from.gen != connGen) || !connected())) {
+                // The connection to the device ended with the file open: never save it to another device or folder
+                if (!readOnly && changed && ((await modal('Connection closed', 'The connection to <b>' + esc(from.device) + '</b> closed before <b>' + esc(row.name) + '</b> was saved. Download your changes to keep them?', [['Download changes', true, true], ['Discard', false]], { keep: true })) === true)) {
+                    if (typeof saveAs == 'function') { saveAs(new Blob([new TextEncoder().encode(out)]), row.name); }
+                }
+                return;
+            }
+            if (r.value != 'save') return;
             var blob = new Blob([new TextEncoder().encode(out)]);
             try {
-                if (p.type == 'remote') { await rUpload(rPath(p.segs), row.name, blob); }
-                else if (p.type == 'server') { await sUpload(p.ssegs, row.name, blob); await serverRefreshTree(); }
+                if (from.type == 'remote') { await rUpload(rPath(from.segs), row.name, blob); }
+                else if (from.type == 'server') { await sUpload(from.ssegs, row.name, blob); await serverRefreshTree(); }
                 else { var w = await row.handle.createWritable(); await w.write(blob); await w.close(); }
                 flash(p, 'Saved ' + row.name, true);
             } catch (ex) { flash(p, 'Save failed: ' + ex.message); }
@@ -2005,6 +2025,7 @@ var FileCommander = (function () {
         };
 
         obj.onConnect = function () {
+            connGen++;
             remoteDrives = null;
             var saved = null;
             storeGet('fcPaths', []).forEach(function (x) { if (x.n == host.nodeId()) { saved = x.p; } });
@@ -2036,6 +2057,8 @@ var FileCommander = (function () {
         }
 
         obj.onDisconnect = function () {
+            connGen++;
+            if (modalEl && !modalEl.fcKeep) { modalEl.fcDone(modalEl.fcLost); } // A dialog about the device ends with its connection
             for (var k in pending) { clearTimeout(pending[k].timer); pending[k].reject(new Error('Disconnected')); }
             pending = {};
             remoteEnv = null; envPromise = null; homeExtrasAsked = false;
