@@ -1324,205 +1324,129 @@ function UserSessions()
     }
     else if(process.platform == 'darwin')
     {
-        this.getUid = function getUid(username)
+        // Every lookup here asks libSystem, which is always there to call and also finds network accounts, so no dscl, id or last is started
+
+        // Every account getpwent() lists, as [{ name, uid }]. The uid is read signed, as dscl shows it, so nobody is -2.
+        function mac_pwent()
         {
-            var child = require('child_process').execFile('/bin/sh', ['sh']);
-            child.stdout.str = '';
-            child.stdout.on('data', function (chunk) { this.str += chunk.toString(); });
-            child.stdin.write("id " + username + " | awk '{ split($1, token, \"=\"); split(token[2], uid, \"(\"); print uid[1]; }'\nexit\n");
-            child.waitExit();
-            var ret = parseInt(child.stdout.str.trim());
-            child = null;
+            var GM = require('_GenericMarshal'), c = libc(['setpwent', 'getpwent', 'endpwent']), ret = [], p;
+            if (c == null) { return (ret); }
+            c.setpwent();
+            while ((p = c.getpwent()).Val != 0)
+            {
+                ret.push({ name: p.Deref(0, GM.PointerSize).Deref().String, uid: p.Deref(2 * GM.PointerSize, 4).toBuffer().readInt32LE().toString() });
+            }
+            c.endpwent();
             return (ret);
-        };
-        this.getGroupID = function getGroupID(uid)
-        {
-            var child = require('child_process').execFile('/bin/sh', ['sh']);
-            child.stdout.str = '';
-            child.stdout.on('data', function (chunk) { this.str += chunk.toString(); });
-            child.stdin.write("id " + uid + " | awk '{ split($2, gid, \"=\"); if(gid[1]==\"gid\") { split(gid[2], gidnum, \"(\"); print gidnum[1];  } }'\nexit\n");
-            child.waitExit();
-            return (parseInt(child.stdout.str.trim()));
         }
-        this.getUsername = function getUsername(uid)
+        // id's tables for the agent's own user: { uid, gid, groups }, each mapping names to ids and ids to names.
+        // The groups come from getgrouplist() like id's list, not from getgroups(), which stops at 16 on macOS.
+        function mac_idTable()
         {
-            var child = require('child_process').execFile('/bin/sh', ['sh']);
-            child.stderr.str = '';
-            child.stdout.str = '';
-            child.stdout.on('data', function (chunk) { this.str += chunk.toString(); });
-            child.stderr.on('data', function (chunk) { this.str += chunk.toString(); });
-            child.stdin.write("dscl . list /Users UniqueID | grep " + uid + " | awk '{ if($2==" + uid + "){ print $1 }}'\nexit\n");
-            child.waitExit();
-            var ret = child.stdout.str.trim();
-            child = null;
-            if(ret != '')
+            var GM = require('_GenericMarshal'), c = libc(['geteuid', 'getegid', 'getgrouplist']), table = { uid: {}, gid: {}, groups: {} };
+            var pw, gr, i, n, list, count, uid, gid;
+            if (c == null) { return (table); }
+            uid = c.geteuid().Val; gid = c.getegid().Val;
+            if (!(pw = getpw(uid)) || !(gr = getgr(gid))) { return (table); }
+            table.uid[pw.name] = uid.toString(); table.uid[uid.toString()] = pw.name;
+            table.gid[gr] = gid.toString(); table.gid[gid.toString()] = gr;
+
+            list = GM.CreateVariable(4 * 1024); count = GM.CreateVariable(4); count.toBuffer().writeInt32LE(1024);
+            c.getgrouplist(GM.CreateVariable(pw.name), gid, list, count);
+            n = Math.min(count.toBuffer().readInt32LE(), 1024);
+            for (i = 0; i < n; ++i)
             {
-                return (ret);
-            }
-            else
-            {
-                // The local directory node (".") only lists local accounts, so network
-                // accounts (LDAP / Open Directory / Active Directory) are not found above.
-                // Fall back to "id -un", which resolves both local and network users.
-                child = require('child_process').execFile('/bin/sh', ['sh']);
-                child.stderr.str = '';
-                child.stdout.str = '';
-                child.stdout.on('data', function (chunk) { this.str += chunk.toString(); });
-                child.stderr.on('data', function (chunk) { this.str += chunk.toString(); });
-                child.stdin.write("id -un " + uid + " 2>/dev/null\nexit\n");
-                child.waitExit();
-                var netret = child.stdout.str.trim();
-                child = null;
-                if (netret != '')
-                {
-                    return (netret);
-                }
-                throw ('uid: ' + uid + ' not found');
-            }
-        };
-        this.getGroupname = function getGroupname(gid)
-        {
-            var child = require('child_process').execFile('/bin/sh', ['sh']);
-            child.stderr.str = '';
-            child.stdout.str = '';
-            child.stdout.on('data', function (chunk) { this.str += chunk.toString(); });
-            child.stderr.on('data', function (chunk) { this.str += chunk.toString(); });
-            child.stdin.write("dscl . list /Groups PrimaryGroupID | grep " + gid + " | awk '{ if($2==" + gid + "){ print $1 }}'\nexit\n");
-            child.waitExit();
-            if(child.stdout.str.trim() != '')
-            {
-                return (child.stdout.str.trim());
-            }
-            else
-            {
-                throw ('gid: ' + gid + ' not found');
-            }
-        };
-        this.consoleUid = function consoleUid()
-        {
-            var child = require('child_process').execFile('/bin/sh', ['sh']);
-            child.stdout.str = '';
-            child.stdout.on('data', function (chunk) { this.str += chunk.toString(); });
-            child.stdin.write("who | tr '\n' '\.' | awk '{ print $1 }'\nexit\n");
-            child.waitExit();
-
-            var ret = child.stdout.str.trim();
-            child = null;
-            if (ret != '')
-            {
-                return (this.getUid(ret));
-            }
-            throw ('nobody logged into console');     
-        }
-        this.getHomeFolder = function getHomeFolder(user)
-        {
-            var child = require('child_process').execFile('/bin/sh', ['sh']);
-            child.stdout.str = '';
-            child.stdout.on('data', function (chunk) { this.str += chunk.toString(); });
-            child.stdin.write("dscl . -read /Users/" + user + " | grep NFSHomeDirectory | awk -F: '{ print $2 }'\nexit\n");
-            child.waitExit();
-            if (child.stdout.str.trim() != '')
-            {
-                return (child.stdout.str.trim());
-            }
-            else
-            {
-                throw ('user: ' + user + ' not found');
-            }
-        };
-        this._users = function ()
-        {
-            var child = require('child_process').execFile('/usr/bin/dscl', ['dscl', '.', 'list', '/Users', 'UniqueID']);
-            child.stdout.str = '';
-            child.stderr.str = '';
-            child.stderr.on('data', function (chunk) { this.str += chunk.toString(); });
-            child.stdout.on('data', function (chunk) { this.str += chunk.toString(); });
-            child.stdin.write('exit\n');
-            child.waitExit();
-
-
-            var lines = child.stdout.str.split('\n');
-            var tokens, i;
-            var users = {};
-
-            for (i = 0; i < lines.length; ++i) {
-                tokens = lines[i].split(' ');
-                if (tokens[0]) { users[tokens[0]] = tokens[tokens.length - 1]; }
-            }
-
-            return (users);
-        }
-        this._uids = function () {
-            var child = require('child_process').execFile('/usr/bin/dscl', ['dscl', '.', 'list', '/Users', 'UniqueID']);
-            child.stdout.str = '';
-            child.stdout.on('data', function (chunk) { this.str += chunk.toString(); });
-            child.stdin.write('exit\n');
-            child.waitExit();
-
-            var lines = child.stdout.str.split('\n');
-            var tokens, i;
-            var users = {};
-
-            for (i = 0; i < lines.length; ++i) {
-                tokens = lines[i].split(' ');
-                if (tokens[0]) { users[tokens[tokens.length - 1]] = tokens[0]; }
-            }
-
-            return (users);
-        }
-        this._idTable = function()
-        {
-            var table = {};
-            var child = require('child_process').execFile('/usr/bin/id', ['id']);
-            child.stdout.str = '';
-            child.stdout.on('data', function (chunk) { this.str += chunk.toString(); });
-            child.waitExit();
-
-            var lines = child.stdout.str.split('\n')[0].split(' ');
-            child = null;
-            for (var i = 0; i < lines.length; ++i) {
-                var types = lines[i].split('=');
-                var tokens = types[1].split(',');
-                table[types[0]] = {};
-
-                for (var j in tokens) {
-                    var idarr = tokens[j].split('(');
-                    var id = idarr[0];
-                    var name = idarr[1].substring(0, idarr[1].length - 1).trim();
-                    table[types[0]][name] = id;
-                    table[types[0]][id] = name;
-                }
+                var g = list.Deref(4 * i, 4).toBuffer().readInt32LE(), name = getgr(g);
+                if (name) { table.groups[name] = g.toString(); table.groups[g.toString()] = name; }
             }
             return (table);
         }
+        // The logins of the wtmp history, newest first, as { user, active }, with last's "reboot" and "shutdown" lines in between.
+        // As in last, a login is still active when no newer record for its tty and no newer reboot or shutdown follows it.
+        // struct utmpx: ut_user[256] at 0, ut_line[32] at 260, ut_type (short) at 296.
+        function mac_logins()
+        {
+            var c = libc(['setutxent_wtmp', 'getutxent_wtmp', 'endutxent_wtmp']), ret = [], seen = {}, ended = false, p, type, line;
+            if (c == null) { return (ret); }
+            c.setutxent_wtmp(0);
+            while ((p = c.getutxent_wtmp()).Val != 0)
+            {
+                type = p.Deref(296, 2).toBuffer().readInt16LE();
+                line = p.Deref(260, 32).String;
+                if (type == 7)
+                {
+                    ret.push({ user: p.Deref(0, 256).String, active: (!ended && !seen[line]) });
+                    seen[line] = true;
+                }
+                else if (type == 8) { seen[line] = true; }
+                else if (type == 2 || type == 11) { ret.push({ user: (type == 2 ? 'reboot' : 'shutdown'), active: false }); ended = true; }
+            }
+            c.endutxent_wtmp();
+            return (ret);
+        }
+
+        this.getUid = function getUid(username)
+        {
+            var pw = getpw(username);
+            return (pw ? pw.uid : NaN);
+        };
+        this.getGroupID = function getGroupID(uid)
+        {
+            var pw = getpw(uid);
+            return (pw ? pw.gid : NaN);
+        }
+        this.getUsername = function getUsername(uid)
+        {
+            var pw = getpw(uid);
+            if (pw) { return (pw.name); }
+            throw ('uid: ' + uid + ' not found');
+        };
+        this.getGroupname = function getGroupname(gid)
+        {
+            var gr = getgr(gid);
+            if (gr) { return (gr); }
+            throw ('gid: ' + gid + ' not found');
+        };
+        this.consoleUid = function consoleUid()
+        {
+            var uid = require('fs').statSync('/dev/console').uid;
+            if (uid != 0) { return (uid); }
+            throw ('nobody logged into console');
+        }
+        this.getHomeFolder = function getHomeFolder(user)
+        {
+            var pw = getpw(user);
+            if (pw) { return (pw.home); }
+            throw ('user: ' + user + ' not found');
+        };
+        this._users = function ()
+        {
+            var list = mac_pwent(), users = {}, i;
+            for (i = 0; i < list.length; ++i) { users[list[i].name] = list[i].uid; }
+            return (users);
+        }
+        this._uids = function ()
+        {
+            var users = this._users(), ret = {};
+            for (var name in users) { ret[users[name]] = name; }
+            return (ret);
+        }
+        this._idTable = function()
+        {
+            return (mac_idTable());
+        }
         this.Current = function (cb)
         {
-            var users = {};
-            var table = this._idTable();
-            var child = require('child_process').execFile('/usr/bin/last', ['last']);
-            child.stdout.str = '';
-            child.stdout.on('data', function (chunk) { this.str += chunk.toString(); });
-            child.waitExit();
-
-            var lines = child.stdout.str.split('\n');
-            for (var i = 0; i < lines.length && lines[i].length > 0; ++i)
+            var users = {}, list = mac_logins(), i, name, pw;
+            for (i = 0; i < list.length; ++i)
             {
-                if (!users[lines[i].split(' ')[0]])
+                name = list[i].user;
+                if (users[name] == null)
                 {
-                    try
-                    {
-                        users[lines[i].split(' ')[0]] = { Username: lines[i].split(' ')[0], State: lines[i].split('still logged in').length > 1 ? 'Active' : 'Inactive', uid: table.uid[lines[i].split(' ')[0]] };
-                    }
-                    catch(e)
-                    {}
+                    pw = (name == 'reboot' || name == 'shutdown') ? false : getpw(name);
+                    users[name] = { Username: name, State: 'Inactive', uid: (pw ? pw.uid.toString() : undefined) };
                 }
-                else
-                {
-                    if(users[lines[i].split(' ')[0]].State != 'Active' && lines[i].split('still logged in').length > 1)
-                    {
-                        users[lines[i].split(' ')[0]].State = 'Active';
-                    }
-                }
+                if (list[i].active) { users[name].State = 'Active'; }
             }
 
             Object.defineProperty(users, 'Active', { value: showActiveOnly(users) });
