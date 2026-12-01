@@ -463,6 +463,7 @@ var ConfigEditor = (function () {
         nav.appendChild(navItem('Review changes', 'review', null, section == 'review'));
         nav.appendChild(navItem('Templates', 'templates', null, section == 'templates'));
         nav.appendChild(el('div', { cls: 'mce-navitem', tabindex: '0', role: 'button', text: 'Load from a file...', title: 'Open a config.json from this computer in the editor. Nothing is saved until you press Save.', onclick: loadFromFile }));
+        nav.appendChild(navItem('Sanitized copy', 'sanitize', null, section == 'sanitize'));
         nav.appendChild(el('div', { cls: 'mce-navitem', tabindex: '0', role: 'button', text: 'Download config.json', title: 'Save the configuration as it is in the editor, including changes not saved yet', onclick: downloadConfig }));
     }
 
@@ -491,6 +492,7 @@ var ConfigEditor = (function () {
         if (section == 'raw') { renderRaw(serialize(config)); return; }
         if (section == 'review') { renderReview(main); return; }
         if (section == 'templates') { renderTemplates(main); return; }
+        if (section == 'sanitize') { renderSanitize(main); return; }
         var ctx = { filter: searchText, onlySet: onlySet, count: 0 };
         if (searchText) {
             // Search every section
@@ -1070,6 +1072,82 @@ var ConfigEditor = (function () {
     function downloadConfig() {
         if (section == 'raw' && !leaveRaw()) return;
         var a = el('a', { href: URL.createObjectURL(new Blob([serialize(config)], { type: 'application/json' })), download: fileName });
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 10000);
+    }
+
+    //
+    // Sanitized copy, for sharing a configuration in a GitHub issue or forum post without its secrets
+    //
+
+    var sanitizeOptions = { secrets: true, names: true };
+    var FILE_EXTENSIONS = /\.(png|jpe?g|gif|svg|ico|json|txt|js|css|html?|key|crt|pem|pfx|p12|cer|db|sqlite|zip|log|md|exe|msi|sh|bat|ps1)$/i;
+
+    function sanitize(value, opts) {
+        var maps = { host: {}, email: {}, ip: {} }, counts = { host: 0, email: 0, ip: 0 };
+        // The same name always gets the same stand-in, so a reader can still see that two settings point to the same server
+        function alias(kind, original, make) {
+            var k = original.toLowerCase();
+            if (maps[kind][k] == null) { maps[kind][k] = make(++counts[kind]); }
+            return maps[kind][k];
+        }
+        function cleanString(s) {
+            if (opts.secrets) { s = s.replace(/(\/\/[^:\/@\s]+:)[^@\s]+@/g, '$1<redacted>@'); } // Passwords in connection strings, like mongodb://user:password@host
+            if (opts.names) {
+                s = s.replace(/[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,63}/gi, function (m) { return alias('email', m, function (n) { return 'user' + n + '@example.com'; }); });
+                s = s.replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, function (m) {
+                    if (/^(127\.|0\.0\.0\.0$)/.test(m)) return m; // Loopback and "any" addresses say nothing about the server
+                    return alias('ip', m, function (n) { return '192.0.2.' + n; });
+                });
+                s = s.replace(/\b(?:[a-z0-9](?:[a-z0-9\-]*[a-z0-9])?\.)+[a-z]{2,63}\b/gi, function (m) {
+                    if (FILE_EXTENSIONS.test(m) || /(^|\.)example\.(com|org|net)$/i.test(m) || /^localhost$/i.test(m)) return m;
+                    return alias('host', m, function (n) { return 'host' + n + '.example.com'; });
+                });
+            }
+            return s;
+        }
+        function walk(v, key) {
+            var secret = opts.secrets && (key != null) && isSecretName(key);
+            if (typeof v == 'string') return secret ? '<redacted>' : cleanString(v);
+            if (Array.isArray(v)) return v.map(function (x) { return (secret && typeof x == 'string') ? '<redacted>' : walk(x, null); });
+            if (isObj(v)) {
+                var out = {};
+                for (var k in v) { out[k] = (k == '$schema') ? v[k] : walk(v[k], k); }
+                return out;
+            }
+            return v;
+        }
+        return walk(value, null);
+    }
+
+    function renderSanitize(main) {
+        main.appendChild(el('div', { cls: 'mce-sectiontitle', text: 'Sanitized copy' }));
+        main.appendChild(el('p', { cls: 'mce-muted', text: 'A copy of the configuration to share when asking for help, for example in a GitHub issue. It is made from the editor as it is now, including changes not saved yet. Read it before posting, a secret in a key with an unusual name can still get through.' }));
+        var preview = el('textarea', { cls: 'mce-input mce-raw', readonly: 'readonly', spellcheck: 'false', 'aria-label': 'Sanitized config.json' });
+        var update = function () { preview.value = JSON.stringify(sanitize(config, sanitizeOptions), null, indent) + '\n'; };
+        var option = function (key, text) {
+            return el('label', { cls: 'mce-check' }, [el('input', { type: 'checkbox', checked: sanitizeOptions[key], onchange: function (e) { sanitizeOptions[key] = e.target.checked; update(); } }), ' ', text]);
+        };
+        main.appendChild(el('div', { cls: 'mce-row', style: 'flex-wrap:wrap;margin-bottom:8px' }, [
+            option('secrets', 'Hide passwords, keys and tokens'),
+            option('names', 'Hide server names, IP and email addresses'),
+            button('Copy', function () { copyText(preview.value, this); }, 'mce-primary'),
+            button('Download', function () { saveText(preview.value, fileName.replace(/\.json$/i, '') + '-sanitized.json'); })
+        ]));
+        main.appendChild(preview);
+        update();
+    }
+
+    function copyText(text, btn) {
+        var done = function () { var old = btn.textContent; btn.textContent = 'Copied'; setTimeout(function () { btn.textContent = old; }, 1500); };
+        if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(text).then(done, function () { alert('Copy failed, select the text and copy it by hand.'); }); return; }
+        var ta = el('textarea', { style: 'position:fixed;left:-9999px' }); ta.value = text; document.body.appendChild(ta); ta.select();
+        try { document.execCommand('copy'); done(); } catch (ex) { alert('Copy failed, select the text and copy it by hand.'); }
+        ta.remove();
+    }
+
+    function saveText(text, name) {
+        var a = el('a', { href: URL.createObjectURL(new Blob([text], { type: 'application/json' })), download: name });
         document.body.appendChild(a); a.click(); a.remove();
         setTimeout(function () { URL.revokeObjectURL(a.href); }, 10000);
     }
