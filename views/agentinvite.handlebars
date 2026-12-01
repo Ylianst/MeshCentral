@@ -90,6 +90,7 @@
                     <button id="tmacostabarm64" class="tablinks" onclick="openTab(event, 'macostabarm64')">macOS ARM (64bit)</button>
                     <button id="tmacostab" class="tablinks" onclick="openTab(event, 'macostab')">macOS (Universal)</button>
                     <button id="tandrotab" class="tablinks" onclick="openTab(event, 'androtab')">Android</button>
+                    <button id="tiostab" class="tablinks" onclick="openTab(event, 'iostab')">iPhone / iPad</button>
                     <button id="tassistab" class="tablinks" onclick="openTab(event, 'assistab')">Assistant</button>
                 </div>
 
@@ -178,6 +179,16 @@
                     </div>
                 </div>
 
+                <div id="iostab" class="tabcontent" style="background-color:white;color:black">
+                    <h3>iPhone / iPad</h3>
+                    <p>Install or update Mesh Agent, then open it from this page and tap Connect.</p>
+                    <p><a href="https://apps.apple.com/app/id6757406184" rel="noreferrer noopener" target="_blank">Get Mesh Agent on the App Store</a></p>
+                    <p><a id="iospairinglink">Open MeshAgent</a></p>
+                    <p>If the app does not open, copy the pairing string into Manual Entry in MeshAgent, or scan this QR code from another device.</p>
+                    <p><button type="button" onclick="copyTextToClip(magenturl)">Copy Pairing String</button></p>
+                    <div id="ios_qrimage" style="width:180px;height:180px"></div>
+                </div>
+
                 <div id="assistab" class="tabcontent" style="background-color:white;color:black">
                     <h3>Assistant</h3>
                     <div style="min-height:220px">
@@ -216,7 +227,7 @@
         var serverHttps = '{{{serverhttps}}}';
         var serverNoProxy = '{{{servernoproxy}}}';
         var installFlags = '{{{installflags}}}';
-        var showAgents = parseInt('{{{showagents}}}'); // 0 = Show all agents, 1 = Windows only, 2 = Linux only, 4 = MacOS only, 8 = Assistant only, 16 = Android
+        var showAgents = parseInt('{{{showagents}}}'); // 0 = Show all agents, 1 = Windows only, 2 = Linux only, 4 = MacOS only, 8 = Assistant only, 16 = Android, 32 = iOS
         var magenturl = '{{{magenturl}}}';
         var groupName = decodeURIComponent('{{{meshname}}}');
         var urlargs = parseUriArgs();
@@ -264,6 +275,8 @@
             var tab8 = (showAgents == 0) || (showAgents & 4); //macos
             var tab9 = (showAgents == 0) || (showAgents & 16); //android
             var tab10 = (showAgents == 0) || (showAgents & 8); //assistant
+            var tab11 = (showAgents == 0) || (showAgents & 32); //ios
+            if (tab11) { tabcount++; tabselect = 'iostab'; }
             if (tab10) { tabcount++; tabselect = 'assistab'; }
             if (tab9) { tabcount++; tabselect = 'androtab'; }
             if (tab8) { tabcount++; tabselect = 'macostab'; }
@@ -284,10 +297,13 @@
             QV('tmacostab', tab8 && (tabcount > 1));
             QV('tandrotab', tab9 && (tabcount > 1));
             QV('tassistab', tab10 && (tabcount > 1));
+            QV('tiostab', tab11 && (tabcount > 1));
 
             userInterfaceSelectMenu();
             setup();
-            openTab(null, tabselect);
+            var isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+                (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+            openTab(null, tab11 && isIOS ? 'iostab' : tabselect);
         }
 
         function linuxBinarySetup() {
@@ -331,6 +347,12 @@
         // Create the QR code
         new QRCode(Q('android_qrimage'), { text: magenturl, width: 220, height: 220, colorDark: '#000000', colorLight: '#FFF', correctLevel: QRCode.CorrectLevel.M });
         Q('android_qrimage2').setAttribute('href', magenturl)
+
+        // Wrap the pairing string so iOS can open links containing custom ports.
+        Q('iospairinglink').setAttribute('href', 'mc://pair?link=' + encodeURIComponent(magenturl));
+        if ((showAgents == 0) || (showAgents & 32)) {
+            new QRCode(Q('ios_qrimage'), { text: magenturl, width: 180, height: 180, colorDark: '#000000', colorLight: '#FFF', correctLevel: QRCode.CorrectLevel.M });
+        }
 
         // Toggle user interface menu
         function showUserInterfaceSelectMenu() {
