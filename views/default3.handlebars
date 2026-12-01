@@ -7523,26 +7523,18 @@
                     if ((currentNode == null) || (currentNode.agent == null) || (currentNode.mtype == 3)) return true;
                     // If the server has a specific terminal shell mode, don't show connection options
                     if (serverinfo.linuxshell && (currentNode.agent.id > 4)) return;
-                    var nextElement = event.target.nextElementSibling;
+                    var nextElement = event.currentTarget.nextElementSibling;
                     if (nextElement) {
                         var children = nextElement.children;  // This will get only element nodes
-                        var displayClass = (currentNode.agent.id > 4 && !isWindowsNode(currentNode)) ? 'lin' : (currentNode.agent.id == 34) ? 'add' : null;
+                        var displayClass = (currentNode.agent.id > 4 && !isWindowsNode(currentNode)) ? 'lin' : (currentNode.agent.id == 34) ? 'ass' : null;
                         for (var i = 0; i < children.length; i++) {
-                            if (displayClass) {
-                                children[i].style.display = children[i].classList.contains(displayClass) ? 'block' : 'none';
-                            } else {
-                                children[i].style.display = (children[i].classList.contains('lin') || children[i].classList.contains('ass')) ? 'none' : 'block';
-                            }
-
                             var item = children[i];
                             var menuItem = item.firstElementChild || item;
-                            var showItem = true;
+                            var showItem = (displayClass != null) ? item.classList.contains(displayClass) : (!item.classList.contains('lin') && !item.classList.contains('ass'));
                             if (menuItem.classList.contains('term-admin') && !(termMenu & 1)) { showItem = false; }
                             if (menuItem.classList.contains('term-user') && !(termMenu & 2)) { showItem = false; }
                             if (menuItem.classList.contains('term-ask-admin') && !((termMenu & 4) && (termMenu & 1))) { showItem = false; }
                             if (menuItem.classList.contains('term-ask-user') && !((termMenu & 4) && (termMenu & 2))) { showItem = false; }
-                            if (item.classList.contains('lin')) { showItem = showItem && (currentNode.agent.id > 4 && !isWindowsNode(currentNode)); }
-                            if (item.classList.contains('ass')) { showItem = showItem && (currentNode.agent.id == 34); }
                             item.style.display = showItem ? 'block' : 'none';
                         }
                     }
@@ -11867,6 +11859,7 @@
             // Show the right buttons
             QV('disconnectbutton2span', (termState == true));
             QV('connectbutton2span', (termState == false) && (terminalNode.agent != null) && (terminalNode.agent.caps & 2) && (terminalNode.mtype != 3));
+            QV('connectbutton2d', !((serverinfo.linuxshell) && (terminalNode.agent != null) && (terminalNode.agent.id > 4)));
             QV('connectbutton2sspan', (features2 & 0x00000200) && (termState == false) && (terminalNode.agent != null) && (terminalNode.agent.caps & 2) && (terminalNode.agent.id != 3) && ((features2 & 0x1000000) == 0));
             if (terminalNode.mtype == 1) {
                 QV('connectbutton2hspan', (termState == false) && (terminalNode.intelamt != null) && (terminalNode.intelamt.state == 2));
