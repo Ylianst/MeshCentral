@@ -152,6 +152,8 @@ var MeshDeploy = (function () {
             '.md-out{margin:0;padding:10px;background:var(--md-code);border:1px solid var(--md-bd);border-radius:6px;font:12px/1.45 Consolas,"SF Mono",Menlo,monospace;white-space:pre-wrap;word-break:break-word;max-height:300px;overflow:auto;color:var(--md-fg)}',
             '.md-empty{color:var(--md-fg2);text-align:center;padding:50px 20px}',
             '.md-upbar{width:160px}',
+            '.md-xbar{margin:4px 0 3px;max-width:340px}.md-xbar i{transition:width 1s linear}.md-xoff i{background:var(--md-warn)!important}',
+            '.md-xh{color:var(--md-fg)}.md-xt{font-size:12px;color:var(--md-fg2);font-variant-numeric:tabular-nums}',
             '@media (max-width:760px){.md-eds.md-two{grid-template-columns:1fr}.md-act{grid-template-columns:1fr;grid-template-rows:auto 1fr}.md-jobs{border-right:0;border-bottom:1px solid var(--md-bd);max-height:180px}.md-grid{grid-template-columns:1fr}.md-head{flex-wrap:wrap;gap:8px}.md-tabs{order:3;flex-basis:100%}.md-x{margin-left:auto}.md-deth{flex-wrap:wrap}.md-deth h2{flex-basis:100%}.md-tbl .md-dd{display:none}}'
         ].join('\n');
         var s = document.createElement('style');
@@ -476,10 +478,13 @@ var MeshDeploy = (function () {
         var xhr = new XMLHttpRequest();
         state.xhr = xhr; state.uploading = true; state.uploadPct = 0; state.uploadText = 'Uploading to server...';
         renderFoot();
+        var up = { t: Date.now(), b: 0, speed: 0 };
         xhr.upload.onprogress = function (e) {
             if (!state || !e.lengthComputable) return;
+            var now = Date.now();
+            if (now - up.t >= 500) { var inst = (e.loaded - up.b) * 1000 / (now - up.t); up.speed = up.speed ? (up.speed * 0.7 + inst * 0.3) : inst; up.t = now; up.b = e.loaded; }
             state.uploadPct = Math.round(e.loaded * 100 / e.total);
-            state.uploadText = 'Uploading to server, ' + fmtSize(Math.min(e.loaded, total)) + ' of ' + fmtSize(total);
+            state.uploadText = 'Uploading to server: ' + fmtSize(Math.min(e.loaded, total)) + ' of ' + fmtSize(total) + ' (' + state.uploadPct + '%)' + speedText(up.speed, total - e.loaded);
             var b = $('upbar'); if (b) { b.style.width = state.uploadPct + '%'; }
             var s = $('sum'); if (s) { s.textContent = state.uploadText; }
         };
@@ -586,6 +591,9 @@ var MeshDeploy = (function () {
         if (job.linuxScript) { meta.appendChild(el('div', { text: 'Shell: ' + firstLine(job.linuxScript) })); }
         d.appendChild(meta);
         d.appendChild(progressBar(job));
+        var jx = jobXferText(job);
+        d.appendChild(el('div', { 'class': 'md-meta', 'data-md': 'jobxfer', style: 'margin:6px 0 0;' + (jx ? '' : 'display:none'), text: jx || '' }));
+        startXferTicker();
 
         // Filters
         var all = job.targets, groups = {
@@ -618,7 +626,7 @@ var MeshDeploy = (function () {
                 var row = el('tr', { 'class': 'md-row', tabindex: '0', 'aria-expanded': exp ? 'true' : 'false', onclick: function () { toggleRow(job, t); }, onkeydown: function (e) { if (e.key == 'Enter') toggleRow(job, t); } }, [
                     el('td', { style: 'width:1%' }, [el('span', { 'class': 'md-pill ' + t.state, text: STATE_LABELS[t.state] || t.state })]),
                     nameCell,
-                    el('td', { 'class': 'md-dd', text: detail + ((t.exitCode != null && t.exitCode !== 0 && detail.indexOf('Exit code') < 0) ? (' (exit ' + t.exitCode + ')') : '') }),
+                    inTransfer(t) ? xferCell(job, t) : el('td', { 'class': 'md-dd', text: detail + ((t.exitCode != null && t.exitCode !== 0 && detail.indexOf('Exit code') < 0) ? (' (exit ' + t.exitCode + ')') : '') }),
                     el('td', { 'class': 'md-dt', text: time })
                 ]);
                 tb.appendChild(row);
@@ -627,6 +635,7 @@ var MeshDeploy = (function () {
                     var out = state.outputs[job.id + ':' + t.idx];
                     var bar = el('div', { style: 'display:flex;gap:6px;margin-bottom:6px' }, [
                         opts.gotoDevice ? el('button', { 'class': 'md-btn md-sm', text: 'Open device', onclick: function (e) { e.stopPropagation(); close(); opts.gotoDevice(t.nodeid); } }) : null,
+                        ((job.state == 'running') && !isDoneState(t.state)) ? el('button', { 'class': 'md-btn md-sm', text: 'Cancel this device', onclick: function (e) { e.stopPropagation(); this.disabled = true; send({ op: 'cancelTarget', jobid: job.id, idx: t.idx }); } }) : null,
                         (out != null && out !== '') ? el('button', { 'class': 'md-btn md-sm', text: 'Copy output', onclick: function (e) { e.stopPropagation(); copy(out, this); } }) : null
                     ]);
                     cell.appendChild(bar);
@@ -643,6 +652,80 @@ var MeshDeploy = (function () {
     }
 
     var ORDER = { failed: 0, timeout: 1, warning: 2, running: 3, verifying: 3, uploading: 3, preparing: 3, waiting: 4, queued: 5, success: 6, offline: 7, cancelled: 8, skipped: 9 };
+    // Transfer progress helpers. The device size is measured every few seconds, between measurements the progress
+    // moves on at the measured speed, never further than one more measurement.
+    var XFER_PHASES = ['preparing', 'starting', 'downloading', 'disconnected'];
+    function inTransfer(t) { return (t.xfer != null) && (t.xfer.total > 0) && (XFER_PHASES.indexOf(t.xfer.phase) >= 0) && !isDoneState(t.state); }
+    function speedText(speed, left) {
+        if (!(speed > 0)) return '';
+        var r = ' · ' + fmtSize(Math.round(speed)) + '/s';
+        if (left > 0) { r += ' · ' + fmtDuration(left * 1000 / speed) + ' left'; }
+        return r;
+    }
+    function estBytes(job, t) {
+        var x = t.xfer;
+        if ((x.phase != 'downloading') || !(x.speed > 0) || (t._recv == null)) return x.bytes;
+        var dt = Math.min(Date.now() - t._recv, (job.pollMs || 10000) * 1.2);
+        return Math.min(x.total, Math.round(x.bytes + (x.speed * dt / 1000)));
+    }
+    function xferHealth(t) {
+        var x = t.xfer, a = (x.attempt > 1) ? (' (attempt ' + x.attempt + ')') : '';
+        if (x.phase == 'preparing') return 'Preparing the folder';
+        if (x.phase == 'starting') return 'Waiting for the device to start downloading' + (x.file ? (' ' + x.file) : '') + a;
+        if (x.phase == 'disconnected') return 'Device disconnected, will continue when it reconnects';
+        var idle = (t._lastChange != null) ? (Date.now() - t._lastChange) : 0;
+        if (idle > 30000) return 'No progress for ' + fmtDuration(idle) + ', restarts after 3 min' + a;
+        return 'Downloading' + (x.file ? (' ' + x.file) : '') + a;
+    }
+    function xferCell(job, t) {
+        var x = t.xfer, b = estBytes(job, t), pct = Math.min(100, Math.floor(b * 100 / x.total));
+        var cell = el('td', { 'class': 'md-dd', 'data-xjob': job.id, 'data-xidx': t.idx });
+        cell.appendChild(el('div', { 'class': 'md-xh', text: xferHealth(t) }));
+        cell.appendChild(el('div', { 'class': 'md-prog md-xbar' + ((x.phase == 'disconnected') ? ' md-xoff' : '') }, [el('i', { style: 'width:' + pct + '%;background:var(--md-run)' })]));
+        cell.appendChild(el('div', { 'class': 'md-xt', text: fmtSize(b) + ' of ' + fmtSize(x.total) + ' (' + pct + '%)' + ((x.phase == 'downloading') ? speedText(x.speed, x.total - b) : '') }));
+        return cell;
+    }
+    // Totals for the job: what is pushed, how many devices download now, overall speed
+    function jobXfer(job) {
+        var r = { bytes: 0, total: 0, speed: 0, active: 0, queued: 0 };
+        if (job.targets == null) return r;
+        for (var i in job.targets) {
+            var t = job.targets[i];
+            if ((t == null) || (t.xfer == null) || !(t.xfer.total > 0)) continue;
+            if (['failed', 'timeout', 'offline', 'cancelled', 'skipped'].indexOf(t.state) >= 0) continue;
+            r.total += t.xfer.total;
+            r.bytes += inTransfer(t) ? estBytes(job, t) : ((t.xfer.phase == 'done') ? t.xfer.total : 0);
+            if (inTransfer(t)) { r.active++; if (t.xfer.phase == 'downloading') { r.speed += (t.xfer.speed || 0); } }
+            else if ((t.state == 'queued') || (t.state == 'waiting')) { r.queued++; }
+        }
+        return r;
+    }
+    function jobXferText(job) {
+        var x = jobXfer(job);
+        if ((x.total == 0) || ((x.active == 0) && (x.queued == 0))) return null;
+        return 'Pushed ' + fmtSize(x.bytes) + ' of ' + fmtSize(x.total) + ' · ' + x.active + ' downloading' + (x.queued ? (', ' + x.queued + ' waiting') : '') + speedText(x.speed, x.total - x.bytes);
+    }
+
+    // Move the progress bars every second without rebuilding the view, so output and scrolling stay put
+    var xferTimer = null;
+    function startXferTicker() {
+        if (xferTimer != null) return;
+        xferTimer = setInterval(function () {
+            if (!root || !state || state.tab != 'activity') { clearInterval(xferTimer); xferTimer = null; return; }
+            var job = jobs[state.selected];
+            if ((job == null) || (job.targets == null)) return;
+            var cells = root.querySelectorAll('[data-xjob]');
+            for (var i = 0; i < cells.length; i++) {
+                var t = job.targets[cells[i].getAttribute('data-xidx')];
+                if ((t == null) || (cells[i].getAttribute('data-xjob') != job.id) || !inTransfer(t)) continue;
+                var n = xferCell(job, t);
+                cells[i].innerHTML = n.innerHTML;
+            }
+            var jt = $('jobxfer'), txt = jobXferText(job);
+            if (jt) { jt.textContent = txt || ''; jt.style.display = txt ? '' : 'none'; }
+        }, 1000);
+    }
+
     function order(s) { return ORDER.hasOwnProperty(s) ? ORDER[s] : 10; }
     function firstLine(s) { var l = String(s).split('\n').filter(function (x) { return x.trim() != ''; }); return (l[0] || '').trim().substring(0, 120) + (l.length > 1 ? ' (+' + (l.length - 1) + ' lines)' : ''); }
 
@@ -778,6 +861,12 @@ var MeshDeploy = (function () {
             else { var t = job.targets; for (var k in e.job) { job[k] = e.job[k]; } job.targets = t; }
             if (job.targets && e.targets) {
                 for (var i in e.targets) {
+                    var nt = e.targets[i], ot = job.targets[nt.idx], now = Date.now();
+                    if (nt.xfer != null) {
+                        var changed = (ot == null) || (ot.xfer == null) || (ot.xfer.bytes != nt.xfer.bytes);
+                        nt._recv = changed ? now : ot._recv;
+                        nt._lastChange = (changed || (ot._lastChange == null)) ? now : ot._lastChange;
+                    }
                     job.targets[e.targets[i].idx] = e.targets[i];
                     if (state) { delete state.outputs[job.id + ':' + e.targets[i].idx]; } // Output may have changed
                 }

@@ -49,7 +49,7 @@ module.exports.CreateMeshDeploy = function (parent) {
     var HELPER_TIMEOUT_MS = 2 * 60 * 1000;     // Timeout of the folder preparation and file check steps
     var FETCH_START_MS = 4 * 60 * 1000;        // The agent must start the download within this time (cookie lasts 5 min)
     var STALL_MS = 3 * 60 * 1000;              // A download that does not grow for this long is started again
-    var POLL_MS = 15 * 1000;                   // How often the file sizes are checked on the device during a download
+    var POLL_MS = 10 * 1000;                   // How often the file sizes are checked on the device during a download
     const MAX_FILE_ATTEMPTS = 3;                 // Attempts to download each file
     var RESUME_MS = 15 * 60 * 1000;            // How long to wait for a device that disconnected during a transfer
     const MAX_DISCONNECTS = 5;
@@ -603,7 +603,7 @@ module.exports.CreateMeshDeploy = function (parent) {
                 return;
             }
             t.pollMisses = 0;
-            var r = parseResult(result), now = Date.now();
+            var r = parseResult(result), now = Date.now(), before = currentBytes(job, t);
             for (var i = 0; i < t.files.length; i++) {
                 var f = t.files[i], expected = job.spec.files[i].size, size = r.stats[i];
                 if ((f.state != 'sent') && (f.state != 'downloading')) continue;
@@ -618,8 +618,27 @@ module.exports.CreateMeshDeploy = function (parent) {
                     f.state = 'pending';
                 }
             }
+            sampleSpeed(t, before, currentBytes(job, t), now);
             driveFiles(job, t);
         });
+    }
+
+    // Bytes on the device for the files this job pushes
+    function currentBytes(job, t) {
+        var b = 0;
+        for (var i = 0; i < t.files.length; i++) { var f = t.files[i]; if (f.present) continue; if (f.state == 'done') { b += job.spec.files[i].size; } else if (f.size > 0) { b += f.size; } }
+        return b;
+    }
+
+    // Download speed measured between two size checks, smoothed so the display does not jump
+    function sampleSpeed(t, before, after, now) {
+        if (t.xfer == null) return;
+        var dt = (t.lastSample != null) ? (now - t.lastSample) : 0;
+        t.lastSample = now;
+        if ((dt <= 0) || (after < before)) { t.xfer.speed = 0; return; } // First sample, or a file started again
+        var inst = (after - before) * 1000 / dt;
+        t.xfer.speed = (t.xfer.speed > 0) ? Math.round((t.xfer.speed * 0.6) + (inst * 0.4)) : Math.round(inst);
+        t.xfer.at = now;
     }
 
     // Called by the web server when an agent requests a file of a job.
@@ -627,7 +646,7 @@ module.exports.CreateMeshDeploy = function (parent) {
         const job = jobs[c.mdj], t = (job != null) ? job.targets[c.mdt] : null, f = ((t != null) && (t.files != null)) ? t.files[c.mdf] : null;
         const file = (job != null) ? job.spec.files[c.mdf] : null;
         if ((f == null) || (file == null) || (t.nodeid != c.nid) || (file.tmpname != c.f) || (f.attempts != c.mda) || isDone(t)) { res.sendStatus(404); return; }
-        if (f.state == 'sent') { f.state = 'downloading'; f.changed = Date.now(); updateFileStep(job, t); }
+        if (f.state == 'sent') { f.state = 'downloading'; f.changed = Date.now(); if (t.lastSample == null) { t.lastSample = Date.now(); } updateFileStep(job, t); }
         res.sendFile(path.join(obj.stagePath, file.tmpname), function (err) {
             if (err && !res.headersSent) { try { res.sendStatus(404); } catch (ex) { } }
             // Completion is decided by the size on the device, see pollFiles(). A broken transfer shows as a stall there.
@@ -651,6 +670,7 @@ module.exports.CreateMeshDeploy = function (parent) {
         if (t.pollTimer != null) { clearTimeout(t.pollTimer); t.pollTimer = null; }
         if (busyNodes[t.nodeid] === t) { delete busyNodes[t.nodeid]; }
         if (t.files != null) { t.prevFiles = t.files; t.files = null; }
+        t.lastSample = null; if (t.xfer != null) { t.xfer.speed = 0; }
         t.resumeUntil = Math.max(Date.now() + RESUME_MS, job.spec.waitUntil || 0);
         t.disconnects = (t.disconnects || 0) + 1;
         if (t.disconnects > MAX_DISCONNECTS) { finish(job, t, 'failed', 'The device disconnected ' + t.disconnects + ' times during the transfer'); return; }
@@ -802,6 +822,7 @@ module.exports.CreateMeshDeploy = function (parent) {
     //
 
     function notify(job, t) {
+        if (t != null) { updateXfer(job, t); }
         if (job.dirty == null) { job.dirty = {}; }
         if (t != null) { job.dirty[t.idx] = 1; } else { job.dirtyJob = true; }
         if (notifyTimer == null) { notifyTimer = setTimeout(flush, 300); }
@@ -822,7 +843,34 @@ module.exports.CreateMeshDeploy = function (parent) {
     function targetSummary(t) {
         var r = { idx: t.idx, nodeid: t.nodeid, name: t.name, os: t.os, state: t.state, detail: t.detail, step: t.step, exitCode: t.exitCode, errors: t.errors, started: t.started, ended: t.ended, hasOutput: ((t.output != null) && (t.output.length > 0)) };
         if (t.files != null) { r.files = t.files.map(function (f) { return f.state; }); }
+        if (t.xfer != null) { r.xfer = t.xfer; }
         return r;
+    }
+
+    // Transfer progress of a device: bytes on the device, total to push, current file, phase and download speed.
+    // Files that were already on the device are not counted.
+    function updateXfer(job, t) {
+        if (t.folder == null) return;
+        var files = t.files || t.prevFiles;
+        var x = t.xfer || { bytes: 0, total: 0, attempt: 1, file: null, phase: 'queued', speed: 0 };
+        if (files != null) {
+            x.bytes = 0; x.total = 0; x.file = null; x.attempt = 1;
+            for (var i = 0; i < files.length; i++) {
+                var f = files[i], size = job.spec.files[i].size;
+                if (f.present) continue;
+                x.total += size;
+                if (f.state == 'done') { x.bytes += size; }
+                else if ((f.state == 'downloading') || (f.state == 'sent')) { x.bytes += Math.max(f.size, 0); if (x.file == null) { x.file = job.spec.files[i].name; x.attempt = f.attempts; } }
+            }
+        } else {
+            x.total = 0; for (var i in job.spec.files) { x.total += job.spec.files[i].size; }
+        }
+        if (t.state == 'preparing') { x.phase = 'preparing'; }
+        else if (t.state == 'uploading') { x.phase = (x.bytes > 0) ? 'downloading' : 'starting'; }
+        else if ((t.state == 'waiting') && (t.prevFiles != null)) { x.phase = 'disconnected'; }
+        else if (t.state == 'queued' || t.state == 'waiting') { x.phase = 'queued'; }
+        else { x.phase = 'done'; }
+        t.xfer = x;
     }
 
     function jobSummary(job) {
@@ -832,7 +880,7 @@ module.exports.CreateMeshDeploy = function (parent) {
         return {
             id: job.id, name: job.name, state: job.state, created: job.created, finished: job.finished, total: job.targets.length, counts: counts,
             files: s.files.map(function (f) { return { name: f.name, size: f.size }; }), winPath: s.winPath, linuxPath: s.linuxPath, overwrite: s.overwrite,
-            winScript: s.winScript, winType: s.winType, linuxScript: s.linuxScript, runAsUser: s.runAsUser, timeout: s.timeout, concurrency: s.concurrency, waitOffline: s.waitOffline, transfers: s.transfers
+            winScript: s.winScript, winType: s.winType, linuxScript: s.linuxScript, runAsUser: s.runAsUser, timeout: s.timeout, concurrency: s.concurrency, waitOffline: s.waitOffline, transfers: s.transfers, pollMs: POLL_MS
         };
     }
 
@@ -874,6 +922,15 @@ module.exports.CreateMeshDeploy = function (parent) {
                 const job = getJob(); if (job == null) return;
                 obj.cancelJob(job);
                 reply({ result: 'OK', jobid: job.id });
+                break;
+            }
+            case 'cancelTarget': {
+                // Cancel one device of a running job, from the transfers tray
+                const job = getJob(); if (job == null) return;
+                const t = job.targets[command.idx];
+                if ((t == null) || (job.state != 'running')) { reply({ result: 'Device not found' }); return; }
+                if (!isDone(t)) { finish(job, t, 'cancelled', (t.state == 'running') ? 'Cancelled, the command may still complete on the device' : 'Cancelled'); }
+                reply({ result: 'OK', jobid: job.id, idx: t.idx });
                 break;
             }
             case 'remove': {
