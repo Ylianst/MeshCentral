@@ -4272,7 +4272,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     if (common.validateString(command.nodeid, 1, 1024) == false) break; // Check nodeid
                     parent.GetNodeWithRights(domain, user, command.nodeid, function (node, rights, visible) {
                         // Only allow use of devices with full rights
-                        if ((node == null) || (visible == false) || (rights != 0xFFFFFFFF) || (node.agent == null) || (node.agent.id != 14) || (node.pmt == null)) return;
+                        if ((node == null) || (visible == false) || (rights != 0xFFFFFFFF) || (node.agent == null) || (node.agent.id != 14 && node.agent.id != 46) || (node.pmt == null)) return;
 
                         // Encode the cookie
                         const code = Buffer.from(user.name).toString('base64');
@@ -5039,7 +5039,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
             case 'setpluginpermissions': {
                 if ((user.siteadmin != SITERIGHT_ADMIN) || (parent.parent.pluginHandler == null)) break; // Must be full admin
                 parent.parent.pluginHandler.setPluginPermissions(command.plugin, command.data, function(err) {
-                    try { ws.send(JSON.stringify({ action: 'pluginPermissionsSet', plugin: command.plugin, success: !err, error: err })); } catch (ex) { }
+                    try { ws.send(JSON.stringify({ action: 'pluginPermissionsSet', plugin: command.plugin, success: !err, error: err ? String(err.message || err) : null })); } catch (ex) { }
                 });
                 break;
             }
