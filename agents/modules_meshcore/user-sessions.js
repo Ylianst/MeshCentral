@@ -58,6 +58,99 @@ function columnParse(data, delimiter)
     return (ret);
 }
 
+// The full path of a program, from the usual binary folders and then PATH, null when it is in none of them
+function findProgram(name)
+{
+    if (findProgram.found == null) { findProgram.found = {}; }
+    if (findProgram.found[name] != null) { return (findProgram.found[name]); }
+    var dirs = ['/usr/bin', '/bin', '/usr/sbin', '/sbin', '/usr/local/bin'].concat((process.env['PATH'] || '').split(':')), i;
+    for (i = 0; i < dirs.length; ++i)
+    {
+        if (dirs[i] != '' && require('fs').existsSync(dirs[i] + '/' + name)) { return ((findProgram.found[name] = dirs[i] + '/' + name)); }
+    }
+    return (null);
+}
+// Runs a program found in the usual binary folders without a shell and waits at most ms for it. Returns { out, err },
+// or null when it is missing or did not finish in time, in which case it is killed. An "already in progress" error
+// from a nested wait is passed on, so the caller can retry.
+function runProgram(name, args, ms)
+{
+    var path = findProgram(name);
+    if (path == null) { return (null); }
+    var child = require('child_process').execFile(path, [name].concat(args));
+    child.stdout.str = ''; child.stdout.on('data', function (chunk) { this.str += chunk.toString(); });
+    child.stderr.str = ''; child.stderr.on('data', function (chunk) { this.str += chunk.toString(); });
+    child.stdin.end();
+    var done = false;
+    child.on('exit', function () { done = true; });
+    try
+    {
+        child.waitExit(ms == null ? 3000 : ms);
+    }
+    catch (e)
+    {
+        if (String(e).indexOf('already in progress') >= 0) { throw (e); }
+    }
+    if (!done) { child.kill(); return (null); }
+    return ({ out: child.stdout.str, err: child.stderr.str });
+}
+
+// The agent's own libc with the named functions ready to call, null when there is none to call (static builds) or one is missing
+function libc(names)
+{
+    if (libc.proxy === undefined)
+    {
+        libc.have = {};
+        try { libc.proxy = require('_GenericMarshal').CreateNativeProxy(); } catch (x) { libc.proxy = null; }
+    }
+    if (libc.proxy == null) { return (null); }
+    for (var i = 0; i < names.length; ++i)
+    {
+        if (libc.have[names[i]] === undefined)
+        {
+            try { libc.proxy.CreateMethod(names[i]); libc.have[names[i]] = true; } catch (x) { libc.have[names[i]] = false; }
+        }
+        if (!libc.have[names[i]]) { return (null); }
+    }
+    return (libc.proxy);
+}
+
+// The passwd entry of a uid or a user name as { name, uid, gid, home }, from getpwuid_r() or getpwnam_r() in libc, which also
+// finds directory users. false when unknown, null when libc cannot answer. home is null where the pw_dir offset is not known.
+function getpw(id)
+{
+    var GM = require('_GenericMarshal'), c = libc(['getpwnam_r', 'getpwuid_r']), P = GM.PointerSize, home = null;
+    if (c == null) { return (null); }
+    var pwd = GM.CreateVariable(128), buf = GM.CreateVariable(16384), res = GM.CreateVariable(P), probe = GM.CreateVariable(4), key = String(id);
+    var r = /^\d+$/.test(key) ? c.getpwuid_r(parseInt(key), pwd, buf, 16384, res) : c.getpwnam_r(GM.CreateVariable(key), pwd, buf, 16384, res);
+    if (r.Val == 34) { return (null); } // ERANGE, the entry does not fit the buffer
+    if (r.Val != 0 || res.Deref().Val == 0) { return (false); }
+
+    // pw_name, pw_passwd, pw_uid and pw_gid come first everywhere. Linux has pw_gecos and pw_dir next, macOS and FreeBSD
+    // put pw_change (a 64-bit time_t on the 64-bit builds) and pw_class before those two.
+    if (process.platform == 'linux') { home = 3 * P + 8; } else if (P == 8) { home = 6 * P; }
+    probe.Val = 1;
+    var le = (probe.toBuffer()[0] == 1), uid = pwd.Deref(2 * P, 4).toBuffer(), gid = pwd.Deref(2 * P + 4, 4).toBuffer();
+    return ({
+        name: pwd.Deref(0, P).Deref().String,
+        uid: le ? uid.readUInt32LE() : uid.readUInt32BE(),
+        gid: le ? gid.readUInt32LE() : gid.readUInt32BE(),
+        home: home == null ? null : pwd.Deref(home, P).Deref().String
+    });
+}
+
+// gr_name of a gid or a group name from getgrgid_r() or getgrnam_r() in libc. false when unknown, null when libc cannot answer.
+function getgr(id)
+{
+    var GM = require('_GenericMarshal'), c = libc(['getgrnam_r', 'getgrgid_r']);
+    if (c == null) { return (null); }
+    var grp = GM.CreateVariable(64), buf = GM.CreateVariable(65536), res = GM.CreateVariable(GM.PointerSize), key = String(id);
+    var r = /^\d+$/.test(key) ? c.getgrgid_r(parseInt(key), grp, buf, 65536, res) : c.getgrnam_r(GM.CreateVariable(key), grp, buf, 65536, res);
+    if (r.Val == 34) { return (null); } // ERANGE, the entry does not fit the buffer
+    if (r.Val != 0 || res.Deref().Val == 0) { return (false); }
+    return (grp.Deref(0, GM.PointerSize).Deref().String);
+}
+
 
 function UserSessions()
 {
@@ -424,149 +517,137 @@ function UserSessions()
                 get: function ()
                 {
                     if (this._hasLoginCtl != null) { return (this._hasLoginCtl); }
-                    var child = require('child_process').execFile('/bin/sh', ['sh']);
-                    child.stdout.str = '';
-                    child.stdout.on('data', function (chunk) { this.str += chunk.toString(); });
-                    child.stdin.write("whereis loginctl | awk '{ print $2 }'\nexit\n");
-                    child.waitExit();
-                    this._hasLoginCtl = child.stdout.str.trim() != "";
+                    this._hasLoginCtl = (findProgram('loginctl') != null);
                     return (this._hasLoginCtl);
                 }
             });
         Object.defineProperty(this, "gdmUid", {
             get: function ()
             {
-                var ret = null;
                 var min = this.minUid();
-                var child;
-                if (process.platform == 'linux' || process.platform == 'freebsd')
+                var pwd = linux_passwd();
+                var i, s;
+                if (process.platform == 'linux' && this.hasLoginCtl)
                 {
-                    if(this.hasLoginCtl)
+                    // GDM 49+ runs its greeters as dynamic users (gdm-greeter, gdm-greeter-2, ...) above
+                    // UID_MIN, so the account lookups below would find the legacy gdm account instead
+                    var sessions = linux_logindSessionFiles();
+                    for (i = 0; i < sessions.length; ++i)
                     {
-                        // GDM 49+ runs its greeters as dynamic users (gdm-greeter, gdm-greeter-2, ...) above
-                        // UID_MIN, so the account lookups below would find the legacy gdm account instead
-                        if (process.platform == 'linux')
-                        {
-                            var greeter = linux_seatGreeter(linux_logindSessions());
-                            if (greeter != null) { return (parseInt(greeter.User)); }
-                        }
-                        var pwd = null;
-                        var uids = [];
-                        child = require('child_process').execFile('/bin/sh', ['sh']);
-                        child.stdout.str = ''; child.stdout.on('data', function (c) { this.str += c.toString(); });
-                        child.stderr.str = ''; child.stderr.on('data', function (c) { this.str += c.toString(); });
-
-                        child.stdin.write("getent passwd | tr '\\n' '`' ");
-                        child.stdin.write(" | awk '{ ");
-                        child.stdin.write('         first="";');
-                        child.stdin.write('         printf("{");');
-                        child.stdin.write('         n=split($0, lines, "`");');
-                        child.stdin.write('         for(i=1;i<n;++i)');
-                        child.stdin.write('         {');
-                        child.stdin.write('             split(lines[i],A,":");');
-                        child.stdin.write('             printf "%s\\"%s\\": {\\"user\\":\\"%s\\", \\"desc\\":\\"%s\\"}", first, A[3], A[1], A[5];');
-                        child.stdin.write('             first=",";');
-                        child.stdin.write("         }");
-                        child.stdin.write('         printf("}");');
-                        child.stdin.write("}' ");
-
-                        child.stdin.write('\nexit\n');
-                        child.waitExit();
-                        try
-                        {
-                            pwd = JSON.parse(child.stdout.str);
-                            console.info1(JSON.stringify(pwd, null, 1));
-                        }
-                        catch(z)
-                        {
-                        }
-
-                        child = require('child_process').execFile('/bin/sh', ['sh']);
-                        child.stdout.str = ''; child.stdout.on('data', function (chunk) { this.str += chunk.toString(); });
-                        child.stderr.str = ''; child.stderr.on('data', function (chunk) { this.str += chunk.toString(); });
-                        child.stdin.write("loginctl list-sessions | tr '\\n' '`' | awk '{");
-                        child.stdin.write('printf "[";');
-                        child.stdin.write('del="";');
-                        child.stdin.write('n=split($0, lines, "`");');
-                        child.stdin.write('for(i=2;i<n;++i)');
-                        child.stdin.write('{');
-                        child.stdin.write('   split(lines[i], tok, " ");');
-                        child.stdin.write('   if(tok[4]=="") { continue; }');
-                        child.stdin.write('   printf "%s{\\"Username\\": \\"%s\\", \\"SessionId\\": \\"%s\\", \\"State\\": \\"Online\\", \\"uid\\": \\"%s\\"}", del, tok[3], tok[1], tok[2];');
-                        child.stdin.write('   del=",";');
-                        child.stdin.write('}');
-                        child.stdin.write('printf "]";');
-                        child.stdin.write("}'\nexit\n");
-                        child.waitExit();
-
-                        try
-                        {
-                            var info1 = JSON.parse(child.stdout.str);
-                            var i;
-                            for (i = 0; i < info1.length; ++i) { uids.push(info1[i].uid); }
-                            console.info1(JSON.stringify(uids));
-                        }
-                        catch(z)
-                        {
-                        }
-
-                        if (pwd != null && uids.length > 0)
-                        {
-                            while(uids.length>0)
-                            {
-                                var tst = uids.pop();
-                                // getent passwd leaves out a GDM greeter's dynamic user once it is released, and
-                                // directory users when the NSS backend does not enumerate (sssd's default)
-                                if (pwd[tst] == null) { continue; }
-                                if (pwd[tst].desc.toLowerCase().indexOf('display manager') >= 0 || pwd[tst].user == 'gdm' || pwd[tst].user == 'lightdm' || pwd[tst].user == 'sddm' || pwd[tst].user == '_ldm')
-                                {
-                                    if (parseInt(tst) < min)
-                                    {
-                                        return (parseInt(tst));
-                                    }
-                                }
-                            }
-                        }
+                        if (sessions[i].CLASS == 'greeter' && sessions[i].SEAT != null && sessions[i].ACTIVE == '1') { return (parseInt(sessions[i].UID)); }
+                    }
+                    for (i = sessions.length - 1; i >= 0; --i)
+                    {
+                        // A dynamic greeter user once released, and directory users, are not in /etc/passwd
+                        s = pwd.byUid[sessions[i].UID];
+                        if (s == null || s.uid >= min) { continue; }
+                        if (s.desc.toLowerCase().indexOf('display manager') >= 0 || s.user == 'gdm' || s.user == 'lightdm' || s.user == 'sddm' || s.user == '_ldm') { return (s.uid); }
                     }
                 }
 
-                child = require('child_process').execFile('/bin/sh', ['sh']);
-                child.stdout.str = ''; child.stdout.on('data', function (c) { this.str += c.toString(); });
-                child.stderr.str = ''; child.stderr.on('data', function (c) { this.str += c.toString(); });
-                child.stdin.write('getent passwd | grep "Gnome Display Manager" | ' + "tr '\\n' '`' | awk -F: '{ print $3 }'\nexit\n");
-                child.waitExit();
-                if (child.stdout.str.trim() != '' && (ret = parseInt(child.stdout.str.trim())) < min) { return (parseInt(child.stdout.str.trim())); }
-
-                child = require('child_process').execFile('/bin/sh', ['sh']);
-                child.stdout.str = ''; child.stdout.on('data', function (c) { this.str += c.toString(); });
-                child.stderr.str = ''; child.stderr.on('data', function (c) { console.log(c.toString()); });
-                child.stdin.write('getent passwd | grep gdm | ' + "tr '\\n' '`' | awk -F'`' '" + '{ for(i=1;i<NF;++i) { split($i, f, ":"); if(f[3]+0<' + min + '+0) { print f[3]; break; } } }' + "'\nexit\n");
-                child.waitExit();
-                if (child.stdout.str.trim() != '' && (ret = parseInt(child.stdout.str.trim())) < min) { return (parseInt(child.stdout.str.trim())); }
-
-                child = require('child_process').execFile('/bin/sh', ['sh']);
-                child.stdout.str = ''; child.stdout.on('data', function (c) { this.str += c.toString(); });
-                child.stderr.str = ''; child.stderr.on('data', function (c) { this.str += c.toString(); });
-                child.stdin.write('getent passwd | grep "Light Display Manager" | ' + "tr '\\n' '`' | awk -F: '{ print $3 }'\nexit\n");
-                child.waitExit();
-                if (child.stdout.str.trim() != '' && (ret = parseInt(child.stdout.str.trim())) < min) { return (parseInt(child.stdout.str.trim())); }
-
+                s = linux_passwdFind(pwd, function (e) { return (e.line.indexOf('Gnome Display Manager') >= 0); });
+                if (s != null && s.uid < min) { return (s.uid); }
+                s = linux_passwdFind(pwd, function (e) { return (e.line.indexOf('gdm') >= 0 && e.uid < min); });
+                if (s != null) { return (s.uid); }
+                s = linux_passwdFind(pwd, function (e) { return (e.line.indexOf('Light Display Manager') >= 0); });
+                if (s != null && s.uid < min) { return (s.uid); }
                 return (0);
             }
         });
         this.getUid = function getUid(username)
         {
-            var child = require('child_process').execFile('/bin/sh', ['sh']);
-            child.stdout.str = '';
-            child.stdout.on('data', function (chunk) { this.str += chunk.toString(); });
-            child.stdin.write("getent passwd \"" + username + "\" | awk -F: '{print $3}'\nexit\n");
-            child.waitExit();
-
-            var ret = parseInt(child.stdout.str);
-            if (ret >= 0) { return (ret); }
+            var e = linux_passwdFind(linux_passwd(), function (x) { return (x.user == username); });
+            if (e != null) { return (e.uid); }
+            var pw = linux_pw(username);
+            if (pw) { return (pw.uid); }
             throw ('username: ' + username + ' NOT FOUND');
         };
-        
+
+        // A user who is not in /etc/passwd (LDAP, sssd, systemd dynamic users) as { name, uid, home }, false when unknown.
+        // Asks libc's NSS lookup, and getent where libc cannot answer. A slow directory stalls the agent, so a user
+        // found there is only looked up once.
+        function linux_pw(id)
+        {
+            var key = String(id), pw, f;
+            if (linux_pw.cache == null) { linux_pw.cache = {}; }
+            if (Object.prototype.hasOwnProperty.call(linux_pw.cache, key)) { return (linux_pw.cache[key]); }
+            pw = getpw(key);
+            if (pw == null || (pw !== false && pw.home == null))
+            {
+                f = linux_getent('passwd', key);
+                if (f.length >= 6 && !isNaN(parseInt(f[2]))) { pw = { name: f[0], uid: parseInt(f[2]), home: f[5] }; }
+                else if (pw == null) { pw = false; }
+                else { pw.home = ''; }
+            }
+            if (pw !== false) { linux_pw.cache[key] = pw; }
+            return (pw);
+        }
+        // The name of a group that is not in /etc/group, false when unknown. Looked up and cached like linux_pw().
+        function linux_gr(id)
+        {
+            var key = String(id), name;
+            if (linux_gr.cache == null) { linux_gr.cache = {}; }
+            if (Object.prototype.hasOwnProperty.call(linux_gr.cache, key)) { return (linux_gr.cache[key]); }
+            name = getgr(key);
+            if (name == null) { name = linux_getent('group', key)[0] || false; }
+            if (name !== false) { linux_gr.cache[key] = name; }
+            return (name);
+        }
+
+        // The first getent entry for key, split into its fields, [] when there is none
+        function linux_getent(db, key)
+        {
+            var r = runProgram('getent', [db, String(key)]);
+            return ((r == null || r.out.trim() == '') ? [] : r.out.split('\n')[0].trim().split(':'));
+        }
+
+        // Local accounts from /etc/passwd, so no getent shell is needed. Directory and dynamic users are not in it.
+        function linux_passwd()
+        {
+            var ret = { list: [], byUid: {} }, lines = null, i, f, e;
+            try { lines = require('fs').readFileSync('/etc/passwd').toString(); } catch (x) { }
+            if (lines == null) { return (ret); }
+            lines = lines.split('\n');
+            for (i = 0; i < lines.length; ++i)
+            {
+                f = lines[i].split(':');
+                if (f.length < 7 || isNaN(parseInt(f[2]))) { continue; }
+                e = { user: f[0], uid: parseInt(f[2]), desc: f[4], home: f[5], shell: f[6], line: lines[i] };
+                ret.list.push(e);
+                if (ret.byUid[f[2]] == null) { ret.byUid[f[2]] = e; }
+            }
+            return (ret);
+        }
+        function linux_passwdFind(pwd, test)
+        {
+            for (var i = 0; i < pwd.list.length; ++i) { if (test(pwd.list[i])) { return (pwd.list[i]); } }
+            return (null);
+        }
+
+        // logind's session state files as { Id, UID, CLASS, SEAT, ACTIVE, ... }, read without starting loginctl
+        function linux_logindSessionFiles()
+        {
+            var ret = [], names = [], i, j, k, lines, s;
+            try { names = require('fs').readdirSync('/run/systemd/sessions'); } catch (x) { }
+            names.sort();
+            for (i = 0; i < names.length; ++i)
+            {
+                if (names[i].startsWith('.') || names[i].endsWith('.ref')) { continue; }
+                lines = null;
+                try { lines = require('fs').readFileSync('/run/systemd/sessions/' + names[i]).toString(); } catch (x) { }
+                if (lines == null) { continue; }
+                lines = lines.split('\n');
+                s = { Id: names[i] };
+                for (j = 0; j < lines.length; ++j)
+                {
+                    k = lines[j].indexOf('=');
+                    if (k > 0 && lines[j][0] != '#') { s[lines[j].substring(0, k)] = lines[j].substring(k + 1); }
+                }
+                ret.push(s);
+            }
+            return (ret);
+        }
+
         function linux_sh(cmd)
         {
             var child = require('child_process').execFile('/bin/sh', ['sh']);
@@ -888,70 +969,55 @@ function UserSessions()
                 }
             }
             
-            this.getUidConfig = function getUidConfig() {
-                var ret = {};
-                var cfg = require('fs').readFileSync('/etc/login.defs').toString().split('\n');
-                var tokens;
-                for (var i in cfg) {
-                    tokens = columnParse(cfg[i], '\t'); //console.log(tokens);
-                    if (tokens[0] == 'UID_MIN') { ret.MIN = parseInt(tokens[1]); }
-                    if (tokens[0] == 'UID_MAX') { ret.MAX = parseInt(tokens[1]); }
-                    if (ret.MIN != null && ret.MAX != null) { break; }
-                }
+            this.getUidConfig = function getUidConfig()
+            {
+                var ret = {}, min = linux_loginDef('UID_MIN'), max = linux_loginDef('UID_MAX');
+                if (min != null) { ret.MIN = min; }
+                if (max != null) { ret.MAX = max; }
                 return (ret);
             };
         }
 
+        // A number from /etc/login.defs, null when it is not set there
+        function linux_loginDef(name)
+        {
+            var m = null;
+            try { m = require('fs').readFileSync('/etc/login.defs').toString().match(new RegExp('^[ \\t]*' + name + '[ \\t]+(\\d+)', 'm')); } catch (e) { }
+            return (m == null ? null : parseInt(m[1]));
+        }
         this.minUid =  function minUid()
         {
-            var child = require('child_process').execFile('/bin/sh', ['sh']);
-            child.stderr.str = ''; child.stderr.on('data', function (chunk) { this.str += chunk.toString(); });
-            child.stdout.str = ''; child.stdout.on('data', function (chunk) { this.str += chunk.toString(); });
-            child.stdin.write("cat /etc/login.defs | grep UID_ | awk '{ if($1==\"UID_MIN\") { print $2; } }'\nexit\n");
-            child.waitExit();
-            return (parseInt(child.stdout.str.trim()) >= 0 ? parseInt(child.stdout.str.trim()) : 500);
+            if (this._minUid == null)
+            {
+                var min = linux_loginDef('UID_MIN');
+                this._minUid = (min != null) ? min : 500;
+            }
+            return (this._minUid);
         }
         this._users = function _users()
         {
-            var child = require('child_process').execFile('/bin/sh', ['sh']);
-            child.stdout.str = '';
-            child.stdout.on('data', function (chunk) { this.str += chunk.toString(); });
-            child.stdin.write("getent passwd | awk -F: '{ if($3>=0) { printf \"%s:%s\\n\", $1, $3; } }'\nexit\n");
-            child.waitExit();
-
-            var lines = child.stdout.str.split('\n');
-            var ret = {}, tokens;
-            for (var ln in lines)
+            var pwd = linux_passwd(), ret = {};
+            for (var i = 0; i < pwd.list.length; ++i)
             {
-                tokens = lines[ln].split(':');
-                if (tokens[0]) { ret[tokens[0]] = tokens[1]; }           
+                if (pwd.list[i].uid >= 0) { ret[pwd.list[i].user] = pwd.list[i].uid.toString(); }
             }
             return (ret);
         }
-        this._uids = function _uids() {
-            var child = require('child_process').execFile('/bin/sh', ['sh']);
-            child.stdout.str = '';
-            child.stdout.on('data', function (chunk) { this.str += chunk.toString(); });
-            child.stdin.write("getent passwd | awk -F: '{ if($3>=0) { printf \"%s:%s\\n\", $1, $3; } }'\nexit\n");
-            child.waitExit();
-
-            var lines = child.stdout.str.split('\n');
-            var ret = {}, tokens;
-            for (var ln in lines) {
-                tokens = lines[ln].split(':');
-                if (tokens[0]) { ret[tokens[1]] = tokens[0]; }
-            }
+        this._uids = function _uids()
+        {
+            var users = this._users(), ret = {};
+            for (var name in users) { ret[users[name]] = name; }
             return (ret);
         }
         this.loginUids = function loginUids()
         {
             var min = this.minUid();
-            var child = require('child_process').execFile('/bin/sh', ['sh']);
-            child.stderr.str = ''; child.stderr.on('data', function (chunk) { this.str += chunk.toString(); });
-            child.stdout.str = ''; child.stdout.on('data', function (chunk) { this.str += chunk.toString(); });
-            child.stdin.write('getent passwd | awk -F: \'{ if($3 >= ' + min + ') { a=split($7,b,"/"); if(b[a]!="nologin") { print $3; } }}\' | tr "\\n" "\\," | awk \'{ printf "[%s]", $0; }\'\nexit\n');
-            child.waitExit();
-            return (JSON.parse(child.stdout.str.trim().replace(',]',']')));
+            var pwd = linux_passwd(), ret = [];
+            for (var i = 0; i < pwd.list.length; ++i)
+            {
+                if (pwd.list[i].uid >= min && pwd.list[i].shell.split('/').pop() != 'nologin') { ret.push(pwd.list[i].uid); }
+            }
+            return (ret);
         }
         this.activeUids = function activeUids()
         {
@@ -1111,42 +1177,48 @@ function UserSessions()
         
         this.getHomeFolder = function getHomeFolder(id)
         {
-            var child = require('child_process').execFile('/bin/sh', ['sh']);
-            child.stdout.str = '';
-            child.stdout.on('data', function (chunk) { this.str += chunk.toString(); });
-            child.stdin.write("getent passwd " + id + " | awk -F: '{print $6}'\nexit\n");
-            child.waitExit();
-            return (child.stdout.str.trim());
+            // id is a uid or a user name
+            var key = String(id), byUid = /^\d+$/.test(key);
+            var e = linux_passwdFind(linux_passwd(), function (x) { return (byUid ? x.uid == parseInt(key) : x.user == key); });
+            if (e != null) { return (e.home); }
+            var pw = linux_pw(key);
+            return (pw ? pw.home : '');
         }
 
         this.getUsername = function getUsername(uid)
         {
-            var child = require('child_process').execFile('/bin/sh', ['sh']);
-            child.stdout.str = '';
-            child.stdout.on('data', function (chunk) { this.str += chunk.toString(); });
-            child.stdin.write("getent passwd " + uid + " | awk -F: '{print $1}'\nexit\n");
-            child.waitExit();
-            if (child.stdout.str.length > 0) { return (child.stdout.str.trim()); }
+            // uid can also be a name
+            var key = String(uid), byUid = /^\d+$/.test(key);
+            var e = linux_passwdFind(linux_passwd(), function (x) { return (byUid ? x.uid == parseInt(key) : x.user == key); });
+            if (e != null) { return (e.user); }
+            var pw = linux_pw(key);
+            if (pw) { return (pw.name); }
             throw ('uid: ' + uid + ' NOT FOUND');
         };
         this.getGroupname = function getGroupname(gid)
         {
-            var child = require('child_process').execFile('/bin/sh', ['sh']);
-            child.stdout.str = '';
-            child.stdout.on('data', function (chunk) { this.str += chunk.toString(); });
-            child.stdin.write("getent group " + gid + " | awk -F: '{print $1}'\nexit\n");
-            child.waitExit();
-            if (child.stdout.str.length > 0) { return (child.stdout.str.trim()); }
+            // gid can also be a name
+            var key = String(gid), byGid = /^\d+$/.test(key), name = '', lines = null, i, f;
+            try { lines = require('fs').readFileSync('/etc/group').toString(); } catch (x) { }
+            if (lines != null)
+            {
+                lines = lines.split('\n');
+                for (i = 0; i < lines.length && name == ''; ++i)
+                {
+                    f = lines[i].split(':');
+                    if (f.length >= 3 && (byGid ? f[2] == key : f[0] == key)) { name = f[0]; }
+                }
+            }
+            if (name == '') { name = linux_gr(key) || ''; }
+            if (name != '') { return (name); }
             throw ('gid: ' + gid + ' NOT FOUND');
         };
         this.whoami = function whoami()
         {
-            var child = require('child_process').execFile('/bin/sh', ['sh']);
-            child.stdout.str = '';
-            child.stdout.on('data', function (chunk) { this.str += chunk.toString(); });
-            child.stdin.write("whoami\nexit\n");
-            child.waitExit();
-            return (child.stdout.str.trim());
+            // The effective user, and the whoami program only when its uid has no name here
+            try { return (this.getUsername(this.Self())); } catch (x) { }
+            var r = runProgram('whoami', []);
+            return (r == null ? '' : r.out.trim());
         };
         this.getPids = function getPids(options)
         {
