@@ -95,6 +95,24 @@ function runProgram(name, args, ms)
     return ({ out: child.stdout.str, err: child.stderr.str });
 }
 
+// A file such as /proc/<pid>/environ as the strings between its NUL bytes. Its size reads as 0, so readFileSync()
+// returns nothing, and the agent's Buffer toString() stops at the first NUL, so the bytes are split here.
+function readNulStrings(path)
+{
+    // A new buffer for every read, since the agent's Buffer.from(buffer) returns an empty copy
+    var fs = require('fs'), fd, buf, parts = [], ret = [], n, i, s;
+    try { fd = fs.openSync(path, 'r'); } catch (x) { return (null); }
+    try { while ((n = fs.readSync(fd, (buf = Buffer.alloc(4096)), 0, 4096, null)) > 0) { parts.push(buf.slice(0, n)); } } catch (x) { }
+    fs.closeSync(fd);
+    buf = Buffer.concat(parts);
+    for (i = 0, s = 0; i < buf.length; ++i)
+    {
+        if (buf[i] == 0) { ret.push(i > s ? buf.slice(s, i).toString() : ''); s = i + 1; }
+    }
+    if (s < buf.length) { ret.push(buf.slice(s).toString()); }
+    return (ret);
+}
+
 // The agent's own libc with the named functions ready to call, null when there is none to call (static builds) or one is missing
 function libc(names)
 {
@@ -648,39 +666,35 @@ function UserSessions()
             return (ret);
         }
 
-        function linux_sh(cmd)
-        {
-            var child = require('child_process').execFile('/bin/sh', ['sh']);
-            child.stdout.str = ''; child.stdout.on('data', function (chunk) { this.str += chunk.toString(); });
-            child.stderr.str = ''; child.stderr.on('data', function (chunk) { this.str += chunk.toString(); });
-            child.stdin.write(cmd + '\nexit\n');
-            child.waitExit();
-            return (child.stdout.str);
-        }
-
-        // Every logind session as { Id, User, Name, Seat, TTY, Class, State, Active }. Read from
-        // show-session properties because the list-sessions columns moved between systemd releases,
-        // one call per session because show-session stops at the first id that vanished meanwhile.
+        // Every logind session as { Id, User, Name, Seat, TTY, Class, State, Active, Type, Display, Remote }, from logind's
+        // own state files, so no loginctl is started. loginctl is only asked where that folder is missing.
         function linux_logindSessions()
         {
-            var ret = [], ids = [], i;
-            var lines = linux_sh('loginctl list-sessions --no-legend 2>/dev/null').split('\n');
+            var ret = [], ids = [], i, r, f;
+            if (require('fs').existsSync('/run/systemd/sessions'))
+            {
+                f = linux_logindSessionFiles();
+                for (i = 0; i < f.length; ++i)
+                {
+                    ret.push({ Id: f[i].Id, User: f[i].UID || '', Name: f[i].USER || '', Seat: f[i].SEAT || '', TTY: f[i].TTY || '', Class: f[i].CLASS || '', State: f[i].STATE || '', Active: (f[i].ACTIVE == '1' ? 'yes' : 'no'), Type: f[i].TYPE || '', Display: f[i].DISPLAY || '', Remote: (f[i].REMOTE == '1' ? 'yes' : 'no') });
+                }
+                return (ret);
+            }
+
+            // show-session per id, because the list-sessions columns moved between systemd releases
+            r = runProgram('loginctl', ['list-sessions', '--no-legend']);
+            var lines = (r == null) ? [] : r.out.split('\n');
             for (i = 0; i < lines.length; ++i)
             {
                 var id = lines[i].trim().split(' ')[0];
                 if (id != '') { ids.push(id); }
             }
-            if (ids.length == 0) { return (ret); }
-            var cmd = '';
             for (i = 0; i < ids.length; ++i)
             {
-                cmd += 'loginctl show-session -p Id -p User -p Name -p Seat -p TTY -p Class -p State -p Active -p Type -p Display -p Remote "' + ids[i] + '" 2>/dev/null; echo; ';
-            }
-            var blocks = linux_sh(cmd).split('\n\n');
-            for (i = 0; i < blocks.length; ++i)
-            {
+                r = runProgram('loginctl', ['show-session', '-p', 'Id', '-p', 'User', '-p', 'Name', '-p', 'Seat', '-p', 'TTY', '-p', 'Class', '-p', 'State', '-p', 'Active', '-p', 'Type', '-p', 'Display', '-p', 'Remote', ids[i]]);
+                if (r == null) { continue; }
                 var s = { Id: '', User: '', Name: '', Seat: '', TTY: '', Class: '', State: '', Active: '', Type: '', Display: '', Remote: '' };
-                var kv = blocks[i].split('\n');
+                var kv = r.out.split('\n');
                 for (var k = 0; k < kv.length; ++k)
                 {
                     var eq = kv[k].indexOf('=');
@@ -829,15 +843,17 @@ function UserSessions()
         this.Current = function Current(cb)
         {
             var ret = null;
-            var child = null;
+            var whoMap = null;
 
             if (process.platform == 'freebsd' || !this.hasLoginCtl)
             {
-                child = require('child_process').execFile('/bin/sh', ['sh']);
-                child.stdout.str = ''; child.stdout.on('data', function (chunk) { this.str += chunk.toString(); });
-                child.stderr.str = ''; child.stderr.on('data', function (chunk) { this.str += chunk.toString(); });
-                child.stdin.write("who | tr '\\n' '`' | awk -F'`' '" + '{ printf "{"; for(a=1;a<NF;++a) { n=split($a, tok, " "); printf "%s\\"%s\\": \\"%s\\"", (a>1?",":""), tok[2], tok[1];  } printf "}";  }\'\nexit\n');
-                child.waitExit();
+                // who's lines as { tty: user }
+                var r = runProgram('who', []);
+                if (r != null && r.out.trim() != '')
+                {
+                    whoMap = {};
+                    r.out.split('\n').forEach(function (line) { var tok = columnParse(line.trim(), ' '); if (tok.length >= 2) { whoMap[tok[1]] = tok[0]; } });
+                }
             }
             else
             {
@@ -863,25 +879,19 @@ function UserSessions()
             
             if (ret == null)
             {
-                try
+                ret = {};
+                for (var key in whoMap)
                 {
-                    ret = JSON.parse(child.stdout.str.trim());
-                    for (var key in ret)
-                    {
-                        ret[key] = { Username: ret[key], SessionId: key, State: 'Active', uid: this.getUid(ret[key]) };
-                        if (key.startsWith('pts/')) { delete ret[key]; }
-                    }
-                }
-                catch (e)
-                {
+                    if (key.startsWith('pts/')) { continue; }
+                    try { ret[key] = { Username: whoMap[key], SessionId: key, State: 'Active', uid: this.getUid(whoMap[key]) }; } catch (e) { }
                 }
             }
 
-            var vids = this.virtualUids();
+            var vids = this.virtualUids(), v;
             for (i in vids)
             {
-                var u = this.getUsername(vids[i].uid);
-                ret.push({ Username: u, SessionId: vids[i].pid, State: 'Connected', uid: vids[i].uid, StationName: 'Xvfb-' + vids[i].uid, Type: 'x11', Display: vids[i].display, Seat: '', Remote: false });
+                v = { Username: this.getUsername(vids[i].uid), SessionId: vids[i].pid, State: 'Connected', uid: vids[i].uid, StationName: 'Xvfb-' + vids[i].uid, Type: 'x11', Display: vids[i].display, Seat: '', Remote: false };
+                if (Array.isArray(ret)) { ret.push(v); } else { ret['Xvfb-' + vids[i].uid] = v; }
             }
 
             Object.defineProperty(ret, 'Active', { value: showActiveOnly(ret) });
@@ -1023,75 +1033,76 @@ function UserSessions()
         {
             return (this.consoleUid({ active: true }));
         };
+        // Every process as { pid, uid, name, cmd }, with the effective uid. Linux reads /proc, so no ps is started, and
+        // leaves cmd to linux_procCmd(). FreeBSD has no /proc to read and asks ps.
+        function linux_procs()
+        {
+            var ret = [], i, m, n, st;
+            if (process.platform == 'linux')
+            {
+                var names = [];
+                try { names = require('fs').readdirSync('/proc'); } catch (x) { }
+                for (i = 0; i < names.length; ++i)
+                {
+                    if (!/^\d+$/.test(names[i]) || (st = readNulStrings('/proc/' + names[i] + '/status')) == null) { continue; }
+                    st = st.join('');
+                    if ((m = st.match(/^Uid:\s+\d+\s+(\d+)/m)) == null) { continue; }
+                    n = st.match(/^Name:\s+(.*)$/m);
+                    ret.push({ pid: parseInt(names[i]), uid: parseInt(m[1]), name: (n == null ? '' : n[1]), cmd: null });
+                }
+                ret.sort(function (a, b) { return (a.pid - b.pid); });
+            }
+            else
+            {
+                var r = runProgram('ps', ['-axww', '-o', 'pid', '-o', 'uid', '-o', 'command']);
+                var lines = (r == null) ? [] : r.out.split('\n');
+                for (i = 1; i < lines.length; ++i)
+                {
+                    if ((m = lines[i].match(/^\s*(\d+)\s+(\d+)\s+(.*)$/)) == null) { continue; }
+                    ret.push({ pid: parseInt(m[1]), uid: parseInt(m[2]), name: m[3].split(' ')[0].split('/').pop(), cmd: m[3] });
+                }
+            }
+            return (ret);
+        }
+        function linux_procCmd(p)
+        {
+            if (p.cmd == null) { p.cmd = (readNulStrings('/proc/' + p.pid + '/cmdline') || []).join(' '); }
+            return (p.cmd);
+        }
         this.virtualUids = function virtualUids()
         {
-            var active = this.activeUids();
-
-            var child = require('child_process').execFile('/bin/sh', ['sh']);
-            child.stdout.str = ''; child.stdout.on('data', function (chunk) { this.str += chunk.toString(); });
-            child.stderr.str = ''; child.stderr.on('data', function (chunk) { this.str += chunk.toString(); });
-            child.stdin.write("ps -e -o uid -o pid -o cmd | grep Xvfb | tr '\\n' '`' | awk '{");
-            child.stdin.write('printf "[";');
-            child.stdin.write('del="";');
-            child.stdin.write('n=split($0, lines, "`");');
-            child.stdin.write('for(i=1;i<n;++i)');
-            child.stdin.write('{');
-            child.stdin.write('   split(lines[i], tok, " ");');
-            child.stdin.write('   if((tok[3])=="Xvfb")');
-            child.stdin.write('   {');
-            child.stdin.write('        match(lines[i], /:[0-9]+/);');
-            child.stdin.write('        _display = substr(lines[i],RSTART,RLENGTH);');
-            child.stdin.write('        match(lines[i], /-auth .+/);');
-            child.stdin.write('        _auth = substr(lines[i],RSTART+6,RLENGTH-6);');
-            child.stdin.write('        printf("%s{\\"uid\\": %s, \\"display\\": \\"%s\\", \\"xauth\\": \\"%s\\", \\"pid\\": %s}", del, tok[1], _display, _auth, tok[2]);');
-            child.stdin.write('        del=",";');
-            child.stdin.write('   }');
-            child.stdin.write('}');
-            child.stdin.write('printf "]";');
-            child.stdin.write("}'\nexit\n");
-            child.waitExit();
-
-            try
+            var procs = linux_procs(), ret = [], i, cmd, d, a;
+            for (i = 0; i < procs.length; ++i)
             {
-                return(JSON.parse(child.stdout.str));
+                // The display is the first :N of the command line, the cookie file all that follows "-auth "
+                if (procs[i].name != 'Xvfb') { continue; }
+                cmd = linux_procCmd(procs[i]);
+                d = cmd.match(/:[0-9]+/);
+                a = cmd.indexOf('-auth ');
+                ret.push({ uid: procs[i].uid, display: (d == null ? '' : d[0]), xauth: (a < 0 ? '' : cmd.substring(a + 6)), pid: procs[i].pid });
             }
-            catch (x)
-            {
-                return ([]);
-            }
+            return (ret);
         };
         this.consoleUid = function consoleUid(options)
         {
-            var greeter = null;
-            var child = null;
+            var greeter = null, min = this.minUid();
 
             if (process.platform == 'freebsd' || !this.hasLoginCtl)
             {
-                child = require('child_process').execFile('/bin/sh', ['sh']);
-                child.stdout.str = ''; child.stdout.on('data', function (chunk) { this.str += chunk.toString(); });
-                child.stderr.str = ''; child.stderr.on('data', function (chunk) { this.str += chunk.toString(); });
-                child.stdin.write("who | tr '\\n' '`' | awk -F'`' '{");
-                child.stdin.write("  for(i=1;i<NF;++i) ");
-                child.stdin.write("  { ");
-                child.stdin.write('     split($i,tok," "); x=split(tok[2],itm,"pts"); ');
-                if (process.platform != 'freebsd')
+                // The first who line that is not a pts, on FreeBSD the first line
+                var r = runProgram('who', []), lines, tok, user = '', j;
+                if (r != null && r.err != '') { return (0); }
+                lines = (r == null) ? [] : r.out.split('\n');
+                for (j = 0; j < lines.length && user == ''; ++j)
                 {
-                    child.stdin.write(' if(x==1) ');
+                    tok = columnParse(lines[j].trim(), ' ');
+                    if (tok.length >= 2 && (process.platform == 'freebsd' || tok[1].indexOf('pts') < 0)) { user = tok[0]; }
                 }
-                child.stdin.write('     { ');
-                child.stdin.write('        print tok[1]; ');
-                child.stdin.write('        break;  ');
-                child.stdin.write('     }');
-                child.stdin.write('   }');
-                child.stdin.write("}'\nexit\n");
-                child.waitExit();
-
-                if (child.stderr.str != '') { return (0); }
-                if (child.stdout.str.trim() != '')
+                if (user != '')
                 {
                     try
                     {
-                        return (this.getUid(child.stdout.str.trim()));
+                        return (this.getUid(user));
                     }
                     catch (e)
                     {
@@ -1100,7 +1111,6 @@ function UserSessions()
             }
             else
             {
-                var min = this.minUid();
                 var sessions = linux_logindSessions();
                 var i, uid;
                 if (options && options.active == true)
@@ -1131,29 +1141,8 @@ function UserSessions()
                 if (gdm == 0)
                 {
                     // Before we give up, lets see if there is an X session somewhere, probably from VNC
-                    child = require('child_process').execFile('/bin/sh', ['sh']);
-                    child.stdout.str = ''; child.stdout.on('data', function (chunk) { this.str += chunk.toString(); });
-                    child.stderr.str = ''; child.stderr.on('data', function (chunk) { this.str += chunk.toString(); });
-                    child.stdin.write("loginctl list-sessions | tr '\\n' '`' | awk '{");
-                    child.stdin.write('printf "[";');
-                    child.stdin.write('del="";');
-                    child.stdin.write('n=split($0, lines, "`");');
-                    child.stdin.write('for(i=1;i<n;++i)');
-                    child.stdin.write('{');
-                    child.stdin.write('   split(lines[i], tok, " ");');
-                    child.stdin.write('   if((tok[2]+0)>=' + min + ')');
-                    child.stdin.write('   {');
-                    child.stdin.write('      printf "%s{\\"uid\\": \\"%s\\", \\"sid\\": \\"%s\\"}", del, tok[2], tok[1];');
-                    child.stdin.write('      del=",";');
-                    child.stdin.write('   }');
-                    child.stdin.write('}');
-                    child.stdin.write('printf "]";');
-                    child.stdin.write("}'\nexit\n");
-                    child.waitExit();
-                    var info1 = JSON.parse(child.stdout.str);
-                    var uids = [];
-                    var i;
-                    for (i = 0; i < info1.length; ++i) { uids.push(info1[i].uid); }
+                    var uids = [], sf = linux_logindSessionFiles(), i;
+                    for (i = 0; i < sf.length; ++i) { if (parseInt(sf[i].UID) >= min) { uids.push(sf[i].UID); } }
                     console.info1('UIDS => ' + JSON.stringify(uids));
 
                     while(uids.length>0)
@@ -1222,42 +1211,33 @@ function UserSessions()
         };
         this.getPids = function getPids(options)
         {
-            var grep = '';
+            var uid = null, name = null, grep = null;
             switch(typeof(options))
             {
                 default:
                     throw ('Invalid type specified: ' + typeof (options));
                     break;
                 case 'number':
-                    grep = ' | grep "' + this.getUsername(options) + '"';
+                    uid = options;
                     break;
                 case 'string':
-                    grep = ' | grep "' + options + '"';
+                    name = options;
                     break;
                 case 'object':
-                    if (options.username) { grep = ' | grep "' + options.username + '"'; }
-                    else if (options.uid != null) { grep = ' | grep "' + this.getUsername(options.uid) + '"'; }
-                    if (options.grep)
-                    {
-                        grep += (' | grep "' + options.grep + '"');
-                    }
+                    if (options.username) { name = options.username; }
+                    else if (options.uid != null) { uid = options.uid; }
+                    if (options.grep) { grep = options.grep; }
                     break;
             }
+            if (name != null) { try { uid = this.getUid(name); } catch (x) { return ([]); } }
 
-            var child = require('child_process').execFile('/bin/sh', ['sh']);
-            child.stdout.str = ''; child.stdout.on('data', function(c){this.str += c.toString();});
-            child.stderr.str = ''; child.stderr.on('data', function(c){this.str += c.toString();});
-            child.stdin.write('ps -e -o pid -o user -o cmd ' + grep + ' |' + " tr '\n' '`' | awk -F'`' '{ " + 'printf "["; for(i=1;i<NF;++i) { split($i, tok, " "); printf "%s%s",(i!=1?",":""), tok[1];  } printf "]"; }\'\nexit\n');
-            child.waitExit();
-
-            try
+            // The processes of that user whose command line contains grep
+            var procs = linux_procs(), ret = [], i;
+            for (i = 0; i < procs.length; ++i)
             {
-                return (JSON.parse(child.stdout.str.trim()));
+                if ((uid == null || procs[i].uid == uid) && (grep == null || linux_procCmd(procs[i]).indexOf(grep) >= 0)) { ret.push(procs[i].pid); }
             }
-            catch(ee)
-            {
-                return([]);
-            }
+            return (ret);
         };
         this.findEnvEntry = function findEnvEntry(options)
         {
@@ -1297,64 +1277,47 @@ function UserSessions()
         };
         this.getEnvFromPid = function getEnvFromPid(pid)
         {
-            var ret = {};
+            var ret = {}, i, k, parts, r;
             if (process.platform == 'linux')
             {
-                var child = require('child_process').execFile('/bin/sh', ['sh']);
-                child.stdout.str = ''; child.stdout.on('data', function (c) { this.str += c.toString(); });
-                child.stderr.str = ''; child.stderr.on('data', function (c) { this.str += c.toString(); });
-
-                child.stdin.write("cat /proc/" + pid + "/environ | tr '\\0' '\\t' |" + ' awk -F"\t" \'{ printf "{"; for(i=1;i<NF;++i) { if(i>1) {printf ",";} x=split($i, tok, "="); printf "\\"%s\\": \\"%s\\"", tok[1], substr($i, 2+length(tok[1])); } printf "}"; }\'');
-                child.stdin.write('\nexit\n');
-                child.waitExit();
-
-                try
+                parts = readNulStrings('/proc/' + pid + '/environ');
+                if (parts == null) { return (ret); }
+                for (i = 0; i < parts.length; ++i)
                 {
-                    return (JSON.parse(child.stdout.str.trim()));
-                }
-                catch(ee)
-                {
-                    return ({});
+                    if (parts[i] == '') { continue; }
+                    k = parts[i].indexOf('=');
+                    if (k < 0) { ret[parts[i]] = ''; } else { ret[parts[i].substring(0, k)] = parts[i].substring(k + 1); }
                 }
             }
             else if (process.platform == 'freebsd')
             {
-                var child = require('child_process').execFile('/bin/sh', ['sh']);
-                child.stdout.str = ''; child.stdout.on('data', function (c) { this.str += c.toString(); });
-                child.stdin.write("procstat -e " + pid + " | grep " + pid + " | awk '{ $1=\"\"; $2=\"\"; print $0 }' | tr \"\\ \" \"\\n\"\nexit\n"); 
-                child.waitExit();
-		
-                var env;
-                var tokens = child.stdout.str.trim().split('\n');
-                for(var i in tokens)
+                // procstat -e prints "PID COMM KEY=VALUE KEY=VALUE ..."
+                if ((r = runProgram('procstat', ['-e', String(pid)])) == null) { return (ret); }
+                var lines = r.out.split('\n'), tok, j;
+                for (i = 0; i < lines.length; ++i)
                 {
-                    env = tokens[i].split('=');
-                    ret[env[0]] = env[1];
+                    if (lines[i].indexOf(String(pid)) < 0) { continue; }
+                    tok = columnParse(lines[i].trim(), ' ');
+                    for (j = 2; j < tok.length; ++j)
+                    {
+                        k = tok[j].indexOf('=');
+                        if (k < 0) { ret[tok[j]] = ''; } else { ret[tok[j].substring(0, k)] = tok[j].substring(k + 1); }
+                    }
                 }
             }
             return (ret);
         };
         this.findEnv = function findEnv(uid, env)
         {
-            var uname = this.getUsername(uid);
-            var child = require('child_process').execFile('/bin/sh', ['sh']);
-            child.stdout.str = '';
-            child.stdout.on('data', function (chunk) { this.str += chunk.toString(); });
-            child.stdin.write("ps " + (process.platform == 'freebsd' ? "-ax ":"") + "-e -o pid -o user | grep " + uname + " | awk '{ print $1 }'\nexit\n");
-            child.waitExit();
-
-            var lines = child.stdout.str.split('\n');
-            for (var n in lines)
+            // uid can also be a user name. The first of that user's processes that has the variable set decides.
+            var key = String(uid), id, procs, i, e;
+            try { id = /^\d+$/.test(key) ? parseInt(key) : this.getUid(key); } catch (x) { return (null); }
+            procs = linux_procs();
+            for (i = 0; i < procs.length; ++i)
             {
-                var ln = lines[n].trim();
-                if (ln.length > 0)
-                {
-                    var e = this.getEnvFromPid(ln);
-                    if (e[env])
-                    {
-                        return (e[env]);
-                    }
-                }
+                if (procs[i].uid != id) { continue; }
+                e = this.getEnvFromPid(procs[i].pid);
+                if (e[env]) { return (e[env]); }
             }
             return (null);
         };
