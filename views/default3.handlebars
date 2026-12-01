@@ -3451,6 +3451,7 @@
                     files.Stop();
                     files = null;
                 }
+                stopParkedSessions(); // Disconnect the sessions kept in the background too
                 if (serverinfo.logoutonidlesessiontimeout) {
                     if (urlargs.key) { window.location.href = 'logout?key=' + urlargs.key; }
 					else { window.location.href = 'logout'; }
@@ -10918,6 +10919,13 @@
             var c = d.m.CanvasId;
             if (c != null) { c.removeAttribute('id'); if (c.parentNode != null) { c.parentNode.removeChild(c); } }
             return true;
+        }
+
+        // Disconnect every session kept in the background, used when the web session times out
+        function stopParkedSessions() {
+            var pools = [ parkedDesktops, parkedTerminals, parkedFiles ];
+            for (var i in pools) { var ids = Object.keys(pools[i]); for (var j in ids) { var x = pools[i][ids[j]]; if (x != null) { try { x.Stop(); } catch (ex) { } } } } // Stopping also cleans up, like the hidden terminal screen
+            parkedDesktops = {}; parkedTerminals = {}; parkedFiles = {};
         }
 
         // If the given device has a parked desktop session, hand it to multiDesktop so setupDesktop() adopts it.
