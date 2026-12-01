@@ -35,7 +35,9 @@ function trimResults(val)
             }
             else
             {
-                if (val[i][x] == null || val[i][x] == 0)
+                var isZero = false;
+                try { isZero = (val[i][x] == 0); } catch (e) { }
+                if (val[i][x] == null || isZero)
                 {
                     delete val[i][x];
                 }
@@ -163,6 +165,24 @@ function linux_identifiers()
             child.waitExit();
             try { identifiers['cpu_name'] = child.stdout.str.trim(); } catch (xx) { }
         }
+    } catch (xx) { }
+
+    // Number of physical CPU sockets (distinct 'physical id' values in /proc/cpuinfo).
+    // Falls back to lscpu's "Socket(s)" field if physical id is not reported.
+    try {
+        child = require('child_process').execFile('/bin/sh', ['sh']);
+        child.stdout.str = ''; child.stdout.on('data', dataHandler);
+        child.stdin.write('grep "physical id" /proc/cpuinfo | sort -u | grep -v "^$" | wc -l\nexit\n');
+        child.waitExit();
+        var sockets = child.stdout.str.trim();
+        if (sockets == "" || sockets == "0") {
+            child = require('child_process').execFile('/bin/sh', ['sh']);
+            child.stdout.str = ''; child.stdout.on('data', dataHandler);
+            child.stdin.write("lscpu | awk -F: '/Socket\\(s\\)/ { gsub(/ /,\",\",$2); print $2; exit }'\nexit\n");
+            child.waitExit();
+            sockets = child.stdout.str.trim();
+        }
+        if (sockets != "" && parseInt(sockets) > 0) { identifiers['cpu_sockets'] = parseInt(sockets); }
     } catch (xx) { }
 
     // Kernel info
@@ -617,6 +637,14 @@ function windows_identifiers()
     }
 
     try { ret.identifiers.cpu_name = ret.windows.cpu[0].Name; } catch (x) { }
+
+    // Number of physical CPU sockets.
+    try {
+        var sysinfo = require('win-wmi-fixed').query('ROOT\\CIMV2', "SELECT NumberOfProcessors FROM Win32_ComputerSystem");
+        if (sysinfo[0] && sysinfo[0]['NumberOfProcessors'] != null && sysinfo[0]['NumberOfProcessors'] != '') {
+            ret.identifiers.cpu_sockets = parseInt(sysinfo[0]['NumberOfProcessors']);
+        }
+    } catch (x) { }
 
     // Windows TPM
     IntToStr = function (v) { return String.fromCharCode((v >> 24) & 0xFF, (v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF); };
