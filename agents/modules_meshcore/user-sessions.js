@@ -1456,26 +1456,19 @@ function UserSessions()
 
     if(process.platform != 'win32') // Linux, MacOS, FreeBSD
     {
-        this.tty = function tty()
+		this.tty = function tty()	// This function should be in agent-installer.js, as it is the only caller.
         {
-            var child = require('child_process').execFile('/bin/sh', ['sh'], { type: require('child_process').SpawnTypes.TERM });
-            child.stdout.str = ''; child.stdout.on('data', function (chunk) { this.str += chunk.toString(); });
-            child.stdin.write("tty | awk -F/ '{ printf \"\\x1e%s\\x1e\",$2; }'\nexit\n");
-            child.stdin.write("tty\nexit\n");
-            child.waitExit();
-
-            var val = child.stdout.str.split('\x1e');
-            return (val.length > 1 ? val[1] : 'root');
+            // Used to always return "dev". Now the console session's user, else root.
+            try { return (this.getUsername(this.consoleUid())); } catch (e) { return ('root'); }
         }
         this.Self = function Self()
         {
-            var child = require('child_process').execFile('/usr/bin/id', ['id', '-u']);
-            child.stdout.str = '';
-            child.stdout.on('data', function (chunk) { this.str += chunk.toString(); });
-            child.waitExit();
-            var ret = parseInt(child.stdout.str);
-            child = null;
-            return (ret);
+            // The effective uid, as id -u prints it: geteuid() from libc, /proc in static builds, the program last
+            var c = libc(['geteuid']), st, m, r;
+            if (c != null) { return (c.geteuid().Val); }
+            if ((st = readNulStrings('/proc/self/status')) != null && (m = st.join('').match(/^Uid:\s+\d+\s+(\d+)/m)) != null) { return (parseInt(m[1])); }
+            r = runProgram('id', ['-u']);
+            return (r == null ? NaN : parseInt(r.out));
         }
         this.isRoot = function isRoot()
         {
