@@ -56,7 +56,7 @@ const MESHRIGHT_ADMIN               = 0xFFFFFFFF;
 
 function isTerminalProtocolAllowed(domain, protocol) {
     // Admin/User terminal protocols only.
-    if ((protocol != 1) && (protocol != 6) && (protocol != 8) && (protocol != 9)) return true;
+    if ((protocol != 1) && (protocol != 6) && (protocol != 8) && (protocol != 9)) return false;
 
     var menu = null;
     if ((domain != null) && (typeof domain.terminal == 'object')) {
@@ -225,7 +225,7 @@ function CreateMeshRelayEx(parent, ws, req, domain, user, cookie) {
     // Server-side enforcement of terminal mode restrictions.
     var requestedProtocol = parseInt(obj.req.query.p);
     if (Number.isNaN(requestedProtocol) == false) {
-        console.log('Requested protocol: ' + requestedProtocol);
+        parent.parent.debug('relay', 'Requested protocol: ' + requestedProtocol);
         if (isTerminalProtocolAllowed(domain, requestedProtocol) == false) {
             parent.parent.debug('relay', 'Relay: Terminal mode denied by domain terminal.contextMenu (' + obj.req.clientIp + ')');
             try { ws.close(); } catch (e) { }
