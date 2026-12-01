@@ -24803,8 +24803,9 @@
                     for (var userid in s) {
                         if ((typeof userid != 'string') || (userid.startsWith('user/') == false)) continue; // Skip "busy" and other non-user entries
                         if ((scope != 'all') && (userid != userinfo._id)) continue;
-                        if (users[userid] == null) { users[userid] = []; }
-                        if (users[userid].indexOf(activeSessionsTypes[t]) == -1) { users[userid].push(activeSessionsTypes[t]); }
+                        if (users[userid] == null) { users[userid] = { labels: [], protocols: [] }; }
+                        if (users[userid].labels.indexOf(activeSessionsTypes[t]) == -1) { users[userid].labels.push(activeSessionsTypes[t]); }
+                        if ((t != 'registry') && (users[userid].protocols.indexOf(t) == -1)) { users[userid].protocols.push(t); } // Registry sessions can't be ended remotely
                         found = true;
                     }
                 }
@@ -24842,22 +24843,53 @@
                 } else {
                     x += '<table style=width:100% cellpadding=0 cellspacing=0>';
                     for (var i in list) {
-                        var node = list[i].node, mesh = meshes[node.meshid], parts = [];
+                        var node = list[i].node, mesh = meshes[node.meshid], fullRights = (GetNodeRights(node) == 0xFFFFFFFF);
                         for (var userid in list[i].users) {
-                            var types = list[i].users[userid].join(', ');
-                            if (scope == 'all') { parts.push('<b>' + EscapeHtml(getUserName(userid)) + '</b>' + ((userid == userinfo._id) ? (' (' + "You" + ')') : '') + ': ' + EscapeHtml(types)); } else { parts.push(EscapeHtml(types)); }
+                            var u = list[i].users[userid], types = EscapeHtml(u.labels.join(', '));
+                            // Users can end their own sessions, ending someone else's needs full rights on the device. The server and agent enforce the same rule.
+                            var close = '';
+                            if ((u.protocols.length > 0) && ((userid == userinfo._id) || fullRights)) {
+                                close = '<span tabindex=0 role=button style=cursor:pointer;padding:0 4px;font-weight:bold title="' + "Disconnect this session" + '" onclick=\'return confirmEndActiveSession(event,"' + encodeURIComponentEx(node._id) + '","' + encodeURIComponentEx(userid) + '")\' onkeypress="if (event.key==\'Enter\') { this.click(); }">&#x2715;</span>';
+                            }
+                            x += '<tr style=cursor:pointer onclick=\'gotoDevice("' + node._id + '",10,null,event)\' title="' + "Go to device" + '">';
+                            x += '<td style=width:20px;padding:2px;text-align:center>' + close + '</td>';
+                            x += '<td style=width:20px;padding:2px><div class="j' + node.icon + '" style=width:16px;height:16px></div></td>';
+                            x += '<td style=width:30%;max-width:0;padding:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis><b>' + EscapeHtml(node.name) + '</b></td>';
+                            x += '<td style=width:20%;max-width:0;padding:2px;color:gray;white-space:nowrap;overflow:hidden;text-overflow:ellipsis>' + (mesh ? EscapeHtml(mesh.name) : ('<i>' + "Individual Devices" + '</i>')) + '</td>';
+                            if (scope == 'all') {
+                                x += '<td style=padding:2px><b>' + EscapeHtml(getUserName(userid)) + '</b>' + ((userid == userinfo._id) ? (' (' + "You" + ')') : '') + ': ' + types + '</td></tr>';
+                            } else {
+                                x += '<td style=padding:2px>' + types + '</td></tr>';
+                            }
                         }
-                        x += '<tr style=cursor:pointer onclick=\'gotoDevice("' + node._id + '",10,null,event)\' title="' + "Go to device" + '">';
-                        x += '<td style=width:20px;padding:2px><div class="j' + node.icon + '" style=width:16px;height:16px></div></td>';
-                        x += '<td style=width:30%;max-width:0;padding:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis><b>' + EscapeHtml(node.name) + '</b></td>';
-                        x += '<td style=width:20%;max-width:0;padding:2px;color:gray;white-space:nowrap;overflow:hidden;text-overflow:ellipsis>' + (mesh ? EscapeHtml(mesh.name) : ('<i>' + "Individual Devices" + '</i>')) + '</td>';
-                        x += '<td style=padding:2px>' + parts.join('<br />') + '</td></tr>';
                     }
                     x += '</table>';
                 }
                 x += '</div>';
             }
             panel.innerHTML = x;
+        }
+
+        // Ask before ending all of a user's sessions on a device from the active sessions panel
+        function confirmEndActiveSession(e, nodeid, userid) {
+            if (e) { haltEvent(e); }
+            if (xxdialogMode) return false;
+            var node = getNodeFromId(decodeURIComponent(nodeid)), xuserid = decodeURIComponent(userid);
+            if ((node == null) || (node.sessions == null)) return false;
+            var list = getActiveSessionsList('all'), u = null;
+            for (var i in list) { if (list[i].node == node) { u = list[i].users[xuserid]; } }
+            if ((u == null) || (u.protocols.length == 0)) return false;
+            if ((xuserid != userinfo._id) && (GetNodeRights(node) != 0xFFFFFFFF)) return false;
+            var msg, several = (u.labels.length > 1);
+            if (xuserid == userinfo._id) {
+                msg = format(several ? "Disconnect your {0} sessions on \"{1}\"?" : "Disconnect your {0} session on \"{1}\"?", u.labels.join(', '), node.name);
+            } else {
+                msg = format(several ? "Disconnect the {0} sessions of {1} on \"{2}\"?" : "Disconnect the {0} session of {1} on \"{2}\"?", u.labels.join(', '), getUserName(xuserid), node.name);
+            }
+            var protocols = u.protocols.slice();
+            setModalContent('xxAddAgent', "Disconnect Session", msg);
+            showModal('xxAddAgentModal', 'idx_dlgOkButton', function () { for (var i in protocols) { endDeviceSession(protocols[i], nodeid, userid); } });
+            return false;
         }
 
         function setActiveSessionsScope(scope) {
