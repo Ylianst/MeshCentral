@@ -707,6 +707,11 @@
           "default": true,
           "description": "When false, the built-in supervisor exits after an unexpected child server error instead of restarting the child. Expected restarts for configuration changes, certificate updates, server updates and administrator requests are not affected. External service managers may start MeshCentral again according to their own restart policy."
         },
+        "webConfigEditor": {
+          "type": "boolean",
+          "default": false,
+          "description": "When true, full administrators of the default domain can edit this config.json from the web site (My Server tab, Edit server configuration) with checkboxes, drop down lists and text boxes built from this schema, then restart the server. Only works when config.json is read from the data folder, not from the database or Vault. A backup of the previous file is kept in meshcentral-data/config-backups. Set this in config.json by hand along with the settings needed to reach the server (for example cert, port and redirPort)."
+        },
         "publicPushNotifications": {
           "type": "boolean",
           "default": false,

@@ -6013,6 +6013,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
         'agentdisconnect': serverCommandAgentDisconnect,
         'authcookie': serverCommandAuthCookie,
         'changeemail': serverCommandChangeEmail,
+        'configeditor': serverCommandConfigEditor,
         'changelang': serverCommandChangeLang,
         'close': serverCommandClose,
         'confirmPhone': serverCommandConfirmPhone,
@@ -7376,6 +7377,40 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                 databaseRecordsReport(command);
                 break;
             }   
+        }
+    }
+
+    // Web configuration editor (My Server tab, "Edit server configuration"). Off unless "webConfigEditor": true is in the settings section of config.json.
+    // config.json holds the server secrets and decides how the server starts, so only full administrators of the default domain can use it.
+    function serverCommandConfigEditor(command) {
+        if (req.session.loginToken != null) return; // Not when logged in using a login token
+        if ((user.siteadmin != SITERIGHT_ADMIN) || (domain.id !== '') || (domain.myserver === false)) return;
+        const configEditor = require('./configeditor.js');
+        const reply = function (x) { x.action = 'configeditor'; x.sub = command.sub; if (command.responseid != null) { x.responseid = command.responseid; } obj.send(x); };
+        if (configEditor.isEnabled(parent.parent) == false) { reply({ err: "The configuration editor is not enabled. Add \"webConfigEditor\": true to the settings section of config.json." }); return; }
+        switch (command.sub) {
+            case 'load': {
+                configEditor.load(parent.parent, function (r) { reply(r); });
+                break;
+            }
+            case 'save': {
+                configEditor.save(parent.parent, command.text, command.hash, function (r) {
+                    if (r.err == null) {
+                        parent.parent.debug('web', 'Configuration file changed by ' + user._id + ', backup: ' + r.backup);
+                        const event = { etype: 'user', userid: user._id, username: user.name, action: 'configeditor', msg: 'Changed the server configuration file', domain: domain.id };
+                        parent.parent.DispatchEvent(['*', user._id], obj, event);
+                    }
+                    reply(r);
+                });
+                break;
+            }
+            case 'restart': {
+                const event = { etype: 'user', userid: user._id, username: user.name, action: 'configeditor', msg: 'Restarted the server from the configuration editor', domain: domain.id };
+                parent.parent.DispatchEvent(['*', user._id], obj, event);
+                reply({ restarting: true });
+                configEditor.restart();
+                break;
+            }
         }
     }
 
