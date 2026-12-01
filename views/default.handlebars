@@ -8931,15 +8931,9 @@
             return paths;
         }
 
+        // Download with the same POST as the Files tab, so the authentication cookie stays out of the URL
         function deskRemoteDownloadPaths(paths) {
-            for (var i in paths) {
-                var name = paths[i].split('/').pop();
-                var link = 'devicefile.ashx?c=' + authCookie;
-                link += '&m=' + currentNode.meshid.split('/')[2];
-                link += '&n=' + currentNode._id.split('/')[2];
-                link += '&f=' + encodeURIComponentEx(paths[i]);
-                downloadFile(link, encodeURIComponentEx(name));
-            }
+            for (var i in paths) { p13downloadDeviceFile(encodeURIComponentEx(paths[i])); }
         }
 
         function showDeskRemoteDownload(text) {

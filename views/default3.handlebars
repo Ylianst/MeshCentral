@@ -10013,7 +10013,8 @@
         }
 
         // Returns true if a dialog is open
-        function deskRemoteDownloadDialogOpen() { return (xxdialogMode ? true : false) || (xxModal != null); }
+        // The Bootstrap modal object is kept after it closes, so check whether it is showing, opening or about to open
+        function deskRemoteDownloadDialogOpen() { return (xxdialogMode ? true : false) || ((xxModal != null) && (xxModal._isShown || xxModal._isTransitioning)) || (xxModalPendingOpen != null); }
 
         // Open the Remote Download dialog, func is called when OK is clicked
         function deskRemoteDownloadDialog(x, func) {
@@ -10109,15 +10110,9 @@
             return paths;
         }
 
+        // Download with the same POST as the Files tab, so the authentication cookie stays out of the URL
         function deskRemoteDownloadPaths(paths) {
-            for (var i in paths) {
-                var name = paths[i].split('/').pop();
-                var link = 'devicefile.ashx?c=' + authCookie;
-                link += '&m=' + currentNode.meshid.split('/')[2];
-                link += '&n=' + currentNode._id.split('/')[2];
-                link += '&f=' + encodeURIComponentEx(paths[i]);
-                downloadFile(link, encodeURIComponentEx(name));
-            }
+            for (var i in paths) { p13downloadDeviceFile(encodeURIComponentEx(paths[i])); }
         }
 
         function showDeskRemoteDownload(text) {
