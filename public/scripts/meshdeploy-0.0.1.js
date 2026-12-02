@@ -14,7 +14,7 @@
 
 var MeshDeploy = (function () {
     'use strict';
-    var opts = null, root = null, state = null, jobs = {}, jobOrder = [], responseHandlers = {}, nextResponseId = 1, listLoaded = false;
+    var opts = null, root = null, state = null, caps = {}, jobs = {}, jobOrder = [], responseHandlers = {}, nextResponseId = 1, listLoaded = false;
     var STORE_KEY = 'meshDeployForm';
     var ACTIVE = ['preparing', 'uploading', 'verifying', 'running'];
     var ISSUES = ['failed', 'timeout', 'warning'];
@@ -241,7 +241,7 @@ var MeshDeploy = (function () {
     function saveForm() {
         var f = state.form, x = load();
         x.winPath = f.winPath; x.linuxPath = f.linuxPath; x.createFolder = f.createFolder; x.overwrite = f.overwrite;
-        x.winType = f.winType; x.runAsUser = f.runAsUser; x.timeout = f.timeout; x.concurrency = f.concurrency; x.waitOffline = f.waitOffline; x.transfers = f.transfers;
+        x.winType = f.winType; x.runAsUser = f.runAsUser; x.timeout = f.timeout; x.concurrency = f.concurrency; x.waitOffline = f.waitOffline; x.transfers = f.transfers; x.keepFiles = f.keepFiles; x.keepDays = f.keepDays; x.saveShared = f.saveShared; x.sharedFolder = f.sharedFolder;
         x.winScript = f.winScript; x.linuxScript = f.linuxScript;
         save(x);
     }
@@ -287,6 +287,21 @@ var MeshDeploy = (function () {
             if (tg.posix.length) { grid.appendChild(el('label', { 'for': 'mdLinuxPath', text: 'Linux / macOS folder' })); grid.appendChild(input('mdLinuxPath', 'linuxPath', '/tmp/deploy')); }
             fileBody.appendChild(grid);
             fileBody.appendChild(el('div', { 'class': 'md-checks' }, [check('createFolder', 'Create the folder if missing'), check('overwrite', 'Overwrite existing files')]));
+            // What happens to the copy on the server
+            var keepSel = el('select', { 'class': 'md-sel', 'aria-label': 'Keep for', style: f.keepFiles ? '' : 'display:none', onchange: function () { f.keepDays = parseInt(this.value); } });
+            [[1, '1 day'], [3, '3 days'], [7, '7 days']].forEach(function (o) { var op = el('option', { value: o[0], text: o[1] }); if (f.keepDays == o[0]) { op.selected = true; } keepSel.appendChild(op); });
+            var keep = el('input', { type: 'checkbox', onchange: function () { f.keepFiles = this.checked; keepSel.style.display = this.checked ? '' : 'none'; renderFoot(); } });
+            keep.checked = !!f.keepFiles;
+            var row = [el('label', {}, [keep, 'Keep on the server for retries']), keepSel];
+            var sharedIn = null;
+            if (caps.shared) {
+                sharedIn = el('input', { 'class': 'md-in', type: 'text', placeholder: 'Folder', value: f.sharedFolder, spellcheck: 'false', 'aria-label': 'Folder in ' + caps.shared.name, style: 'width:180px;padding:3px 6px;font-size:12px;' + (f.saveShared ? '' : 'display:none'), oninput: function () { f.sharedFolder = this.value; renderFoot(); } });
+                var sc = el('input', { type: 'checkbox', onchange: function () { f.saveShared = this.checked; sharedIn.style.display = this.checked ? '' : 'none'; renderFoot(); } });
+                sc.checked = !!f.saveShared;
+                row.push(el('label', { style: 'margin-left:12px' }, [sc, 'Save a copy to ' + caps.shared.name]), sharedIn);
+            }
+            fileBody.appendChild(el('div', { 'class': 'md-checks', style: 'align-items:center;gap:8px 10px' }, row));
+            fileBody.appendChild(el('div', { 'class': 'md-hint', text: 'By default the server deletes its copy as soon as every device has the file. If a device does not get it, the copy stays 24 hours for Retry.' + (caps.shared ? ' A copy saved to ' + caps.shared.name + ' stays there and can be used to retry.' : '') }));
             var big = 0; for (var i in f.files) { big += f.files[i].size; }
             if (big > 104857600) { fileBody.appendChild(el('div', { 'class': 'md-hint', text: 'Large push: ' + f.transfers + ' device' + (f.transfers > 1 ? 's' : '') + ' download at the same time (Options). Lower this on slow links so the devices stay connected.' })); }
         }
@@ -400,6 +415,7 @@ var MeshDeploy = (function () {
             if (tg.win.length && !/^[a-zA-Z]:[\\\/]/.test((f.winPath || '').trim())) { p.push('Enter a full Windows folder, like C:\\ProgramData\\Deploy'); }
             if (tg.win.length && /["%*?<>|]/.test((f.winPath || '').substring(2))) { p.push('The Windows folder has characters that are not allowed'); }
             if (tg.posix.length && (f.linuxPath || '').trim()[0] != '/') { p.push('Enter a full Linux / macOS folder, like /tmp/deploy'); }
+            if (f.saveShared && caps.shared && /[:*?"<>|]/.test(f.sharedFolder || '')) { p.push('The ' + caps.shared.name + ' folder has characters that are not allowed'); }
             parts.push('push ' + (f.files.length == 1 ? f.files[0].name : (f.files.length + ' files')));
         }
         if (hasWinCmd || hasLinCmd) { parts.push('run ' + (hasWinCmd && hasLinCmd ? 'commands' : (hasWinCmd ? ((f.winType == 2) ? 'PowerShell' : 'Command Prompt') : 'shell') + ' commands')); }
@@ -451,6 +467,8 @@ var MeshDeploy = (function () {
         var create = function (fileids) {
             if (fileids) {
                 cmd.files = fileids; cmd.createFolder = !!f.createFolder; cmd.overwrite = !!f.overwrite;
+                cmd.keepDays = f.keepFiles ? f.keepDays : 0;
+                if (f.saveShared && caps.shared) { cmd.saveShared = true; cmd.sharedFolder = (f.sharedFolder || '').trim(); }
                 if (state.targets.win.length) { cmd.winPath = f.winPath.trim(); }
                 if (state.targets.posix.length) { cmd.linuxPath = f.linuxPath.trim(); }
             }
@@ -586,7 +604,19 @@ var MeshDeploy = (function () {
 
         var meta = el('div', { 'class': 'md-meta' });
         meta.appendChild(el('div', { text: new Date(job.created).toLocaleString() + (job.finished ? (' · took ' + fmtDuration(job.finished - job.created)) : '') + ' · ' + ['run as agent', 'run as user or agent', 'run as user only'][job.runAsUser || 0] }));
-        if (job.files && job.files.length) { meta.appendChild(el('div', { text: 'Files: ' + job.files.map(function (x) { return x.name + ' (' + fmtSize(x.size) + ')'; }).join(', ') + ' → ' + [job.winPath, job.linuxPath].filter(function (x) { return x; }).join(' / ') })); }
+        if (job.files && job.files.length) {
+            meta.appendChild(el('div', { text: 'Files: ' + job.files.map(function (x) { return x.name + ' (' + fmtSize(x.size) + ')'; }).join(', ') + ' → ' + [job.winPath, job.linuxPath].filter(function (x) { return x; }).join(' / ') }));
+            var sc;
+            if (job.filesReleased) { sc = 'Server copy: deleted ' + (job.filesReleasedAt ? fmtAgo(job.filesReleasedAt) : '') + ', every device has the files'; }
+            else if (job.keepDays > 0) { sc = 'Server copy: kept ' + ((job.keepUntil != null) ? ('until ' + new Date(job.keepUntil).toLocaleString()) : (job.keepDays + ' day' + (job.keepDays > 1 ? 's' : '') + ' after the deployment ends')) + ' for retries'; }
+            else if (job.state == 'running') { sc = 'Server copy: deleted as soon as every device has the files'; }
+            else { sc = 'Server copy: kept for 24 hours because some devices did not get the files, so they can be retried'; }
+            meta.appendChild(el('div', { text: sc }));
+            if (job.shared) {
+                var where = (caps.shared ? caps.shared.name : 'Shared Files') + (job.shared.folder ? (' / ' + job.shared.folder) : '');
+                meta.appendChild(el('div', { style: job.shared.error ? 'color:var(--md-err)' : '', text: job.shared.error ? ('Shared copy failed: ' + job.shared.error) : (job.shared.done ? ('Saved to ' + where + ': ' + job.shared.files.map(function (x) { return x.name; }).join(', ')) : ('Saving to ' + where + '...')) }));
+            }
+        }
         if (job.winScript) { meta.appendChild(el('div', { text: ((job.winType == 1) ? 'Command Prompt: ' : 'PowerShell: ') + firstLine(job.winScript) })); }
         if (job.linuxScript) { meta.appendChild(el('div', { text: 'Shell: ' + firstLine(job.linuxScript) })); }
         d.appendChild(meta);
@@ -821,7 +851,8 @@ var MeshDeploy = (function () {
                 winPath: saved.winPath || '', linuxPath: saved.linuxPath || '',
                 createFolder: (saved.createFolder !== false), overwrite: (saved.overwrite === true),
                 winType: (saved.winType === 1) ? 1 : 2, winScript: saved.winScript || '', linuxScript: saved.linuxScript || '',
-                runAsUser: saved.runAsUser || 0, timeout: saved.timeout || 15, concurrency: saved.concurrency || 50, waitOffline: saved.waitOffline || 0, transfers: saved.transfers || 5
+                runAsUser: saved.runAsUser || 0, timeout: saved.timeout || 15, concurrency: saved.concurrency || 50, waitOffline: saved.waitOffline || 0, transfers: saved.transfers || 5,
+                keepFiles: (saved.keepFiles === true), keepDays: saved.keepDays || 1, saveShared: (saved.saveShared === true), sharedFolder: (typeof saved.sharedFolder == 'string') ? saved.sharedFolder : 'Deployments'
             }
         };
         buildModal();
@@ -837,6 +868,8 @@ var MeshDeploy = (function () {
         send({ op: 'list' }, function (m) {
             if (m.result != 'OK') return;
             listLoaded = true;
+            caps = m.caps || {};
+            if (state && state.tab == 'deploy') { renderDeploy(); }
             var seen = {};
             for (var i in m.jobs) { seen[m.jobs[i].id] = 1; addJob(m.jobs[i], null); }
             for (var id in jobs) { if (!seen[id]) { removeLocal(id); } }

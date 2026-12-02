@@ -256,12 +256,106 @@ module.exports.CreateMeshDeploy = function (parent) {
         }
     }
 
+    // Stage copies of files that are elsewhere on the server (Shared Files), for a retry. Calls func(err, [fileid]).
+    function stageCopies(user, domain, list, func) {
+        try { fs.mkdirSync(obj.stagePath, { recursive: true }); } catch (ex) { }
+        var ids = [], pending = list.length, failed = false;
+        list.forEach(function (x, i) {
+            const id = randomId(16), tmpname = 'md-' + id;
+            fs.copyFile(x.src, path.join(obj.stagePath, tmpname), function (err) {
+                if (err) { failed = true; } else { staged[id] = { id: id, userid: user._id, domainid: domain.id, name: x.name, size: x.size, tmpname: tmpname, time: Date.now(), refs: 0 }; ids[i] = id; }
+                if (--pending > 0) return;
+                startTick();
+                if (failed) { for (var j in ids) { if (ids[j]) { staged[ids[j]].refs = 1; releaseFile(ids[j]); } } func('Unable to copy the files from Shared Files'); return; }
+                func(null, ids);
+            });
+        });
+    }
+
     function releaseFile(id) {
         const f = staged[id];
         if (f == null) return;
         if (--f.refs > 0) return;
         delete staged[id];
-        fs.unlink(path.join(obj.stagePath, f.tmpname), function () { });
+        const p = path.join(obj.stagePath, f.tmpname);
+        fs.unlink(p, function (err) { if (err && (err.code != 'ENOENT')) { setTimeout(function () { fs.unlink(p, function () { }); }, 60000); } });
+    }
+
+    // Release the server copy of the files of a job, once
+    function releaseJobFiles(job) {
+        if (job.filesReleased) return;
+        job.filesReleased = true;
+        job.filesReleasedAt = Date.now();
+        for (var i in job.spec.files) { if (job.spec.files[i].id != null) { releaseFile(job.spec.files[i].id); } }
+    }
+
+    // By default the server copy is deleted as soon as every device of the job has the files. If a device did not
+    // get them (failed, offline, cancelled), the copy stays until the job leaves the history, so Retry can send it.
+    // With keepDays, it is always kept until the job leaves the history.
+    function checkReleaseFiles(job) {
+        if (job.filesReleased || (job.spec.files.length == 0) || (job.spec.keepDays > 0)) return;
+        for (var i in job.targets) { var t = job.targets[i]; if ((t.folder != null) && (t.filesDone !== true)) return; }
+        releaseJobFiles(job);
+        debug('Job ' + job.id + ': files delivered, server copy deleted');
+        notify(job, null);
+    }
+
+    //
+    // Shared Files. When the server has the shared files of the domain (getSharedFileRights), a copy of the
+    // pushed files can be saved there. Folder: files/domain[-id]/shared-all, same as the web server uses.
+    //
+
+    function sharedInfo(user, domain) {
+        if ((typeof parent.getSharedFileRights != 'function') || (typeof parent.getSharedFilesId != 'function')) return null;
+        const id = parent.getSharedFilesId(domain), rights = parent.getSharedFileRights(user, id, domain);
+        if (!(rights > 0)) return null;
+        return { id: id, write: (rights >= 2), name: ((typeof domain.sharedfilesname == 'string') && (domain.sharedfilesname != '')) ? domain.sharedfilesname : 'Shared Files' };
+    }
+    obj.getCaps = function (user, domain) { const sh = sharedInfo(user, domain); return { shared: (sh != null && sh.write) ? { name: sh.name } : null }; };
+
+    function sharedRoot(domain) { return path.join(server.filespath, ((domain.id == '') ? 'domain' : ('domain-' + domain.id)), 'shared-all'); }
+
+    function folderSize(p) {
+        var total = 0;
+        try { for (const e of fs.readdirSync(p, { withFileTypes: true })) { const x = path.join(p, e.name); if (e.isDirectory()) { total += folderSize(x); } else if (e.isFile()) { try { total += fs.statSync(x).size; } catch (ex) { } } } } catch (ex) { }
+        return total;
+    }
+
+    // A file name not used yet in this folder: "name (2).ext", "name (3).ext"...
+    function freeName(dir, name) {
+        if (!fs.existsSync(path.join(dir, name))) return name;
+        var dot = name.lastIndexOf('.'), base = (dot > 0) ? name.substring(0, dot) : name, ext = (dot > 0) ? name.substring(dot) : '';
+        for (var i = 2; i < 1000; i++) { var n = base + ' (' + i + ')' + ext; if (!fs.existsSync(path.join(dir, n))) return n; }
+        return null;
+    }
+
+    // Copy the staged files of a job to the shared files. The staged files are held until the copy is done.
+    function saveToShared(job, user, domain) {
+        const sh = sharedInfo(user, domain);
+        const result = job.shared = { folder: job.spec.sharedFolder, files: [], error: null, done: false };
+        if ((sh == null) || !sh.write) { result.error = 'No rights to add files to Shared Files'; result.done = true; return; }
+        const dir = path.join(sharedRoot(domain), job.spec.sharedFolder);
+        var need = 0; for (var i in job.spec.files) { need += job.spec.files[i].size; }
+        const quota = (typeof parent.getQuota == 'function') ? parent.getQuota(sh.id, domain) : null;
+        if ((typeof quota == 'number') && (quota > 0) && ((folderSize(sharedRoot(domain)) + need) > quota)) { result.error = 'Not enough space in ' + sh.name; result.done = true; return; }
+        try { fs.mkdirSync(dir, { recursive: true }); } catch (ex) { result.error = 'Unable to create the folder in ' + sh.name; result.done = true; return; }
+        var pending = job.spec.files.length;
+        job.spec.files.forEach(function (f) {
+            const st = staged[f.id]; if (st != null) { st.refs++; }
+            const name = freeName(dir, f.name);
+            const done = function (err) {
+                if (err) { result.error = 'Unable to copy ' + f.name + ' to ' + sh.name; }
+                else { result.files.push({ name: name, size: f.size, path: path.join(dir, name), src: f.id }); }
+                releaseFile(f.id);
+                if (--pending > 0) return;
+                result.done = true;
+                // Tell the users who see the shared files to refresh their file list
+                try { server.DispatchEvent((typeof parent.getFileChangeTargets == 'function') ? parent.getFileChangeTargets(user, sh.id) : [user._id], obj, 'updatefiles'); } catch (ex) { }
+                notify(job, null);
+            };
+            if (name == null) { done(new Error('name')); return; }
+            fs.copyFile(path.join(obj.stagePath, f.tmpname), path.join(dir, name), fs.constants.COPYFILE_EXCL, done);
+        });
     }
 
     //
@@ -269,7 +363,7 @@ module.exports.CreateMeshDeploy = function (parent) {
     //
 
     // Create a job. args: user, domain, sessionid, req (for the audit), command (from the browser), func(err, job)
-    obj.createJob = function (user, domain, req, command, func) {
+    obj.createJob = function (user, domain, req, command, func, internal) {
         if ((command == null) || (typeof command != 'object')) { func('Invalid request'); return; }
         if (common.validateStrArray(command.nodeids, 1, 256) == false) { func('Invalid device list'); return; }
         if (command.nodeids.length > MAX_NODES) { func('Too many devices'); return; }
@@ -285,6 +379,11 @@ module.exports.CreateMeshDeploy = function (parent) {
                 for (var j in files) { if (files[j].name.toLowerCase() == f.name.toLowerCase()) { func('Two files have the same name: ' + f.name); return; } }
                 files.push(f);
             }
+        }
+
+        // Retry of devices that already have the files: the files are known but no longer on the server (tmpname null)
+        if ((internal != null) && Array.isArray(internal.reuseFiles) && (files.length == 0)) {
+            for (var i in internal.reuseFiles) { const f = internal.reuseFiles[i]; files.push({ id: null, name: f.name, size: f.size, tmpname: null, refs: 0, gone: true }); }
         }
 
         // Destination folders
@@ -311,6 +410,17 @@ module.exports.CreateMeshDeploy = function (parent) {
         var timeout = (typeof command.timeout == 'number') ? Math.min(Math.max(Math.floor(command.timeout), 1), 240) : 15; // Minutes
         var concurrency = (typeof command.concurrency == 'number') ? Math.min(Math.max(Math.floor(command.concurrency), 1), 500) : 50;
         var waitOffline = (typeof command.waitOffline == 'number') ? Math.min(Math.max(command.waitOffline, 0), 24) : 0; // Hours
+        var keepDays = ([0, 1, 3, 7].indexOf(command.keepDays) >= 0) ? command.keepDays : 0; // Keep the server copy for retries
+        var saveShared = (command.saveShared === true) && (files.length > 0), sharedFolder = '';
+        if (saveShared && (files.length > 0) && files[0].gone) { saveShared = false; }
+        if (saveShared) {
+            const sh = sharedInfo(user, domain);
+            if ((sh == null) || !sh.write) { func('No rights to add files to Shared Files'); return; }
+            var parts = ((typeof command.sharedFolder == 'string') ? command.sharedFolder : '').split(/[\\\/]/).map(function (x) { return x.trim(); }).filter(function (x) { return x != ''; });
+            if (parts.length > 4) { func('Shared Files folder is too deep'); return; }
+            for (var i in parts) { if ((parts[i].length > 64) || (common.IsFilenameValid(parts[i]) == false)) { func('Invalid Shared Files folder name: ' + parts[i]); return; } }
+            sharedFolder = parts.join('/');
+        }
         var transfers = (typeof command.transfers == 'number') ? Math.min(Math.max(Math.floor(command.transfers), 1), 100) : 5; // Devices downloading at the same time
         var name = (typeof command.name == 'string') ? command.name.substring(0, 128).trim() : '';
 
@@ -332,13 +442,13 @@ module.exports.CreateMeshDeploy = function (parent) {
                 overwrite: (command.overwrite === true), createFolder: (command.createFolder !== false),
                 winScript: winScript, winType: winType, linuxScript: linuxScript,
                 runAsUser: runAsUser, timeout: timeout, concurrency: concurrency, waitOffline: waitOffline, transfers: transfers,
-                replacePartial: (command.replacePartial === true),
+                replacePartial: (command.replacePartial === true), keepDays: keepDays, saveShared: saveShared, sharedFolder: sharedFolder,
                 waitUntil: (waitOffline > 0) ? (Date.now() + (waitOffline * 3600000)) : 0
             },
             targets: [],
             seq: 0
         };
-        for (var i in files) { files[i].refs++; }
+        for (var i in files) { if (!files[i].gone) { files[i].refs++; } }
         if (job.name == '') { job.name = defaultJobName(job); }
 
         // Resolve all devices and rights
@@ -352,11 +462,12 @@ module.exports.CreateMeshDeploy = function (parent) {
                 job.targets.push(t);
             }
             if (--pending > 0) return;
-            if (job.targets.length == 0) { for (var i in files) { releaseFile(files[i].id); } func('No devices found'); return; }
+            if (job.targets.length == 0) { for (var i in files) { if (!files[i].gone) { releaseFile(files[i].id); } } func('No devices found'); return; }
             jobs[job.id] = job;
             trimUserJobs(job.userid);
             debug('Job ' + job.id + ' created by ' + user._id + ' for ' + job.targets.length + ' device(s)');
             func(null, job);
+            if (job.spec.saveShared) { saveToShared(job, user, domain); }
             pump(job);
             notify(job, null);
             startTick();
@@ -404,7 +515,7 @@ module.exports.CreateMeshDeploy = function (parent) {
 
     function removeJob(job) {
         delete jobs[job.id];
-        for (var i in job.spec.files) { releaseFile(job.spec.files[i].id); }
+        releaseJobFiles(job);
     }
 
     //
@@ -554,6 +665,7 @@ module.exports.CreateMeshDeploy = function (parent) {
         if ((active == null) && (next != null)) {
             const i = next, file = job.spec.files[i], f = t.files[i], user = parent.users[job.userid], agent = parent.wsagents[t.nodeid];
             if ((agent == null) || (agent.authenticated != 2) || (user == null)) { suspend(job, t); return; }
+            if (file.tmpname == null) { f.state = 'error'; f.error = 'the file is no longer on the server and is missing on this device'; driveFiles(job, t); return; }
             f.attempts++;
             if (f.attempts > MAX_FILE_ATTEMPTS) { f.state = 'error'; f.error = f.lastError || 'too many attempts'; driveFiles(job, t); return; }
             const cookie = server.encodeCookie({ a: 'tmpdl', d: job.domainid, nid: t.nodeid, f: file.tmpname, mdj: job.id, mdt: t.idx, mdf: i, mda: f.attempts }, server.loginCookieEncryptionKey);
@@ -656,10 +768,11 @@ module.exports.CreateMeshDeploy = function (parent) {
     // All files are on the device with the right size
     function filesComplete(job, t) {
         if (t.pollTimer != null) { clearTimeout(t.pollTimer); t.pollTimer = null; }
+        t.filesDone = true;
         var pushed = 0, present = 0;
         for (var i in t.files) { if (t.files[i].present) { present++; } else { pushed++; } }
         if (pushed > 0) { auditEvent(job, t, { action: 'batchupload', msg: 'Performing batch upload of ' + pushed + ' file(s) to ' + t.folder, msgid: 103, msgArgs: [pushed, t.folder] }); }
-        if (t.script != null) { runScript(job, t); return; }
+        if (t.script != null) { runScript(job, t); checkReleaseFiles(job); return; }
         finish(job, t, 'success', (present > 0) ? (pushed + ' file(s) pushed, ' + present + ' already present') : (pushed + ' file(s) pushed'));
     }
 
@@ -743,6 +856,7 @@ module.exports.CreateMeshDeploy = function (parent) {
         t.ended = Date.now();
         if (busyNodes[t.nodeid] === t) { delete busyNodes[t.nodeid]; schedulePump(null); } // Another job may be waiting for this device
         notify(job, t);
+        checkReleaseFiles(job);
         schedulePump(job);
     }
 
@@ -804,7 +918,7 @@ module.exports.CreateMeshDeploy = function (parent) {
                     else if (t.state == 'running') { finish(job, t, 'offline', 'Device disconnected while running the command, it may still complete on the device'); }
                 }
                 pump(job);
-            } else if ((job.finished != null) && ((now - job.finished) > JOB_KEEP_MS)) {
+            } else if ((job.finished != null) && ((now - job.finished) > ((job.spec.keepDays > 0) ? (job.spec.keepDays * 86400000) : JOB_KEEP_MS))) {
                 removeJob(job);
             } else {
                 any = true;
@@ -880,7 +994,10 @@ module.exports.CreateMeshDeploy = function (parent) {
         return {
             id: job.id, name: job.name, state: job.state, created: job.created, finished: job.finished, total: job.targets.length, counts: counts,
             files: s.files.map(function (f) { return { name: f.name, size: f.size }; }), winPath: s.winPath, linuxPath: s.linuxPath, overwrite: s.overwrite,
-            winScript: s.winScript, winType: s.winType, linuxScript: s.linuxScript, runAsUser: s.runAsUser, timeout: s.timeout, concurrency: s.concurrency, waitOffline: s.waitOffline, transfers: s.transfers, pollMs: POLL_MS
+            winScript: s.winScript, winType: s.winType, linuxScript: s.linuxScript, runAsUser: s.runAsUser, timeout: s.timeout, concurrency: s.concurrency, waitOffline: s.waitOffline, transfers: s.transfers, pollMs: POLL_MS,
+            keepDays: s.keepDays, filesReleased: (job.filesReleased === true), filesReleasedAt: job.filesReleasedAt || null,
+            keepUntil: ((s.keepDays > 0) && (job.finished != null)) ? (job.finished + (s.keepDays * 86400000)) : null,
+            shared: (job.shared != null) ? { folder: job.shared.folder, files: job.shared.files.map(function (f) { return { name: f.name, size: f.size }; }), error: job.shared.error, done: job.shared.done } : null
         };
     }
 
@@ -903,7 +1020,7 @@ module.exports.CreateMeshDeploy = function (parent) {
                 var list = [];
                 for (var i in jobs) { if (jobs[i].userid == user._id) { list.push(jobSummary(jobs[i])); } }
                 list.sort(function (a, b) { return b.created - a.created; });
-                reply({ result: 'OK', jobs: list });
+                reply({ result: 'OK', jobs: list, caps: obj.getCaps(user, domain) });
                 break;
             }
             case 'get': {
@@ -948,12 +1065,38 @@ module.exports.CreateMeshDeploy = function (parent) {
                 var nodeids = [];
                 for (var i in job.targets) { if (states.indexOf(job.targets[i].state) >= 0) { nodeids.push(job.targets[i].nodeid); } }
                 if (nodeids.length == 0) { reply({ result: 'No devices to retry' }); return; }
-                for (var i in job.spec.files) { if (staged[job.spec.files[i].id] == null) { reply({ result: 'Uploaded files expired, start a new deployment' }); return; } }
+                // The server copy may be gone (deleted after delivery). Use the copy saved in Shared Files if there is one.
+                var fileids = [], restage = [];
+                for (var i in job.spec.files) {
+                    const f = job.spec.files[i];
+                    if (staged[f.id] != null) { fileids.push(f.id); continue; }
+                    var copy = null;
+                    if (job.shared != null) { for (var j in job.shared.files) { const x = job.shared.files[j]; if (x.src == f.id) { try { if (fs.statSync(x.path).size == f.size) { copy = x; } } catch (ex) { } } } }
+                    if (copy == null) {
+                        // Every device to retry already has the files: retry without them on the server, they are only checked
+                        var allHave = true;
+                        for (var k in job.targets) { const t = job.targets[k]; if ((nodeids.indexOf(t.nodeid) >= 0) && (t.folder != null) && (t.filesDone !== true)) { allHave = false; } }
+                        if (allHave) { restage = null; break; }
+                        reply({ result: 'The files are no longer on the server. Start a new deployment, or turn on "Keep on the server for retries".' }); return;
+                    }
+                    restage.push({ name: f.name, size: f.size, src: copy.path, index: fileids.length });
+                    fileids.push(null);
+                }
                 const s = job.spec;
-                const c = { nodeids: nodeids, files: s.files.map(function (f) { return f.id; }), winPath: s.winPath, linuxPath: s.linuxPath, overwrite: s.overwrite, createFolder: s.createFolder, winScript: s.winScript, winType: s.winType, linuxScript: s.linuxScript, runAsUser: s.runAsUser, timeout: s.timeout, concurrency: s.concurrency, waitOffline: s.waitOffline, transfers: s.transfers, replacePartial: true, name: 'Retry: ' + job.name };
+                var internal = null;
+                if (restage === null) { internal = { reuseFiles: job.spec.files }; fileids = []; restage = []; }
+                const startRetry = function () {
+                const c = { nodeids: nodeids, files: fileids, winPath: s.winPath, linuxPath: s.linuxPath, overwrite: s.overwrite, createFolder: s.createFolder, winScript: s.winScript, winType: s.winType, linuxScript: s.linuxScript, runAsUser: s.runAsUser, timeout: s.timeout, concurrency: s.concurrency, waitOffline: s.waitOffline, transfers: s.transfers, replacePartial: true, keepDays: s.keepDays, name: 'Retry: ' + job.name };
                 obj.createJob(user, domain, req, c, function (err, newjob) {
                     if (err) { reply({ result: err }); return; }
                     reply({ result: 'OK', job: jobSummary(newjob), targets: newjob.targets.map(targetSummary) });
+                }, internal);
+                };
+                if (restage.length == 0) { startRetry(); break; }
+                stageCopies(user, domain, restage, function (err, ids) {
+                    if (err) { reply({ result: err }); return; }
+                    for (var i in restage) { fileids[restage[i].index] = ids[i]; }
+                    startRetry();
                 });
                 break;
             }
