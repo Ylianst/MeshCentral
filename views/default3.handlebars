@@ -1378,7 +1378,7 @@
                                             class="btn btn-danger btn-sm me-1" id="disconnectbutton2"
                                             onclick=connectTerminal(event,0) onkeypress="return false"
                                             onkeydown="return false">Disconnect</button></span>
-                                    <span id="termstatus" style="line-height:22px">Disconnected</span><span id="termtitle"></span>
+                                    <span id="termstatus" style="line-height:22px">Disconnected</span><span id="termtitle"></span><span id="termtags" style="line-height:22px;margin-left:6px;font-size:small"></span>
                                 </div>
                                 <div class="d-flex align-items-center ms-auto">
                                     <div id="idx_termFullBtn2" onclick=deskToggleFull(event) style="float:right">
@@ -1486,7 +1486,7 @@
                                         <li><a class="dropdown-item" onclick="cmsshportaction(1,event)">Alternate Port</a></li>
                                     </ul>
                                 </div>
-                                <span id=p13Status>Disconnected</span>
+                                <span id=p13Status>Disconnected</span><span id="filestags" style="line-height:22px;margin-left:6px;font-size:small"></span>
                             </div>
                             <div class="d-flex align-items-center ms-auto">
                                 <input id="filesActionsBtn" class="btn btn-primary me-1 btn-sm" type=button
@@ -5783,7 +5783,7 @@
                         if (deviceViewSettings.devsCols.indexOf('agtype') >= 0) { colums += '<th style=width:100px>' + "Agent Type"; }
                         if (deviceViewSettings.devsCols.indexOf('agver') >= 0) { colums += '<th style=width:100px>' + "Agent Version"; }
                         if (deviceViewSettings.devsCols.indexOf('os') >= 0) { colums += '<th style=width:160px>' + "OS"; }
-                        if (deviceViewSettings.devsCols.indexOf('tags') >= 0) { colums += '<th style=width:120px>' + "Tags"; }
+                        if (deviceViewSettings.devsCols.indexOf('tags') >= 0) { colums += '<th style=min-width:120px>' + "Tags"; }
                         if (deviceViewSettings.devsCols.indexOf('windowsav') >= 0) { colums += '<th style=width:100px>' + "Windows AV"; }
                         if (deviceViewSettings.devsCols.indexOf('windowsupdate') >= 0) { colums += '<th style=width:120px>' + "Windows Update"; }
                         if (deviceViewSettings.devsCols.indexOf('windowsfirewall') >= 0) { colums += '<th style=width:120px>' + "Windows Firewall"; }
@@ -10463,13 +10463,16 @@
             return false;
         }
 
-        // A device tag, in the color auto tags gave it. The server only stores #rrggbb values in node.tagcolors; checked again here.
+        // A device tag, in the color auto tags gave it. node.tagcolors is a list of [tag, color] pairs (an object on older
+        // nodes). The server only stores #rrggbb values; checked again here.
         function deviceTagHtml(node, tag) {
-            var c = (node.tagcolors != null) ? node.tagcolors[tag] : null;
-            if ((typeof c != 'string') || !/^#[0-9a-f]{6}$/i.test(c)) { return '<span class=tagSpan>' + EscapeHtml(tag) + '</span>'; }
+            var c = null;
+            if (Array.isArray(node.tagcolors)) { for (var i in node.tagcolors) { if (Array.isArray(node.tagcolors[i]) && (node.tagcolors[i][0] === tag)) { c = node.tagcolors[i][1]; break; } } }
+            else if ((node.tagcolors != null) && (typeof node.tagcolors == 'object')) { c = node.tagcolors[tag]; }
+            if ((typeof c != 'string') || !/^#[0-9a-f]{6}$/i.test(c)) { return '<span class=tagSpan style="white-space:nowrap;display:inline-block;margin:1px 0">' + EscapeHtml(tag) + '</span>'; }
             var r = parseInt(c.substring(1, 3), 16), g = parseInt(c.substring(3, 5), 16), b = parseInt(c.substring(5, 7), 16);
             var fg = ((((r * 299) + (g * 587) + (b * 114)) / 1000) > 140) ? 'black' : 'white';
-            return '<span class=tagSpan style="background-color:' + c + ';color:' + fg + '">' + EscapeHtml(tag) + '</span>';
+            return '<span class=tagSpan style="background-color:' + c + ';color:' + fg + ';white-space:nowrap;display:inline-block;margin:1px 0">' + EscapeHtml(tag) + '</span>';
         }
 
         function addDeviceAttribute(name, value, classNames = []) { return `<div class="row mb-1"><div class="${classNames[0] || 'col col-md-2 col-lg-2'}"><b> ${name} </b></div><div class="${classNames[1] || 'col col-md-10 col-lg-10'}"> ${value} </div></div>`; }
@@ -10949,9 +10952,12 @@
             if ((message.op != 'test') || (Q('autotagsresult') == null)) return;
             if (message.result != 'ok') { QH('autotagsresult', autoTagsErrorsHtml(message)); return; }
             if (message.meshid != null) { QH('autotagsresult', '<span style=color:green>' + "The settings are valid. Each device in the group gets its tags once they are saved." + '</span>'); return; }
-            var fake = { tagcolors: message.colors || {} }, generated = message.generated || [], tags = message.tags || [], x = '';
+            var fake = { tagcolors: message.colors || [] }, generated = message.generated || [], tags = message.tags || [], x = '';
             for (var i in tags) { x += '<span title="' + ((generated.indexOf(tags[i]) >= 0) ? "Generated" : "Set by hand") + '">' + deviceTagHtml(fake, tags[i]) + '</span> '; }
-            QH('autotagsresult', '<div>' + "With these settings this device would have:" + '</div>' + ((x == '') ? ('<i>' + "No tags" + '</i>') : x));
+            var none = (message.explain || []).filter(function (e) { return e.tags.length == 0; }), y = '';
+            for (var i in none) { y += '<div style="font-size:small;line-height:normal;margin:3px 0"><code>' + EscapeHtml(none[i].rule) + '</code> &mdash; ' + EscapeHtml(none[i].reason) + '</div>'; }
+            if (y != '') { y = '<div style=margin-top:8px><b>' + "Rules that made no tag" + '</b></div>' + y; }
+            QH('autotagsresult', '<div>' + "With these settings this device would have:" + '</div>' + ((x == '') ? ('<i>' + "No tags" + '</i>') : x) + y);
         }
 
         var showEditNodeValueDialog_modes = ["Device Name", "Hostname", "Description", "Tags"];
@@ -11083,7 +11089,8 @@
             updateMetadata(desktop, 'deskmetadata');
         }
 
-        // Tags chosen by the autoTags "desktopTags" setting, shown in the remote desktop toolbar
+        // Tags chosen by the autoTags "desktopTags" setting (or "desktop": true on a rule), shown in the toolbars of the
+        // remote desktop, terminal and files tabs
         function updateDeskTags() {
             var x = '', node = currentNode;
             if ((node != null) && (node.desktoptags != null) && Array.isArray(node.tags)) {
@@ -11091,7 +11098,8 @@
                     if ((node.desktoptags === true) || (Array.isArray(node.desktoptags) && (node.desktoptags.indexOf(node.tags[i]) >= 0))) { x += ' ' + deviceTagHtml(node, node.tags[i]); }
                 }
             }
-            QH('desktags', x);
+            var ids = ['desktags', 'termtags', 'filestags'];
+            for (var i in ids) { if (Q(ids[i]) != null) { QH(ids[i], x); } }
         }
 
         // Show and enable the right buttons
@@ -13244,6 +13252,7 @@
 
         var terminalNode;
         function setupTerminal() {
+            updateDeskTags();
             // Setup the terminal
             if ((terminalNode != currentNode) && (terminal != null)) {
                 if (terminalNode._id != currentNode._id) {
@@ -13716,6 +13725,7 @@
 
         var filesNode;
         function setupFiles() {
+            updateDeskTags();
             // Setup the files tab
             if ((filesNode != currentNode) && (files != null)) {
                 if (filesNode._id != currentNode._id) {

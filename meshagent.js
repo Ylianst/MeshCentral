@@ -1572,10 +1572,14 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                     if ((autoTagRules == null) || !autoTagRules.hasCollectors) { obj.autoTagCollectorsSent = '{}'; obj.send(JSON.stringify({ action: 'autotagcollect', collectors: {} })); break; } // Collectors from an old config, stop them.
                     const data = autoTags.cleanCollected(autoTagRules, command.data);
                     if (data == null) break;
-                    if ((obj.autoTagInputsLoaded === true) && (JSON.stringify(data) == JSON.stringify(obj.autoTagCollected || {}))) break;
+                    const errors = autoTags.cleanCollectorErrors(autoTagRules, command.errors) || {}; // Kept to explain missing tags (server console, Auto Tags Test)
+                    const errorsChanged = (JSON.stringify(errors) != JSON.stringify(obj.autoTagCollectErrors || {}));
+                    obj.autoTagCollectErrors = errors;
+                    const dataChanged = (obj.autoTagInputsLoaded !== true) || (JSON.stringify(data) != JSON.stringify(obj.autoTagCollected || {}));
+                    if (!dataChanged && !errorsChanged) break;
                     obj.autoTagCollected = data;
-                    db.Set({ _id: 'at' + obj.dbNodeKey, type: 'autotagdata', domain: domain.id, time: Date.now(), data: data });
-                    UpdateAutoTags();
+                    db.Set({ _id: 'at' + obj.dbNodeKey, type: 'autotagdata', domain: domain.id, time: Date.now(), data: data, errors: errors });
+                    if (dataChanged) { UpdateAutoTags(); }
                     break;
                 }
                 case 'sysinfocheck': {

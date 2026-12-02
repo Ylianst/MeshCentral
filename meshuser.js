@@ -3575,7 +3575,13 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                             if (config == null) { delete candidate.autotagcfg; } else { candidate.autotagcfg = config; }
                             if (command.op == 'test') {
                                 // Dry run: the tags this device would have with these settings
-                                applyAutoTagsToNode(candidate, mesh, function () { reply({ result: 'ok', tags: candidate.tags || [], generated: candidate.autotags || [], colors: candidate.tagcolors || {}, desktop: candidate.desktoptags || null }); }, true);
+                                applyAutoTagsToNode(candidate, mesh, function (info) {
+                                    reply({
+                                        result: 'ok', tags: candidate.tags || [], generated: candidate.autotags || [], colors: candidate.tagcolors || [], desktop: candidate.desktoptags || null,
+                                        explain: autoTags.explainRules(info.rules, candidate, info.si, mesh, info.collected, info.errors), // Why each rule made its tags, or none
+                                        collected: info.collected || null, collectorErrors: info.errors || null, hasCollectors: (info.rules != null) && info.rules.hasCollectors, agentConnected: (parent.wsagents[node._id] != null)
+                                    });
+                                }, true);
                                 return;
                             }
                             if (config == null) { delete node.autotagcfg; } else { node.autotagcfg = config; }
@@ -8403,22 +8409,23 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
     }
 
     // Work out a device's generated tags, tag colors and toolbar tags in place, from config.json and its group's and its own
-    // auto tag settings, using its stored system information and collector values. Calls func() when done. Unless this is a
-    // dry run, a connected agent is told about the device's settings, so it reloads them and runs the right collectors.
+    // auto tag settings, using its stored system information and collector values. Calls func(info) when done, with what was
+    // used: { rules, si, collected, errors }. Unless this is a dry run, a connected agent is told about the device's settings,
+    // so it reloads them and runs the right collectors.
     function applyAutoTagsToNode(node, mesh, func, dryRun) {
         const autoTags = require('./autotags.js');
         const rules = autoTags.getRulesFor(domain, mesh, autoTags.nodeLayer(node), function (msg) { console.log(msg); });
-        const done = function () {
+        const done = function (info) {
             if (dryRun !== true) { const agent = parent.wsagents[node._id]; if ((agent != null) && (typeof agent.autoTagConfigChanged == 'function')) { agent.autoTagConfigChanged(node); } }
-            func();
+            func(info);
         };
-        if (rules == null) { autoTags.update(null, node, null, mesh, null); done(); return; }
+        if (rules == null) { autoTags.update(null, node, null, mesh, null); done({ rules: null }); return; }
         db.Get('si' + node._id, function (err, sis) {
             db.Get('at' + node._id, function (err, ats) {
-                const si = ((sis != null) && (sis.length == 1)) ? autoTags.pruneSysInfo(rules, sis[0]) : null;
-                const collected = ((ats != null) && (ats.length == 1)) ? autoTags.cleanCollected(rules, ats[0].data) : null;
-                try { autoTags.update(rules, node, si, mesh, collected); } catch (ex) { console.log('AutoTags: ' + ex); }
-                done();
+                const at = ((ats != null) && (ats.length == 1)) ? ats[0] : null;
+                const info = { rules: rules, si: ((sis != null) && (sis.length == 1)) ? autoTags.pruneSysInfo(rules, sis[0]) : null, collected: (at != null) ? autoTags.cleanCollected(rules, at.data) : null, errors: (at != null) ? autoTags.cleanCollectorErrors(rules, at.errors) : null };
+                try { autoTags.update(rules, node, info.si, mesh, info.collected); } catch (ex) { console.log('AutoTags: ' + ex); }
+                done(info);
             });
         });
     }
@@ -8445,6 +8452,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                 db.Get('at' + nodeid, function (err, ats) {
                     const si = ((sis != null) && (sis.length == 1)) ? autoTags.pruneSysInfo(nodeRules, sis[0]) : null;
                     const collected = ((ats != null) && (ats.length == 1)) ? autoTags.cleanCollected(nodeRules, ats[0].data) : null;
+                    const errors = ((ats != null) && (ats.length == 1)) ? autoTags.cleanCollectorErrors(nodeRules, ats[0].errors) : null;
                     const r = autoTags.computeTags(nodeRules, node, si, mesh, collected);
                     const x = [];
                     x.push('Rules: ' + nodeRules.rules.length + ' (config.json' + ((mesh && mesh.autotagcfg) ? ', group' : '') + (node.autotagcfg ? ', device' : '') + (node.tagtemplates ? ', ' + node.tagtemplates.length + ' template(s)' : '') + '), collectors: ' + (Object.keys(nodeRules.collectors).join(', ') || 'none'));
@@ -8453,6 +8461,10 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     x.push('Tags on device: ' + (Array.isArray(node.tags) ? node.tags.join(', ') : '(none)'));
                     x.push('Added by auto tags: ' + (Array.isArray(node.autotags) ? node.autotags.join(', ') : '(none)'));
                     x.push('Collected values: ' + ((collected != null) ? JSON.stringify(collected) : '(none)'));
+                    if ((errors != null) && (Object.keys(errors).length > 0)) { x.push('Collector errors: ' + JSON.stringify(errors)); }
+                    x.push('Agent: ' + ((parent.wsagents[node._id] != null) ? 'connected' : 'not connected'));
+                    const none = autoTags.explainRules(nodeRules, node, si, mesh, collected, errors).filter(function (e) { return e.tags.length == 0; });
+                    if (none.length > 0) { x.push('Rules that made no tag:'); for (var i in none) { x.push('  ' + none[i].rule + '\r\n      ' + none[i].reason); } }
                     reply(x.join('\r\n'));
                 });
             });

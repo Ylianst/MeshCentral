@@ -381,7 +381,7 @@ function compile(cfg, log) {
             if (typeof texts == 'string') { texts = [texts]; }
             if (!Array.isArray(texts) || (texts.length == 0)) { throw new Error('rule needs "tag" or "tags"'); }
             const rulePaths = [];
-            const rule = { templates: texts.map(function (t) { return compileTemplate(t, rulePaths); }), cond: compileCondition(r['if'], rulePaths), color: null, foreach: null, desktop: (r.desktop === true) };
+            const rule = { texts: texts.slice(), templates: texts.map(function (t) { return compileTemplate(t, rulePaths); }), cond: compileCondition(r['if'], rulePaths), color: null, foreach: null, desktop: (r.desktop === true) };
             if (r.color != null) { rule.color = normalizeColor(r.color); if (rule.color == null) { throw new Error('color must be #rgb, #rrggbb or one of ' + Object.keys(NAMED_COLORS).join(', ')); } }
             if (r.foreach != null) { rule.foreach = parsePath(r.foreach); rulePaths.push(rule.foreach); }
             rule.order = DEFAULT_ORDER;
@@ -620,6 +620,14 @@ function cleanCollected(compiled, data) {
     return out;
 }
 
+// Check the errors an agent sent for its collectors ({ name: message }): configured names only, short text.
+function cleanCollectorErrors(compiled, errors) {
+    if ((compiled == null) || (errors == null) || (typeof errors != 'object') || Array.isArray(errors)) return null;
+    const out = {};
+    for (const name of Object.keys(compiled.collectors)) { if ((typeof errors[name] == 'string') && (errors[name].length > 0)) { out[name] = errors[name].substring(0, 256); } }
+    return out;
+}
+
 function buildContext(node, si, mesh, collected) {
     const ctx = {};
     if (node) {
@@ -680,6 +688,98 @@ function computeTags(compiled, node, si, mesh, collected) {
     return { tags: tags, colors: colors, desktop: desktop };
 }
 
+// Fields only newer agent cores report, so a missing value usually means the device's core needs an update.
+const CORE_FIELDS = { winact: 'Windows activation', defaultrouteip: 'the LAN address', defaultrouteip6: 'the LAN address' };
+
+function describeValue(v) {
+    if (isEmpty(v)) return '(no value)';
+    const t = (typeof v == 'object') ? JSON.stringify(v) : String(v);
+    return (t.length > 60) ? (t.substring(0, 57) + '...') : t;
+}
+
+// Why a path has no value, for the explanation of a rule that made no tag.
+function missingReason(segs, ctx, hints) {
+    const path = segs.join('.'), root = segs[0].toLowerCase();
+    var reason = '"' + path + '" has no value';
+    if ((root == 'collected') && (segs.length > 1)) {
+        const name = segs[1].toLowerCase();
+        if (hints.collectorNames.indexOf(name) == -1) { reason += ': there is no collector named "' + segs[1] + '"'; }
+        else if ((hints.errors != null) && (hints.errors[name] != null)) { reason += ': the collector failed on the device: ' + hints.errors[name]; }
+        else if (hints.collected == null) { reason += ': no collector values from this device yet. If its agent is connected, its core may be older than this feature (type "info" in the device\'s Console tab and look for autotag-collect under Modules)'; }
+        else { reason += ': the collector ran but found nothing (check the path, key or pattern)'; }
+    } else if (CORE_FIELDS[root] != null) {
+        reason += ': the agent has not reported ' + CORE_FIELDS[root] + ' (newer agent cores do)';
+    } else if (((root == 'hardware') || (root == 'sysinfo')) && (hints.si == null)) {
+        reason += ': no system information from this device yet';
+    }
+    return reason;
+}
+
+// The leaf tests of a condition with the value each one saw, to explain a condition that was not met.
+function conditionDetails(c, ctx, out) {
+    if (c == null) return out;
+    if (c.all) { c.all.forEach(function (x) { conditionDetails(x, ctx, out); }); return out; }
+    if (c.any) { c.any.forEach(function (x) { conditionDetails(x, ctx, out); }); return out; }
+    if (c.not) { conditionDetails(c.not, ctx, out); return out; }
+    const v = resolve(ctx, c.segs);
+    const dated = c.ops.some(function (o) { return (o.op == 'olderthandays') || (o.op == 'newerthandays'); });
+    const t = dated ? toTime(v) : NaN;
+    out.push(c.segs.join('.') + ' = ' + (isNaN(t) ? describeValue(v) : (Math.floor((Date.now() - t) / 86400000) + ' day(s) ago')));
+    return out;
+}
+
+// For each rule: the tags it made, or why it made none. collected/errors are the agent's collector values and errors
+// (null when the device has not sent any). Used by the server console dry run and the Auto Tags Test button.
+function explainRules(compiled, node, si, mesh, collected, errors) {
+    const out = [];
+    if (compiled == null) return out;
+    const ctx = buildContext(node, si, mesh, collected);
+    const hints = { collectorNames: Object.keys(compiled.collectors), errors: errors, collected: collected, si: si };
+    for (const rule of compiled.rules) {
+        const entry = { rule: rule.texts.join(', '), tags: [], reason: null };
+        const scopes = [];
+        if (rule.foreach == null) { scopes.push(ctx); }
+        else {
+            var items = resolve(ctx, rule.foreach);
+            if (items != null) {
+                if (!Array.isArray(items)) { items = (typeof items == 'object') ? Object.keys(items).map(function (k) { return items[k]; }) : [items]; }
+                for (var i = 0; (i < items.length) && (i < MAX_FOREACH_ITEMS); i++) { scopes.push(Object.assign({}, ctx, { item: items[i], index: i })); }
+            }
+            if (scopes.length == 0) { entry.reason = missingReason(rule.foreach, ctx, hints).replace('has no value', 'has no items'); out.push(entry); continue; }
+        }
+        var condFailed = 0, firstMissing = null;
+        for (const scope of scopes) {
+            if (!testCondition(rule.cond, scope)) { condFailed++; continue; }
+            for (const t of rule.templates) {
+                const tag = cleanTag(renderTemplate(t, scope));
+                if (tag != null) { if (entry.tags.indexOf(tag) == -1) { entry.tags.push(tag); } continue; }
+                if (firstMissing == null) {
+                    for (const part of t) {
+                        if (typeof part == 'string') continue;
+                        var v = resolve(scope, part.segs);
+                        for (const f of part.filters) { v = f.fn(v, f.arg, f); }
+                        if (toText(v) == null) { firstMissing = (part.filters.length > 0) && !isEmpty(resolve(scope, part.segs)) ? ('"' + part.segs.join('.') + '" is ' + describeValue(resolve(scope, part.segs)) + ', which the filters turn into no value') : missingReason(part.segs, scope, hints); break; }
+                    }
+                }
+            }
+        }
+        if (entry.tags.length == 0) {
+            if (condFailed == scopes.length) { entry.reason = 'condition not met: ' + conditionDetails(rule.cond, ctx, []).join(', '); }
+            else { entry.reason = firstMissing || 'no value'; }
+        }
+        out.push(entry);
+    }
+    return out;
+}
+
+// A tag's color on a node. node.tagcolors is a list of [tag, color] pairs: tags can contain dots ("IP:10.0.0.5"), which
+// databases such as NeDB refuse in field names, so tags are never used as keys. Older nodes may have an object instead.
+function tagColorOf(node, tag) {
+    const c = node.tagcolors;
+    if (Array.isArray(c)) { for (const p of c) { if (Array.isArray(p) && (p[0] === tag)) return p[1]; } return null; }
+    return ((c != null) && (typeof c == 'object') && Object.prototype.hasOwnProperty.call(c, tag)) ? c[tag] : null;
+}
+
 // Merge generated tags into node.tags. Tags someone added by hand stay; tags added earlier by this module that no longer
 // apply are removed. Also sets node.tagcolors for every tag on the node with a color, and node.desktoptags for the tags the
 // remote desktop toolbar shows (true for all of them). Returns true when the node changed.
@@ -721,7 +821,8 @@ function applyTags(compiled, node, result) {
     };
     set('tags', tags, tags.length == 0);
     set('autotags', newAuto, newAuto.length == 0);
-    set('tagcolors', colors, Object.keys(colors).length == 0);
+    const colorPairs = tags.filter(function (t) { return colors[t] != null; }).map(function (t) { return [t, colors[t]]; }); // see tagColorOf
+    set('tagcolors', colorPairs, colorPairs.length == 0);
     set('desktoptags', desktopTags, desktopTags == null);
     return changed;
 }
@@ -741,7 +842,7 @@ function refreshTagStyles(compiled, node) {
     const auto = (Array.isArray(node.autotags) ? node.autotags : []).filter(function (t) { return tags.indexOf(t) >= 0; }); // in their rule order
     const result = { tags: auto, colors: {}, desktop: {} };
     for (const t of auto) {
-        if ((node.tagcolors != null) && (node.tagcolors[t] != null)) { result.colors[t] = node.tagcolors[t]; }
+        const tc = tagColorOf(node, t); if (tc != null) { result.colors[t] = tc; }
         if ((node.desktoptags === true) || (Array.isArray(node.desktoptags) && (node.desktoptags.indexOf(t) >= 0))) { result.desktop[t] = true; }
     }
     return applyTags(compiled, node, result); // generated tags stay in the order node.autotags has them in
@@ -761,10 +862,13 @@ module.exports = {
     compile: compile,
     pruneSysInfo: pruneSysInfo,
     cleanCollected: cleanCollected,
+    cleanCollectorErrors: cleanCollectorErrors,
+    explainRules: explainRules,
     computeTags: computeTags,
     applyTags: applyTags,
     update: update,
     refreshTagStyles: refreshTagStyles,
+    tagColorOf: tagColorOf,
     agentCollectors: agentCollectors,
     normalizeColor: normalizeColor
 };

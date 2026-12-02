@@ -154,7 +154,7 @@ function runPath(c) {
     throw ('unknown collector type ' + c.type);
 }
 
-// send(data) is called with all current values whenever one of them changes.
+// send(values, errors) is called with all current values and collector errors whenever one of them changes.
 function createCollector(send) {
     var obj = { collectors: {}, values: {}, errors: {}, lastRun: {}, timer: null, lastSent: null };
 
@@ -183,8 +183,8 @@ function createCollector(send) {
                 obj.errors[name] = String(ex);
             }
         }
-        var x = JSON.stringify(obj.values);
-        if (x != obj.lastSent) { obj.lastSent = x; send(obj.values); }
+        var x = JSON.stringify([obj.values, obj.errors]);
+        if (x != obj.lastSent) { obj.lastSent = x; send(obj.values, obj.errors); }
     };
 
     // Text for the agent console "autotags" command

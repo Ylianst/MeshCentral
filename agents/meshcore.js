@@ -2168,7 +2168,7 @@ function handleServerCommand(data) {
             case 'autotagcollect': {
                 // Collectors from the server's auto tag config, run on their own intervals (see autotag-collect.js)
                 try {
-                    if (autoTagCollector == null) { autoTagCollector = require('autotag-collect').create(function (values) { mesh.SendCommand({ action: 'autotagdata', data: values }); }); }
+                    if (autoTagCollector == null) { autoTagCollector = require('autotag-collect').create(function (values, errors) { mesh.SendCommand({ action: 'autotagdata', data: values, errors: errors }); }); }
                     autoTagCollector.setCollectors(data.collectors);
                 } catch (ex) { }
                 break;
