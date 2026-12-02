@@ -1940,7 +1940,7 @@ module.exports.CreateDB = function (parent, func) {
             obj.getAllPower = function (func) { sqlDbQuery('SELECT doc FROM power', null, func); };
             obj.storePowerEvent = function (event, multiServer, func) { obj.dbCounters.powerSet++; if (multiServer != null) { event.server = multiServer.serverid; } sqlDbQuery('INSERT INTO power VALUES (NULL, $1, $2, $3)', [event.time, event.nodeid ? event.nodeid : null, JSON.stringify(event)], func); };
             obj.getPowerTimeline = function (nodeid, func) { sqlDbQuery('SELECT doc FROM power WHERE ((nodeid = $1) OR (nodeid = \'*\')) ORDER BY time ASC', [nodeid], func); };
-            obj.removeAllPowerEvents = function () { sqlDbQuery('DELETE FROM power', null, function (err, docs) { }); };
+            obj.removeAllPowerEvents = function (func) { sqlDbQuery('DELETE FROM power', null, function (err, docs) { if (func) { func(err); } }); };
             obj.removeAllPowerEventsForNode = function (nodeid) { if (nodeid == null) return; sqlDbQuery('DELETE FROM power WHERE nodeid = $1', [nodeid], function (err, docs) { }); };
 
             // Database actions on the SMBIOS collection
@@ -1976,8 +1976,8 @@ module.exports.CreateDB = function (parent, func) {
                 obj.deletePlugin = function (id, func) { sqlDbQuery('DELETE FROM plugin WHERE id = $1', [id], func); }; // Delete plugin
                 obj.setPluginStatus = function (id, status, func) { sqlDbQuery('UPDATE plugin SET doc=JSON_SET(doc,"$.status",$1) WHERE id=$2', [status,id], func); };
                 obj.updatePlugin = function (id, args, func) { delete args._id; sqlDbQuery('UPDATE plugin SET doc=json_patch(doc,$1) WHERE id=$2', [JSON.stringify(args),id], func); };
-                obj.getPluginPermissions = function (pluginName, func) { sqlDbQuery('SELECT doc FROM pluginpermissions WHERE id = $1', ['pluginpermission//' + pluginName], function(err, docs) { if (docs && docs.length > 0) { func(null, [docs[0].doc]); } else { func(null, []); } }); };
-                obj.setPluginPermissions = function (pluginName, data, func) { delete data._id; sqlDbQuery('INSERT INTO pluginpermissions VALUES ($1, $2) ON DUPLICATE KEY UPDATE doc = $2', ['pluginpermission//' + pluginName, JSON.stringify(data)], func); };
+                obj.getPluginPermissions = function (pluginName, func) { sqlDbQuery('SELECT doc FROM pluginpermissions WHERE id = $1', ['pluginpermission//' + pluginName], function(err, docs) { if (docs && docs.length > 0) { func(null, [docs[0]]); } else { func(null, []); } }); };
+                obj.setPluginPermissions = function (pluginName, data, func) { delete data._id; sqlDbQuery('INSERT INTO pluginpermissions VALUES ($1, $2) ON CONFLICT (id) DO UPDATE SET doc = $2', ['pluginpermission//' + pluginName, JSON.stringify(data)], func); };
             }
         } else if (obj.databaseType == DB_ACEBASE) {
             // Database actions on the main collection. AceBase: https://github.com/appy-one/acebase
@@ -2254,10 +2254,10 @@ module.exports.CreateDB = function (parent, func) {
 
             // Plugin operations
             if (obj.pluginsActive) {
-                obj.addPlugin = function (plugin, func) { plugin.type = 'plugin'; obj.file.ref('plugin').child(encodeURIComponent(plugin._id)).set(plugin).then(function (ref) { if (func) { func(); } }) }; // Add a plugin
+                obj.addPlugin = function (plugin, func) { plugin.type = 'plugin'; plugin._id = require('crypto').randomBytes(16).toString('hex'); obj.file.ref('plugin').child(encodeURIComponent(plugin._id)).set(JSON.parse(JSON.stringify(plugin))).then(function (ref) { if (func) { func(); } }) }; // Add a plugin, AceBase refuses undefined values such as a missing versionHistoryUrl
                 obj.getPlugins = function (func) { 
                     obj.file.ref('plugin').get({ exclude: ['type'] }, function (snapshot) {
-                        const val = snapshot.val();
+                        const val = snapshot.val() || {};
                         const docs = Object.keys(val).map(function(key) { return val[key]; }).sort(function(a, b) { return a.name < b.name ? -1 : 1 }); 
                         func(null, docs); 
                     });
@@ -2265,9 +2265,9 @@ module.exports.CreateDB = function (parent, func) {
                 obj.getPlugin = function (id, func) { obj.file.query('plugin').filter('_id', '==', id).get(function (snapshots) { const docs = []; for (var i in snapshots) { docs.push(snapshots[i].val()); } func(null, docs); }); }; // Get plugin
                 obj.deletePlugin = function (id, func) { obj.file.ref('plugin').child(encodeURIComponent(id)).remove().then(function () { if (func) { func(); } }); }; // Delete plugin
                 obj.setPluginStatus = function (id, status, func) { obj.file.ref('plugin').child(encodeURIComponent(id)).update({ status: status }).then(function (ref) { if (func) { func(); } }) };
-                obj.updatePlugin = function (id, args, func) { delete args._id; obj.file.ref('plugin').child(encodeURIComponent(id)).set(args).then(function (ref) { if (func) { func(); } }) };
-                obj.getPluginPermissions = function (pluginName, func) { obj.file.ref('pluginpermissions').child('pluginpermission//' + pluginName).get(function(snapshot) { if (snapshot.exists()) { func(null, [snapshot.val()]); } else { func(null, []); } }); };
-                obj.setPluginPermissions = function (pluginName, data, func) { delete data._id; obj.file.ref('pluginpermissions').child('pluginpermission//' + pluginName).set(data, func); };
+                obj.updatePlugin = function (id, args, func) { delete args._id; obj.file.ref('plugin').child(encodeURIComponent(id)).update(args).then(function (ref) { if (func) { func(); } }) };
+                obj.getPluginPermissions = function (pluginName, func) { obj.file.ref('pluginpermissions').child(encodeURIComponent('pluginpermission//' + pluginName)).get(function(snapshot) { if (snapshot.exists()) { func(null, [JSON.parse(snapshot.val().doc)]); } else { func(null, []); } }); };
+                obj.setPluginPermissions = function (pluginName, data, func) { delete data._id; obj.file.ref('pluginpermissions').child(encodeURIComponent('pluginpermission//' + pluginName)).set({ doc: JSON.stringify(data) }, func); }; // Kept as JSON, the override keys are device group and device ids and AceBase keys can't contain '/'
             }
         } else if (obj.databaseType == DB_POSTGRESQL) {
             // Database actions on the main collection (Postgres)
@@ -2493,7 +2493,7 @@ module.exports.CreateDB = function (parent, func) {
             obj.getAllPower = function (func) { sqlDbQuery('SELECT doc FROM power', null, func); };
             obj.storePowerEvent = function (event, multiServer, func) { obj.dbCounters.powerSet++; if (multiServer != null) { event.server = multiServer.serverid; } sqlDbQuery('INSERT INTO power VALUES (DEFAULT, $1, $2, $3)', [event.time, event.nodeid ? event.nodeid : null, event], func); };
             obj.getPowerTimeline = function (nodeid, func) { sqlDbQuery('SELECT doc FROM power WHERE ((nodeid = $1) OR (nodeid = \'*\')) ORDER BY time ASC', [nodeid], func); };
-            obj.removeAllPowerEvents = function () { sqlDbQuery('DELETE FROM power', null, function (err, docs) { }); };
+            obj.removeAllPowerEvents = function (func) { sqlDbQuery('DELETE FROM power', null, function (err, docs) { if (func) { func(err); } }); };
             obj.removeAllPowerEventsForNode = function (nodeid) { if (nodeid == null) return; sqlDbQuery('DELETE FROM power WHERE nodeid = $1', [nodeid], function (err, docs) { }); };
 
             // Database actions on the SMBIOS collection
@@ -2529,7 +2529,7 @@ module.exports.CreateDB = function (parent, func) {
                 obj.deletePlugin = function (id, func) { sqlDbQuery('DELETE FROM plugin WHERE id = $1', [id], func); }; // Delete plugin
                 obj.setPluginStatus = function (id, status, func) { sqlDbQuery("UPDATE plugin SET doc= jsonb_set(doc::jsonb,'{status}',$1) WHERE id=$2", [status,id], func); };
                 obj.updatePlugin = function (id, args, func) { delete args._id; sqlDbQuery('UPDATE plugin SET doc= doc::jsonb || ($1) WHERE id=$2', [args,id], func); };
-                obj.getPluginPermissions = function (pluginName, func) { sqlDbQuery('SELECT doc FROM pluginpermissions WHERE id = $1', ['pluginpermission//' + pluginName], function(err, docs) { if (docs && docs.length > 0 && docs[0].doc) { func(null, [typeof docs[0].doc === 'string' ? JSON.parse(docs[0].doc) : docs[0].doc]); } else { func(null, []); } }); };
+                obj.getPluginPermissions = function (pluginName, func) { sqlDbQuery('SELECT doc FROM pluginpermissions WHERE id = $1', ['pluginpermission//' + pluginName], function(err, docs) { if (docs && docs.length > 0) { func(null, [docs[0]]); } else { func(null, []); } }); };
                 obj.setPluginPermissions = function (pluginName, data, func) { delete data._id; sqlDbQuery('INSERT INTO pluginpermissions VALUES ($1, $2) ON CONFLICT (id) DO UPDATE SET doc = $2', ['pluginpermission//' + pluginName, JSON.stringify(data)], func); };
             }
         } else if ((obj.databaseType == DB_MARIADB) || (obj.databaseType == DB_MYSQL)) {
@@ -2627,13 +2627,13 @@ module.exports.CreateDB = function (parent, func) {
                     query = query + ") ORDER BY time DESC";
                 } else {
                     if (ids.length == 0) { ids = ''; } // MySQL can't handle a query with IN() on an empty array, we have to use an empty string instead.
-                    query = query + "JOIN eventids ON id = fkid WHERE (domain = ? AND target IN (?)";
+                    query = query + "WHERE (domain = ? AND id IN (SELECT fkid FROM eventids WHERE target IN (?))";
                     dataarray.push(ids);
                     if (filter != null) {
                         query = query + " AND action = ?";
                         dataarray.push(filter);
                     }
-                    query = query + ") GROUP BY id ORDER BY time DESC";
+                    query = query + ") ORDER BY time DESC";
                 }
                 sqlDbQuery(query, dataarray, func);
             };
@@ -2649,13 +2649,13 @@ module.exports.CreateDB = function (parent, func) {
                     query = query + ") ORDER BY time DESC LIMIT ?";
                 } else {
                     if (ids.length == 0) { ids = ''; } // MySQL can't handle a query with IN() on an empty array, we have to use an empty string instead.
-                    query = query + "JOIN eventids ON id = fkid WHERE (domain = ? AND target IN (?)";
+                    query = query + "WHERE (domain = ? AND id IN (SELECT fkid FROM eventids WHERE target IN (?))";
                     dataarray.push(ids);
                     if (filter != null) {
                         query = query + " AND action = ?";
                         dataarray.push(filter);
                     }
-                    query = query + ") GROUP BY id ORDER BY time DESC LIMIT ?";
+                    query = query + ") ORDER BY time DESC LIMIT ?";
                 }
                 dataarray.push(limit);
                 sqlDbQuery(query, dataarray, func);
@@ -2672,13 +2672,13 @@ module.exports.CreateDB = function (parent, func) {
                     query = query + ") ORDER BY time DESC";
                 } else {
                     if (ids.length == 0) { ids = ''; } // MySQL can't handle a query with IN() on an empty array, we have to use an empty string instead.
-                    query = query + "JOIN eventids ON id = fkid WHERE (domain = ? AND userid = ? AND target IN (?)";
+                    query = query + "WHERE (domain = ? AND userid = ? AND id IN (SELECT fkid FROM eventids WHERE target IN (?))";
                     dataarray.push(ids);
                     if (filter != null) {
                         query = query + " AND action = ?";
                         dataarray.push(filter);
                     }
-                    query = query + ") GROUP BY id ORDER BY time DESC";
+                    query = query + ") ORDER BY time DESC";
                 }
                 sqlDbQuery(query, dataarray, func);
             };
@@ -2694,13 +2694,13 @@ module.exports.CreateDB = function (parent, func) {
                     query = query + ") ORDER BY time DESC LIMIT ?";
                 } else {
                     if (ids.length == 0) { ids = ''; } // MySQL can't handle a query with IN() on an empty array, we have to use an empty string instead.
-                    query = query + "JOIN eventids ON id = fkid WHERE (domain = ? AND userid = ? AND target IN (?)";
+                    query = query + "WHERE (domain = ? AND userid = ? AND id IN (SELECT fkid FROM eventids WHERE target IN (?))";
                     dataarray.push(ids);
                     if (filter != null) {
                         query = query + " AND action = ?";
                         dataarray.push(filter);
                     }
-                    query = query + ") GROUP BY id ORDER BY time DESC LIMIT ?";
+                    query = query + ") ORDER BY time DESC LIMIT ?";
                 }
                 dataarray.push(limit);
                 sqlDbQuery(query, dataarray, func);
@@ -2710,7 +2710,7 @@ module.exports.CreateDB = function (parent, func) {
                     sqlDbQuery('SELECT doc FROM events WHERE ((domain = ?) AND (time BETWEEN ? AND ?)) ORDER BY time', [domain, start, end], func);
                 } else {
                     if (ids.length == 0) { ids = ''; } // MySQL can't handle a query with IN() on an empty array, we have to use an empty string instead.
-                    sqlDbQuery('SELECT doc FROM events JOIN eventids ON id = fkid WHERE ((domain = ?) AND (target IN (?)) AND (time BETWEEN ? AND ?)) GROUP BY id ORDER BY time', [domain, ids, start, end], func);
+                    sqlDbQuery('SELECT doc FROM events WHERE ((domain = ?) AND (id IN (SELECT fkid FROM eventids WHERE target IN (?))) AND (time BETWEEN ? AND ?)) ORDER BY time', [domain, ids, start, end], func);
                 }
             };
             //obj.GetUserLoginEvents = function (domain, userid, func) { } // TODO
@@ -2747,7 +2747,7 @@ module.exports.CreateDB = function (parent, func) {
             obj.getAllPower = function (func) { sqlDbQuery('SELECT doc FROM power', null, func); };
             obj.storePowerEvent = function (event, multiServer, func) { obj.dbCounters.powerSet++; if (multiServer != null) { event.server = multiServer.serverid; } sqlDbQuery('INSERT INTO power VALUE (?, ?, ?, ?)', [null, event.time, event.nodeid ? event.nodeid : null, JSON.stringify(event)], func); };
             obj.getPowerTimeline = function (nodeid, func) { sqlDbQuery('SELECT doc FROM power WHERE ((nodeid = ?) OR (nodeid = "*")) ORDER BY time ASC', [nodeid], func); };
-            obj.removeAllPowerEvents = function () { sqlDbQuery('DELETE FROM power', null, function (err, docs) { }); };
+            obj.removeAllPowerEvents = function (func) { sqlDbQuery('DELETE FROM power', null, function (err, docs) { if (func) { func(err); } }); };
             obj.removeAllPowerEventsForNode = function (nodeid) { if (nodeid == null) return; sqlDbQuery('DELETE FROM power WHERE nodeid = ?', [nodeid], function (err, docs) { }); };
 
             // Database actions on the SMBIOS collection
@@ -2781,10 +2781,10 @@ module.exports.CreateDB = function (parent, func) {
                 obj.getPlugins = function (func) { sqlDbQuery('SELECT JSON_INSERT(doc, "$._id", id) as doc FROM plugin', null, func); }; // Get all plugins
                 obj.getPlugin = function (id, func) { sqlDbQuery('SELECT JSON_INSERT(doc, "$._id", id) as doc FROM plugin WHERE id = ?', [id], func); }; // Get plugin
                 obj.deletePlugin = function (id, func) { sqlDbQuery('DELETE FROM plugin WHERE id = ?', [id], func); }; // Delete plugin
-                obj.setPluginStatus = function (id, status, func) { sqlDbQuery('UPDATE meshcentral.plugin SET doc=JSON_SET(doc,"$.status",?) WHERE id=?', [status,id], func); };
-                obj.updatePlugin = function (id, args, func) { delete args._id; sqlDbQuery('UPDATE meshcentral.plugin SET doc=JSON_MERGE_PATCH(doc,?) WHERE id=?', [JSON.stringify(args),id], func); };
-                obj.getPluginPermissions = function (pluginName, func) { sqlDbQuery('SELECT doc FROM pluginpermissions WHERE id = $1', ['pluginpermission//' + pluginName], function(err, docs) { if (docs && docs.length > 0) { func(null, [docs[0].doc]); } else { func(null, []); } }); };
-                obj.setPluginPermissions = function (pluginName, data, func) { delete data._id; sqlDbQuery('INSERT INTO pluginpermissions VALUES ($1, $2) ON DUPLICATE KEY UPDATE doc = $2', ['pluginpermission//' + pluginName, JSON.stringify(data)], func); };
+                obj.setPluginStatus = function (id, status, func) { sqlDbQuery('UPDATE plugin SET doc=JSON_SET(doc,"$.status",?) WHERE id=?', [status,id], func); };
+                obj.updatePlugin = function (id, args, func) { delete args._id; sqlDbQuery('UPDATE plugin SET doc=JSON_MERGE_PATCH(doc,?) WHERE id=?', [JSON.stringify(args),id], func); };
+                obj.getPluginPermissions = function (pluginName, func) { sqlDbQuery('SELECT doc FROM pluginpermissions WHERE id = ?', ['pluginpermission//' + pluginName], function(err, docs) { if (docs && docs.length > 0) { func(null, [docs[0]]); } else { func(null, []); } }); };
+                obj.setPluginPermissions = function (pluginName, data, func) { delete data._id; sqlDbQuery('REPLACE INTO pluginpermissions VALUE (?, ?)', ['pluginpermission//' + pluginName, JSON.stringify(data)], func); };
             }
         } else if (obj.databaseType == DB_MONGODB) {
             // Database actions on the main collection (MongoDB)
@@ -3034,7 +3034,7 @@ module.exports.CreateDB = function (parent, func) {
             }
 
             obj.getPowerTimeline = function (nodeid, func) { obj.powerfile.find({ nodeid: { $in: ['*', nodeid] } }).project({ _id: 0, nodeid: 0, s: 0 }).sort({ time: 1 }).toArray(func); };
-            obj.removeAllPowerEvents = function () { obj.powerfile.deleteMany({}, { multi: true }); };
+            obj.removeAllPowerEvents = function (func) { obj.powerfile.deleteMany({}, { multi: true }, func); };
             obj.removeAllPowerEventsForNode = function (nodeid) { if (nodeid == null) return; obj.powerfile.deleteMany({ nodeid: nodeid }, { multi: true }); };
 
             // Database actions on the SMBIOS collection
@@ -3242,7 +3242,7 @@ module.exports.CreateDB = function (parent, func) {
             obj.getAllPower = function (func) { obj.powerfile.find({}, func); };
             obj.storePowerEvent = function (event, multiServer, func) { if (multiServer != null) { event.server = multiServer.serverid; } obj.powerfile.insert(event, func); };
             obj.getPowerTimeline = function (nodeid, func) { if (obj.databaseType == DB_NEDB) { obj.powerfile.find({ nodeid: { $in: ['*', nodeid] } }, { _id: 0, nodeid: 0, s: 0 }).sort({ time: 1 }).exec(func); } else { obj.powerfile.find({ nodeid: { $in: ['*', nodeid] } }, { _id: 0, nodeid: 0, s: 0 }).sort({ time: 1 }, func); } };
-            obj.removeAllPowerEvents = function () { obj.powerfile.remove({}, { multi: true }); };
+            obj.removeAllPowerEvents = function (func) { obj.powerfile.remove({}, { multi: true }, func); };
             obj.removeAllPowerEventsForNode = function (nodeid) { if (nodeid == null) return; obj.powerfile.remove({ nodeid: nodeid }, { multi: true }); };
 
             // Database actions on the SMBIOS collection
