@@ -931,6 +931,16 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     });
                     break;
                 }
+            case 'servertodevice':
+                {
+                    // File Commander: copy a server file to a device, the agent downloads it from the server
+                    if ((user.siteadmin & 8) == 0) break; // Server file access
+                    if (command.op == 'cancel') { if (typeof command.id == 'string') { parent.cancelServerPush(user._id, command.id); } break; }
+                    if ((common.validateString(command.reqid, 1, 64) == false) || (common.validateString(command.nodeid, 1, 1024) == false) || (common.validateString(command.link, 1, 4096) == false) || (common.validateString(command.folder, 0, 4096) == false) || (common.validateString(command.target, 1, 4096) == false)) break;
+                    if ((command.nodeid.split('/').length == 1) && (domain != null)) { command.nodeid = 'node/' + domain.id + '/' + command.nodeid; } // Short node id
+                    parent.startServerPush(user, domain, req.clientIp, command, function (m) { try { ws.send(JSON.stringify(m)); } catch (ex) { } });
+                    break;
+                }
             case 'fileoperation':
                 {
                     // Check permissions

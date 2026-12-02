@@ -3636,6 +3636,7 @@
                     mainUpdate(8192);
                     break;
                 }
+                case 'servertodevice': { if (fileCommander != null) { fileCommander.processServerMessage(message); } break; } // A server file being copied to a device
                 case 'files': {
                     filetree = setupBackPointers(message.filetree);
                     if (fileCommander != null) { fileCommander.serverFilesChanged(); }

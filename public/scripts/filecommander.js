@@ -95,6 +95,7 @@ var FileCommander = (function () {
         var reqSeq = 0;
         var pending = {};        // ls reqid -> { resolve, reject, timer }
         var upload = null;       // Running upload
+        var pushes = {};         // Server files being copied to the device by the server, reqid --> { resolve, reject, onProgress, id, sent }
         var download = null;     // Running download
         var job = null;          // Running copy/move job
         var remoteDrives = null; // Root listing of a Windows device
@@ -518,6 +519,45 @@ var FileCommander = (function () {
             return sXhr('POST', 'uploadfile.ashx', fd, onProgress, true);
         }
         function serverCancel() { if (serverXhr) { try { serverXhr.abort(); } catch (ex) { } } }
+
+        // Copy a server file (link segments) to the device folder segs, as name. The server tells the agent to download it
+        // straight from the server, and reports the progress. Resolves true once copied, false if the server can't copy it
+        // this way (then it goes through the browser), and rejects if it failed part way or was canceled.
+        function serverPush(link, segs, name, onProgress) {
+            return new Promise(function (resolve, reject) {
+                var nodeid = host.nodeId();
+                if (nodeid == null) { resolve(false); return; }
+                var reqid = nextId('p');
+                pushes[reqid] = { reqid: reqid, resolve: resolve, reject: reject, onProgress: onProgress, sent: 0, segs: segs, name: name };
+                host.serverSend({ action: 'servertodevice', reqid: reqid, nodeid: nodeid, link: sLink(link), folder: rPath(segs), target: joinRemote(segs, name) });
+            });
+        }
+        // The server sent all of the file. The agent may still be writing it, so wait until the device lists it at its full size.
+        function pushWritten(p, size) {
+            var tries = 0, resolve = p.resolve, reject = p.reject;
+            p.resolve = function (x) { delete pushes[p.reqid]; resolve(x); };
+            p.reject = function (e) { delete pushes[p.reqid]; reject(e); };
+            var check = function () {
+                if (p.canceled) { var e = cancelError(); e.partial = true; p.reject(e); return; } // Too late to stop it, remove it
+                if (!connected()) { p.resolve(true); return; } // No files session to check with, the server sent it all
+                rList(rPath(p.segs)).then(function (dir) {
+                    var f = null;
+                    for (var i in (dir || [])) { if (dir[i].n == p.name) { f = dir[i]; } }
+                    if ((f != null) && (f.s == size)) { if (p.onProgress) { p.onProgress(size, size); } p.resolve(true); return; }
+                    if ((f != null) && p.onProgress) { p.onProgress(Math.min(f.s || 0, size - 1), size); } // What is on the disk of the device
+                    if (++tries >= 120) { var e = new Error('The device did not finish writing the file'); e.partial = true; p.reject(e); return; }
+                    setTimeout(check, 1000);
+                }, function () { if (++tries >= 120) { p.resolve(true); } else { setTimeout(check, 1000); } });
+            };
+            check();
+        }
+        function pushCancel() {
+            for (var i in pushes) {
+                var p = pushes[i];
+                if (p.writing) { p.canceled = true; }
+                else if (p.id != null) { host.serverSend({ action: 'servertodevice', op: 'cancel', id: p.id }); } else { p.cancelWhenStarted = true; }
+            }
+        }
 
         async function loadServer(p, segs, keepMarks, focusName) {
             if (p.type != 'server') return false;
@@ -1738,6 +1778,11 @@ var FileCommander = (function () {
                         rSend({ action: move ? 'move' : 'copy', reqid: 1, scpath: rPath(src.remote.segs), dspath: rPath(segs), names: [name] });
                         return true; // The device copied or moved it on its own
                     }
+                    if (src.server && (host.serverPush !== false)) {
+                        // The agent downloads the file straight from the server, instead of the browser downloading it and uploading it again
+                        try { if (await serverPush(src.server.segs.concat([name]), segs, name, onProgress)) { return false; } }
+                        catch (ex) { if (ex.partial) { rSend({ action: 'rm', reqid: 1, path: rPath(segs), delfiles: [name], rec: false }); } throw ex; } // Don't leave part of a file behind
+                    }
                     var file = await src.getFile(onProgress); // From the server, the bar shows the download first
                     await rUpload(rPath(segs), name, file, onProgress);
                     return false;
@@ -1955,7 +2000,7 @@ var FileCommander = (function () {
         function cancelJob(j) {
             if ((j == null) || j.canceled) return;
             j.canceled = true;
-            uploadCancel(); downloadCancel(); serverCancel();
+            uploadCancel(); downloadCancel(); serverCancel(); pushCancel();
             var b = obj.jobEl.querySelector('.fc-cancel');
             if (b) { b.disabled = true; b.textContent = 'Canceling...'; }
         }
@@ -2005,6 +2050,27 @@ var FileCommander = (function () {
         };
 
         obj.processBinary = function (data) { return downloadBlock(data); };
+
+        // Messages from the server about the copies of server files to the device
+        obj.processServerMessage = function (m) {
+            if ((m == null) || (m.action != 'servertodevice')) return false;
+            var p = pushes[m.reqid];
+            if (p == null) return true;
+            if (m.state == 'started') {
+                p.id = m.id;
+                if (p.cancelWhenStarted) { host.serverSend({ action: 'servertodevice', op: 'cancel', id: m.id }); }
+                if (p.onProgress) { p.onProgress(0, m.size); }
+            } else if (m.state == 'progress') {
+                p.sent = m.sent;
+                if (p.onProgress) { p.onProgress(m.sent, m.size); }
+            } else {
+                if (m.state == 'sent') { p.writing = true; pushWritten(p, m.size); return true; } // Stays listed until the device has it all
+                delete pushes[m.reqid];
+                if ((m.state == 'unavailable') || ((m.state == 'failed') && (m.reason == 'nostart') && !p.cancelWhenStarted)) { p.resolve(false); } // Copy it through the browser
+                else { var e = (m.state == 'cancelled') ? cancelError() : new Error('The device could not download the file from the server'); e.partial = (p.sent > 0) || (m.sent > 0); p.reject(e); }
+            }
+            return true;
+        };
 
         // The device's own locations changed, from this browser or another
         obj.refreshLocations = function () { renderDrives(panes[0]); renderDrives(panes[1]); refreshHomes(); };

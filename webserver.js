@@ -4221,6 +4221,92 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         });
     }
 
+    // Copies of server files to a device (File Commander). The agent downloads the file straight from the server with its
+    // "wget" command, instead of the browser downloading it and uploading it to the device again. The server serves the file
+    // once, counts what it sends, and tells the page that asked. id --> { id, user, nodeid, send(state, extra), ... }
+    obj.serverPushes = {};
+
+    // Start copying a server file to a device. cmd: { reqid, nodeid, link (server path), folder and target (paths on the device) }.
+    // send(msg) answers the page with { action: 'servertodevice', reqid, state }, state is one of started, progress, sent (all
+    // of the file was sent to the agent), failed, cancelled, or unavailable when the copy can't be done this way (the page then copies through the browser).
+    obj.startServerPush = function (user, domain, clientIp, cmd, send) {
+        const reply = function (state, extra) { var m = { action: 'servertodevice', reqid: cmd.reqid, state: state }; if (extra != null) { for (var i in extra) { m[i] = extra[i]; } } send(m); };
+        const file = obj.getServerFilePath(user, domain, cmd.link, false); // Checks that this user can read it
+        var stat = null;
+        if ((file != null) && (file.name != '')) { try { stat = obj.fs.statSync(file.fullpath); } catch (ex) { } }
+        if ((stat == null) || !stat.isFile()) { reply('unavailable', { reason: 'file' }); return; }
+        obj.GetNodeWithRights(domain, user, cmd.nodeid, function (node, rights, visible) {
+            if ((node == null) || ((rights & MESHRIGHT_REMOTECONTROL) == 0) || (visible == false)) { reply('unavailable', { reason: 'rights' }); return; }
+            if ((rights != MESHRIGHT_ADMIN) && ((rights & MESHRIGHT_NOFILES) != 0)) { reply('unavailable', { reason: 'rights' }); return; }
+            const agent = obj.wsagents[node._id];
+            if (agent == null) { reply('unavailable', { reason: 'agent' }); return; } // Offline, or connected to a peer server
+
+            // The agent writes the file without asking the user of the device. If file access needs consent or a notification,
+            // go through the files session the user already has instead.
+            var consent = 0;
+            const mesh = obj.meshes[node.meshid];
+            if (typeof domain.userconsentflags == 'number') { consent |= domain.userconsentflags; }
+            if ((mesh != null) && (typeof mesh.consent == 'number')) { consent |= mesh.consent; }
+            if (typeof node.consent == 'number') { consent |= node.consent; }
+            if (typeof user.consent == 'number') { consent |= user.consent; }
+            if ((mesh != null) && (user.links != null) && (user.links[mesh._id] == null) && (user.links[node._id] == null)) {
+                for (var i in user.links) { const ugrp = obj.userGroups[i]; if ((ugrp != null) && (typeof ugrp.consent == 'number') && (ugrp.links != null) && ((ugrp.links[mesh._id] != null) || (ugrp.links[node._id] != null))) { consent |= ugrp.consent; } }
+            }
+            if ((consent & (4 + 32)) != 0) { reply('unavailable', { reason: 'consent' }); return; } // USERCONSENT_FilesNotify, USERCONSENT_FilesPrompt
+
+            const id = obj.crypto.randomBytes(12).toString('hex');
+            const x = obj.serverPushes[id] = { id: id, user: user._id, nodeid: node._id, link: cmd.link, size: stat.size, send: reply };
+            x.timer = setTimeout(function () { if (x.started) return; delete obj.serverPushes[id]; reply('failed', { reason: 'nostart' }); }, 60000); // The agent did not ask for the file
+            var tlsCertHash = null;
+            if ((parent.args.ignoreagenthashcheck == null) || (parent.args.ignoreagenthashcheck === false)) {
+                tlsCertHash = obj.webCertificateFullHashs[domain.id];
+                if (tlsCertHash != null) { tlsCertHash = Buffer.from(tlsCertHash, 'binary').toString('hex'); }
+            }
+            const cookie = obj.parent.encodeCookie({ a: 'srvdl', d: domain.id, nid: node._id, u: user._id, l: cmd.link, x: id }, obj.parent.loginCookieEncryptionKey);
+            try { agent.send(JSON.stringify({ action: 'wget', userid: user._id, username: user.name, realname: user.realname, remoteaddr: clientIp, consent: consent, rights: rights, overwrite: true, createFolder: false, urlpath: '/agentdownload.ashx?c=' + cookie, path: cmd.target, folder: cmd.folder, servertlshash: tlsCertHash })); } catch (ex) { }
+
+            // Event that this operation is being performed
+            const targets = obj.CreateNodeDispatchTargets(node.meshid, node._id, ['server-users', user._id]);
+            parent.DispatchEvent(targets, obj, { etype: 'node', userid: user._id, username: user.name, nodeid: node._id, action: 'servertodevice', msg: 'Copying server file ' + file.name + ' to ' + cmd.target, domain: domain.id });
+            reply('started', { id: id, size: stat.size });
+        });
+    };
+
+    // Cancel a copy started by this user
+    obj.cancelServerPush = function (userid, id) {
+        const x = obj.serverPushes[id];
+        if ((x == null) || (x.user != userid)) return;
+        x.cancelled = true;
+        clearTimeout(x.timer);
+        if (x.stop != null) { x.stop('cancelled'); } else { delete obj.serverPushes[id]; x.send('cancelled'); }
+    };
+
+    // The agent asks for the file of a copy. Each copy is served once, and only if the user can still read the file.
+    function serveServerPush(req, res, domain, c) {
+        const x = obj.serverPushes[c.x];
+        if ((x == null) || x.started || (c.d != domain.id) || (x.nodeid != c.nid) || (x.user != c.u) || (x.link != c.l)) { res.sendStatus(404); return; }
+        const user = obj.users[c.u];
+        const file = (user == null) ? null : obj.getServerFilePath(user, domain, c.l, false);
+        var stat = null;
+        if (file != null) { try { stat = obj.fs.statSync(file.fullpath); } catch (ex) { } }
+        clearTimeout(x.timer);
+        if ((stat == null) || !stat.isFile()) { delete obj.serverPushes[x.id]; x.send('failed', { reason: 'file' }); res.sendStatus(404); return; }
+        x.started = true;
+        x.res = res;
+        var sent = 0, last = 0, ended = false;
+        const finish = function (state) { if (ended) return; ended = true; delete obj.serverPushes[x.id]; x.send(state, { sent: sent, size: stat.size }); };
+        res.set({ 'Content-Type': 'application/octet-stream', 'Content-Length': stat.size });
+        const stream = obj.fs.createReadStream(file.fullpath);
+        // Stop sending: close the connection gently. The agent can send its downloads one after another on the same connection,
+        // and a reset would also lose the end of the download before this one that it has not read yet.
+        x.stop = function (state) { try { stream.unpipe(res); stream.destroy(); } catch (ex) { } try { res.socket.end(); } catch (ex) { } finish(state); };
+        stream.on('data', function (d) { sent += d.length; const now = Date.now(); if (now - last >= 250) { last = now; x.send('progress', { sent: sent, size: stat.size }); } });
+        stream.on('error', function () { x.stop('failed'); });
+        res.on('finish', function () { finish('sent'); }); // All sent, the page checks that the device has it all
+        res.on('close', function () { if (!res.writableFinished) { try { stream.destroy(); } catch (ex) { } finish(x.cancelled ? 'cancelled' : 'failed'); } });
+        stream.pipe(res);
+    }
+
     // Handle download of a server file by an agent
     function handleAgentDownloadFile(req, res) {
         const domain = checkAgentIpAddress(req, res);
@@ -4229,6 +4315,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
 
         // Check the inbound desktop sharing cookie
         var c = obj.parent.decodeCookie(req.query.c, obj.parent.loginCookieEncryptionKey, 5); // 5 minute timeout
+        if ((c != null) && (c.a == 'srvdl')) { serveServerPush(req, res, domain, c); return; } // A server file copied to a device
         if ((c == null) || (c.a != 'tmpdl') || (c.d != domain.id) || (c.nid == null) || (c.f == null) || (obj.common.IsFilenameValid(c.f) == false)) { res.sendStatus(404); return; }
 
         // Send the file back
