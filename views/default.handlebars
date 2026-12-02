@@ -22015,32 +22015,34 @@
         // Returns the HTML container for the panel, the content is filled by updateActiveSessionsPanel()
         function getActiveSessionsPanelContainer() {
             if (getActiveSessionsScope() == null) return '';
-            return '<div id=activeSessionsPanel style=margin-bottom:6px></div>';
+            ensureActiveSessionsStyle();
+            return '<div id=activeSessionsPanel class=aspCard></div>';
         }
 
         function updateActiveSessionsPanel() {
             var scope = getActiveSessionsScope(), panel = Q('activeSessionsPanel');
             if ((scope == null) || (panel == null)) return;
+            ensureActiveSessionsStyle();
             var list = getActiveSessionsList(scope), collapsed = (getstore('activeSessionsCollapsed', '0') == '1');
-            var x = '<div class=DevSt style=width:100%;padding-top:4px>';
-            x += '<span class=devHeaderx style=float:right>';
+            var x = '<div class=aspHeader onclick=toggleActiveSessionsPanel()>';
+            x += '<span class=aspHeaderRight>';
             if (activeSessionsPanel.canSeeAll === true) {
                 x += '<select id=activeSessionsScopeSelect style=font-size:11px;margin-right:4px onchange=setActiveSessionsScope(this.value) onclick=haltEvent(event)>';
                 x += '<option value=own' + ((scope == 'own') ? ' selected' : '') + '>' + "My sessions" + '</option>';
                 x += '<option value=all' + ((scope == 'all') ? ' selected' : '') + '>' + "All users" + '</option>';
                 x += '</select>';
             }
-            x += ((list.length == 1) ? "1 device" : format("{0} devices", list.length)) + '</span>';
-            x += '<img class=collapseImage src=images/c' + (collapsed ? '1' : '2') + '.png height=8 width=8 style=margin-left:2px;margin-right:2px;cursor:pointer onclick=toggleActiveSessionsPanel()></img>';
-            x += '<span style=cursor:pointer onclick=toggleActiveSessionsPanel()>' + ((scope == 'all') ? "Active Sessions - All Users" : "My Active Sessions") + '</span></div>';
+            x += '</span>';
+            x += '<span class=aspChevron>' + (collapsed ? '&#x25B8;' : '&#x25BE;') + '</span>';
+            x += '<span class="aspLive' + ((list.length > 0) ? ' aspLiveOn' : '') + '"></span><span class=aspTitle>' + ((scope == 'all') ? "Active Sessions - All Users" : "My Active Sessions") + '</span>';
+            x += '<span class=aspBadge title="' + ((list.length == 1) ? "1 device" : format("{0} devices", list.length)) + '">' + list.length + '</span></div>';
             if (collapsed == false) {
-                x += '<div style=padding:0;padding-left:10px>';
+                x += '<div class=aspBody>';
                 if (list.length == 0) {
-                    x += '<div style=padding:6px;opacity:.65><i>' + ((scope == 'all') ? "No devices have active sessions." : "You have no active sessions.") + '</i></div>';
+                    x += '<div class=aspEmpty><i>' + ((scope == 'all') ? "No devices have active sessions." : "You have no active sessions.") + '</i></div>';
                 } else {
-                    ensureActiveSessionsStyle();
                     x += '<table class=aspTable cellpadding=0 cellspacing=0>';
-                    x += '<colgroup><col style=width:28px><col style=width:' + ((scope == 'all') ? '34%' : '42%') + '><col style=width:' + ((scope == 'all') ? '22%' : '26%') + '>' + ((scope == 'all') ? '<col style=width:18%>' : '') + '<col></colgroup>';
+                    x += '<colgroup><col style=width:36px><col style=width:' + ((scope == 'all') ? '34%' : '42%') + '><col style=width:' + ((scope == 'all') ? '22%' : '26%') + '>' + ((scope == 'all') ? '<col style=width:18%>' : '') + '<col></colgroup>';
                     x += '<tr class=aspHead><th></th><th>' + "Device" + '</th><th>' + "Group" + '</th>' + ((scope == 'all') ? ('<th>' + "User" + '</th>') : '') + '<th>' + "Sessions" + '</th></tr>';
                     for (var i in list) {
                         var node = list[i].node, mesh = meshes[node.meshid], fullRights = (GetNodeRights(node) == 0xFFFFFFFF);
@@ -22073,22 +22075,33 @@
             var st = document.createElement('style');
             st.id = 'activeSessionsStyle';
             st.textContent =
-                '.aspTable { width:100%; table-layout:fixed; border-collapse:collapse; font-size:13px; margin:2px 0 4px 0 }' +
-                '.aspTable td, .aspTable th { padding:5px 8px; vertical-align:middle; text-align:left !important }' +
-                '.aspHead th { font-size:11px; font-weight:normal; text-transform:uppercase; letter-spacing:.04em; opacity:.6; padding-top:2px; padding-bottom:3px }' +
+                '.aspCard { margin:6px 0 18px 0; border:1px solid rgba(59,130,246,.45); border-left:5px solid #3b82f6; border-radius:6px; background-color:rgba(59,130,246,.06); box-shadow:0 2px 6px rgba(0,0,0,.18); overflow:hidden }' +
+                '.aspHeader { padding:10px 14px; cursor:pointer; font-size:18px; font-weight:bold; line-height:28px; background-color:rgba(59,130,246,.14); user-select:none }' +
+                '.aspHeaderRight { float:right; font-size:13px; font-weight:normal }' +
+                '.aspHeaderRight select { font-size:13px; padding:2px 4px; cursor:pointer }' +
+                '.aspChevron { display:inline-block; width:18px; margin-right:6px; font-size:14px; opacity:.7; text-align:center }' +
+                '.aspLive { display:inline-block; width:10px; height:10px; margin:0 10px 0 2px; border-radius:50%; vertical-align:1px; background-color:rgba(128,128,128,.6) }' +
+                '.aspLiveOn { background-color:#22c55e; box-shadow:0 0 0 3px rgba(34,197,94,.3) }' +
+                '.aspBadge { display:inline-block; min-width:24px; padding:0 8px; margin-left:10px; border-radius:12px; font-size:13px; line-height:24px; text-align:center; vertical-align:2px; background-color:#3b82f6; color:#fff }' +
+                '.aspBody { padding:2px 10px 6px 10px }' +
+                '.aspEmpty { padding:12px 6px; font-size:15px; opacity:.65 }' +
+                '.aspTable { width:100%; table-layout:fixed; border-collapse:collapse; font-size:15px; margin:2px 0 6px 0 }' +
+                '.aspTable td, .aspTable th { padding:10px 10px; vertical-align:middle; text-align:left !important }' +
+                '.aspHead th { font-size:12px; font-weight:normal; text-transform:uppercase; letter-spacing:.05em; opacity:.6; padding-top:4px; padding-bottom:4px }' +
                 '.aspRow { cursor:pointer; border-top:1px solid rgba(128,128,128,.2) }' +
                 '.aspRow:hover { background-color:rgba(128,128,128,.12) }' +
                 '.aspEllipsis { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }' +
                 '.aspMuted { opacity:.65 }' +
-                '.aspIcon { display:inline-block; width:16px; height:16px; vertical-align:middle; margin:-2px 8px 0 0 }' +
+                '.aspRow b { font-size:16px }' +
+                '.aspIcon { display:inline-block; width:16px; height:16px; vertical-align:middle; margin:-3px 10px 0 0 }' +
                 '.aspCloseCell { text-align:center !important; padding-left:4px !important; padding-right:0 !important }' +
-                '.aspClose { display:inline-block; width:18px; height:18px; line-height:18px; border-radius:50%; text-align:center; font-size:11px; font-weight:bold; opacity:.55; cursor:pointer }' +
+                '.aspClose { display:inline-block; width:24px; height:24px; line-height:24px; border-radius:50%; text-align:center; font-size:14px; font-weight:bold; opacity:.6; cursor:pointer }' +
                 '.aspClose:hover, .aspClose:focus { opacity:1; background-color:#d9534f; color:#fff; outline:none }' +
-                '.aspChip { display:inline-block; padding:1px 8px; margin:1px 4px 1px 0; border-radius:10px; font-size:11px; line-height:16px; white-space:nowrap; border:1px solid rgba(128,128,128,.45); background-color:rgba(128,128,128,.15) }' +
+                '.aspChip { display:inline-block; padding:2px 10px; margin:1px 5px 1px 0; border-radius:12px; font-size:13px; line-height:18px; white-space:nowrap; border:1px solid rgba(128,128,128,.45); background-color:rgba(128,128,128,.15) }' +
                 '.aspChip-desktop { border-color:rgba(59,130,246,.55); background-color:rgba(59,130,246,.18) }' +
                 '.aspChip-terminal { border-color:rgba(34,197,94,.55); background-color:rgba(34,197,94,.18) }' +
                 '.aspChip-files { border-color:rgba(245,158,11,.6); background-color:rgba(245,158,11,.18) }' +
-                '.aspYou { display:inline-block; padding:0 6px; margin-left:4px; border-radius:8px; font-size:10px; line-height:14px; vertical-align:1px; background-color:rgba(128,128,128,.25) }';
+                '.aspYou { display:inline-block; padding:1px 8px; margin-left:6px; border-radius:10px; font-size:12px; line-height:16px; vertical-align:1px; background-color:rgba(128,128,128,.25) }';
             document.head.appendChild(st);
         }
 
