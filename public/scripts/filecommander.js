@@ -534,7 +534,7 @@ var FileCommander = (function () {
         }
         // The server sent all of the file. The agent may still be writing it, so wait until the device lists it at its full size.
         function pushWritten(p, size) {
-            var tries = 0, resolve = p.resolve, reject = p.reject;
+            var tries = 0, lastSize = -1, resolve = p.resolve, reject = p.reject;
             p.resolve = function (x) { delete pushes[p.reqid]; resolve(x); };
             p.reject = function (e) { delete pushes[p.reqid]; reject(e); };
             var check = function () {
@@ -545,7 +545,9 @@ var FileCommander = (function () {
                     for (var i in (dir || [])) { if (dir[i].n == p.name) { f = dir[i]; } }
                     if ((f != null) && (f.s == size)) { if (p.onProgress) { p.onProgress(size, size); } p.resolve(true); return; }
                     if ((f != null) && p.onProgress) { p.onProgress(Math.min(f.s || 0, size - 1), size); } // What is on the disk of the device
-                    if (++tries >= 120) { var e = new Error('The device did not finish writing the file'); e.partial = true; p.reject(e); return; }
+                    var now = (f != null) ? (f.s || 0) : -1;
+                    if (now != lastSize) { lastSize = now; tries = 0; } // Still growing
+                    if (++tries >= 20) { var e = new Error('The device stopped writing the file'); e.partial = true; p.reject(e); return; } // Nothing new for 20 seconds
                     setTimeout(check, 1000);
                 }, function () { if (++tries >= 120) { p.resolve(true); } else { setTimeout(check, 1000); } });
             };
