@@ -349,8 +349,9 @@ function checkKeys(o, known, what) {
     for (const k of Object.keys(o)) { if (known.indexOf(k) == -1) { throw new Error('unknown setting "' + k + '" in ' + what); } }
 }
 
-const TOP_KEYS = ['enabled', 'rules', 'colors', 'desktoptags', 'collect', 'uicollectors', 'comment'];
-const RULE_KEYS = ['tag', 'tags', 'if', 'foreach', 'color', 'desktop', 'enabled', 'name', 'comment'];
+const TOP_KEYS = ['enabled', 'rules', 'colors', 'desktoptags', 'collect', 'uicollectors', 'sort', 'manualtags', 'comment'];
+const RULE_KEYS = ['tag', 'tags', 'if', 'foreach', 'color', 'desktop', 'order', 'enabled', 'name', 'comment'];
+const DEFAULT_ORDER = 100; // "order" of a rule that doesn't set one
 
 function compile(cfg, log) {
     if (Array.isArray(cfg)) { cfg = { rules: cfg }; }
@@ -383,6 +384,8 @@ function compile(cfg, log) {
             const rule = { templates: texts.map(function (t) { return compileTemplate(t, rulePaths); }), cond: compileCondition(r['if'], rulePaths), color: null, foreach: null, desktop: (r.desktop === true) };
             if (r.color != null) { rule.color = normalizeColor(r.color); if (rule.color == null) { throw new Error('color must be #rgb, #rrggbb or one of ' + Object.keys(NAMED_COLORS).join(', ')); } }
             if (r.foreach != null) { rule.foreach = parsePath(r.foreach); rulePaths.push(rule.foreach); }
+            rule.order = DEFAULT_ORDER;
+            if (r.order != null) { rule.order = Number(r.order); if ((typeof r.order == 'boolean') || !isFinite(rule.order) || (Math.abs(rule.order) > 1000000)) { throw new Error('"order" must be a number'); } }
             rules.push(rule);
             paths.push(...rulePaths);
         } catch (ex) { warn('rule ' + (i + 1), ex); }
@@ -417,6 +420,13 @@ function compile(cfg, log) {
         }
     }
 
+    // Order of the tags on a device: generated tags by their rule's "order" (100 when not set), then in the order the rules
+    // are listed ("sort": "rules", the default) or alphabetically ("sort": "alpha"); tags set by hand before them
+    // ("manualTags": "first", the default) or after ("last").
+    var sortAlpha = false, manualLast = false;
+    if (cfg.sort != null) { const v = String(cfg.sort).toLowerCase(); if (v == 'alpha') { sortAlpha = true; } else if (v != 'rules') { warn('"sort"', 'must be "rules" or "alpha"'); } }
+    if (cfg.manualtags != null) { const v = String(cfg.manualtags).toLowerCase(); if (v == 'last') { manualLast = true; } else if (v != 'first') { warn('"manualTags"', 'must be "first" or "last"'); } }
+
     if ((rules.length == 0) && (colors.length == 0) && !desktopAll && (desktop.length == 0)) return null;
 
     // Paths into the system information document, so only those parts are kept in memory per agent.
@@ -429,7 +439,7 @@ function compile(cfg, log) {
     }
     const usesCollected = paths.some(function (segs) { return segs[0].toLowerCase() == 'collected'; });
 
-    return { rules: rules, colors: colors, desktopAll: desktopAll, desktop: desktop, collectors: collectors, hasCollectors: Object.keys(collectors).length > 0, siPaths: siPaths, usesSysInfo: (siPaths.length > 0), usesCollected: usesCollected };
+    return { rules: rules, colors: colors, desktopAll: desktopAll, desktop: desktop, sortAlpha: sortAlpha, manualLast: manualLast, collectors: collectors, hasCollectors: Object.keys(collectors).length > 0, siPaths: siPaths, usesSysInfo: (siPaths.length > 0), usesCollected: usesCollected };
 }
 
 // Compiled rules for a domain, or null when auto tags are off. Compiled once per domain object.
@@ -474,6 +484,8 @@ function mergeLayers(layers) {
         if (Array.isArray(l.colors)) { r.colors.push(...l.colors); }
         if ((l.collect != null) && (typeof l.collect == 'object') && !Array.isArray(l.collect)) { Object.assign(r.collect, l.collect); }
         if (l.desktoptags === true) { desktopAll = true; } else if (Array.isArray(l.desktoptags)) { r.desktoptags.push(...l.desktoptags); }
+        if (l.sort !== undefined) { r.sort = l.sort; }               // the most specific layer that sets these wins
+        if (l.manualtags !== undefined) { r.manualtags = l.manualtags; }
     }
     if (!any) return null;
     if (desktopAll) { r.desktoptags = true; }
@@ -636,7 +648,7 @@ function cleanTag(t) {
 
 // Run the rules for one device. Returns { tags: [...], colors: { tag: '#rrggbb' }, desktop: { tag: true } }.
 function computeTags(compiled, node, si, mesh, collected) {
-    const tags = [], colors = {}, desktop = {};
+    const tags = [], colors = {}, desktop = {}, place = {};
     if (compiled == null) return { tags: tags, colors: colors, desktop: desktop };
     const ctx = buildContext(node, si, mesh, collected);
     const add = function (rule, scope) {
@@ -644,7 +656,7 @@ function computeTags(compiled, node, si, mesh, collected) {
         for (const t of rule.templates) {
             const tag = cleanTag(renderTemplate(t, scope));
             if ((tag == null) || (tags.length >= MAX_TAGS_PER_DEVICE)) continue;
-            if (tags.indexOf(tag) == -1) { tags.push(tag); }
+            if (tags.indexOf(tag) == -1) { tags.push(tag); place[tag] = { order: rule.order, seq: tags.length }; }
             if (rule.color && (colors[tag] == null)) { colors[tag] = rule.color; }
             if (rule.desktop) { desktop[tag] = true; }
         }
@@ -659,7 +671,12 @@ function computeTags(compiled, node, si, mesh, collected) {
             add(rule, scope);
         }
     }
-    tags.sort();
+    tags.sort(function (a, b) {
+        const d = place[a].order - place[b].order;
+        if (d != 0) return d;
+        if (compiled.sortAlpha) { return (a < b) ? -1 : ((a > b) ? 1 : 0); }
+        return place[a].seq - place[b].seq;
+    });
     return { tags: tags, colors: colors, desktop: desktop };
 }
 
@@ -672,7 +689,7 @@ function applyTags(compiled, node, result) {
     const manual = [];
     for (const t of current) { if ((prevAuto.indexOf(t) == -1) && (manual.indexOf(t) == -1)) { manual.push(t); } }
     const newAuto = result.tags.filter(function (t) { return manual.indexOf(t) == -1; });
-    const tags = manual.concat(newAuto);
+    const tags = (compiled && compiled.manualLast) ? newAuto.concat(manual) : manual.concat(newAuto); // generated tags keep the order computeTags gave them
 
     const colors = {};
     for (const t of tags) {
@@ -721,16 +738,13 @@ function update(compiled, node, si, mesh, collected) {
 function refreshTagStyles(compiled, node) {
     if ((compiled == null) && (node.autotags == null) && (node.tagcolors == null) && (node.desktoptags == null)) return false;
     const tags = Array.isArray(node.tags) ? node.tags : [];
-    const auto = (Array.isArray(node.autotags) ? node.autotags : []).filter(function (t) { return tags.indexOf(t) >= 0; });
+    const auto = (Array.isArray(node.autotags) ? node.autotags : []).filter(function (t) { return tags.indexOf(t) >= 0; }); // in their rule order
     const result = { tags: auto, colors: {}, desktop: {} };
     for (const t of auto) {
         if ((node.tagcolors != null) && (node.tagcolors[t] != null)) { result.colors[t] = node.tagcolors[t]; }
         if ((node.desktoptags === true) || (Array.isArray(node.desktoptags) && (node.desktoptags.indexOf(t) >= 0))) { result.desktop[t] = true; }
     }
-    const changed = applyTags(compiled, node, result);
-    if (Array.isArray(node.tags)) { node.tags.sort(); } // a hand edit keeps tags sorted
-    if (Array.isArray(node.desktoptags)) { node.desktoptags.sort(); }
-    return changed;
+    return applyTags(compiled, node, result); // generated tags stay in the order node.autotags has them in
 }
 
 // Collector settings to send to the agent, or null when there are none.

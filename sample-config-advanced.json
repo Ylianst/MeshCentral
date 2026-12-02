@@ -364,7 +364,7 @@
         },
         "rules": [
           { "tag": "Activated", "color": "green", "if": { "field": "winact.activated", "equals": true } },
-          { "tag": "NotActivated", "color": "red", "if": { "field": "winact.activated", "equals": false } },
+          { "tag": "NotActivated", "color": "red", "order": 1, "if": { "field": "winact.activated", "equals": false } },
           { "tag": "SN:{hardware.identifiers.bios_serial|upper}" },
           { "tag": "Model:{hardware.identifiers.product_name|truncate:30}" },
           { "tag": "LAN:{defaultRouteIp}", "color": "blue" },
@@ -380,7 +380,7 @@
           { "tag": "AV-Problem", "color": "red", "if": { "all": [ { "field": "platform", "equals": "windows" }, { "field": "wsc.antiVirus", "exists": true }, { "field": "wsc.antiVirus", "notEquals": "OK" } ] } },
           { "tag": "Register {collected.appver}", "color": "purple" },
           { "tag": "Store:{collected.storeno|default:Unassigned}", "if": { "field": "collected.appver", "exists": true } },
-          { "tag": "BizDate {collected.bizdate|date:ddd MMM D}", "color": "teal" },
+          { "tag": "BizDate {collected.bizdate|date:ddd MMM D}", "color": "teal", "order": 2 },
           { "tag": "BizDate-Stale", "color": "red", "if": { "field": "collected.bizdate", "olderThanDays": 1 } },
           { "tag": "Export {collected.lastexport|date:MM/DD}" },
           { "tag": "Crashes", "color": "orange", "if": { "field": "collected.crashes", "gt": 0 } },

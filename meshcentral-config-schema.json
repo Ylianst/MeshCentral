@@ -2226,6 +2226,11 @@
                       "default": false,
                       "description": "Show this rule's tags in the remote desktop toolbar."
                     },
+                    "order": {
+                      "type": "number",
+                      "default": 100,
+                      "description": "Position of this rule's tags on the device: lower numbers come first. Rules without it count as 100, and rules with the same order keep the order they are listed in (or are sorted alphabetically with \"sort\": \"alpha\")."
+                    },
                     "enabled": {
                       "type": "boolean",
                       "default": true
@@ -2250,6 +2255,18 @@
                     }
                   }
                 }
+              },
+              "sort": {
+                "type": "string",
+                "enum": ["rules", "alpha"],
+                "default": "rules",
+                "description": "Order of generated tags with the same \"order\": the order their rules are listed in (config.json, then the group's, then the device's, then tag templates), or alphabetical."
+              },
+              "manualTags": {
+                "type": "string",
+                "enum": ["first", "last"],
+                "default": "first",
+                "description": "Show tags set by hand before or after the generated tags."
               },
               "uiCollectors": {
                 "type": "boolean",
