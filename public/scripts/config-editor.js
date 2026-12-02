@@ -305,6 +305,7 @@ var ConfigEditor = (function () {
 
     function save() {
         if (saving || readOnly) return;
+        if (section == 'raw' && !leaveRaw()) return; // Stay on the JSON page while its text does not parse
         var errs = Object.keys(invalid);
         if (errs.length > 0) { section = 'review'; render(); return; }
         if (!isDirty()) return;
@@ -1019,6 +1020,23 @@ var ConfigEditor = (function () {
         ta.value = text;
         main.appendChild(err);
         main.appendChild(ta);
+        if (config != null) {
+            // Apply the JSON as it is typed so Save and the change count follow it. While it does not parse, saving is blocked.
+            ta.addEventListener('input', function () {
+                try {
+                    var p = JSON.parse(ta.value);
+                    if (!isObj(p)) throw new Error('config.json must be a JSON object.');
+                    config = p; invalid = {};
+                    err.textContent = '';
+                    ta.classList.remove('mce-bad');
+                } catch (ex) {
+                    invalid = {}; invalid[RAW_ID] = 'Not valid JSON: ' + ex.message;
+                    err.textContent = invalid[RAW_ID];
+                    ta.classList.add('mce-bad');
+                }
+                updateFooter();
+            });
+        }
         if (config == null) {
             // The file did not parse, the form can't be shown until it does
             setFooter([button('Use this JSON', function () {
@@ -1027,6 +1045,8 @@ var ConfigEditor = (function () {
             }, 'mce-primary')]);
         }
     }
+
+    var RAW_ID = 'Edit as JSON'; // Key in "invalid" while the JSON page holds text that does not parse
 
     function leaveRaw() {
         var ta = Q('mce-raw');
