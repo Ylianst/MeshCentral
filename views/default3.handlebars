@@ -2433,6 +2433,10 @@
         var goBackStack = [];
         var CollapsedGroups = {};
         var collapseGroups = '{{{collapseGroups}}}';
+        var keepSessions = { max: 0 };
+        try { keepSessions = JSON.parse(decodeURIComponent('{{{keepRemoteSessions}}}')); } catch (ex) { }
+        var activeSessionsPanel = null;
+        try { activeSessionsPanel = JSON.parse(decodeURIComponent('{{{activeSessionsPanel}}}')); } catch (ex) { }
         try { CollapsedGroups = JSON.parse(getstore('_collapse', '{}')); } catch (ex) { }
         var deviceViewSettings = {};
         try { deviceViewSettings = JSON.parse(getstore('_deviceViewSettings', '{}')); } catch (ex) { }
@@ -3461,6 +3465,7 @@
                     files.Stop();
                     files = null;
                 }
+                stopParkedSessions(); // Disconnect the sessions kept in the background too
                 if (serverinfo.logoutonidlesessiontimeout) {
                     if (urlargs.key) { window.location.href = 'logout?key=' + urlargs.key; }
 					else { window.location.href = 'logout'; }
@@ -4404,6 +4409,7 @@
                                     if ((webstate.sort != null) && (webstate.sort != oldSort)) { document.getElementById('sortselect').selectedIndex = sort = parseInt(webstate.sort); mainUpdate(6); }
                                     if ((webstate.loctag != null) && (webstate.loctag != oldLoctag)) { if (webstate.loctag != null) { args.locale = webstate.loctag; } else { delete args.locale; } mainUpdate(0xFFFFFFFF); }
                                     if ((webstate.nightMode != null) && (webstate.nightMode != oldNightMode)) { putstore('nightMode', webstate.nightMode); setNightMode(); }
+                                    if ((webstate.activeSessionsScope != null) || (webstate.activeSessionsCollapsed != null)) { updateActiveSessionsPanel(); }
                                     if ((webstate.footerBar != null) && (webstate.footerBar != oldFooterBar)) { footerBar = (webstate.footerBar == '1'); QS('container')['grid-template-rows'] = null; QS('container')['-ms-grid-rows'] = null; adjustPanels(); }
                                     if ((webstate.stars != null) && (webstate.stars != JSON.stringify(stars))) {
                                         stars = JSON.parse(webstate.stars);
@@ -4822,7 +4828,7 @@
                                 if ((message.event.conn & 1) && currentNode && (currentNode._id == node._id) && (xxcurrentView == 18)) { loadInstalledApps(); }
 
                                 // Clear sesssion and battery information if needed
-                                if ((node.conn & 1) == 0) { delete node.sessions; }
+                                if ((node.conn & 1) == 0) { if (node.sessions != null) { delete node.sessions; updateActiveSessionsPanel(); } }
 
                                 // Web page update
                                 var filter = Q('DevFilterSelect').value;
@@ -4930,6 +4936,7 @@
                                 if (Object.keys(node.sessions).length == 0) { delete node.sessions; }
                             }
                             updateDeviceViewDevice(node);
+                            updateActiveSessionsPanel();
                             if ((currentNode != null) && (currentNode._id == message.event.nodeid)) { gotoDevice(currentNode._id, xxcurrentView, true); }
 
                             // If we are looking at the sessions dialog box for this device now, update it
@@ -5836,7 +5843,9 @@
                 }
                 r += '</div><div style=height:60px></div>';
 
+                if (view < 3) { r = getActiveSessionsPanelContainer() + r; } // Active sessions panel above all device groups
                 QH('xdevices', r);
+                updateActiveSessionsPanel();
                 deviceHeaderSet();
 
                 for (var i in deviceHeaders) { QH(i, deviceHeaders[i]); }
@@ -10898,17 +10907,199 @@
         // DESKTOP
         //
 
+        //
+        // Background sessions. When "keepRemoteSessions" in the domain config applies to this user, switching to
+        // another device no longer disconnects the desktop, terminal or files session of the previous device.
+        // Instead the session is parked in the background and picked up again, still connected, when the user
+        // comes back to that device. Desktops are paused while parked, so they use almost no bandwidth.
+        //
+
+        var parkedDesktops = {}; // nodeid --> desktop session
+
+        // Park the current desktop session. Returns false if it can't be parked, in which case the caller stops it.
+        function parkDesktop() {
+            if ((keepSessions.desktop !== true) || (desktop == null) || (desktopNode == null)) return false;
+            if ((desktop.State == 0) || (desktop.contype != 1) || (desktop.m == null)) return false; // Only agent desktops, not Intel AMT or RDP
+            if ((webRtcDesktop != null) || (desktop.m.recordedData != null)) return false; // Not while WebRTC or a local recording is active
+            var d = desktop, nodeid = desktopNode._id, noop = function () { };
+            if ((multiDesktop[nodeid] != null) || (parkedDesktops[nodeid] != null)) return false;
+
+            // Save the event handlers that tie this session to the page, they are put back when the session is restored
+            d.xxparked = {
+                onStateChanged: d.onStateChanged, onMetadataChange: d.onMetadataChange, onConsoleMessageChange: d.onConsoleMessageChange,
+                onDisplayinfo: d.m.onDisplayinfo, onKeyboardStateChanged: d.m.onKeyboardStateChanged, onRemoteInputLockChanged: d.m.onRemoteInputLockChanged,
+                onScreenSizeChange: d.m.onScreenSizeChange, onClipboardChanged: d.m.onClipboardChanged
+            };
+            d.onStateChanged = function (xdesk, state) { if ((state == 0) && (parkedDesktops[nodeid] == xdesk)) { delete parkedDesktops[nodeid]; } };
+            d.onMetadataChange = d.onConsoleMessageChange = noop;
+            d.m.onDisplayinfo = d.m.onKeyboardStateChanged = d.m.onRemoteInputLockChanged = d.m.onScreenSizeChange = d.m.onClipboardChanged = noop;
+            if (d.m.mouseCursorActive) { d.m.mouseCursorActive(false); }
+            if (d.m.SendPause) { d.m.SendPause(); }
+
+            d.xxparkedTime = Date.now();
+            parkedDesktops[nodeid] = d;
+
+            trimParkedSessions(parkedDesktops); // Too many parked sessions, disconnect the oldest ones
+
+            // Reset the desktop tab for the next device, then take the canvas out of the page. It keeps its content while parked.
+            desktop = desktopNode = null;
+            onDesktopStateChange({ contype: 0 }, 0);
+            var c = d.m.CanvasId;
+            if (c != null) { c.removeAttribute('id'); if (c.parentNode != null) { c.parentNode.removeChild(c); } }
+            return true;
+        }
+
+        // Disconnect every session kept in the background, used when the web session times out
+        function stopParkedSessions() {
+            var pools = [ parkedDesktops, parkedTerminals, parkedFiles ];
+            for (var i in pools) { var ids = Object.keys(pools[i]); for (var j in ids) { var x = pools[i][ids[j]]; if (x != null) { try { x.Stop(); } catch (ex) { } } } } // Stopping also cleans up, like the hidden terminal screen
+            parkedDesktops = {}; parkedTerminals = {}; parkedFiles = {};
+        }
+
+        // If the given device has a parked desktop session, hand it to multiDesktop so setupDesktop() adopts it.
+        function unparkDesktop(nodeid) {
+            var d = parkedDesktops[nodeid];
+            if (d == null) return;
+            delete parkedDesktops[nodeid];
+            var p = d.xxparked;
+            delete d.xxparked;
+            if (p != null) {
+                d.onStateChanged = p.onStateChanged; d.onMetadataChange = p.onMetadataChange; d.onConsoleMessageChange = p.onConsoleMessageChange;
+                d.m.onDisplayinfo = p.onDisplayinfo; d.m.onKeyboardStateChanged = p.onKeyboardStateChanged; d.m.onRemoteInputLockChanged = p.onRemoteInputLockChanged;
+                d.m.onScreenSizeChange = p.onScreenSizeChange; d.m.onClipboardChanged = p.onClipboardChanged;
+            }
+            if (d.State == 0) return; // Disconnected while parked
+            if (d.m.SendUnPause) { d.m.SendUnPause(); }
+            if (d.m.SendRefresh) { d.m.SendRefresh(); }
+            multiDesktop[nodeid] = d;
+        }
+
+        // Disconnect the oldest parked sessions in a pool until it is within the allowed maximum
+        function trimParkedSessions(pool) {
+            var ids = Object.keys(pool);
+            ids.sort(function (a, b) { return pool[a].xxparkedTime - pool[b].xxparkedTime; });
+            while (ids.length > keepSessions.max) { var oldid = ids.shift(), old = pool[oldid]; delete pool[oldid]; old.Stop(); }
+        }
+
+        //
+        // Background terminal sessions, see the desktop ones above. The xterm and its screen are kept in a hidden
+        // element while parked, so the terminal keeps receiving output and shows it when the user comes back.
+        //
+
+        var parkedTerminals = {}; // nodeid --> terminal session
+
+        function parkTerminal() {
+            if ((keepSessions.terminal !== true) || (terminal == null) || (terminalNode == null) || (xterm == null)) return false;
+            if ((terminal.State != 3) || (terminal.contype == 2) || (terminal.contype == 3) || (terminal.urlname == 'sshterminalrelay.ashx')) return false; // Agent terminal only, not Intel AMT or SSH
+            var t = terminal, nodeid = terminalNode._id, xt = xterm;
+            if (parkedTerminals[nodeid] != null) return false;
+            t.xxparked = { xterm: xterm, xtermfit: xtermfit, xtermimage: xtermimage, onStateChanged: t.onStateChanged, onConsoleMessageChange: t.onConsoleMessageChange, onTunnelUpdate: t.m.onTunnelUpdate };
+            t.m.onTunnelUpdate = function (data) {
+                if (xt.writeUtf8) { if (typeof data == 'string') { xt.writeUtf8(data); } else { xt.writeUtf8(new Uint8Array(data)); } }
+                else { if (typeof data == 'string') { xt.write(data); } else { xt.write(new Uint8Array(data)); } }
+            };
+            t.onStateChanged = function (xterminal, state) { if ((state == 0) && (parkedTerminals[nodeid] == xterminal)) { delete parkedTerminals[nodeid]; try { xt.dispose(); } catch (ex) { } } };
+            t.onConsoleMessageChange = function () { };
+
+            // Move the terminal screen to a hidden holder
+            var holder = Q('parkedTerminalsHolder');
+            if (holder == null) { holder = document.createElement('div'); holder.id = 'parkedTerminalsHolder'; holder.style.display = 'none'; document.body.appendChild(holder); }
+            if (xt.element != null) { holder.appendChild(xt.element); }
+            t.xxparkedTime = Date.now();
+            parkedTerminals[nodeid] = t;
+            trimParkedSessions(parkedTerminals);
+
+            // Reset the terminal tab for the next device
+            terminal = terminalNode = null;
+            xterm = xtermfit = xtermimage = null;
+            QH('termtitle', '');
+            QH('termstatus', StatusStrs[0]);
+            QV('termRecordIcon', false);
+            return true;
+        }
+
+        // If the given device has a parked terminal session, put it back in the terminal tab. Returns true if it did.
+        function unparkTerminal(nodeid) {
+            var t = parkedTerminals[nodeid];
+            if (t == null) return false;
+            delete parkedTerminals[nodeid];
+            var p = t.xxparked;
+            delete t.xxparked;
+            if ((p == null) || (t.State == 0)) return false;
+            if ((terminal == null) && (xterm != null)) { try { xterm.dispose(); } catch (ex) { } } // Leftover screen from a closed session
+            t.m.onTunnelUpdate = p.onTunnelUpdate; t.onStateChanged = p.onStateChanged; t.onConsoleMessageChange = p.onConsoleMessageChange;
+            terminal = t; xterm = p.xterm; xtermfit = p.xtermfit; xtermimage = p.xtermimage;
+            QV('termarea3xdiv', true);
+            QV('Term', false);
+            if (xterm.element != null) { Q('termarea3xdiv').appendChild(xterm.element); }
+            var str = StatusStrs[3];
+            if (terminal.webRtcActive == true) { str += ", WebRTC"; }
+            QH('termstatus', str);
+            QV('termRecordIcon', terminal.serverIsRecording == true);
+            if (xtermfit) { try { xtermfit.fit(); } catch (ex) { } }
+            try { xterm.focus(); } catch (ex) { }
+            return true;
+        }
+
+        //
+        // Background file sessions. The connection stays open while parked and the folder list is loaded
+        // again when the user comes back.
+        //
+
+        var parkedFiles = {}; // nodeid --> files session
+
+        function parkFiles() {
+            if ((keepSessions.files !== true) || (files == null) || (filesNode == null)) return false;
+            if ((files.State != 3) || (files.contype == 2) || (files.urlname == 'sshfilesrelay.ashx')) return false; // Agent files only, not SFTP
+            if ((uploadFile != null) || (gdownloadFile != null)) return false; // Not while a transfer is running
+            var f = files, nodeid = filesNode._id, noop = function () { };
+            if (parkedFiles[nodeid] != null) return false;
+            f.xxparked = { onStateChanged: f.onStateChanged, onConsoleMessageChange: f.onConsoleMessageChange, onFileUpdate: f.m.onFileUpdate, onBinaryData: f.m.onBinaryData };
+            f.onStateChanged = function (xfiles, state) { if ((state == 0) && (parkedFiles[nodeid] == xfiles)) { delete parkedFiles[nodeid]; } };
+            f.onConsoleMessageChange = f.m.onFileUpdate = f.m.onBinaryData = noop;
+            f.xxparkedTime = Date.now();
+            parkedFiles[nodeid] = f;
+            trimParkedSessions(parkedFiles);
+
+            // Reset the files tab for the next device
+            files = filesNode = null;
+            QH('p13files', '');
+            p13filetree = null;
+            p13filetreelocation = [];
+            QH('p13currentpath', '');
+            QE('p13FolderUp', false);
+            QV('filesRecordIcon', false);
+            Q('p13Status').textContent = StatusStrs[0]; // setupFiles() updates the action buttons for the next device
+            return true;
+        }
+
+        // If the given device has a parked files session, put it back in the files tab. Returns true if it did.
+        function unparkFiles(nodeid) {
+            var f = parkedFiles[nodeid];
+            if (f == null) return false;
+            delete parkedFiles[nodeid];
+            var p = f.xxparked;
+            delete f.xxparked;
+            if ((p == null) || (f.State == 0)) return false;
+            f.onStateChanged = p.onStateChanged; f.onConsoleMessageChange = p.onConsoleMessageChange; f.m.onFileUpdate = p.onFileUpdate; f.m.onBinaryData = p.onBinaryData;
+            files = f;
+            onFilesStateChange(files, 3); // Shows the connected state and lists the last folder again
+            return true;
+        }
+
         var desktopNode;
         function setupDesktop() {
             // Setup the remote desktop
             if ((desktopNode != currentNode) && (desktop != null)) {
                 if (desktopNode._id != currentNode._id) {
-                    desktop.Stop(); desktopNode = null; desktop = null;
+                    if (parkDesktop() == false) { desktop.Stop(); } // Keep the session in the background if allowed, otherwise disconnect it
+                    desktopNode = null; desktop = null;
                 }
             }
 
             // If the device desktop is already connected in multi-desktop, use that.
             if ((desktopNode != currentNode) || (desktop == null)) {
+                unparkDesktop(currentNode._id); // If this device has a background session, it gets adopted below
                 var xdesk = multiDesktop[currentNode._id];
                 if (xdesk != null) {
                     // This device already has a canvas, use it.
@@ -10943,8 +11134,11 @@
                     desktopNode = currentNode;
                 }
                 // Setup the mouse wheel
-                Q('Desk').addEventListener('DOMMouseScroll', function (e) { return dmousewheel(e); });
-                Q('Desk').addEventListener('mousewheel', function (e) { return dmousewheel(e); });
+                if (Q('Desk').xxwheel !== true) { // Only once per canvas, a canvas can come back from the background
+                    Q('Desk').xxwheel = true;
+                    Q('Desk').addEventListener('DOMMouseScroll', function (e) { return dmousewheel(e); });
+                    Q('Desk').addEventListener('mousewheel', function (e) { return dmousewheel(e); });
+                }
             }
             desktopNode = currentNode;
             if (desktop) { desktop.m.onDisplayinfo = deskDisplayInfo; deskDisplayInfo(desktop.m, desktop.m.displays, desktop.m.selectedDisplay); }
@@ -13109,10 +13303,12 @@
             // Setup the terminal
             if ((terminalNode != currentNode) && (terminal != null)) {
                 if (terminalNode._id != currentNode._id) {
-                    terminal.Stop(); terminalNode = null; terminal = null;
+                    if (parkTerminal() == false) { terminal.Stop(); } // Keep the session in the background if allowed, otherwise disconnect it
+                    terminalNode = null; terminal = null;
                 }
             }
             terminalNode = currentNode;
+            if (terminal == null) { unparkTerminal(currentNode._id); } // Bring back a background session for this device
             updateTerminalButtons();
         }
 
@@ -13446,7 +13642,8 @@
                             Q('termarea3xdiv').addEventListener('touchend', function() { xterm.focus(); });
                         }
                         if (xtermfit) { xtermfit.fit(); }
-                        xterm.onTitleChange(function (title) { QH('termtitle', ' - ' + EscapeHtml(title)); });
+                        var thisXterm = xterm;
+                        xterm.onTitleChange(function (title) { if (thisXterm === xterm) { QH('termtitle', ' - ' + EscapeHtml(title)); } }); // Ignore background terminals
                         xterm.onResize(function (size) {
                             // Despam resize
                             if (xtermResizeTimer) clearTimeout(xtermResizeTimer);
@@ -13581,11 +13778,13 @@
             // Setup the files tab
             if ((filesNode != currentNode) && (files != null)) {
                 if (filesNode._id != currentNode._id) {
-                    files.Stop(); filesNode = null; files = null;
+                    if (parkFiles() == false) { files.Stop(); } // Keep the session in the background if allowed, otherwise disconnect it
+                    filesNode = null; files = null;
                 }
             }
             var samenode = (filesNode == currentNode);
             filesNode = currentNode;
+            if (files == null) { unparkFiles(currentNode._id); } // Bring back a background session for this device
             var online = ((filesNode.conn & 1) != 0) || (filesNode.mtype == 3); // If Agent (1) connected, enable Terminal
             QE('p13Connect', online); QE('p13Connectdrop', online); // Files Connect button and dropdown
             QE('p13Connects', online); QE('p13Connectsdrop', online); // Files SFTP Connect button and dropdown
@@ -24628,6 +24827,232 @@
             var outputArray = new Uint8Array(rawData.length);
             for (var i = 0; i < rawData.length; ++i) { outputArray[i] = rawData.charCodeAt(i); }
             return outputArray;
+        }
+
+        //
+        // Active Sessions panel. Shown at the top of the devices list, lists every device that currently has
+        // remote sessions (desktop, terminal, files...) open, across all device groups. Enabled with
+        // "activeSessionsPanel" in the domain section of config.json. Each user picks "My sessions" or,
+        // when allowed by the server, "All users", and can collapse the panel. Both choices are saved in
+        // the user's web state so they follow the user across browsers.
+        //
+
+        var activeSessionsTypes = { multidesk: "Desktop", kvm: "Desktop", terminal: "Terminal", files: "Files", registry: "Registry", tcp: "TCP", udp: "UDP" };
+
+        function getActiveSessionsScope() {
+            if ((activeSessionsPanel == null) || (activeSessionsPanel.enabled !== true)) return null;
+            var scope = getstore('activeSessionsScope', activeSessionsPanel.defaultScope);
+            if ((scope != 'all') || (activeSessionsPanel.canSeeAll !== true)) { scope = 'own'; }
+            return scope;
+        }
+
+        // Returns a list of { node, users: { userid: [types] } } for all devices with sessions in the given scope
+        function getActiveSessionsList(scope) {
+            var r = [];
+            if (nodes == null) return r;
+            for (var i in nodes) {
+                var node = nodes[i], users = {}, found = false;
+                if (node.sessions == null) continue;
+                for (var t in activeSessionsTypes) {
+                    if ((t == 'kvm') && (node.sessions.multidesk != null)) continue; // Multi-desktop sessions supersede the KVM list
+                    var s = node.sessions[t];
+                    if ((s == null) || (typeof s != 'object')) continue;
+                    for (var userid in s) {
+                        if ((typeof userid != 'string') || (userid.startsWith('user/') == false)) continue; // Skip "busy" and other non-user entries
+                        if ((scope != 'all') && (userid != userinfo._id)) continue;
+                        if (users[userid] == null) { users[userid] = { labels: [], kinds: [], protocols: [] }; }
+                        if (users[userid].labels.indexOf(activeSessionsTypes[t]) == -1) { users[userid].labels.push(activeSessionsTypes[t]); users[userid].kinds.push(((t == 'kvm') || (t == 'multidesk')) ? 'desktop' : t); } // kinds are not translated, used for the tag colors
+                        if ((t != 'registry') && (users[userid].protocols.indexOf(t) == -1)) { users[userid].protocols.push(t); } // Registry sessions can't be ended remotely
+                        found = true;
+                    }
+                }
+                if (found) { r.push({ node: node, users: users }); }
+            }
+            r.sort(function (a, b) { var x = (a.node.name || '').toLowerCase(), y = (b.node.name || '').toLowerCase(); return (x > y) ? 1 : ((x < y) ? -1 : 0); });
+            return r;
+        }
+
+        // Returns the HTML container for the panel, the content is filled by updateActiveSessionsPanel()
+        function getActiveSessionsPanelContainer() {
+            if (getActiveSessionsScope() == null) return '';
+            ensureActiveSessionsStyle();
+            return '<div id=activeSessionsPanel class=aspCard></div>';
+        }
+
+        function updateActiveSessionsPanel() {
+            var scope = getActiveSessionsScope(), panel = Q('activeSessionsPanel');
+            if ((scope == null) || (panel == null)) return;
+            ensureActiveSessionsStyle();
+            var list = getActiveSessionsList(scope), collapsed = (getstore('activeSessionsCollapsed', '0') == '1');
+            var x = '<div class=aspHeader onclick=toggleActiveSessionsPanel()>';
+            x += '<span class=aspHeaderRight>';
+            if (collapsed == false) {
+                var closable = getClosableActiveSessions(scope, false), closableMine = getClosableActiveSessions(scope, true);
+                // "Close mine" is only useful when other users' sessions are listed too
+                if ((closableMine.length > 0) && (closableMine.length < closable.length)) {
+                    x += '<button type=button class=aspCloseAll title="' + "Disconnect all your own sessions" + '" onclick=\'return confirmEndAllActiveSessions(event,true)\'>&#x2715; ' + "Close mine" + '</button>';
+                }
+                if (closable.length > 0) {
+                    x += '<button type=button class=aspCloseAll title="' + ((closableMine.length == closable.length) ? "Disconnect all your own sessions" : "Disconnect all the sessions listed that you can close") + '" onclick=\'return confirmEndAllActiveSessions(event,false)\'>&#x2715; ' + "Close all" + '</button>';
+                }
+            }
+            if (activeSessionsPanel.canSeeAll === true) {
+                x += '<select id=activeSessionsScopeSelect class="form-select-sm me-1" onchange=setActiveSessionsScope(this.value) onclick=haltEvent(event)>';
+                x += '<option value=own' + ((scope == 'own') ? ' selected' : '') + '>' + "My sessions" + '</option>';
+                x += '<option value=all' + ((scope == 'all') ? ' selected' : '') + '>' + "All users" + '</option>';
+                x += '</select>';
+            }
+            x += '</span>';
+            x += '<i role="button" class="aspChevron fa-fw fa-solid ' + (collapsed ? 'fa-chevron-right' : 'fa-chevron-down') + '"></i>';
+            x += '<span class="aspLive' + ((list.length > 0) ? ' aspLiveOn' : '') + '"></span><span class=aspTitle>' + ((scope == 'all') ? "Active Sessions - All Users" : "My Active Sessions") + '</span>';
+            x += '<span class=aspBadge title="' + ((list.length == 1) ? "1 device" : format("{0} devices", list.length)) + '">' + list.length + '</span></div>';
+            if (collapsed == false) {
+                x += '<div class=aspBody>';
+                if (list.length == 0) {
+                    x += '<div class=aspEmpty><i>' + ((scope == 'all') ? "No devices have active sessions." : "You have no active sessions.") + '</i></div>';
+                } else {
+                    x += '<table class=aspTable cellpadding=0 cellspacing=0>';
+                    x += '<colgroup><col style=width:36px><col style=width:' + ((scope == 'all') ? '34%' : '42%') + '><col style=width:' + ((scope == 'all') ? '22%' : '26%') + '>' + ((scope == 'all') ? '<col style=width:18%>' : '') + '<col></colgroup>';
+                    x += '<tr class=aspHead><th></th><th>' + "Device" + '</th><th>' + "Group" + '</th>' + ((scope == 'all') ? ('<th>' + "User" + '</th>') : '') + '<th>' + "Sessions" + '</th></tr>';
+                    for (var i in list) {
+                        var node = list[i].node, mesh = meshes[node.meshid], fullRights = (GetNodeRights(node) == 0xFFFFFFFF);
+                        for (var userid in list[i].users) {
+                            var u = list[i].users[userid], chips = '';
+                            for (var j in u.labels) { chips += '<span class="aspChip aspChip-' + u.kinds[j] + '">' + EscapeHtml(u.labels[j]) + '</span>'; }
+                            // Users can end their own sessions, ending someone else's needs full rights on the device. The server and agent enforce the same rule.
+                            var close = '';
+                            if ((u.protocols.length > 0) && ((userid == userinfo._id) || fullRights)) {
+                                close = '<span class=aspClose tabindex=0 role=button title="' + "Disconnect this session" + '" onclick=\'return confirmEndActiveSession(event,"' + encodeURIComponentEx(node._id) + '","' + encodeURIComponentEx(userid) + '")\' onkeypress="if (event.key==\'Enter\') { this.click(); }">&#x2715;</span>';
+                            }
+                            x += '<tr class=aspRow onclick=\'gotoDevice("' + node._id + '",10,null,event)\' title="' + "Go to device" + '">';
+                            x += '<td class=aspCloseCell>' + close + '</td>';
+                            x += '<td class=aspEllipsis><div class="j' + node.icon + ' aspIcon"></div><b>' + EscapeHtml(node.name) + '</b></td>';
+                            x += '<td class="aspEllipsis aspMuted">' + (mesh ? EscapeHtml(mesh.name) : ('<i>' + "Individual Devices" + '</i>')) + '</td>';
+                            if (scope == 'all') { x += '<td class=aspEllipsis>' + EscapeHtml(getUserName(userid)) + ((userid == userinfo._id) ? (' <span class=aspYou>' + "You" + '</span>') : '') + '</td>'; }
+                            x += '<td>' + chips + '</td></tr>';
+                        }
+                    }
+                    x += '</table>';
+                }
+                x += '</div>';
+            }
+            panel.innerHTML = x;
+        }
+
+        // Styles of the active sessions panel. Colors are see-through so they work on light, dark and custom themes.
+        function ensureActiveSessionsStyle() {
+            if (Q('activeSessionsStyle') != null) return;
+            var st = document.createElement('style');
+            st.id = 'activeSessionsStyle';
+            st.textContent =
+                '.aspCard { margin:6px 0 18px 0; border:1px solid rgba(59,130,246,.45); border-left:5px solid #3b82f6; border-radius:6px; background-color:rgba(59,130,246,.06); box-shadow:0 2px 6px rgba(0,0,0,.18); overflow:hidden }' +
+                '.aspHeader { padding:10px 14px; cursor:pointer; font-size:18px; font-weight:bold; line-height:28px; background-color:rgba(59,130,246,.14); user-select:none }' +
+                '.aspHeaderRight { float:right; font-size:13px; font-weight:normal }' +
+                '.aspHeaderRight select { font-size:13px; padding:2px 4px; cursor:pointer }' +
+                '.aspChevron { display:inline-block; width:18px; margin-right:6px; font-size:14px; opacity:.7; text-align:center }' +
+                '.aspLive { display:inline-block; width:10px; height:10px; margin:0 10px 0 2px; border-radius:50%; vertical-align:1px; background-color:rgba(128,128,128,.6) }' +
+                '.aspLiveOn { background-color:#22c55e; box-shadow:0 0 0 3px rgba(34,197,94,.3) }' +
+                '.aspBadge { display:inline-block; min-width:24px; padding:0 8px; margin-left:10px; border-radius:12px; font-size:13px; line-height:24px; text-align:center; vertical-align:2px; background-color:#3b82f6; color:#fff }' +
+                '.aspCloseAll { margin-right:10px; padding:3px 12px; border-radius:14px; font-size:13px; font-weight:bold; line-height:18px; cursor:pointer; color:#d9534f; background-color:rgba(217,83,79,.1); border:1px solid rgba(217,83,79,.6) }' +
+                '.aspCloseAll:hover, .aspCloseAll:focus { color:#fff; background-color:#d9534f; outline:none }' +
+                '.aspBody { padding:2px 10px 6px 10px }' +
+                '.aspEmpty { padding:12px 6px; font-size:15px; opacity:.65 }' +
+                '.aspTable { width:100%; table-layout:fixed; border-collapse:collapse; font-size:15px; margin:2px 0 6px 0 }' +
+                '.aspTable td, .aspTable th { padding:10px 10px; vertical-align:middle; text-align:left !important }' +
+                '.aspHead th { font-size:12px; font-weight:normal; text-transform:uppercase; letter-spacing:.05em; opacity:.6; padding-top:4px; padding-bottom:4px }' +
+                '.aspRow { cursor:pointer; border-top:1px solid rgba(128,128,128,.2) }' +
+                '.aspRow:hover { background-color:rgba(128,128,128,.12) }' +
+                '.aspEllipsis { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }' +
+                '.aspMuted { opacity:.65 }' +
+                '.aspRow b { font-size:16px }' +
+                '.aspIcon { display:inline-block; width:16px; height:16px; vertical-align:middle; margin:-3px 10px 0 0 }' +
+                '.aspCloseCell { text-align:center !important; padding-left:4px !important; padding-right:0 !important }' +
+                '.aspClose { display:inline-block; width:24px; height:24px; line-height:24px; border-radius:50%; text-align:center; font-size:14px; font-weight:bold; opacity:.6; cursor:pointer }' +
+                '.aspClose:hover, .aspClose:focus { opacity:1; background-color:#d9534f; color:#fff; outline:none }' +
+                '.aspChip { display:inline-block; padding:2px 10px; margin:1px 5px 1px 0; border-radius:12px; font-size:13px; line-height:18px; white-space:nowrap; border:1px solid rgba(128,128,128,.45); background-color:rgba(128,128,128,.15) }' +
+                '.aspChip-desktop { border-color:rgba(59,130,246,.55); background-color:rgba(59,130,246,.18) }' +
+                '.aspChip-terminal { border-color:rgba(34,197,94,.55); background-color:rgba(34,197,94,.18) }' +
+                '.aspChip-files { border-color:rgba(245,158,11,.6); background-color:rgba(245,158,11,.18) }' +
+                '.aspYou { display:inline-block; padding:1px 8px; margin-left:6px; border-radius:10px; font-size:12px; line-height:16px; vertical-align:1px; background-color:rgba(128,128,128,.25) }';
+            document.head.appendChild(st);
+        }
+
+        // List of the sessions in the active sessions panel this user is allowed to close: their own, and anyone's on devices they have full rights to
+        function getClosableActiveSessions(scope, mineOnly) {
+            var r = [], list = getActiveSessionsList(scope);
+            for (var i in list) {
+                var node = list[i].node, fullRights = (GetNodeRights(node) == 0xFFFFFFFF);
+                for (var userid in list[i].users) {
+                    var u = list[i].users[userid];
+                    if ((mineOnly === true) && (userid != userinfo._id)) continue;
+                    if ((u.protocols.length > 0) && ((userid == userinfo._id) || fullRights)) {
+                        r.push({ nodeid: encodeURIComponentEx(node._id), userid: encodeURIComponentEx(userid), protocols: u.protocols.slice(), sessions: u.labels.length, node: node._id, user: userid });
+                    }
+                }
+            }
+            return r;
+        }
+
+        // Ask before ending all the sessions listed in the active sessions panel that this user can close, or only their own
+        function confirmEndAllActiveSessions(e, mineOnly) {
+            if (e) { haltEvent(e); }
+            if (xxdialogMode) return false;
+            var scope = getActiveSessionsScope();
+            if (scope == null) return false;
+            var closable = getClosableActiveSessions(scope, mineOnly === true);
+            if (closable.length == 0) return false;
+            var sessionCount = 0, devices = {}, users = {}, deviceCount = 0, userCount = 0;
+            for (var i in closable) {
+                sessionCount += closable[i].sessions;
+                if (devices[closable[i].node] == null) { devices[closable[i].node] = 1; deviceCount++; }
+                if (users[closable[i].user] == null) { users[closable[i].user] = 1; userCount++; }
+            }
+            var sessionsText = (sessionCount == 1) ? "1 session" : format("{0} sessions", sessionCount);
+            var devicesText = (deviceCount == 1) ? "1 device" : format("{0} devices", deviceCount);
+            var msg;
+            if ((userCount == 1) && (closable[0].user == userinfo._id)) {
+                msg = format("Disconnect all your sessions? This closes {0} on {1}.", sessionsText, devicesText);
+            } else {
+                msg = format("Disconnect all the sessions listed that you can close? This closes {0} of {1} on {2}.", sessionsText, ((userCount == 1) ? "1 user" : format("{0} users", userCount)), devicesText);
+            }
+            setModalContent('xxAddAgent', "Disconnect All Sessions", msg);
+            showModal('xxAddAgentModal', 'idx_dlgOkButton', function () {
+                for (var i in closable) { for (var j in closable[i].protocols) { endDeviceSession(closable[i].protocols[j], closable[i].nodeid, closable[i].userid); } }
+            });
+            return false;
+        }
+
+        // Ask before ending all of a user's sessions on a device from the active sessions panel
+        function confirmEndActiveSession(e, nodeid, userid) {
+            if (e) { haltEvent(e); }
+            if (xxdialogMode) return false;
+            var node = getNodeFromId(decodeURIComponent(nodeid)), xuserid = decodeURIComponent(userid);
+            if ((node == null) || (node.sessions == null)) return false;
+            var list = getActiveSessionsList('all'), u = null;
+            for (var i in list) { if (list[i].node == node) { u = list[i].users[xuserid]; } }
+            if ((u == null) || (u.protocols.length == 0)) return false;
+            if ((xuserid != userinfo._id) && (GetNodeRights(node) != 0xFFFFFFFF)) return false;
+            var msg, several = (u.labels.length > 1);
+            if (xuserid == userinfo._id) {
+                msg = format(several ? "Disconnect your {0} sessions on \"{1}\"?" : "Disconnect your {0} session on \"{1}\"?", u.labels.join(', '), node.name);
+            } else {
+                msg = format(several ? "Disconnect the {0} sessions of {1} on \"{2}\"?" : "Disconnect the {0} session of {1} on \"{2}\"?", u.labels.join(', '), getUserName(xuserid), node.name);
+            }
+            var protocols = u.protocols.slice();
+            setModalContent('xxAddAgent', "Disconnect Session", msg);
+            showModal('xxAddAgentModal', 'idx_dlgOkButton', function () { for (var i in protocols) { endDeviceSession(protocols[i], nodeid, userid); } });
+            return false;
+        }
+
+        function setActiveSessionsScope(scope) {
+            if ((scope != 'own') && (scope != 'all')) return;
+            putstore('activeSessionsScope', scope);
+            updateActiveSessionsPanel();
+        }
+
+        function toggleActiveSessionsPanel() {
+            putstore('activeSessionsCollapsed', (getstore('activeSessionsCollapsed', '0') == '1') ? '0' : '1');
+            updateActiveSessionsPanel();
         }
 
         function putstore(name, val) {
