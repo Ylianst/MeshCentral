@@ -24837,6 +24837,16 @@
             var list = getActiveSessionsList(scope), collapsed = (getstore('activeSessionsCollapsed', '0') == '1');
             var x = '<div class=aspHeader onclick=toggleActiveSessionsPanel()>';
             x += '<span class=aspHeaderRight>';
+            if (collapsed == false) {
+                var closable = getClosableActiveSessions(scope, false), closableMine = getClosableActiveSessions(scope, true);
+                // "Close mine" is only useful when other users' sessions are listed too
+                if ((closableMine.length > 0) && (closableMine.length < closable.length)) {
+                    x += '<button type=button class=aspCloseAll title="' + "Disconnect all your own sessions" + '" onclick=\'return confirmEndAllActiveSessions(event,true)\'>&#x2715; ' + "Close mine" + '</button>';
+                }
+                if (closable.length > 0) {
+                    x += '<button type=button class=aspCloseAll title="' + ((closableMine.length == closable.length) ? "Disconnect all your own sessions" : "Disconnect all the sessions listed that you can close") + '" onclick=\'return confirmEndAllActiveSessions(event,false)\'>&#x2715; ' + "Close all" + '</button>';
+                }
+            }
             if (activeSessionsPanel.canSeeAll === true) {
                 x += '<select id=activeSessionsScopeSelect class="form-select-sm me-1" onchange=setActiveSessionsScope(this.value) onclick=haltEvent(event)>';
                 x += '<option value=own' + ((scope == 'own') ? ' selected' : '') + '>' + "My sessions" + '</option>';
@@ -24894,6 +24904,8 @@
                 '.aspLive { display:inline-block; width:10px; height:10px; margin:0 10px 0 2px; border-radius:50%; vertical-align:1px; background-color:rgba(128,128,128,.6) }' +
                 '.aspLiveOn { background-color:#22c55e; box-shadow:0 0 0 3px rgba(34,197,94,.3) }' +
                 '.aspBadge { display:inline-block; min-width:24px; padding:0 8px; margin-left:10px; border-radius:12px; font-size:13px; line-height:24px; text-align:center; vertical-align:2px; background-color:#3b82f6; color:#fff }' +
+                '.aspCloseAll { margin-right:10px; padding:3px 12px; border-radius:14px; font-size:13px; font-weight:bold; line-height:18px; cursor:pointer; color:#d9534f; background-color:rgba(217,83,79,.1); border:1px solid rgba(217,83,79,.6) }' +
+                '.aspCloseAll:hover, .aspCloseAll:focus { color:#fff; background-color:#d9534f; outline:none }' +
                 '.aspBody { padding:2px 10px 6px 10px }' +
                 '.aspEmpty { padding:12px 6px; font-size:15px; opacity:.65 }' +
                 '.aspTable { width:100%; table-layout:fixed; border-collapse:collapse; font-size:15px; margin:2px 0 6px 0 }' +
@@ -24914,6 +24926,51 @@
                 '.aspChip-files { border-color:rgba(245,158,11,.6); background-color:rgba(245,158,11,.18) }' +
                 '.aspYou { display:inline-block; padding:1px 8px; margin-left:6px; border-radius:10px; font-size:12px; line-height:16px; vertical-align:1px; background-color:rgba(128,128,128,.25) }';
             document.head.appendChild(st);
+        }
+
+        // List of the sessions in the active sessions panel this user is allowed to close: their own, and anyone's on devices they have full rights to
+        function getClosableActiveSessions(scope, mineOnly) {
+            var r = [], list = getActiveSessionsList(scope);
+            for (var i in list) {
+                var node = list[i].node, fullRights = (GetNodeRights(node) == 0xFFFFFFFF);
+                for (var userid in list[i].users) {
+                    var u = list[i].users[userid];
+                    if ((mineOnly === true) && (userid != userinfo._id)) continue;
+                    if ((u.protocols.length > 0) && ((userid == userinfo._id) || fullRights)) {
+                        r.push({ nodeid: encodeURIComponentEx(node._id), userid: encodeURIComponentEx(userid), protocols: u.protocols.slice(), sessions: u.labels.length, node: node._id, user: userid });
+                    }
+                }
+            }
+            return r;
+        }
+
+        // Ask before ending all the sessions listed in the active sessions panel that this user can close, or only their own
+        function confirmEndAllActiveSessions(e, mineOnly) {
+            if (e) { haltEvent(e); }
+            if (xxdialogMode) return false;
+            var scope = getActiveSessionsScope();
+            if (scope == null) return false;
+            var closable = getClosableActiveSessions(scope, mineOnly === true);
+            if (closable.length == 0) return false;
+            var sessionCount = 0, devices = {}, users = {}, deviceCount = 0, userCount = 0;
+            for (var i in closable) {
+                sessionCount += closable[i].sessions;
+                if (devices[closable[i].node] == null) { devices[closable[i].node] = 1; deviceCount++; }
+                if (users[closable[i].user] == null) { users[closable[i].user] = 1; userCount++; }
+            }
+            var sessionsText = (sessionCount == 1) ? "1 session" : format("{0} sessions", sessionCount);
+            var devicesText = (deviceCount == 1) ? "1 device" : format("{0} devices", deviceCount);
+            var msg;
+            if ((userCount == 1) && (closable[0].user == userinfo._id)) {
+                msg = format("Disconnect all your sessions? This closes {0} on {1}.", sessionsText, devicesText);
+            } else {
+                msg = format("Disconnect all the sessions listed that you can close? This closes {0} of {1} on {2}.", sessionsText, ((userCount == 1) ? "1 user" : format("{0} users", userCount)), devicesText);
+            }
+            setModalContent('xxAddAgent', "Disconnect All Sessions", msg);
+            showModal('xxAddAgentModal', 'idx_dlgOkButton', function () {
+                for (var i in closable) { for (var j in closable[i].protocols) { endDeviceSession(closable[i].protocols[j], closable[i].nodeid, closable[i].userid); } }
+            });
+            return false;
         }
 
         // Ask before ending all of a user's sessions on a device from the active sessions panel
