@@ -489,3 +489,22 @@ html:not([data-bs-theme]) body.night .fc-root {
 .fc-row.fc-home-link td.fc-name {
     padding-left: 26px;
 }
+
+/* Keyboard layout selector at the end of the button bar */
+.fc-layout {
+    flex: 0 0 auto;
+    font-size: 12px;
+    color: var(--fc-fg);
+    background: var(--fc-head);
+    border: 1px solid var(--fc-border);
+    border-radius: 3px;
+    padding: 2px 4px;
+}
+
+/* Keys shown in the context menu */
+.fc-menu-key {
+    float: right;
+    margin-left: 24px;
+    color: var(--fc-muted);
+    font-size: 12px;
+}

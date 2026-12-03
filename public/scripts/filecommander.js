@@ -1208,20 +1208,87 @@ var FileCommander = (function () {
             else if (tr.offsetTop + tr.offsetHeight > sc.scrollTop + sc.clientHeight) { sc.scrollTop = tr.offsetTop + tr.offsetHeight - sc.clientHeight; }
         }
 
+        // Keyboard layouts the user picks from, like the file manager they know. In a key, C- is Ctrl, or Cmd in the macOS layout,
+        // A- is Alt (Option), S- is Shift. The first key of an action is shown on its button.
+        var keyLayouts = {
+            explorer: { name: 'Windows / Linux', keys: {
+                open: ['Enter'], up: ['Backspace', 'A-ArrowUp'], refresh: ['F5', 'C-r'], rename: ['F2'], del: ['Delete', 'S-Delete'],
+                copy: ['C-c'], cut: ['C-x'], paste: ['C-v'], selectAll: ['C-a'], mkdir: ['C-S-n'], mkfile: ['C-A-n', 'S-F4'],
+                edit: ['C-e', 'F4'], download: ['C-s'], mark: ['Insert', ' '] } },
+            mac: { name: 'macOS', keys: {
+                open: ['C-ArrowDown', 'C-o'], up: ['C-ArrowUp', 'Backspace'], refresh: ['C-r', 'F5'], enter: ['Enter'], del: ['C-Backspace', 'Delete'],
+                copy: ['C-c'], cut: ['C-x'], paste: ['C-v'], pasteMove: ['C-A-v'], selectAll: ['C-a'], mkdir: ['C-S-n'], mkfile: ['C-A-n'],
+                edit: [' ', 'C-e'], download: ['C-s'] } },
+            commander: { name: 'Commander', keys: {
+                open: ['Enter'], up: ['Backspace'], refresh: ['C-r'], rename: ['F2'], del: ['F8', 'Delete'], copyOther: ['F5'], moveOther: ['F6'],
+                copy: ['C-c'], cut: ['C-x'], paste: ['C-v'], selectAll: ['C-a'], mkdir: ['F7'], mkfile: ['S-F4'], edit: ['F4'], download: ['F3'], mark: ['Insert', ' '] } }
+        };
+        var isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '');
+        var keyLayout = storeGet('fcKeys', isMac ? 'mac' : 'explorer');
+        if (keyLayouts[keyLayout] == null) { keyLayout = 'explorer'; }
+
+        // The key of an event in the form of the layouts
+        function eventKey(ev) {
+            var k = ev.key;
+            if (ev.code && (ev.code.indexOf('Key') == 0) && (ev.ctrlKey || ev.metaKey || ev.altKey)) { k = ev.code.substring(3); } // Option+V on a Mac types another character
+            if (k.length == 1) { k = k.toLowerCase(); }
+            return (((keyLayout == 'mac') ? ev.metaKey : ev.ctrlKey) ? 'C-' : '') + (ev.altKey ? 'A-' : '') + (ev.shiftKey ? 'S-' : '') + k;
+        }
+        function keyAction(ev) {
+            var k = eventKey(ev), keys = keyLayouts[keyLayout].keys;
+            for (var a in keys) { if (keys[a].indexOf(k) >= 0) return a; }
+            return null;
+        }
+        // The key of an action as shown to the user, empty when the layout has none
+        function keyHint(action) {
+            var keys = keyLayouts[keyLayout].keys, k = (keys[action] || ((action == 'rename') ? keys.enter : null) || [])[0]; // Return renames in Finder
+            if (k == null) return '';
+            var mac = (keyLayout == 'mac'), parts = k.split('-'), key = parts.pop(), out = '';
+            if (key == '') { key = '-'; parts.pop(); }
+            parts.forEach(function (m) { out += { C: mac ? '\u2318' : 'Ctrl+', A: mac ? '\u2325' : 'Alt+', S: mac ? '\u21e7' : 'Shift+' }[m] || ''; });
+            var names = { ' ': 'Space', ArrowUp: '\u2191', ArrowDown: '\u2193', Delete: 'Del', Backspace: mac ? '\u232b' : 'Backspace', Enter: mac ? 'Return' : 'Enter', Insert: 'Ins' };
+            return out + (names[key] || ((key.length == 1) ? key.toUpperCase() : key));
+        }
+
+        // The button bar, in this order. The keys come from the layout.
         var keyDefs = [
-            { k: 'F2', t: 'Rename', f: function () { renameCmd(); }, en: function (p) { var s = selectedRows(p); return (s.length == 1) && isEntry(s[0]) && canWrite(p); } },
-            { k: 'F3', t: 'Download', f: function () { downloadToBrowser(activePane()); }, en: function (p) { return ((p.type == 'remote') || (p.type == 'server')) && selectedRows(p).some(function (x) { return x.kind == 'file'; }); } },
-            { k: 'F4', t: 'Edit', f: function () { editCmd(); }, en: function (p) { var s = selectedRows(p); return (s.length == 1) && (s[0].kind == 'file'); } },
-            { k: 'F5', t: 'Copy', f: function () { copyCmd(false); }, en: function (p) { return canTransfer(p); } },
-            { k: 'F6', t: 'Move', f: function () { copyCmd(true); }, en: function (p) { return canTransfer(p) && canRemoveFrom(p); } },
-            { k: 'F7', t: 'New Folder', f: function () { mkdirCmd(); }, en: function (p) { return canWrite(p); } },
-            { k: 'F8', t: 'Delete', f: function () { deleteCmd(); }, en: function (p) { return canWrite(p) && selectedRows(p).some(isEntry); } },
-            { k: 'S-F4', t: 'New File', f: function () { mkfileCmd(); }, en: function (p) { return canWrite(p); } },
-            { k: '', t: 'Upload', f: function () { uploadPickCmd(); }, en: function (p) { return ((p.type == 'remote') || (p.type == 'server')) && canWrite(p); } },
-            { k: '', t: 'Zip', f: function () { zipCmd(); }, en: function (p) { return (p.type == 'remote') && !host.isSftp() && canWrite(p) && selectedRows(p).length > 0; } },
-            { k: '', t: 'Unzip', f: function () { unzipCmd(); }, en: function (p) { var s = selectedRows(p); return (p.type == 'remote') && !host.isSftp() && (s.length == 1) && /\.zip$/i.test(s[0].name); } },
-            { k: 'C-R', t: 'Refresh', f: function () { refreshAll(); }, en: function () { return true; } }
+            { a: 'rename', t: 'Rename', f: function () { renameCmd(); }, en: function (p) { var s = selectedRows(p); return (s.length == 1) && isEntry(s[0]) && canWrite(p); } },
+            { a: 'download', t: 'Download', f: function () { downloadToBrowser(activePane()); }, en: function (p) { return ((p.type == 'remote') || (p.type == 'server')) && selectedRows(p).some(function (x) { return x.kind == 'file'; }); } },
+            { a: 'edit', t: 'Edit', f: function () { editCmd(); }, en: function (p) { var s = selectedRows(p); return (s.length == 1) && (s[0].kind == 'file'); } },
+            { a: 'copyOther', t: 'Copy', f: function () { copyCmd(false); }, en: function (p) { return canTransfer(p); } },
+            { a: 'moveOther', t: 'Move', f: function () { copyCmd(true); }, en: function (p) { return canTransfer(p) && canRemoveFrom(p); } },
+            { a: 'paste', t: 'Paste', f: function () { clipPaste(activePane(), false); }, en: function (p) { return clipValid() && (canWrite(p) || localRoot(p)); } },
+            { a: 'mkdir', t: 'New Folder', f: function () { mkdirCmd(); }, en: function (p) { return canWrite(p); } },
+            { a: 'del', t: 'Delete', f: function () { deleteCmd(); }, en: function (p) { return canWrite(p) && selectedRows(p).some(isEntry); } },
+            { a: 'mkfile', t: 'New File', f: function () { mkfileCmd(); }, en: function (p) { return canWrite(p); } },
+            { a: 'upload', t: 'Upload', f: function () { uploadPickCmd(); }, en: function (p) { return ((p.type == 'remote') || (p.type == 'server')) && canWrite(p); } },
+            { a: 'zip', t: 'Zip', f: function () { zipCmd(); }, en: function (p) { return (p.type == 'remote') && !host.isSftp() && canWrite(p) && selectedRows(p).length > 0; } },
+            { a: 'unzip', t: 'Unzip', f: function () { unzipCmd(); }, en: function (p) { var s = selectedRows(p); return (p.type == 'remote') && !host.isSftp() && (s.length == 1) && /\.zip$/i.test(s[0].name); } },
+            { a: 'refresh', t: 'Refresh', f: function () { refreshAll(); }, en: function () { return true; } }
         ];
+
+        // Copy and Cut keep the selection and where it is; Paste copies or moves it into the folder the pane shows then.
+        // Files copied from a device are only pasted while that connection lasts. A cut is pasted once.
+        var clip = null;
+        function clipValid() { return (clip != null) && !((clip.from.type == 'remote') && (clip.from.gen != connGen)); }
+        function clipCopy(p, move) {
+            var rows = selectedRows(p).filter(isEntry);
+            if (rows.length == 0) return;
+            if (move && !canRemoveFrom(p)) { flash(p, 'This folder is read only, its files can be copied but not cut'); return; }
+            clip = { move: move, rows: rows.slice(), from: { real: p, type: p.type, segs: p.segs.slice(), ssegs: p.ssegs.slice(), stack: p.stack.slice(), scope: p.scope, gen: connGen } };
+            var hint = keyHint('paste');
+            flash(p, ((rows.length == 1) ? rows[0].name : (rows.length + ' items')) + (move ? ' cut' : ' copied') + ', open a folder and ' + (hint ? 'press ' + hint : 'use Paste') + ' to ' + (move ? 'move' : 'copy') + ' it there', true);
+            renderButtons();
+        }
+        function clipPaste(p, forceMove) {
+            if (clip == null) return;
+            if (!clipValid()) { flash(p, 'The copied files were on a device that is no longer connected'); clip = null; renderButtons(); return; }
+            if (!canWrite(p) && !localRoot(p)) { flash(p, 'Files cannot be pasted here'); return; }
+            var c = clip, move = c.move || !!forceMove;
+            if (move) { clip = null; } // A cut is pasted once
+            transfer(c.from, c.rows, p, null, move, true);
+            renderButtons();
+        }
 
         function canWrite(p) {
             if (p.type == 'home') return false;
@@ -1245,11 +1312,13 @@ var FileCommander = (function () {
             if (!obj.keysEl || panes.length < 2) return;
             var p = activePane(), x = '';
             keyDefs.forEach(function (d, i) {
-                var label = d.t;
-                if ((d.t == 'Copy') || (d.t == 'Move')) { label += ' ' + ((p.idx == 0) ? '→' : '←'); }
-                x += '<button class=fc-key data-i=' + i + (d.en(p) ? '' : ' disabled') + '>' + (d.k ? '<b>' + esc(d.k.replace('S-', 'Shift+').replace('C-', 'Ctrl+')) + '</b> ' : '') + esc(label) + '</button>';
+                var label = d.t, hint = keyHint(d.a);
+                if ((d.t == 'Copy') || (d.t == 'Move')) { label += ' ' + ((p.idx == 0) ? '\u2192' : '\u2190'); }
+                x += '<button class=fc-key data-i=' + i + (d.en(p) ? '' : ' disabled') + '>' + (hint ? '<b>' + esc(hint) + '</b> ' : '') + esc(label) + '</button>';
             });
-            obj.keysEl.innerHTML = x;
+            x += '<select class=fc-layout title="Keyboard shortcuts, like the file manager you know">';
+            for (var l in keyLayouts) { x += '<option value=' + l + ((l == keyLayout) ? ' selected' : '') + '>Keys: ' + esc(keyLayouts[l].name) + '</option>'; }
+            obj.keysEl.innerHTML = x + '</select>';
         }
 
         //
@@ -1392,32 +1461,45 @@ var FileCommander = (function () {
         function onKey(p, ev) {
             if (modalEl) return;
             if (root.offsetParent == null) { try { p.el.scroll.blur(); } catch (ex) { } return; } // Hidden: the keys are for the rest of the page
-            var page = Math.max(1, Math.floor(p.el.scroll.clientHeight / 22) - 1), handled = true, k = ev.key;
-            if (k == 'ArrowDown') { setCursor(p, p.cursor + 1, ev.shiftKey); }
+            var page = Math.max(1, Math.floor(p.el.scroll.clientHeight / 22) - 1), handled = true, k = ev.key, act = keyAction(ev);
+            if ((k == ' ') && typing(p)) { act = null; } // A space in a name being typed
+            if (act != null) { runAction(p, act); }
+            else if (k == 'ArrowDown') { setCursor(p, p.cursor + 1, ev.shiftKey); }
             else if (k == 'ArrowUp') { setCursor(p, p.cursor - 1, ev.shiftKey); }
             else if (k == 'PageDown') { setCursor(p, p.cursor + page, ev.shiftKey); }
             else if (k == 'PageUp') { setCursor(p, p.cursor - page, ev.shiftKey); }
             else if (k == 'Home') { setCursor(p, 0, ev.shiftKey); }
             else if (k == 'End') { setCursor(p, p.rows.length - 1, ev.shiftKey); }
-            else if (k == 'Enter') { openRow(p, p.rows[p.cursor]); }
-            else if (k == 'Backspace') { goUp(p); }
             else if (k == 'Tab') { setActive(1 - p.idx); panes[activeIdx].el.scroll.focus(); }
-            else if (((k == ' ') && !typing(p)) || (k == 'Insert')) { toggleMark(p, p.cursor); setCursor(p, p.cursor + 1); }
-            else if ((k == 'a' || k == 'A') && (ev.ctrlKey || ev.metaKey)) { p.marked = {}; p.rows.forEach(function (r) { if (!r.up) { p.marked[r.name] = 1; } }); renderMarks(p); }
-            else if ((k == 'r' || k == 'R') && (ev.ctrlKey || ev.metaKey)) { refresh(p); }
             else if ((k == 'Escape') && job) { cancelJob(job); }
             else if (k == 'Escape') { p.marked = {}; renderMarks(p); }
-            else if (k == 'F2') { renameCmd(); }
-            else if (k == 'F3') { downloadToBrowser(p); }
-            else if ((k == 'F4') && ev.shiftKey) { mkfileCmd(); }
-            else if (k == 'F4') { editCmd(); }
-            else if (k == 'F5') { copyCmd(false); }
-            else if (k == 'F6') { copyCmd(true); }
-            else if (k == 'F7') { mkdirCmd(); }
-            else if ((k == 'F8') || (k == 'Delete')) { deleteCmd(); }
             else if ((k.length == 1) && !ev.ctrlKey && !ev.altKey && !ev.metaKey) { typeAhead(p, k); }
             else { handled = false; }
             if (handled) { ev.preventDefault(); ev.stopPropagation(); }
+        }
+
+        function runAction(p, a) {
+            var row = p.rows[p.cursor];
+            switch (a) {
+                case 'open': openRow(p, row); break;
+                case 'enter': if (row && isEntry(row) && canWrite(p)) { renameCmd(); } else { openRow(p, row); } break; // Return renames in Finder
+                case 'up': goUp(p); break;
+                case 'refresh': refresh(p); break;
+                case 'rename': renameCmd(); break;
+                case 'del': deleteCmd(); break;
+                case 'copy': clipCopy(p, false); break;
+                case 'cut': clipCopy(p, true); break;
+                case 'paste': clipPaste(p, false); break;
+                case 'pasteMove': clipPaste(p, true); break;
+                case 'copyOther': copyCmd(false); break;
+                case 'moveOther': copyCmd(true); break;
+                case 'selectAll': p.marked = {}; p.rows.forEach(function (r) { if (!r.up) { p.marked[r.name] = 1; } }); renderMarks(p); break;
+                case 'mkdir': mkdirCmd(); break;
+                case 'mkfile': mkfileCmd(); break;
+                case 'edit': editCmd(); break;
+                case 'download': downloadToBrowser(p); break;
+                case 'mark': toggleMark(p, p.cursor); setCursor(p, p.cursor + 1); break;
+            }
         }
 
         // Typing jumps to names: a letter goes to the next name starting with it (pressing it again cycles),
@@ -1451,7 +1533,11 @@ var FileCommander = (function () {
                 items.push([isFav ? 'Remove from favorites' : 'Add to favorites', function () { toggleFavorite(p, folder); }]);
             }
             if (sel.some(function (r) { return r.kind == 'place'; })) { items.push(['Remove from this list', function () { removePlaces(p, sel); }]); }
-            keyDefs.forEach(function (d) { if ((d.t != 'Refresh') && d.en(p)) { items.push([d.t + (((d.t == 'Copy') || (d.t == 'Move')) ? (p.idx == 0 ? ' →' : ' ←') : ''), d.f]); } });
+            if (sel.some(isEntry)) {
+                items.push(['Copy', function () { clipCopy(p, false); }, keyHint('copy')]);
+                if (canRemoveFrom(p) && canWrite(p)) { items.push(['Cut', function () { clipCopy(p, true); }, keyHint('cut')]); }
+            }
+            keyDefs.forEach(function (d) { if ((d.t != 'Refresh') && d.en(p)) { items.push([((d.t == 'Copy') || (d.t == 'Move')) ? (d.t + ' to the other pane') : d.t, d.f, keyHint(d.a)]); } });
             if ((p.type == 'remote') && !host.isSftp() && (sel.length == 1) && host.openOnDevice) {
                 items.push(['Open on device desktop', async function () {
                     if ((await modal('Open', 'Open <b>' + esc(sel[0].name) + '</b> on the desktop of the remote device?', [['Open', true, true], ['Cancel', false]])) !== true) return;
@@ -1463,7 +1549,11 @@ var FileCommander = (function () {
             items.push(['Select all', function () { p.marked = {}; p.rows.forEach(function (r) { if (!r.up) { p.marked[r.name] = 1; } }); renderMarks(p); }]);
             items.push(['Refresh', function () { refresh(p); }]);
             menuEl = h('div', 'fc-menu');
-            items.forEach(function (it) { var b = h('div', 'fc-menu-item'); b.textContent = it[0]; b.onclick = function () { closeMenu(); it[1](); }; menuEl.append(b); });
+            items.forEach(function (it) {
+                var b = h('div', 'fc-menu-item'); b.textContent = it[0];
+                if (it[2]) { var kk = h('span', 'fc-menu-key'); kk.textContent = it[2]; b.append(kk); }
+                b.onclick = function () { closeMenu(); it[1](); }; menuEl.append(b);
+            });
             root.append(menuEl);
             var r = root.getBoundingClientRect();
             var left = Math.min(x - r.left, r.width - menuEl.offsetWidth - 4), top = Math.min(y - r.top, r.height - menuEl.offsetHeight - 4);
@@ -1883,7 +1973,8 @@ var FileCommander = (function () {
         function copyCmd(move) { var p = activePane(); return transfer(p, selectedRows(p), other(p), null, move); }
 
         // Copy or move rows of pane p into pane o, or into the folder row dstRow of pane o
-        async function transfer(p, rows, o, dstRow, move) {
+        // p can be a pane, or where a copy came from (clipCopy); quiet skips the confirmation, as a paste needs none
+        async function transfer(p, rows, o, dstRow, move, quiet) {
             rows = rows.filter(isEntry);
             if ((rows.length == 0) || busyCheck() || !connected() && ((p.type == 'remote') || (o.type == 'remote'))) return;
             if (move && !canRemoveFrom(p)) { alertBox('Move', 'This folder is read only, its files can be copied but not moved.'); return; }
@@ -1915,7 +2006,7 @@ var FileCommander = (function () {
             }
             var what = (rows.length == 1) ? ('<b>' + esc(rows[0].name) + '</b>') : (rows.length + ' items');
             var msg = verb + ' ' + what + ' to<div class=fc-where>' + esc(t.label) + '</div>';
-            if ((await modal(verb, msg, [[verb, true, true], ['Cancel', false]])) !== true) return;
+            if (!quiet && ((await modal(verb, msg, [[verb, true, true], ['Cancel', false]])) !== true)) return;
             startCopy(sourcesFor(p, rows), t, move, verb, p, o);
         }
 
@@ -1937,6 +2028,7 @@ var FileCommander = (function () {
         }
 
         function startCopy(sources, target, move, verb, srcPane, destPane) {
+            if (srcPane && srcPane.real) { srcPane = srcPane.real; } // A paste: refresh the pane the files came from
             var title = { Upload: 'Uploading', Download: 'Downloading', Move: 'Moving' }[verb] || 'Copying';
             runJob(title, async function (j) {
                 j.policy = null;
@@ -2190,6 +2282,11 @@ var FileCommander = (function () {
         if (typeof ResizeObserver == 'function') { new ResizeObserver(fit).observe(document.body); }
         document.addEventListener('mousedown', function (ev) { if (menuEl && !menuEl.contains(ev.target)) { closeMenu(); } });
         obj.keysEl.addEventListener('click', function (ev) { var b = ev.target.closest('.fc-key'); if (b) { keyDefs[parseInt(b.getAttribute('data-i'))].f(); } });
+        obj.keysEl.addEventListener('change', function (ev) {
+            if (!ev.target.classList.contains('fc-layout')) return;
+            keyLayout = ev.target.value; storeSet('fcKeys', keyLayout);
+            renderButtons(); panes[activeIdx].el.scroll.focus();
+        });
         if (localSupported) {
             // Reopen the folder each local pane showed last time, when the browser still allows it without asking
             Promise.all([idbGet('recent'), idbGet('favorites'), idbGet('last0'), idbGet('last1')]).then(async function (r) {
