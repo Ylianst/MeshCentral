@@ -2381,7 +2381,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     if (err != null) { if (command.responseid != null) { try { ws.send(JSON.stringify({ action: 'deletemesh', responseid: command.responseid, result: err })); } catch (ex) { } } return; }
 
                     // Fire the removal event first, because after this, the event will not route
-                    var event = { etype: 'mesh', userid: user._id, username: user.name, mtype: mesh.mtype, meshid: command.meshid, name: command.meshname, action: 'deletemesh', msgid: 77, msgArgs: [command.meshname], msg: 'Device group deleted: ' + command.meshname, domain: domain.id };
+                    var event = { etype: 'mesh', userid: user._id, username: user.name, mtype: mesh.mtype, meshid: command.meshid, name: mesh.name, action: 'deletemesh', msgid: 77, msgArgs: [mesh.name], msg: 'Device group deleted: ' + mesh.name, domain: domain.id };
                     if(user._id === req.session.userid && req.session.tokenUser != null && req.session.tokenName != null) {
                         event.tokenName = req.session.tokenName; event.tokenUser = req.session.tokenUser;
                     }
