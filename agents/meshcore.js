@@ -2044,14 +2044,14 @@ function handleServerCommand(data) {
                     if (options.uid == null) break;
                     if (((require('user-sessions').minUid != null) && (options.uid < require('user-sessions').minUid()))) break; // This command can only run as user.
                 }
-                var replydata = "";
+                var replydata = "", stdoutText = runCommandsTextDecoder(), stderrText = runCommandsTextDecoder();
                 if (process.platform == 'win32') {
                     if (data.type == 1) {
                         // Windows command shell
                         mesh.cmdchild = require('child_process').execFile(process.env['windir'] + '\\system32\\cmd.exe', ['cmd'], options);
                         mesh.cmdchild.descriptorMetadata = 'UserCommandsShell';
-                        mesh.cmdchild.stdout.on('data', function (c) { replydata += c.toString(); sendConsoleText(c.toString()); });
-                        mesh.cmdchild.stderr.on('data', function (c) { replydata += c.toString(); sendConsoleText(c.toString()); });
+                        mesh.cmdchild.stdout.on('data', function (c) { var t = stdoutText(c); replydata += t; sendConsoleText(t); });
+                        mesh.cmdchild.stderr.on('data', function (c) { var t = stderrText(c); replydata += t; sendConsoleText(t); });
                         mesh.cmdchild.stdin.write(data.cmds + '\r\nexit\r\n');
                         mesh.cmdchild.on('exit', function () {
                             if (data.reply) {
@@ -2065,8 +2065,8 @@ function handleServerCommand(data) {
                         // Windows Powershell
                         mesh.cmdchild = require('child_process').execFile(process.env['windir'] + '\\System32\\WindowsPowerShell\\v1.0\\powershell.exe', ['powershell', '-noprofile', '-nologo', '-command', '-'], options);
                         mesh.cmdchild.descriptorMetadata = 'UserCommandsPowerShell';
-                        mesh.cmdchild.stdout.on('data', function (c) { replydata += c.toString(); sendConsoleText(c.toString()); });
-                        mesh.cmdchild.stderr.on('data', function (c) { replydata += c.toString(); sendConsoleText(c.toString()); });
+                        mesh.cmdchild.stdout.on('data', function (c) { var t = stdoutText(c); replydata += t; sendConsoleText(t); });
+                        mesh.cmdchild.stderr.on('data', function (c) { var t = stderrText(c); replydata += t; sendConsoleText(t); });
                         mesh.cmdchild.stdin.write(data.cmds + '\r\nexit\r\n');
                         mesh.cmdchild.on('exit', function () {
                             if (data.reply) {
@@ -2081,8 +2081,8 @@ function handleServerCommand(data) {
                     // Linux shell
                     mesh.cmdchild = require('child_process').execFile('/bin/sh', ['sh'], options);
                     mesh.cmdchild.descriptorMetadata = 'UserCommandsShell';
-                    mesh.cmdchild.stdout.on('data', function (c) { replydata += c.toString(); sendConsoleText(c.toString()); });
-                    mesh.cmdchild.stderr.on('data', function (c) { replydata += c.toString(); sendConsoleText(c.toString()); });
+                    mesh.cmdchild.stdout.on('data', function (c) { var t = stdoutText(c); replydata += t; sendConsoleText(t); });
+                    mesh.cmdchild.stderr.on('data', function (c) { var t = stderrText(c); replydata += t; sendConsoleText(t); });
                     mesh.cmdchild.stdin.write(data.cmds.split('\r').join('') + '\nexit\n');
                     mesh.cmdchild.on('exit', function () {
                         if (data.reply) {
@@ -2968,6 +2968,21 @@ function terminal_promise_consent_rejected(e)
     } else { } // no websocket, maybe log some messages somewhere?
 }
 function promise_init(res, rej) { this._res = res; this._rej = rej; }
+// Returns a function that turns a stream's reads into text without splitting a UTF-8 character between two reads. The agent's
+// Buffer.toString() makes a read that starts with byte 0x80-0x82 or 0xFF a Symbol, which throws when appended to the output and
+// loses that read. The rest of an incomplete character is kept as a copy, since the agent reuses a read's buffer after 'data'.
+function runCommandsTextDecoder() {
+    var tail = null;
+    return function (c) {
+        if (tail != null) { c = Buffer.concat([tail, c]); tail = null; }
+        var end = c.length, i = end - 1, start = 0;
+        while ((i >= 0) && (i > end - 4) && ((c[i] & 0xC0) == 0x80)) { i--; }
+        if ((i >= 0) && (i > end - 4) && (c[i] >= 0xC0) && ((end - i) < ((c[i] >= 0xF0) ? 4 : ((c[i] >= 0xE0) ? 3 : 2)))) { tail = Buffer.concat([c.slice(i, end)]); end = i; }
+        while ((start < end) && (((c[start] >= 0x80) && (c[start] <= 0x82)) || (c[start] == 0xFF))) { start++; } // Not UTF-8, such as an OEM code page
+        var text = (start < end) ? c.slice(start, end).toString() : null;
+        return ((start > 0) ? '\ufffd' : '') + ((text != null) ? text : '');
+    };
+}
 // Returns the Windows session to run user commands in (console user first, then any active user), or null if nobody is logged in.
 function getRunCommandsWindowsSession() {
     try { return require('win-userdispatch').findSession({}); } catch (ex) { sendConsoleText("Run commands: no user session found, " + ex); return null; }
@@ -3002,7 +3017,7 @@ module.exports = { start: start };";
 // Run commands on Windows as the user logged into the given session. win-userdispatch starts a child agent with the user's
 // own token and no window, the child runs the shell and streams the output back to us.
 function runCommandsAsWindowsUser(data, session) {
-    var replydata = '', done = false, timer = null, dispatcher = null;
+    var replydata = '', done = false, timer = null, dispatcher = null, outputText = runCommandsTextDecoder();
     var finish = function (err) {
         if (done) return;
         done = true;
@@ -3031,7 +3046,7 @@ function runCommandsAsWindowsUser(data, session) {
     dispatcher.on('connection', function (s) {
         if (timer != null) { clearTimeout(timer); timer = null; }
         dispatcher._runSocket = s;
-        s.on('data', function (c) { replydata += c.toString(); if (!data.reply) { sendConsoleText(c.toString()); } });
+        s.on('data', function (c) { var t = outputText(c); replydata += t; if (!data.reply) { sendConsoleText(t); } });
         s.on('end', function () { finish(); });
         s.on('close', function () { finish(); });
         s.on('error', function () { finish(); });
