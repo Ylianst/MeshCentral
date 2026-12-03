@@ -3465,7 +3465,8 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
 
                 // A valid user selection wins over the domain default. An explicit sitestyle query
                 // is also a user selection, so keep it in the server-side web state.
-                if ((requestedUiViewMode != null) && (webstateJSON.uiViewMode != requestedUiViewMode) && ((user.siteadmin == 0xFFFFFFFF) || ((user.siteadmin & 0x00000400) == 0))) {
+                var forcedUiViewMode = ((typeof domain.forceduserwebstate == 'object') && (domain.forceduserwebstate.uiViewMode != null));
+                if ((requestedUiViewMode != null) && (forcedUiViewMode == false) && (webstateJSON.uiViewMode != requestedUiViewMode) && ((user.siteadmin == 0xFFFFFFFF) || ((user.siteadmin & 0x00000400) == 0))) {
                     webstateJSON.uiViewMode = requestedUiViewMode;
                     var filteredWebState = obj.filterUserWebState(webstateJSON);
                     if (filteredWebState != null) {
