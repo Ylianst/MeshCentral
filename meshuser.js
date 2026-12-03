@@ -3579,7 +3579,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                                     reply({
                                         result: 'ok', tags: candidate.tags || [], generated: candidate.autotags || [], colors: candidate.tagcolors || [], desktop: candidate.desktoptags || null,
                                         explain: autoTags.explainRules(info.rules, candidate, info.si, mesh, info.collected, info.errors), // Why each rule made its tags, or none
-                                        collected: info.collected || null, collectorErrors: info.errors || null, hasCollectors: (info.rules != null) && info.rules.hasCollectors, agentConnected: (parent.wsagents[node._id] != null)
+                                        collected: info.collected || null, collectorErrors: info.errors || null, hasCollectors: (info.rules != null) && info.rules.hasCollectors, agentConnected: (parent.wsagents[node._id] != null), agentCore: describeAgentCore(node._id)
                                     });
                                 }, true);
                                 return;
@@ -8408,6 +8408,25 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
         cmdData.result = JSON.stringify(process.versions, null, 4);
     }
 
+    // Whether a device's agent runs this server's current core, and whether that core has auto tag collectors. Collector
+    // values and the LAN address only come from that core, so this is the usual reason they are missing.
+    function describeAgentCore(nodeid) {
+        const agent = parent.wsagents[nodeid];
+        if (agent == null) return 'Agent: not connected. Collectors run, and their values arrive, while the agent is connected.';
+        if (agent.agentCoreCheck == 1000) return 'Agent core: a custom core set on this agent, which the server does not replace. It needs the server\'s core for collectors.';
+        if ((typeof agent.agentCoreHash == 'string') && /^\0+$/.test(agent.agentCoreHash)) return 'Agent core: the agent reports a custom core, which the server does not replace. It needs the server\'s core for collectors.';
+        const name = agent.agentCoreName, server = parent.parent;
+        const core = (name != null) && (server.defaultMeshCores != null) ? server.defaultMeshCores[name] : null;
+        if (core == null) return 'Agent core: this server has no core for this agent type' + ((name != null) ? (' (' + name + ')') : '') + '.';
+        const src = server.meshCoreSource || {};
+        if (core.indexOf('addModule("autotag-collect"') == -1) {
+            return 'Agent core: this server\'s own agent core has no auto tag collectors. It is built from ' + (src.core ? (src.core + '/meshcore.js') : 'meshcore.js') + ' and ' + (src.modules || 'modules_meshcore') + ', which are older than this feature' + ((src.core == server.datapath) ? ' (a custom meshcore.js in the data folder overrides the one in agents/: remove or update it, then restart)' : '') + '.';
+        }
+        if (agent.agentCoreHash == null) return 'Agent core: not checked yet (the agent is still connecting).';
+        if (agent.agentCoreHash != server.defaultMeshCoresHash[name]) return 'Agent core: older than this server\'s core. The server sends the new core when the agent connects; if this stays, restart the agent service on the device.';
+        return 'Agent core: this server\'s current core, which has collectors.';
+    }
+
     // Work out a device's generated tags, tag colors and toolbar tags in place, from config.json and its group's and its own
     // auto tag settings, using its stored system information and collector values. Calls func(info) when done, with what was
     // used: { rules, si, collected, errors }. Unless this is a dry run, a connected agent is told about the device's settings,
@@ -8462,7 +8481,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     x.push('Added by auto tags: ' + (Array.isArray(node.autotags) ? node.autotags.join(', ') : '(none)'));
                     x.push('Collected values: ' + ((collected != null) ? JSON.stringify(collected) : '(none)'));
                     if ((errors != null) && (Object.keys(errors).length > 0)) { x.push('Collector errors: ' + JSON.stringify(errors)); }
-                    x.push('Agent: ' + ((parent.wsagents[node._id] != null) ? 'connected' : 'not connected'));
+                    x.push(describeAgentCore(node._id));
                     const none = autoTags.explainRules(nodeRules, node, si, mesh, collected, errors).filter(function (e) { return e.tags.length == 0; });
                     if (none.length > 0) { x.push('Rules that made no tag:'); for (var i in none) { x.push('  ' + none[i].rule + '\r\n      ' + none[i].reason); } }
                     reply(x.join('\r\n'));

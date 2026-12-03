@@ -3033,6 +3033,7 @@ function CreateMeshCentralServer(config, args) {
             var moduleDirPath = null;
             if (obj.args.minifycore !== false) { try { moduleDirPath = obj.path.join(meshcorePath, 'modules_meshcore_min'); modulesDir = obj.fs.readdirSync(moduleDirPath); } catch (ex) { } } // Favor minified modules if present.
             if (modulesDir == null) { try { moduleDirPath = obj.path.join(meshcorePath, 'modules_meshcore'); modulesDir = obj.fs.readdirSync(moduleDirPath); } catch (ex) { } } // Use non-minified mofules.
+            obj.meshCoreSource = { core: meshcorePath, modules: moduleDirPath }; // Where the agent cores were built from, shown when explaining missing auto tags
             if (modulesDir != null) {
                 for (var i in modulesDir) {
                     if (modulesDir[i].toLowerCase().endsWith('.json')) {

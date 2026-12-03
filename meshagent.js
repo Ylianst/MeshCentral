@@ -200,6 +200,8 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                 // Get the current meshcore hash
                 const agentMeshCoreHash = (msg.length == 52) ? msg.substring(4, 52) : null;
 
+                obj.agentCoreHash = agentMeshCoreHash; // Kept to explain missing auto tags: is the agent running this server's core?
+
                 // If the agent indicates this is a custom core, we are done.
                 if ((agentMeshCoreHash != null) && (agentMeshCoreHash == '\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0')) {
                     obj.agentCoreCheck = 0;
@@ -227,6 +229,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                 }
 
                 // If we have a core, use it.
+                obj.agentCoreName = corename;
                 if (corename != null) {
                     const meshcorehash = parent.parent.defaultMeshCoresHash[corename];
                     if (agentMeshCoreHash != meshcorehash) {

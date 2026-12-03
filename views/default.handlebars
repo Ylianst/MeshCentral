@@ -9629,6 +9629,7 @@
             var none = (message.explain || []).filter(function (e) { return e.tags.length == 0; }), y = '';
             for (var i in none) { y += '<div style="font-size:small;line-height:normal;margin:3px 0"><code>' + EscapeHtml(none[i].rule) + '</code> &mdash; ' + EscapeHtml(none[i].reason) + '</div>'; }
             if (y != '') { y = '<div style=margin-top:8px><b>' + "Rules that made no tag" + '</b></div>' + y; }
+            if (message.agentCore) { y += '<div style="font-size:small;line-height:normal;margin-top:6px">' + EscapeHtml(message.agentCore) + '</div>'; }
             QH('autotagsresult', '<div>' + "With these settings this device would have:" + '</div>' + ((x == '') ? ('<i>' + "No tags" + '</i>') : x) + y);
         }
 
