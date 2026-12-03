@@ -544,9 +544,14 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                 if ((agentstats.invalidMeshTypeCount + agentstats.invalidMeshType2Count) > 0) { errorCountersCount++; errorCounters.InvalidDeviceGroupType = (agentstats.invalidMeshTypeCount + agentstats.invalidMeshType2Count); }
                 //if (agentstats.duplicateAgentCount > 0) { errorCountersCount++; errorCounters.DuplicateAgent = agentstats.duplicateAgentCount; }
 
+                // Agents that are connected right now but held because of one of these errors
+                var agentsOnHold = {}, agentsOnHoldCount = 0;
+                for (var i in parent.agentsOnHold) { if (parent.agentsOnHold[i] > 0) { agentsOnHoldCount++; agentsOnHold[i] = parent.agentsOnHold[i]; } }
+
                 // Send out the stats
                 stats.values = { ServerState: serverStats }
                 if (errorCountersCount > 0) { stats.values.AgentErrorCounters = errorCounters; }
+                if (agentsOnHoldCount > 0) { stats.values.AgentsOnHold = agentsOnHold; }
                 try { ws.send(JSON.stringify(stats)); } catch (ex) { }
             }
 
@@ -6037,6 +6042,8 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
         'removeMessaging': serverCommandRemoveMessaging,
         'removeuserfromusergroup': serverCommandRemoveUserFromUserGroup,
         'report': serverCommandReport,
+        'serveragentissues': serverCommandServerAgentIssues,
+        'serverclearagentissues': serverCommandServerClearAgentIssues,
         'serverclearerrorlog': serverCommandServerClearErrorLog,
         'serverconsole': serverCommandServerConsole,
         'servererrors': serverCommandServerErrors,
@@ -6063,7 +6070,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
     const serverUserCommands = {
         '2falock': [serverUserCommand2faLock, "Shows and changes the 2FA lock state"],
         'acceleratorsstats': [serverUserCommandAcceleratorsStats, "Show data on work being offloaded to other CPU's"],
-        'agentissues': [serverUserCommandAgentIssues, ""],
+        'agentissues': [serverUserCommandAgentIssues, "Displays the recent agent issues. Use agentissues clear to clear them and reset the agent error counters."],
         'agentstats': [serverUserCommandAgentStats, ""],
         'amtacm': [serverUserCommandAmtAcm, ""],
         'amtmanager': [serverUserCommandAmtManager, ""],
@@ -7384,6 +7391,19 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
         if (userHasSiteUpdate()) { fs.unlink(parent.parent.getConfigFilePath('mesherrors.txt'), function (err) { }); }
     }
 
+    function serverCommandServerAgentIssues(command) {
+        // Recent agent issues are shown to the same administrators as the server error log
+        if (userHasSiteUpdate() && domainHasMyServerErrorLog()) { obj.send({ action: 'serveragentissues', issues: parent.getAgentIssues(), time: parent.agentIssuesTime }); }
+    }
+
+    function serverCommandServerClearAgentIssues(command) {
+        // Clear the agent issues and reset the agent error counters
+        if (userHasSiteUpdate() && domainHasMyServerErrorLog()) {
+            parent.clearAgentIssues();
+            obj.SendServerStats();
+        }
+    }
+
     function serverCommandServerConsole(command) {
         // Do not allow this command when logged in using a login token
         if (req.session.loginToken != null) return;
@@ -7986,11 +8006,18 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
     }
 
     function serverUserCommandAgentIssues(cmdData) {
-        var stats = parent.getAgentIssues();
-        if (stats.length == 0) {
-            cmdData.result = "No agent issues.";
+        if (cmdData.cmdargs['_'] == 'clear') {
+            parent.clearAgentIssues();
+            cmdData.result = 'Done.';
+        } else if (cmdData.cmdargs['_'] == '') {
+            var stats = parent.getAgentIssues();
+            if (stats.length == 0) {
+                cmdData.result = "No agent issues.";
+            } else {
+                for (var i in stats) { cmdData.result += new Date(stats[i][0]).toLocaleString() + ', ' + stats[i][1] + ', ' + stats[i][2] + '\r\n'; }
+            }
         } else {
-            for (var i in stats) { cmdData.result += stats[i].join(', ') + '\r\n'; }
+            cmdData.result = 'Usage: agentissues [clear]';
         }
     }
 
