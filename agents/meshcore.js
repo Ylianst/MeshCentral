@@ -44,6 +44,7 @@ var MESHRIGHT_LIMITEVENTS = 8192;
 var MESHRIGHT_CHATNOTIFY = 16384;
 var MESHRIGHT_UNINSTALL = 32768;
 var MESHRIGHT_NODESKTOP = 65536;
+var MESHRIGHT_NOSOFTWARE = 8388608;
 var MESHRIGHT_ADMIN = 0xFFFFFFFF;
 
 var pendingSetClip = false; // This is a temporary hack to prevent multiple setclips at the same time to stop the agent from crashing.
@@ -297,6 +298,8 @@ function getCoreTranslation() {
     if (global.coretranslations != null) {
         try {
             var lang = require('util-language').current;
+            lang = lang.toLowerCase();
+            lang = lang.replace('_', '-');
             if (coretranslations[lang] == null) { lang = lang.split('-')[0]; }
             if (coretranslations[lang] == null) { lang = 'en'; }
             if (coretranslations[lang] != null) { ret = coretranslations[lang]; }
@@ -402,6 +405,7 @@ function destopLockHelper_pipe(httprequest) {
 var obj = { serverInfo: {} };
 var agentFileHttpRequests = {}; // Currently active agent HTTPS GET requests from the server.
 var agentFileHttpPendingRequests = []; // Pending HTTPS GET requests from the server.
+var agentFileHttpAgent = null; // HTTP agent for these requests, see serverFetchFile().
 var debugConsole = (global._MSH && (_MSH().debugConsole == 1));
 
 var color_options =
@@ -556,14 +560,14 @@ function trimResults(val) {
 obj.DAIPC = require('net').createServer();
 if (process.platform != 'win32') { try { require('fs').unlinkSync(process.cwd() + '/DAIPC'); } catch (ex) { } }
 obj.DAIPC.IPCPATH = process.platform == 'win32' ? ('\\\\.\\pipe\\' + require('_agentNodeId')() + '-DAIPC') : (process.cwd() + '/DAIPC');
-try { obj.DAIPC.listen({ path: obj.DAIPC.IPCPATH, writableAll: true, maxConnections: 5 }); } catch (ex) { }
+try { obj.DAIPC.listen({ path: obj.DAIPC.IPCPATH, writableAll: true, maxConnections: 5 }); obj.DAIPC._listenOk = true; } catch (ex) { obj.DAIPC._listenError = ex; }
 obj.DAIPC._daipc = [];
 obj.DAIPC.on('connection', function (c) {
     c._send = function (j) {
-        var data = JSON.stringify(j);
+        var data = Buffer.from(JSON.stringify(j));
         var packet = Buffer.alloc(data.length + 4);
         packet.writeUInt32LE(data.length + 4, 0);
-        Buffer.from(data).copy(packet, 4);
+        data.copy(packet, 4);
         this.write(packet);
     };
     this._daipc.push(c);
@@ -688,8 +692,45 @@ function removeRegisteredApp(pipe) {
 }
 
 function diagnosticAgent_uninstall() {
+    // Stop the Diagnostic Agent first and remember its folder, uninstallService() only removes the service and the executable
+    var workingPath = null;
+    try {
+        var diag = require('service-manager').manager.getService('meshagentDiagnostic');
+        workingPath = diag.appWorkingDirectory();
+        try { if (diag.isRunning()) { diag.stop(); } } catch (ex) { }
+        diag.close();
+    } catch (ex) { }
+
     require('service-manager').manager.uninstallService('meshagentDiagnostic');
     require('task-scheduler').delete('meshagentDiagnostic/periodicStart'); // TODO: Using "delete" here breaks the minifier since this is a reserved keyword
+
+    // Ask the server to remove the link between this agent and the Diagnostic Agent
+    try { require('MeshAgent').SendCommand({ action: 'diagnostic', value: { command: 'unregister' } }); } catch (ex) { }
+
+    if (process.platform == 'win32') {
+        // Remove the Diagnostic Agent certificates and private keys from the certificate store, using the current name and the name older versions used.
+        // Then remove its folder (database, log), only if it really is a "meshagentDiagnostic" folder. Wait 10 seconds so the service has stopped,
+        // and skip all of it if the Diagnostic Agent was installed again in the meantime, so we don't remove the new install.
+        var cleanup = [];
+        var subjects = ['meshagentDiagnostic_NodeDiagnosticCertificate', 'MeshNodeDiagnosticCertificate'];
+        for (var i in subjects) {
+            cleanup.push('certutil -user -delstore My "' + subjects[i] + '"');
+            cleanup.push('certutil -user -csp "Microsoft Platform Crypto Provider" -delkey "CN=' + subjects[i] + '_privatekey"');
+            cleanup.push('certutil -user -csp "Microsoft Software Key Storage Provider" -delkey "CN=' + subjects[i] + '_privatekey"');
+        }
+        if (typeof workingPath == 'string') {
+            var folder = workingPath.split('/').join('\\').replace(/\\+$/, '');
+            if (folder.split('\\').pop().toLowerCase() == 'meshagentdiagnostic') { cleanup.push('rmdir /S /Q "' + folder + '"'); }
+        }
+        var cmd = '/C CHOICE /C Y /N /D Y /T 10 & sc query meshagentDiagnostic >nul 2>&1 || (' + cleanup.join(' & ') + ')';
+        try { require('child_process').execFile(process.env['windir'] + '\\system32\\cmd.exe', [cmd], { type: 4, detached: true }); } catch (ex) { }
+    }
+}
+// On Windows, install the diagnostic agent next to the main agent folder, for example "C:\Program Files\<company>\meshagentDiagnostic\"
+function diagnosticAgent_installPath() {
+    if (process.platform != 'win32') return null;
+    var p = process.execPath.split('\\'); p.pop(); p.pop();
+    return p.join('\\') + '\\meshagentDiagnostic\\';
 }
 function diagnosticAgent_installCheck(install) {
     try {
@@ -706,20 +747,36 @@ function diagnosticAgent_installCheck(install) {
                 displayName: "Mesh Agent Diagnostic Service",
                 description: "Mesh Agent Diagnostic Service",
                 servicePath: process.execPath,
-                parameters: ['-recovery']
+                parameters: ['-recovery'],
+                installPath: diagnosticAgent_installPath()
                 //files: [{ newName: 'diagnostic.js', _buffer: Buffer.from('LyoNCkNvcHlyaWdodCAyMDE5IEludGVsIENvcnBvcmF0aW9uDQoNCkxpY2Vuc2VkIHVuZGVyIHRoZSBBcGFjaGUgTGljZW5zZSwgVmVyc2lvbiAyLjAgKHRoZSAiTGljZW5zZSIpOw0KeW91IG1heSBub3QgdXNlIHRoaXMgZmlsZSBleGNlcHQgaW4gY29tcGxpYW5jZSB3aXRoIHRoZSBMaWNlbnNlLg0KWW91IG1heSBvYnRhaW4gYSBjb3B5IG9mIHRoZSBMaWNlbnNlIGF0DQoNCiAgICBodHRwOi8vd3d3LmFwYWNoZS5vcmcvbGljZW5zZXMvTElDRU5TRS0yLjANCg0KVW5sZXNzIHJlcXVpcmVkIGJ5IGFwcGxpY2FibGUgbGF3IG9yIGFncmVlZCB0byBpbiB3cml0aW5nLCBzb2Z0d2FyZQ0KZGlzdHJpYnV0ZWQgdW5kZXIgdGhlIExpY2Vuc2UgaXMgZGlzdHJpYnV0ZWQgb24gYW4gIkFTIElTIiBCQVNJUywNCldJVEhPVVQgV0FSUkFOVElFUyBPUiBDT05ESVRJT05TIE9GIEFOWSBLSU5ELCBlaXRoZXIgZXhwcmVzcyBvciBpbXBsaWVkLg0KU2VlIHRoZSBMaWNlbnNlIGZvciB0aGUgc3BlY2lmaWMgbGFuZ3VhZ2UgZ292ZXJuaW5nIHBlcm1pc3Npb25zIGFuZA0KbGltaXRhdGlvbnMgdW5kZXIgdGhlIExpY2Vuc2UuDQoqLw0KDQp2YXIgaG9zdCA9IHJlcXVpcmUoJ3NlcnZpY2UtaG9zdCcpLmNyZWF0ZSgnbWVzaGFnZW50RGlhZ25vc3RpYycpOw0KdmFyIFJlY292ZXJ5QWdlbnQgPSByZXF1aXJlKCdNZXNoQWdlbnQnKTsNCg0KaG9zdC5vbignc2VydmljZVN0YXJ0JywgZnVuY3Rpb24gKCkNCnsNCiAgICBjb25zb2xlLnNldERlc3RpbmF0aW9uKGNvbnNvbGUuRGVzdGluYXRpb25zLkxPR0ZJTEUpOw0KICAgIGhvc3Quc3RvcCA9IGZ1bmN0aW9uKCkNCiAgICB7DQogICAgICAgIHJlcXVpcmUoJ3NlcnZpY2UtbWFuYWdlcicpLm1hbmFnZXIuZ2V0U2VydmljZSgnbWVzaGFnZW50RGlhZ25vc3RpYycpLnN0b3AoKTsNCiAgICB9DQogICAgUmVjb3ZlcnlBZ2VudC5vbignQ29ubmVjdGVkJywgZnVuY3Rpb24gKHN0YXR1cykNCiAgICB7DQogICAgICAgIGlmIChzdGF0dXMgPT0gMCkNCiAgICAgICAgew0KICAgICAgICAgICAgY29uc29sZS5sb2coJ0RpYWdub3N0aWMgQWdlbnQ6IFNlcnZlciBjb25uZWN0aW9uIGxvc3QuLi4nKTsNCiAgICAgICAgICAgIHJldHVybjsNCiAgICAgICAgfQ0KICAgICAgICBjb25zb2xlLmxvZygnRGlhZ25vc3RpYyBBZ2VudDogQ29ubmVjdGlvbiBFc3RhYmxpc2hlZCB3aXRoIFNlcnZlcicpOw0KICAgICAgICBzdGFydCgpOw0KICAgIH0pOw0KfSk7DQpob3N0Lm9uKCdub3JtYWxTdGFydCcsIGZ1bmN0aW9uICgpDQp7DQogICAgaG9zdC5zdG9wID0gZnVuY3Rpb24gKCkNCiAgICB7DQogICAgICAgIHByb2Nlc3MuZXhpdCgpOw0KICAgIH0NCiAgICBjb25zb2xlLmxvZygnTm9uIFNlcnZpY2UgTW9kZScpOw0KICAgIFJlY292ZXJ5QWdlbnQub24oJ0Nvbm5lY3RlZCcsIGZ1bmN0aW9uIChzdGF0dXMpDQogICAgew0KICAgICAgICBpZiAoc3RhdHVzID09IDApDQogICAgICAgIHsNCiAgICAgICAgICAgIGNvbnNvbGUubG9nKCdEaWFnbm9zdGljIEFnZW50OiBTZXJ2ZXIgY29ubmVjdGlvbiBsb3N0Li4uJyk7DQogICAgICAgICAgICByZXR1cm47DQogICAgICAgIH0NCiAgICAgICAgY29uc29sZS5sb2coJ0RpYWdub3N0aWMgQWdlbnQ6IENvbm5lY3Rpb24gRXN0YWJsaXNoZWQgd2l0aCBTZXJ2ZXInKTsNCiAgICAgICAgc3RhcnQoKTsNCiAgICB9KTsNCn0pOw0KaG9zdC5vbignc2VydmljZVN0b3AnLCBmdW5jdGlvbiAoKSB7IHByb2Nlc3MuZXhpdCgpOyB9KTsNCmhvc3QucnVuKCk7DQoNCg0KZnVuY3Rpb24gc3RhcnQoKQ0Kew0KDQp9Ow0K', 'base64') }]
             });
         svc = require('service-manager').manager.getService('meshagentDiagnostic');
     }
     catch (ex) { return null; }
     var proxyConfig = require('global-tunnel').proxyConfig;
-    var cert = require('MeshAgent').GenerateAgentCertificate('CN=MeshNodeDiagnosticCertificate');
+    // On Windows the certificate is kept in the certificate store, and the Diagnostic Agent looks it up by subject name.
+    // The agent uses "CN=<meshServiceName>_NodeDiagnosticCertificate", or "CN=MeshNodeDiagnosticCertificate" when meshServiceName is "Mesh Agent",
+    // so we set the Diagnostic Agent's meshServiceName below and generate the certificate with the matching subject, otherwise its node id would not match the registered one.
+    var diagServiceName = 'meshagentDiagnostic';
+    var cert = require('MeshAgent').GenerateAgentCertificate('CN=' + diagServiceName + '_NodeDiagnosticCertificate');
     var nodeid = require('tls').loadCertificate(cert.root).getKeyHash().toString('base64');
     ddb = require('SimpleDataStore').Create(svc.appWorkingDirectory().replace('\\', '/') + '/meshagentDiagnostic.db');
+    ddb.Put('meshServiceName', diagServiceName);
     ddb.Put('disableUpdate', '1');
     ddb.Put('MeshID', Buffer.from(require('MeshAgent').ServerInfo.MeshID, 'hex'));
     ddb.Put('ServerID', require('MeshAgent').ServerInfo.ServerID);
     ddb.Put('MeshServer', require('MeshAgent').ServerInfo.ServerUri);
+
+    // Tell the Diagnostic Agent the service name of this agent, so it works with customized agents
+    var mainServiceName = process.platform == 'win32' ? 'Mesh Agent' : 'meshagent';
+    try { if (global._MSH && _MSH().meshServiceName) { mainServiceName = _MSH().meshServiceName; } } catch (ex) { }
+    try {
+        var n = require('MeshAgent').serviceName;
+        if ((typeof n == 'string') && (n != '')) { mainServiceName = n; }
+    } catch (ex) { }
+    ddb.Put('0/mainAgentServiceName', mainServiceName); // the Diagnostic Agent reads its own data store with Shared(), which prefixes keys with "0/"
+    ddb.Put('mainAgentServiceName', mainServiceName); // in case a future agent no longer prefixes keys
     if (cert.root.pfx) { ddb.Put('SelfNodeCert', cert.root.pfx); }
     if (cert.tls) { ddb.Put('SelfNodeTlsCert', cert.tls.pfx); }
     if (proxyConfig) {
@@ -730,11 +787,14 @@ function diagnosticAgent_installCheck(install) {
 
     require('MeshAgent').SendCommand({ action: 'diagnostic', value: { command: 'register', value: nodeid } });
     require('MeshAgent').SendCommand({ action: 'msg', type: 'console', value: "Diagnostic Agent Registered [" + nodeid.length + "/" + nodeid + "]" });
+    require('MeshAgent').SendCommand({ action: 'msg', type: 'console', value: "Diagnostic Agent will monitor service: " + mainServiceName });
 
     ddb = undefined;
 
-    // Set a recurrent task, to run the Diagnostic Agent every 2 days
-    require('task-scheduler').create({ name: 'meshagentDiagnostic/periodicStart', daily: 2, time: require('tls').generateRandomInteger('0', '23') + ':' + require('tls').generateRandomInteger('0', '59').padStart(2, '0'), service: 'meshagentDiagnostic' });
+    // Set a recurrent task, to run the Diagnostic Agent every 2 days. The hour must be zero padded, schtasks requires HH:mm.
+    require('task-scheduler').create({ name: 'meshagentDiagnostic/periodicStart', daily: 2, time: require('tls').generateRandomInteger('0', '23').padStart(2, '0') + ':' + require('tls').generateRandomInteger('0', '59').padStart(2, '0'), service: 'meshagentDiagnostic' }).then(
+        function () { },
+        function (code) { require('MeshAgent').SendCommand({ action: 'msg', type: 'console', value: "Diagnostic Agent: unable to create scheduled task (" + code + ")" }); });
     //require('task-scheduler').create({ name: 'meshagentDiagnostic/periodicStart', daily: '1', time: '17:16', service: 'meshagentDiagnostic' });
 
     return (svc);
@@ -852,18 +912,18 @@ function getUserSessionAggregateState(activeSessions) {
 }
 
 function onUserSessionChanged(user, locked) {
+    if (process.platform == 'linux' && user == null) {
+        // Older agents fire 'changed' in bursts from utmp churn. Coalesce them; the previous
+        // answer (removeAllListeners within 10s of start) went deaf for good and left the server
+        // showing the boot-time user until the agent restarted.
+        if (userSession._changeTimer != null) { return; }
+        userSession._changeTimer = setTimeout(function () { userSession._changeTimer = null; onUserSessionChangedNow(null, false); }, 1000);
+        return;
+    }
+    onUserSessionChangedNow(user, locked);
+}
+function onUserSessionChangedNow(user, locked) {
     userSession.enumerateUsers().then(function (users) {
-        if (process.platform == 'linux') {
-            if (userSession._startTime == null) {
-                userSession._startTime = Date.now();
-                userSession._count = users.length;
-            }
-            else if (Date.now() - userSession._startTime < 10000 && users.length == userSession._count) {
-                userSession.removeAllListeners('changed');
-                return;
-            }
-        }
-
         var u = [], a = users.Active;
         if(meshCoreObj.lusers == null) { meshCoreObj.lusers = []; }
         if(meshCoreObj.upnusers == null) { meshCoreObj.upnusers = []; }
@@ -1000,6 +1060,27 @@ sha = require('SHA256Stream');
 mesh = require('MeshAgent');
 childProcess = require('child_process');
 
+// monitor-info stops looking for a display 3 minutes after it loads, so a desktop that comes up later (a slow display
+// manager, a GUI started by hand) never got the Desktop tab until the agent restarted. Its check runs shell commands,
+// so only repeat it for a few minutes after the X or Wayland sockets change.
+var kvmSupportTimer = null, kvmSupportSockets = null, kvmSupportTries = 0;
+function kvmSupportCheck() {
+    if ((meshCoreObj.caps & 1) != 0) { clearInterval(kvmSupportTimer); kvmSupportTimer = null; return; }
+    var mi = require('monitor-info');
+    if ((typeof mi._kvmcheck != 'function') || (mi._xtries <= 18)) return; // Its own retries are still running
+    var sockets = [];
+    try { fs.readdirSync('/tmp/.X11-unix').forEach(function (f) { sockets.push('/tmp/.X11-unix/' + f); }); } catch (ex) { }
+    try {
+        fs.readdirSync('/run/user').forEach(function (uid) {
+            try { fs.readdirSync('/run/user/' + uid).forEach(function (f) { if (f.startsWith('wayland-') && !f.endsWith('.lock')) { sockets.push('/run/user/' + uid + '/' + f); } }); } catch (ex) { }
+        });
+    } catch (ex) { }
+    // A socket left behind by a display server that is gone keeps its time, a new one gets a new time
+    var key = sockets.map(function (s) { try { return s + ' ' + fs.statSync(s).mtime; } catch (ex) { return s; } }).join(',');
+    if (key != kvmSupportSockets) { kvmSupportSockets = key; kvmSupportTries = 3; }
+    if ((sockets.length > 0) && (kvmSupportTries > 0)) { kvmSupportTries--; try { mi._kvmcheck(); } catch (ex) { } }
+}
+
 if (mesh.hasKVM == 1) {   // if the agent is compiled with KVM support
     // Check if this computer supports a desktop
     try {
@@ -1007,6 +1088,8 @@ if (mesh.hasKVM == 1) {   // if the agent is compiled with KVM support
             meshCoreObj.caps |= 1; meshCoreObjChanged();
         } else if (process.platform == 'linux' || process.platform == 'freebsd') {
             require('monitor-info').on('kvmSupportDetected', function (value) { meshCoreObj.caps |= 1; meshCoreObjChanged(); });
+            kvmSupportTimer = setInterval(kvmSupportCheck, 60000);
+            kvmSupportTimer.metadata = 'meshcore (KVM Support Timer)';
         }
     } catch (ex) { }
 }
@@ -1374,6 +1457,12 @@ function tunnel_onError()
     sendConsoleText("ERROR: Unable to connect relay tunnel to: " + this.url + ", " + JSON.stringify(e));
 }
 
+// The server stamps the user's rights on each command it routes. View only users can look, but not change anything on the device.
+function server_hasControlRights(data) {
+    if (typeof data.rights != 'number') return false;
+    return ((data.rights == MESHRIGHT_ADMIN) || (((data.rights & MESHRIGHT_REMOTECONTROL) != 0) && ((data.rights & MESHRIGHT_REMOTEVIEW) == 0)));
+}
+
 // Handle a mesh agent command
 function handleServerCommand(data) {
     if (typeof data == 'object') {
@@ -1487,6 +1576,7 @@ function handleServerCommand(data) {
                     }
                     case 'messagebox': {
                         // Display a message box
+                        if ((typeof data.rights != 'number') || ((data.rights != MESHRIGHT_ADMIN) && ((data.rights & MESHRIGHT_CHATNOTIFY) == 0))) break;
                         if (data.title && data.msg) {
                             MeshServerLogEx(18, [data.title, data.msg], "Displaying message box, title=" + data.title + ", message=" + data.msg, data);
                             if (process.platform == 'win32') {
@@ -1569,6 +1659,7 @@ function handleServerCommand(data) {
                     }
                     case 'pskill': {
                         // Kill a process
+                        if (!server_hasControlRights(data)) break;
                         if (data.value) {
                             var info = data.value.split('|'), pid = data.value, msg = " (Unknown)";
                             if (info.length > 1) { pid = info[0]; msg = " (" + info[1] + ")"; } else { info[1] = "Unknown"; }
@@ -1621,6 +1712,7 @@ function handleServerCommand(data) {
                     }
                     case 'serviceStop': {
                         // Stop a service
+                        if (!server_hasControlRights(data)) break;
                         try {
                             var service = require('service-manager').manager.getService(data.serviceName);
                             if (service != null) { service.stop(); }
@@ -1629,6 +1721,7 @@ function handleServerCommand(data) {
                     }
                     case 'serviceStart': {
                         // Start a service
+                        if (!server_hasControlRights(data)) break;
                         try {
                             var service = require('service-manager').manager.getService(data.serviceName);
                             if (service != null) { service.start(); }
@@ -1637,6 +1730,7 @@ function handleServerCommand(data) {
                     }
                     case 'serviceRestart': {
                         // Restart a service
+                        if (!server_hasControlRights(data)) break;
                         try {
                             var service = require('service-manager').manager.getService(data.serviceName);
                             if (service != null) { service.restart(); }
@@ -1646,6 +1740,7 @@ function handleServerCommand(data) {
                     case 'deskBackground':
                         {
                             // Toggle desktop background
+                            if (!server_hasControlRights(data)) break;
                             try {
                                 if (process.platform == 'win32') {
                                     var stype = require('user-sessions').getProcessOwnerName(process.pid).tsid == 0 ? 1 : 0;
@@ -1682,6 +1777,7 @@ function handleServerCommand(data) {
                         }
                     case 'openUrl': {
                         // Open a local web browser and return success/fail
+                        if (!server_hasControlRights(data)) break;
                         MeshServerLogEx(20, [data.url], "Opening: " + data.url, data);
                         sendConsoleText("OpenURL: " + data.url);
                         if (data.url) { mesh.SendCommand({ action: 'msg', type: 'openUrl', url: data.url, sessionid: data.sessionid, success: (openUserDesktopUrl(data.url) != null) }); }
@@ -1708,6 +1804,7 @@ function handleServerCommand(data) {
                         break;
                     }
                     case 'setclip': {
+                        if (!server_hasControlRights(data)) break;
                         if (pendingSetClip) return;
                         // Set the load clipboard to a user value
                         if (typeof data.data == 'string') {
@@ -1779,6 +1876,7 @@ function handleServerCommand(data) {
                         break;
                     case 'alertbox': {
                         // Display an old style alert box
+                        if ((typeof data.rights != 'number') || ((data.rights != MESHRIGHT_ADMIN) && ((data.rights & MESHRIGHT_CHATNOTIFY) == 0))) break;
                         if (data.title && data.msg) {
                             MeshServerLogEx(158, [data.title, data.msg], "Displaying alert box, title=" + data.title + ", message=" + data.msg, data);
                             try { require('message-box').create(data.title, data.msg, 9999, 1).then(function () { }).catch(function () { }); } catch (ex) { }
@@ -1806,6 +1904,10 @@ function handleServerCommand(data) {
                         sessionid: data.sessionid 
                     });
                 };
+                // Uninstall is for full administrators of the device only, the inventory for users without the No Software restriction, same as the web UI
+                var denied = (typeof data.rights != 'number');
+                if (!denied && (data.rights != MESHRIGHT_ADMIN)) { denied = (((data.rights & MESHRIGHT_NOSOFTWARE) != 0) || (data.type == 'uninstallapp') || (data.type == 'uninstallstoreapp')); }
+                if (denied) { sendSoftwareResponse({ success: false, error: 'Denied' }); break; }
                 if (data.type == 'installedapps') {
                     if (process.platform == 'win32') {
                         try {
@@ -2004,6 +2106,20 @@ function handleServerCommand(data) {
                 if (!data.reply) sendConsoleText("Run commands (" + data.runAsUser + "): " + data.cmds);
 
                 // data.runAsUser: 0=Agent,1=UserOrAgent,2=UserOnly
+                // On Windows, the child_process 'uid' option only moves the new process into the user's session, it still runs with the
+                // agent's LocalSystem token. To really run as the logged in user, start a child agent with the user's own token
+                // (WTSQueryUserToken + CreateProcessAsUserW) and get the output back over named pipes.
+                if ((process.platform == 'win32') && (data.runAsUser > 0) && ((data.type == 1) || (data.type == 2))) {
+                    var runAsSession = getRunCommandsWindowsSession();
+                    if (runAsSession != null) { runCommandsAsWindowsUser(data, runAsSession); break; }
+                    if (data.runAsUser == 2) {
+                        // This command can only run as user and nobody is logged in
+                        if (data.reply) { mesh.SendCommand({ action: 'msg', type: 'runcommands', result: "No user logged in, commands not run.", sessionid: data.sessionid, responseid: data.responseid }); } else { sendConsoleText("Run commands: no user logged in, commands not run."); }
+                        break;
+                    }
+                    sendConsoleText("Run commands: no user logged in, running as agent.");
+                    data.runAsUser = 0; // No user logged in, run as agent
+                }
                 var options = {};
                 if (data.runAsUser > 0) {
                     try { options.uid = require('user-sessions').consoleUid(); } catch (ex) { }
@@ -2013,14 +2129,14 @@ function handleServerCommand(data) {
                     if (options.uid == null) break;
                     if (((require('user-sessions').minUid != null) && (options.uid < require('user-sessions').minUid()))) break; // This command can only run as user.
                 }
-                var replydata = "";
+                var replydata = "", stdoutText = runCommandsTextDecoder(), stderrText = runCommandsTextDecoder();
                 if (process.platform == 'win32') {
                     if (data.type == 1) {
                         // Windows command shell
                         mesh.cmdchild = require('child_process').execFile(process.env['windir'] + '\\system32\\cmd.exe', ['cmd'], options);
                         mesh.cmdchild.descriptorMetadata = 'UserCommandsShell';
-                        mesh.cmdchild.stdout.on('data', function (c) { replydata += c.toString(); sendConsoleText(c.toString()); });
-                        mesh.cmdchild.stderr.on('data', function (c) { replydata += c.toString(); sendConsoleText(c.toString()); });
+                        mesh.cmdchild.stdout.on('data', function (c) { var t = stdoutText(c); replydata += t; sendConsoleText(t); });
+                        mesh.cmdchild.stderr.on('data', function (c) { var t = stderrText(c); replydata += t; sendConsoleText(t); });
                         mesh.cmdchild.stdin.write(data.cmds + '\r\nexit\r\n');
                         mesh.cmdchild.on('exit', function () {
                             if (data.reply) {
@@ -2034,8 +2150,8 @@ function handleServerCommand(data) {
                         // Windows Powershell
                         mesh.cmdchild = require('child_process').execFile(process.env['windir'] + '\\System32\\WindowsPowerShell\\v1.0\\powershell.exe', ['powershell', '-noprofile', '-nologo', '-command', '-'], options);
                         mesh.cmdchild.descriptorMetadata = 'UserCommandsPowerShell';
-                        mesh.cmdchild.stdout.on('data', function (c) { replydata += c.toString(); sendConsoleText(c.toString()); });
-                        mesh.cmdchild.stderr.on('data', function (c) { replydata += c.toString(); sendConsoleText(c.toString()); });
+                        mesh.cmdchild.stdout.on('data', function (c) { var t = stdoutText(c); replydata += t; sendConsoleText(t); });
+                        mesh.cmdchild.stderr.on('data', function (c) { var t = stderrText(c); replydata += t; sendConsoleText(t); });
                         mesh.cmdchild.stdin.write(data.cmds + '\r\nexit\r\n');
                         mesh.cmdchild.on('exit', function () {
                             if (data.reply) {
@@ -2050,8 +2166,8 @@ function handleServerCommand(data) {
                     // Linux shell
                     mesh.cmdchild = require('child_process').execFile('/bin/sh', ['sh'], options);
                     mesh.cmdchild.descriptorMetadata = 'UserCommandsShell';
-                    mesh.cmdchild.stdout.on('data', function (c) { replydata += c.toString(); sendConsoleText(c.toString()); });
-                    mesh.cmdchild.stderr.on('data', function (c) { replydata += c.toString(); sendConsoleText(c.toString()); });
+                    mesh.cmdchild.stdout.on('data', function (c) { var t = stdoutText(c); replydata += t; sendConsoleText(t); });
+                    mesh.cmdchild.stderr.on('data', function (c) { var t = stderrText(c); replydata += t; sendConsoleText(t); });
                     mesh.cmdchild.stdin.write(data.cmds.split('\r').join('') + '\nexit\n');
                     mesh.cmdchild.on('exit', function () {
                         if (data.reply) {
@@ -2258,6 +2374,7 @@ function downloadFile(downloadoptions) {
     trustedDownloads[downloadoptions.name].dl = require('https').get(options);
     trustedDownloads[downloadoptions.name].dl.on('error', function (e) { downloadoptions.func(downloadoptions, false); delete trustedDownloads[downloadoptions.name]; });
     trustedDownloads[downloadoptions.name].dl.on('response', function (img) {
+        if (img.statusCode != 200) { downloadoptions.func(downloadoptions, false); delete trustedDownloads[downloadoptions.name]; return; } // Leave the body unread, abort() would pool a dead socket
         this._file = require('fs').createWriteStream(trustedDownloads[downloadoptions.name].filename, { flags: 'wb' });
         this._filehash = require('SHA384Stream').create();
         this._filehash.on('hash', function (h) { if ((downloadoptions.hash != null) && (downloadoptions.hash.toLowerCase() != h.toString('hex').toLowerCase())) { downloadoptions.func(downloadoptions, false); delete trustedDownloads[downloadoptions.name]; return; } downloadoptions.func(downloadoptions, true); });
@@ -2305,10 +2422,30 @@ function serverFetchFile() {
     }
     agentFileHttpOptions.checkServerIdentity.servertlshash = data.servertlshash;
 
+    if (agentFileHttpAgent == null) {
+        // Older agents hand a kept-alive socket back twice when a reply arrives in one read, which writes two queued
+        // requests to that socket at once and the server rejects both. Only take the first hand back per event loop turn.
+        agentFileHttpAgent = http.Agent();
+        var keepSocketAlive = agentFileHttpAgent.keepSocketAlive;
+        agentFileHttpAgent.keepSocketAlive = function (socket) {
+            if (socket.xkeptAlive === true) return 0;
+            socket.xkeptAlive = true;
+            setImmediate(function () { delete socket.xkeptAlive; });
+            return keepSocketAlive.call(this, socket);
+        }
+    }
+    agentFileHttpOptions.agent = agentFileHttpAgent;
+
     if (agentFileHttpOptions == null) return;
     var agentFileHttpRequest = http.request(agentFileHttpOptions,
         function (response) {
             response.xparent = this;
+            if (response.statusCode != 200) {
+                // The agent discards the unread body, abort() here would pool a dead socket and hang the next download
+                sendConsoleText('Batch upload failed, because the server replied with HTTP ' + response.statusCode + ', file: ' + this.xpath);
+                response.end = function () { delete agentFileHttpRequests[this.xparent.xurlpath]; delete this.xparent; serverFetchFile(); }
+                return;
+            }
             try {
                 response.xfile = fs.createWriteStream(this.xpath, { flags: 'wbN' })
                 response.pipe(response.xfile);
@@ -2536,7 +2673,7 @@ function onTunnelUpgrade(response, s, head)
         // This is a UDP relay connection, get the UDP socket setup. // TODO: ***************
         s.data = onUdpRelayServerTunnelData;
         s.udprelay = require('dgram').createSocket({ type: 'udp4' });
-        s.udprelay.bind({ port: 0 });
+        s.udprelay.bind({ port: 0, address: '0.0.0.0' }); // Bind all interfaces, the agent's dgram defaults to 127.0.0.1 which can't reach udpaddr on the LAN
         s.udprelay.peerindex = this.index;
         s.udprelay.on('message', onUdpRelayTargetTunnelConnect);
         s.udprelay.udpport = this.udpport;
@@ -2833,7 +2970,12 @@ function terminal_consent_ask(ws) {
 function terminal_promise_connection_rejected(e)
 {
     // FAILED to connect terminal
-    this.ws.write(JSON.stringify({ ctrlChannel: '102938', type: 'console', msg: e.toString(), msgid: 2 }));
+    // msgid 2 makes the web UI display "Denied" whatever the text is, so send "Failed to start..." errors without a msgid,
+    // then the web UI displays the actual error text instead.
+    var msg = e.toString();
+    var ctrl = { ctrlChannel: '102938', type: 'console', msg: msg };
+    if (msg.indexOf('Failed to start') != 0) { ctrl.msgid = 2; }
+    this.ws.write(JSON.stringify(ctrl));
     this.ws.end();
 }
 
@@ -2911,30 +3053,155 @@ function terminal_promise_consent_rejected(e)
     } else { } // no websocket, maybe log some messages somewhere?
 }
 function promise_init(res, rej) { this._res = res; this._rej = rej; }
+// Returns a function that turns a stream's reads into text without splitting a UTF-8 character between two reads. The agent's
+// Buffer.toString() makes a read that starts with byte 0x80-0x82 or 0xFF a Symbol, which throws when appended to the output and
+// loses that read. The rest of an incomplete character is kept as a copy, since the agent reuses a read's buffer after 'data'.
+function runCommandsTextDecoder() {
+    var tail = null;
+    return function (c) {
+        if (tail != null) { c = Buffer.concat([tail, c]); tail = null; }
+        var end = c.length, i = end - 1, start = 0;
+        while ((i >= 0) && (i > end - 4) && ((c[i] & 0xC0) == 0x80)) { i--; }
+        if ((i >= 0) && (i > end - 4) && (c[i] >= 0xC0) && ((end - i) < ((c[i] >= 0xF0) ? 4 : ((c[i] >= 0xE0) ? 3 : 2)))) { tail = Buffer.concat([c.slice(i, end)]); end = i; }
+        while ((start < end) && (((c[start] >= 0x80) && (c[start] <= 0x82)) || (c[start] == 0xFF))) { start++; } // Not UTF-8, such as an OEM code page
+        var text = (start < end) ? c.slice(start, end).toString() : null;
+        return ((start > 0) ? '\ufffd' : '') + ((text != null) ? text : '');
+    };
+}
+// Returns the Windows session to run user commands in (console user first, then any active user), or null if nobody is logged in.
+function getRunCommandsWindowsSession() {
+    try { return require('win-userdispatch').findSession({}); } catch (ex) { sendConsoleText("Run commands: no user session found, " + ex); return null; }
+}
+
+// Module sent to the child agent that runs under the user's account. It launches the shell, feeds it the commands and returns its output streams.
+var runCommandsUserModule = "var cp = require('child_process');\n\
+function run(type, cmds) {\n\
+    var child;\n\
+    if (type == 2) { child = cp.execFile(process.env['windir'] + '\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe', ['powershell', '-noprofile', '-nologo', '-command', '-']); }\n\
+    else { child = cp.execFile(process.env['windir'] + '\\\\system32\\\\cmd.exe', ['cmd']); }\n\
+    child.stderr.on('data', function (c) { try { global.ipcClient.write(c); } catch (ex) { } });\n\
+    child.on('exit', function () { var exitTimer = setTimeout(function () { process.exit(); }, 1000); });\n\
+    child.stdin.write(cmds + '\\r\\nexit\\r\\n');\n\
+    return { out: child.stdout, in: child.stdin, child: child };\n\
+}\n\
+module.exports = { run: run };";
+
+// Wrapper module for the user terminal child agent. The child has no visible console, so anything the terminal module logs
+// with console.log() (for example 'Error calling SetWinEventHook' or 'Error Spawning CMD') or throws while starting is lost and
+// the remote terminal just stays blank. This sends those messages to the remote terminal instead.
+var userTerminalWrapperModule = "function report(msg) { try { global.ipcClient.write('\\r\\n[User terminal] ' + msg + '\\r\\n'); } catch (ex) { } }\n\
+var origLog = console.log;\n\
+console.log = function () { var a = []; for (var i = 0; i < arguments.length; ++i) { a.push(String(arguments[i])); } report(a.join(' ')); try { origLog.apply(console, arguments); } catch (ex) { } };\n\
+var exitTimer = null;\n\
+function start(mod, method, cols, rows) {\n\
+    try { return require(mod)[method](cols, rows); }\n\
+    catch (ex) { report('Failed to start: ' + ex); exitTimer = setTimeout(function () { process.exit(); }, 3000); throw ex; }\n\
+}\n\
+module.exports = { start: start };";
+
+// Run commands on Windows as the user logged into the given session. win-userdispatch starts a child agent with the user's
+// own token and no window, the child runs the shell and streams the output back to us.
+function runCommandsAsWindowsUser(data, session) {
+    var replydata = '', done = false, timer = null, dispatcher = null, outputText = runCommandsTextDecoder();
+    var finish = function (err) {
+        if (done) return;
+        done = true;
+        if (timer != null) { clearTimeout(timer); timer = null; }
+        if (err) { replydata += err; if (!data.reply) { sendConsoleText(err); } }
+        if (data.reply) {
+            mesh.SendCommand({ action: 'msg', type: 'runcommands', result: replydata, sessionid: data.sessionid, responseid: data.responseid });
+        } else {
+            sendConsoleText("Run commands completed.");
+        }
+        try { if ((dispatcher != null) && (dispatcher._runSocket != null)) { dispatcher._runSocket.end(); } } catch (ex) { }
+        try { if (dispatcher != null) { dispatcher.close(); } } catch (ex) { }
+        delete mesh.cmdchild;
+    };
+    mesh.cmdchild = {};
+    try {
+        // On Windows versions without ConPTY (Windows 7/8), the child must start with no console at all, having the system create
+        // its console at startup fails there (STATUS_DLL_INIT_FAILED). The shell the child starts gets its own windowless console.
+        var noConsole = false;
+        try { noConsole = !require('win-virtual-terminal').supported; } catch (ex) { }
+        dispatcher = require('win-userdispatch').dispatch({ sessionId: session.SessionId, noConsole: noConsole, modules: [{ name: 'meshcore-runcommands', script: runCommandsUserModule }], launch: { module: 'meshcore-runcommands', method: 'run', args: [data.type, data.cmds], split: true } });
+    } catch (ex) { finish("Unable to run commands as user: " + ex); return; }
+    mesh.cmdchild = dispatcher;
+    sendConsoleText("Run commands: running as " + dispatcher.user + (dispatcher.viaTaskScheduler ? " (using the Task Scheduler, the agent is not running as LocalSystem)." : (" (pid " + dispatcher.pid + ").")));
+    timer = setTimeout(function () { timer = null; var st = 'unknown'; try { st = dispatcher.status(); } catch (ex) { } finish("Unable to start commands as user " + dispatcher.user + " (timeout, " + st + ")."); }, 60000);
+    dispatcher.on('connection', function (s) {
+        if (timer != null) { clearTimeout(timer); timer = null; }
+        dispatcher._runSocket = s;
+        s.on('data', function (c) { var t = outputText(c); replydata += t; if (!data.reply) { sendConsoleText(t); } });
+        s.on('end', function () { finish(); });
+        s.on('close', function () { finish(); });
+        s.on('error', function () { finish(); });
+    });
+}
+
+function terminal_userpromise_rejected(e)
+{
+    // Unable to list the logged in users
+    var that = this.that;
+    this.that = null;
+    if ((that != null) && (that.httprequest != null) && (that.httprequest.connectionPromise != null)) { that.httprequest.connectionPromise._rej('Failed to start user terminal session, unable to get the logged in users: ' + e); }
+}
+
 function terminal_userpromise_resolved(u)
 {
 
     var that = this.that;
+    if ((u.Active == null) || (u.Active.length == 0))
+    {
+        // Nobody is logged in, so there is no user to start the shell as. Fail right away instead of leaving the terminal waiting.
+        this.that = null;
+        that.httprequest.connectionPromise._rej('Failed to start user terminal session, no user is logged in.');
+        return;
+    }
     if (u.Active.length > 0)
     {
         var tmp;
         var username = '"' + u.Active[0].Domain + '\\' + u.Active[0].Username + '"';
 
 
-        if (require('win-virtual-terminal').supported)
+        // win-userdispatch starts the terminal process with the user's own token and without a console window (no Task Scheduler)
+        try
         {
-            // ConPTY PseudoTerminal
-            tmp = require('win-dispatcher').dispatch({ user: username, modules: [{ name: 'win-virtual-terminal', script: getJSModule('win-virtual-terminal') }], launch: { module: 'win-virtual-terminal', method: (that.httprequest.protocol == 9 ? 'StartPowerShell' : 'Start'), args: [this.cols, this.rows] } });
+            if (require('win-virtual-terminal').supported)
+            {
+                // ConPTY PseudoTerminal
+                tmp = require('win-userdispatch').dispatch({ user: username, modules: [{ name: 'win-virtual-terminal', script: getJSModule('win-virtual-terminal') }], launch: { module: 'win-virtual-terminal', method: (that.httprequest.protocol == 9 ? 'StartPowerShell' : 'Start'), args: [this.cols, this.rows] } });
+            }
+            else
+            {
+                // Legacy Terminal (Windows 7/8), it needs a real console window, win-terminal hides it once started
+                // It is started through a small wrapper that sends any startup error to the remote terminal instead of the hidden console.
+                tmp = require('win-userdispatch').dispatch({ user: username, console: true, modules: [{ name: 'win-terminal', script: getJSModule('win-terminal') }, { name: 'meshcore-termwrap', script: userTerminalWrapperModule }], launch: { module: 'meshcore-termwrap', method: 'start', args: ['win-terminal', (that.httprequest.protocol == 9 ? 'StartPowerShell' : 'Start'), this.cols, this.rows] } });
+            }
         }
-        else
+        catch (ex)
         {
-            // Legacy Terminal
-            tmp = require('win-dispatcher').dispatch({ user: username, modules: [{ name: 'win-terminal', script: getJSModule('win-terminal') }], launch: { module: 'win-terminal', method: (that.httprequest.protocol == 9 ? 'StartPowerShell' : 'Start'), args: [this.cols, this.rows] } });
+            that.httprequest.connectionPromise._rej('Failed to start user terminal session, ' + ex.toString());
+            this.that = null;
+            return;
         }
         that.httprequest._dispatcher = tmp;
         that.httprequest._dispatcher.connectionPromise = that.httprequest.connectionPromise;
         that.httprequest._dispatcher.on('connection', terminal_user_onconnection);
         that.httprequest._dispatcher.on('~', terminal_onfinalized);
+
+        // If the user's terminal process never connects back, report an error instead of leaving a blank terminal
+        tmp._startTimer = setTimeout(function (d, p) {
+            d._startTimer = null;
+            if (!p.completed) {
+                var st = 'unknown';
+                try { st = d.status(); } catch (ex) { }
+                var msg = 'Failed to start user terminal session, the terminal process for ' + d.user + ' did not connect back: ' + st + '.';
+                try { sendConsoleText(msg); } catch (ex) { } // The web UI only shows "Denied" for this error, so also log it to the agent console
+                try { d.close(); } catch (ex) { }
+                p._rej(msg);
+            }
+        }, 30000, tmp, that.httprequest.connectionPromise);
+        tmp.once('connection', function () { if (this._startTimer != null) { clearTimeout(this._startTimer); this._startTimer = null; } });
     }
     this.that = null;
     that = null;
@@ -2984,7 +3251,7 @@ function terminal_promise_consent_resolved()
                 userPromise.that = this;
                 userPromise.cols = cols;
                 userPromise.rows = rows;
-                userPromise.then(terminal_userpromise_resolved);
+                userPromise.then(terminal_userpromise_resolved, terminal_userpromise_rejected);
             }
         } catch (ex)
         {
@@ -3294,7 +3561,7 @@ function kvm_consentpromise_resolved(always)
             if (this.ws.httprequest.soptions.notifyTitle != null) { notifyTitle = this.ws.httprequest.soptions.notifyTitle; }
             if (this.ws.httprequest.soptions.notifyMsgDesktop != null) { notifyMessage = this.ws.httprequest.soptions.notifyMsgDesktop.replace(/\{0\}/g, this.ws.httprequest.realname).replace(/\{1\}/g, this.ws.httprequest.username); }
         }
-        try { require('toaster').Toast(notifyTitle, notifyMessage, tsid); } catch (ex) { }
+        try { require('toaster').Toast(notifyTitle, notifyMessage, this.ws.tsid); } catch (ex) { }
     }
     if (this.ws.httprequest.consent && (this.ws.httprequest.consent & 0x40))
     {
@@ -3581,6 +3848,16 @@ function onTunnelData(data)
                 //
                 // Basic file transfer
                 //
+
+                // Check user access rights for files
+                if (((this.httprequest.rights & MESHRIGHT_REMOTECONTROL) == 0) || ((this.httprequest.rights != 0xFFFFFFFF) && ((this.httprequest.rights & MESHRIGHT_NOFILES) != 0))) {
+                    // Disengage this tunnel, user does not have the rights to do this!!
+                    this.httprequest.protocol = 999999;
+                    this.httprequest.s.end();
+                    sendConsoleText("Error: No files control rights.");
+                    return;
+                }
+
                 var stats = null;
                 if ((process.platform != 'win32') && (this.httprequest.xoptions.file.startsWith('/') == false)) { this.httprequest.xoptions.file = '/' + this.httprequest.xoptions.file; }
                 try { stats = require('fs').statSync(this.httprequest.xoptions.file) } catch (ex) { }
@@ -4518,7 +4795,11 @@ function onTunnelControlData(data, ws) {
         case 'termsize': {
             // Indicates a change in terminal size
             if (process.platform == 'win32') {
-                if (ws.httprequest._dispatcher == null) return;
+                if (ws.httprequest._dispatcher == null) {
+                    // Legacy terminal running inside the agent itself (admin terminal on Windows without ConPTY)
+                    if ((ws.httprequest._term != null) && (typeof ws.httprequest._term.resizeTerminal == 'function')) { ws.httprequest._term.resizeTerminal(obj.cols, obj.rows); }
+                    return;
+                }
                 //sendConsoleText('Win32-TermSize: ' + obj.cols + 'x' + obj.rows);
                 if (ws.httprequest._dispatcher.invoke) { ws.httprequest._dispatcher.invoke('resizeTerminal', [obj.cols, obj.rows]); }
             } else {
@@ -6236,38 +6517,7 @@ function processConsoleCommand(cmd, args, rights, sessionid) {
             }
             case 'netinfo': { // Show network interface information
                 var interfaces = require('os').networkInterfaces();
-                if (process.platform == 'win32') {
-                    try {
-                        var ret = require('win-wmi-fixed').query('ROOT\\CIMV2', 'SELECT InterfaceIndex,NetConnectionID,Speed FROM Win32_NetworkAdapter', ['InterfaceIndex','NetConnectionID','Speed']);
-                        if (ret[0]) {
-                            var speedMap = {};
-                            for (var i = 0; i < ret.length; i++) speedMap[ret[i].InterfaceIndex] = ret[i].Speed;
-                            var adapterNames = Object.keys(interfaces);
-                            for (var j = 0; j < adapterNames.length; j++) {
-                                var theinterfaces = interfaces[adapterNames[j]];
-                                for (var k = 0; k < theinterfaces.length; k++) {
-                                    var iface = theinterfaces[k], speed = speedMap[iface.index] || 0;
-                                    iface.speed = parseInt(speed); // bits per seconds
-                                }
-                            }
-                        }
-                    } catch(ex) { }
-                } else if (process.platform == 'linux') {
-                    var adapterNames = Object.keys(interfaces);
-                    for (var i = 0; i < adapterNames.length; i++) {
-                        var ifaceName = adapterNames[i];
-                        try {
-                            var speedStr = require('fs').readFileSync('/sys/class/net/' + ifaceName + '/speed').toString();
-                            if ((speedStr.trim() != "") && (speedStr.trim() != "-1")) {
-                                var theinterfaces = interfaces[ifaceName];
-                                for (var k = 0; k < theinterfaces.length; k++) {
-                                    var iface = theinterfaces[k];
-                                    iface.speed = parseInt(speedStr) * 1000000; // bits per seconds
-                                }
-                            }
-                        } catch(ex) { }
-                    }
-                }
+                addLinkSpeeds(interfaces);
                 response = objToString(interfaces, 0, ' ', true);
                 break;
             }
@@ -6343,8 +6593,8 @@ function processConsoleCommand(cmd, args, rights, sessionid) {
             }
             case 'diagnostic':
                 {
-                    if (!mesh.DAIPC.listening) {
-                        response = 'Unable to bind to Diagnostic IPC, most likely because the path (' + process.cwd() + ') is not on a local file system';
+                    if (mesh.DAIPC._listenOk !== true) {
+                        response = 'Unable to bind to Diagnostic IPC (' + mesh.DAIPC.IPCPATH + ')' + (mesh.DAIPC._listenError ? (': ' + mesh.DAIPC._listenError) : '') + ((process.platform == 'win32') ? '' : ', most likely because the path (' + process.cwd() + ') is not on a local file system');
                         break;
                     }
                     var diag = diagnosticAgent_installCheck();
@@ -6353,8 +6603,16 @@ function processConsoleCommand(cmd, args, rights, sessionid) {
                             diagnosticAgent_uninstall();
                             response = 'Diagnostic Agent uninstalled';
                         }
+                        else if (args['_'].length == 1 && args['_'][0] == 'start') {
+                            // Run the Diagnostic Agent now, instead of waiting for the scheduled task. It stops by itself when done.
+                            if (diag.isRunning()) {
+                                response = 'Diagnostic Agent is already running';
+                            } else {
+                                try { diag.start(); response = 'Diagnostic Agent started, results will show in the device events'; } catch (ex) { response = 'Unable to start Diagnostic Agent: ' + ex; }
+                            }
+                        }
                         else {
-                            response = 'Diagnostic Agent installed at: ' + diag.appLocation();
+                            response = 'Diagnostic Agent installed at: ' + diag.appLocation() + (diag.isRunning() ? ' [RUNNING]' : ' [STOPPED]') + '. Usage: diagnostic start|uninstall';
                         }
                     }
                     else {
@@ -7200,6 +7458,26 @@ function agentUpdate_Start(updateurl, updateoptions) {
                 agentUpdate_Start._selfupdate = null;
             });
             agentUpdate_Start._selfupdate.on('response', function (img) {
+                if (img.statusCode != 200) {
+                    // Saving an error page fails the hash check, or replaces the agent when there is no hash to check
+                    // The agent discards the unread body, abort() here would pool a dead socket and hang the next download
+                    agentUpdate_Start._selfupdate = null;
+                    sendConsoleText('Self Update failed, because the server replied with HTTP ' + img.statusCode + ', URL: ' + (updateurl != null ? updateurl : options.path), sessionid);
+                    sendAgentMessage('Self Update failed, because the server replied with HTTP ' + img.statusCode + ', URL: ' + (updateurl != null ? updateurl : options.path), 3);
+
+                    // Only a server error or rate limiting can clear up by itself
+                    if ((img.statusCode < 500) && (img.statusCode != 429)) { return; }
+                    if (++agentUpdate_Start._retryCount < 4) {
+                        sendConsoleText('Self Update will try again in 60 seconds...', sessionid);
+                        agentUpdate_Start._timeout = setTimeout(agentUpdate_Start, 60000, updateurl, updateoptions);
+                    }
+                    else {
+                        agentUpdate_Start._retryCount = 0;
+                        sendConsoleText('Self Update giving up, too many failures...', sessionid);
+                        sendAgentMessage('Self Update giving up, too many failures...', 3);
+                    }
+                    return;
+                }
                 this._file = require('fs').createWriteStream(agentfilename + (process.platform == 'win32' ? '.update.exe' : '.update'), { flags: 'wb' });
                 this._filehash = require('SHA384Stream').create();
                 this._filehash.on('hash', function (h) {
@@ -7219,6 +7497,7 @@ function agentUpdate_Start(updateurl, updateoptions) {
                                 agentUpdate_Start._timeout = setTimeout(agentUpdate_Start, 60000, updateurl, updateoptions);
                             }
                             else {
+                                agentUpdate_Start._retryCount = 0;
                                 sendConsoleText('Self Update giving up, too many failures...', sessionid);
                                 sendAgentMessage('Self Update giving up, too many failures...', 3);
                             }
@@ -7328,214 +7607,113 @@ function handleServerConnection(state) {
     broadcastToRegisteredApps({ cmd: 'serverstate', value: meshServerConnectionState, url: require('MeshAgent').ConnectedServer });
 }
 
-function getProbableMainLanIp() {
-    if (process.platform != 'win32') return null;
+// Excludes "this network" (0/8), loopback and link-local, which are never a usable LAN address
+var lanIpv4 = /^(?!0\.|127\.|169\.254\.)(\d{1,3}\.){3}\d{1,3}$/;
+// Excludes loopback, link-local and v4-mapped addresses
+var lanIpv6 = /^(?!::1$|fe[89ab][0-9a-f]:|::ffff:)[0-9a-f:]+$/i;
 
-    function str(v) {
-        if (v == null) return '';
-        try { return String(v); } catch (ex) { return ''; }
+// Windows iphlpapi.dll proxy, created once and shared
+var winIphlpapi = null;
+function getWinIphlpapi() {
+    if (winIphlpapi == null) {
+        var proxy = require('_GenericMarshal').CreateNativeProxy('Iphlpapi.dll');
+        proxy.CreateMethod('GetBestInterfaceEx');
+        proxy.CreateMethod('GetIfEntry2');
+        winIphlpapi = proxy;
     }
+    return winIphlpapi;
+}
 
-    function intVal(v, d) {
-        var x;
-        try { x = parseInt(str(v)); } catch (ex) { x = NaN; }
-        if (isNaN(x)) return d;
-        return x;
+// Asks Windows which interface it routes a public address through, so its own route and interface metrics decide between several gateways.
+// Nothing is sent, the lookup only consults the routing table
+// Returns -1 when this family has no route at all.
+function getWinDefaultRouteIfIndex(family) {
+    var GM = require('_GenericMarshal');
+    var sa = GM.CreateVariable(28), idx = GM.CreateVariable(4), buf = sa.toBuffer();
+    buf.fill(0);
+    if (family == 'IPv4') {
+        buf.writeUInt16LE(2, 0);                                            // sin_family = AF_INET
+        buf.writeUInt32BE(0xCB007101, 4);                                   // sin_addr = 203.0.113.1 (TEST-NET-3)
+    } else {
+        buf.writeUInt16LE(23, 0);                                           // sin6_family = AF_INET6
+        buf.writeUInt32BE(0x20010DB8, 8);                                   // sin6_addr = 2001:db8::1, the other three words stay zero except the last
+        buf.writeUInt32BE(1, 20);
     }
+    if (getWinIphlpapi().GetBestInterfaceEx(sa, idx).Val != 0) return -1;
+    return idx.toBuffer().readUInt32LE(0);
+}
 
-    function isIPv4(ip) {
-        var p, i, n;
-
-        ip = str(ip);
-        if (ip == '') return false;
-        if (ip == '0.0.0.0') return false;
-        if (ip.indexOf(':') >= 0) return false;
-        if (ip.indexOf('169.254.') == 0) return false;
-        if (ip.indexOf('127.') == 0) return false;
-
-        p = ip.split('.');
-        if (p.length != 4) return false;
-
-        for (i = 0; i < 4; i++) {
-            if (p[i] == '') return false;
-            n = parseInt(p[i]);
-            if (isNaN(n)) return false;
-            if ((n < 0) || (n > 255)) return false;
-        }
-
-        return true;
+// First usable IPv4 and IPv6 address of one interface, whether it is up and holds a default route, and its rank for the tie-break
+function interfaceSummary(addrs) {
+    var s = { ip4: null, ip6: null, up: true, gw: false, rank: 2, index: -1 }, rank = { ethernet: 0, wireless: 1 };
+    for (var i = 0; addrs && (i < addrs.length); i++) {
+        var a = addrs[i], addr = String(a.address).split('%')[0];
+        if ((a.status != null) && (a.status != 'up')) s.up = false;
+        if (a.gateway) s.gw = true;
+        if (rank[a.type] != null) s.rank = rank[a.type];
+        if (typeof a.index == 'number') s.index = a.index;
+        if ((s.ip4 == null) && (a.family == 'IPv4') && lanIpv4.test(addr)) s.ip4 = addr;
+        if ((s.ip6 == null) && (a.family == 'IPv6') && lanIpv6.test(addr)) s.ip6 = addr;
     }
+    return s;
+}
 
-    function hasAnyValue(v) {
-        var i;
-
-        if (v == null) return false;
-
-        if (typeof v == 'string') {
-            return (v != '');
-        }
-
-        if (typeof v == 'number') {
-            return true;
-        }
-
-        // Duktape/WMI may expose arrays or array-like objects.
+// Picks the interface that holds the default route and returns its IPv4 and IPv6 address
+// On Windows GetBestInterfaceEx() answers per family. Elsewhere the gateway flag from networkInterfaces() marks the interface,
+// and wired beats wireless beats anything else because those platforms expose no route metric to break a tie between two gateways.
+function getDefaultRouteAddresses(netif2) {
+    var name, s, r = { ip4: null, ip6: null };
+    if (process.platform == 'win32') {
         try {
-            if (v.length != null) {
-                for (i = 0; i < v.length; i++) {
-                    if (str(v[i]) != '') return true;
+            var i4 = getWinDefaultRouteIfIndex('IPv4'), i6 = getWinDefaultRouteIfIndex('IPv6');
+            for (name in netif2) {
+                s = interfaceSummary(netif2[name]);
+                if (s.up && (s.index == i4)) r.ip4 = s.ip4;
+                if (s.up && (s.index == i6)) r.ip6 = s.ip6;
+            }
+        } catch (ex) { } // a marshal failure only loses the route address, the caller still sends the interface list
+    } else {
+        // linux, bsd, macos
+        var best = null;
+        for (name in netif2) {
+            s = interfaceSummary(netif2[name]);
+            if (s.up && s.gw && ((s.ip4 != null) || (s.ip6 != null)) && ((best == null) || (s.rank < best.rank))) best = s;
+        }
+        if (best != null) { r.ip4 = best.ip4; r.ip6 = best.ip6; }
+    }
+    return ((r.ip4 != null) || (r.ip6 != null)) ? r : null;
+}
+
+// Adds the link speed in bits per second to every interface entry, from iphlpapi on Windows and /sys/class/net on Linux
+// MIB_IF_ROW2 is 1352 bytes with InterfaceIndex at offset 8, OperStatus at 1156 and TransmitLinkSpeed at 1192
+// A down adapter keeps reporting its last speed and an unknown one reports NET_IF_LINK_SPEED_UNKNOWN (all ones), so both are left out.
+function addLinkSpeeds(netif2) {
+    var name, i;
+    if (process.platform == 'win32') {
+        try {
+            var row = require('_GenericMarshal').CreateVariable(1352), buf = row.toBuffer(), speeds = {};
+            for (name in netif2) {
+                for (i = 0; netif2[name] && (i < netif2[name].length); i++) {
+                    var iface = netif2[name][i], idx = iface.index;
+                    if (typeof idx != 'number') continue;
+                    if (speeds[idx] == null) {
+                        buf.fill(0); buf.writeUInt32LE(idx, 8);
+                        var ok = (getWinIphlpapi().GetIfEntry2(row).Val == 0) && (buf.readUInt32LE(1156) == 1) && (buf.readUInt32LE(1196) != 0xFFFFFFFF);
+                        speeds[idx] = ok ? (buf.readUInt32LE(1192) + buf.readUInt32LE(1196) * 4294967296) : 0;
+                    }
+                    if (speeds[idx]) iface.speed = speeds[idx];
                 }
-                return false;
             }
         } catch (ex) { }
-
-        return (str(v) != '');
-    }
-
-    function firstIPv4(v) {
-        var i, s;
-
-        if (v == null) return null;
-
-        if (typeof v == 'string') {
-            return isIPv4(v) ? v : null;
+    } else if (process.platform == 'linux') {
+        for (name in netif2) {
+            try {
+                // Mbit/s, "-1" when the driver doesn't know, and the read itself fails when the link is down
+                var mbit = parseInt(require('fs').readFileSync('/sys/class/net/' + name + '/speed').toString(), 10);
+                if (!(mbit > 0)) continue;
+                for (i = 0; i < netif2[name].length; i++) { netif2[name][i].speed = mbit * 1000000; }
+            } catch (ex) { }
         }
-
-        try {
-            if (v.length != null) {
-                for (i = 0; i < v.length; i++) {
-                    s = str(v[i]);
-                    if (isIPv4(s)) return s;
-                }
-            }
-        } catch (ex) { }
-
-        s = str(v);
-        if (isIPv4(s)) return s;
-
-        return null;
-    }
-
-    function isUpAdapter(a) {
-        var op, media;
-
-        if (a == null) return true;
-
-        // InterfaceOperationalStatus commonly has 1 = Up.
-        // But do not hard-fail unknown values; WMI support varies.
-        op = intVal(a.InterfaceOperationalStatus, -1);
-        if ((op != -1) && (op != 1)) return false;
-
-        // MediaConnectState commonly has 1 = Connected.
-        media = intVal(a.MediaConnectState, -1);
-        if ((media != -1) && (media != 1)) return false;
-
-        return true;
-    }
-
-    function adapterPriority(a) {
-        var pm, medium, link, hardware, connector;
-
-        if (a == null) return 20;
-
-        pm = intVal(a.NdisPhysicalMedium, -1);
-        medium = intVal(a.NdisMedium, -1);
-        link = intVal(a.LinkTechnology, -1);
-
-        hardware = (str(a.HardwareInterface).toLowerCase() == 'true');
-        connector = (str(a.ConnectorPresent).toLowerCase() == 'true');
-
-        /*
-            MSFT_NetAdapter is documented in ROOT\StandardCimv2.
-            Useful physical media values include:
-              14 = 802.3 / Ethernet
-               1 = Wireless LAN
-               9 = Native 802.11
-
-            These numeric values avoid matching adapter names such as
-            "Wi-Fi", "WLAN", or "Wireless".
-        */
-
-        if (pm == 14) return 0;                         // wired Ethernet
-        if ((medium == 0) && connector) return 1;       // 802.3-style fallback
-        if ((link == 2) && hardware) return 2;          // Ethernet-ish fallback
-
-        if ((pm == 1) || (pm == 9)) return 10;          // Wi-Fi / WLAN
-        if (link == 11) return 11;                      // wireless fallback
-
-        return 20;                                      // VPN, virtual, tunnel, unknown
-    }
-
-    try {
-        var wmi = require('win-wmi-fixed');
-        var configs;
-        var adapters;
-        var adapterByIndex = {};
-        var candidates = [];
-        var i, cfg, a, ip, gw, idx, metric;
-
-        configs = wmi.query(
-            'ROOT\\CIMV2',
-            'SELECT InterfaceIndex,IPAddress,DefaultIPGateway,IPConnectionMetric FROM Win32_NetworkAdapterConfiguration WHERE IPEnabled = True',
-            ['InterfaceIndex', 'IPAddress', 'DefaultIPGateway', 'IPConnectionMetric']
-        );
-
-        if ((configs == null) || (configs.length == null) || (configs.length == 0)) {
-            return null;
-        }
-
-        try {
-            adapters = wmi.query(
-                'ROOT\\StandardCimv2',
-                'SELECT InterfaceIndex,NdisPhysicalMedium,NdisMedium,LinkTechnology,HardwareInterface,ConnectorPresent,InterfaceOperationalStatus,MediaConnectState FROM MSFT_NetAdapter',
-                ['InterfaceIndex', 'NdisPhysicalMedium', 'NdisMedium', 'LinkTechnology', 'HardwareInterface', 'ConnectorPresent', 'InterfaceOperationalStatus', 'MediaConnectState']
-            );
-
-            if ((adapters != null) && (adapters.length != null)) {
-                for (i = 0; i < adapters.length; i++) {
-                    idx = intVal(adapters[i].InterfaceIndex, -1);
-                    if (idx >= 0) adapterByIndex['i' + idx] = adapters[i];
-                }
-            }
-        } catch (ex2) {
-            adapters = null;
-        }
-
-        for (i = 0; i < configs.length; i++) {
-            cfg = configs[i];
-
-            gw = cfg.DefaultIPGateway;
-            if (!hasAnyValue(gw)) continue;
-
-            ip = firstIPv4(cfg.IPAddress);
-            if (ip == null) continue;
-
-            idx = intVal(cfg.InterfaceIndex, -1);
-            a = adapterByIndex['i' + idx];
-
-            if (!isUpAdapter(a)) continue;
-
-            metric = intVal(cfg.IPConnectionMetric, 999999);
-
-            candidates[candidates.length] = {
-                ip: ip,
-                idx: idx,
-                pri: adapterPriority(a),
-                metric: metric
-            };
-        }
-
-        if (candidates.length == 0) return null;
-
-        candidates.sort(function (x, y) {
-            if (x.pri != y.pri) return x.pri - y.pri;
-            if (x.metric != y.metric) return x.metric - y.metric;
-            return x.idx - y.idx;
-        });
-
-        return candidates[0].ip;
-    } catch (ex) {
-        return null;
     }
 }
 
@@ -7548,45 +7726,12 @@ function sendNetworkUpdate(force) {
     try {
         // Update the network interfaces information data
         var netInfo = { netif2: require('os').networkInterfaces() };
-        if (process.platform == 'win32') {
-            try {
-                var ret = require('win-wmi-fixed').query('ROOT\\CIMV2', 'SELECT InterfaceIndex,NetConnectionID,Speed FROM Win32_NetworkAdapter', ['InterfaceIndex','NetConnectionID','Speed']);
-                if (ret[0]) {
-                    var speedMap = {};
-                    for (var i = 0; i < ret.length; i++) speedMap[ret[i].InterfaceIndex] = ret[i].Speed;
-                    var adapterNames = Object.keys(netInfo.netif2);
-                    for (var j = 0; j < adapterNames.length; j++) {
-                        var interfaces = netInfo.netif2[adapterNames[j]];
-                        for (var k = 0; k < interfaces.length; k++) {
-                            var iface = interfaces[k], speed = speedMap[iface.index] || 0;
-                            iface.speed = parseInt(speed); // bits per seconds
-                        }
-                    }
-                }
-            } catch(ex) { }
-            
-			try {
-                var probableMainLanIp = getProbableMainLanIp();
-                if (probableMainLanIp != null) {
-                    netInfo.probable_main_lan_ip = probableMainLanIp;
-                }
-            } catch (ex) { }
-        } else if (process.platform == 'linux') {
-            var adapterNames = Object.keys(netInfo.netif2);
-            for (var i = 0; i < adapterNames.length; i++) {
-                var ifaceName = adapterNames[i];
-                try {
-                    var speedStr = require('fs').readFileSync('/sys/class/net/' + ifaceName + '/speed').toString();
-                    if ((speedStr.trim() != "") && (speedStr.trim() != "-1")) {
-                        var theinterfaces = netInfo.netif2[ifaceName];
-                        for (var k = 0; k < theinterfaces.length; k++) {
-                            var iface = theinterfaces[k];
-                            iface.speed = parseInt(speedStr) * 1000000; // bits per seconds
-                        }
-                    }
-                } catch(ex) { }
-            }
+        var lan = getDefaultRouteAddresses(netInfo.netif2);
+        if (lan != null) {
+            if (lan.ip4 != null) netInfo.defaultRouteIp = lan.ip4;
+            if (lan.ip6 != null) netInfo.defaultRouteIp6 = lan.ip6;
         }
+        addLinkSpeeds(netInfo.netif2);
         if (netInfo.netif2) {
             netInfo.action = 'netinfo';
             var netInfoStr = JSON.stringify(netInfo);
