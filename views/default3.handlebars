@@ -23341,7 +23341,12 @@
             else if (xxcurrentView == 10) { mainUpdate(256); }
             else if (xxcurrentView == 1) { mainUpdate(4); }
         }
-        function messagebox(t, m) { setSessionActivity(); QH('id_dialogMessage', m); setDialogMode(1, t, 1); }
+        function messagebox(t, m) {
+            setSessionActivity();
+            var show = function () { setModalContent('xxAddAgent', t, m); showModal('xxAddAgentModal', 'idx_dlgOkButton'); };
+            // Bootstrap ignores show() mid-transition, and a dialog still fading in or out would get this text
+            if ((xxModal != null) && (xxModalHidePending || xxModal._isTransitioning)) { xxModalPendingOpen = show; } else { show(); }
+        }
         function statusbox(t, m) { setSessionActivity(); QH('id_dialogMessage', m); setDialogMode(1, t); }
 
         var backStack = [];
