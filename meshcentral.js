@@ -2007,7 +2007,6 @@ function CreateMeshCentralServer(config, args) {
         // Never block server startup on default agent downloads. An offline or slow-network server must come up
         // promptly and run from cached, bundled or manually uploaded builds; downloads finish in the background.
         const agentDefaultsReady = obj.agentDefaults.prepare();
-        agentDefaultsReady.then(function () { for (const error of obj.agentDefaults.status().errors) { addServerWarning(error); } }, function () { });
         try { await Promise.race([agentDefaultsReady, new Promise(function (r) { setTimeout(r, 6000); })]); } catch (ex) { }
         if (obj.agentDefaults.status().busy) { console.log('Default agent downloads are still running. Starting without them; they load when they finish.'); }
         obj.agentDefaults.start();
@@ -3711,6 +3710,15 @@ function CreateMeshCentralServer(config, args) {
         return null;
     }
 
+    // Each default agent download pass replaces the warnings of the one before, so files that arrive in the
+    // background take their warning down without a restart. Only the startup pass prints them.
+    var agentDefaultsWarnings = null;
+    obj.setAgentDefaultsWarnings = function (errors) {
+        const print = (agentDefaultsWarnings == null);
+        if (agentDefaultsWarnings != null) { for (const warning of agentDefaultsWarnings) { const i = serverWarnings.indexOf(warning); if (i >= 0) { serverWarnings.splice(i, 1); } } }
+        agentDefaultsWarnings = errors.map(function (error) { return addServerWarning(error, null, null, print); });
+    }
+
     // Late default agent downloads: swap the new paths in, run the signing pass and rebuild the default
     // domain's table, as startup does, so no restart is needed. One pass runs at a time; a request made
     // during a pass queues one more. reloadMeshAgents waits out the signing so it never builds a table
@@ -4454,7 +4462,7 @@ process.on('SIGINT', function () { if (meshserver != null) { meshserver.Stop(); 
 // Add a server warning, warnings will be shown to the administrator on the web application
 // TODO: migrate to obj.addServerWarning?
 const serverWarnings = [];
-function addServerWarning(msg, id, args, print) { serverWarnings.push({ msg: msg, id: id, args: args }); if (print !== false) { console.log("WARNING: " + msg); } }
+function addServerWarning(msg, id, args, print) { const warning = { msg: msg, id: id, args: args }; serverWarnings.push(warning); if (print !== false) { console.log("WARNING: " + msg); } return warning; }
 
 /*
 var ServerWarnings = {
