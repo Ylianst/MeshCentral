@@ -119,6 +119,7 @@
     <Compile Include="meshscanner.js" />
     <Compile Include="certoperations.js" />
     <Compile Include="common.js" />
+    <Compile Include="configeditor.js" />
     <Compile Include="db.js" />
     <Compile Include="interceptor.js" />
     <Compile Include="meshcentral.js" />
