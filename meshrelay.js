@@ -330,9 +330,9 @@ function CreateMeshRelayEx(parent, ws, req, domain, user, cookie) {
         try { if (obj.peer != null) { obj.peer.ws.send('{"ctrlChannel":"102938","type":"pong"}'); } } catch (ex) { }
     }
 
-    const iosDesktopHoldSeconds = parent.parent.config.settings.iosdesktopholdseconds;
-    const iosDesktopHoldMs = Number.isInteger(iosDesktopHoldSeconds) && iosDesktopHoldSeconds >= 15 && iosDesktopHoldSeconds <= 300
-        ? iosDesktopHoldSeconds * 1000 : 60000;
+    const iosDesktopHoldSeconds = [domain.iosdesktopholdseconds, parent.parent.config.settings.iosdesktopholdseconds]
+        .find(seconds => Number.isInteger(seconds) && seconds >= 15 && seconds <= 300) ?? 60;
+    const iosDesktopHoldMs = iosDesktopHoldSeconds * 1000;
     var waitingForIosDesktop = false;
 
     function setIosDesktopHold(node) {

@@ -2285,6 +2285,12 @@
               }
             }
           },
+          "iosDesktopHoldSeconds": {
+            "type": "integer",
+            "minimum": 15,
+            "maximum": 300,
+            "description": "Seconds to wait for an iOS desktop broadcast to join a standard relay in this domain. If unset, uses settings.iosDesktopHoldSeconds or 60 seconds."
+          },
           "consentMessages": {
             "type": "object",
             "description": "This section is used to customize user consent prompts, these show up when asking if a remote session is allowed or not.",
