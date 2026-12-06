@@ -606,6 +606,7 @@
                             <div id="p2ServerActionsGoogleBackup" style="display:none"><div class="p2AccountActions"><span id="p2ServerActionsGoogleBackupCheck" style="display:none"><strong>&#x2713;</strong></span></div><span><a href=# onclick="return server_setupGoogleDriveBackup()">Google Drive backup</a><br /></span></div>
                             <div id="p2ServerActionsVersion"><div class="p2AccountActions"><span style="display:none"><strong>&#x2713;</strong></span></div><a href=# onclick="return server_showVersionDlg()">Check server version</a></div>
                             <div id="p2ServerActionsErrors"><div class="p2AccountActions"><span style="display:none"><strong>&#x2713;</strong></span></div><a href=# onclick="return server_showErrorsDlg()">Show server error log</a></div>
+                            <div id="p2ServerActionsAgentIssues"><div class="p2AccountActions"><span style="display:none"><strong>&#x2713;</strong></span></div><a href=# onclick="return server_showAgentIssuesDlg()">Show agent issues</a></div>
                             <div id="p2ServerActionsConfig"><div class="p2AccountActions"><span style="display:none"><strong>&#x2713;</strong></span></div><a href=# onclick="return server_showConfigDlg()">Show server configuration</a></div>
                         </div>
                         <br />
@@ -2412,6 +2413,7 @@
             QV('p2ServerActionsRestore', (siteRights & 4) && ((serverFeatures & 2) != 0));
             QV('p2ServerActionsVersion', (siteRights & 16) && ((serverFeatures & 4) != 0));
             QV('p2ServerActionsErrors', (siteRights & 16) && ((serverFeatures & 8) != 0));
+            QV('p2ServerActionsAgentIssues', (siteRights & 16) && ((serverFeatures & 8) != 0));
             QV('p2ServerActionsConfig', (siteRights & 16) && ((serverFeatures & 128) != 0));
             QV('MainMenuMyFiles', siteRights & 8);
             QV('LeftMenuMyFiles', siteRights & 8);
@@ -3132,6 +3134,17 @@
                             setDialogMode(2, "MeshCentral Server Errors", 3, server_showErrorsDlgEx, x);
                             server_showErrorsDlgUpdate();
                         }
+                    }
+                    break;
+                }
+                case 'serveragentissues': {
+                    if ((xxdialogMode == 2) && (xxdialogTag == 'MeshCentralAgentIssues')) {
+                        var x = '<div style=margin-bottom:6px>' + format("Agent issues and error counters since {0}.", printDateTime(new Date(message.time))) + '</div>', issues = [];
+                        for (var i in message.issues) { issues.push(printDateTime(new Date(message.issues[i][0])) + ', ' + EscapeHtml(message.issues[i][1] + ', ' + message.issues[i][2])); }
+                        x += '<div class="dialogText dialogTextLog"><pre>' + ((issues.length == 0) ? "No agent issues." : issues.join('\r\n')) + '</pre></div><br />';
+                        x += '<div><label><input id=d2clearAgentIssuesCheck type=checkbox onclick=server_showAgentIssuesDlgUpdate() /> ' + "Check and click OK to clear agent issues and reset the agent error counters." + '</label></div>';
+                        setDialogMode(2, "Agent Issues", 3, server_showAgentIssuesDlgEx, x);
+                        server_showAgentIssuesDlgUpdate();
                     }
                     break;
                 }
@@ -15335,6 +15348,15 @@
         function server_showErrorsDlgEx() { meshserver.send({ action: 'serverclearerrorlog' }); }
         function d2CopyServerErrorsToClip() { saveAs(new Blob([Q('d2ServerErrorsLogPre').innerText], { type: 'application/octet-stream' }), "servererrors.txt"); }
 
+        function server_showAgentIssuesDlg() {
+            if (xxdialogMode) return false;
+            setDialogMode(2, "Agent Issues", 1, null, "Loading...", 'MeshCentralAgentIssues');
+            meshserver.send({ action: 'serveragentissues' });
+            return false;
+        }
+        function server_showAgentIssuesDlgUpdate() { QE('idx_dlgOkButton', Q('d2clearAgentIssuesCheck').checked); }
+        function server_showAgentIssuesDlgEx() { meshserver.send({ action: 'serverclearagentissues' }); }
+
         function server_showConfigDlg() {
             if (xxdialogMode) return false;
             setDialogMode(2, "Server Configuration", 1, null, "Loading...", 'MeshCentralServerConfig');
@@ -20092,6 +20114,7 @@
             var serverStatsStrings = {
                 ServerState: "Server State",
                 AgentErrorCounters: "Agent Error Counters",
+                AgentsOnHold: "Agents On Hold",
                 UnknownGroup: "Unknown Group",
                 InvalidPKCSsignature: "Invalid PKCS signature",
                 InvalidRSAsignature: "Invalid RSA signature",

@@ -355,6 +355,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
     obj.wsagentsDisconnections = {};
     obj.wsagentsDisconnectionsTimer = null;
     obj.duplicateAgentsLog = {};
+    obj.agentsOnHold = {};            // Error --> Number of agent connections held because of it
     obj.wssessions = {};              // UserId --> Array Of Sessions
     obj.wssessions2 = {};             // "UserId + SessionRnd" --> Session  (Note that the SessionId is the UserId + / + SessionRnd)
     obj.wsPeerSessions = {};          // ServerId --> Array Of "UserId + SessionRnd"
@@ -601,10 +602,20 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
 
 			addrport = addr;
 		}
-        obj.agentIssues.push([new Date().toLocaleString(), addrport, issue]);
+        obj.agentIssues.push([Date.now(), addrport, issue]);
         while (obj.agentIssues.length > 50) { obj.agentIssues.shift(); }
     }
     obj.agentIssues = [];
+    obj.agentIssuesTime = Date.now(); // Server start or the last time agent issues were cleared
+
+    // Clear the agent issues and zero the agent error counters, the connection and update counters keep going.
+    obj.clearAgentIssues = function () {
+        const errorCounters = ['meshDoesNotExistCount', 'invalidPkcsSignatureCount', 'invalidRsaSignatureCount', 'invalidJsonCount', 'unknownAgentActionCount', 'agentBadWebCertHashCount', 'agentBadSignature1Count', 'agentBadSignature2Count', 'agentMaxSessionHoldCount', 'invalidDomainMeshCount', 'invalidMeshTypeCount', 'invalidDomainMesh2Count', 'invalidMeshType2Count', 'duplicateAgentCount', 'maxDomainDevicesReached', 'agentInTrouble', 'agentInBigTrouble', 'agentRegistrationBlockCount', 'recoveryAgentInvalidMeshCount', 'recoveryAgentBlockedCommandCount'];
+        for (var i in errorCounters) { if (obj.agentStats[errorCounters[i]] != null) { obj.agentStats[errorCounters[i]] = 0; } }
+        obj.agentIssues = [];
+        obj.duplicateAgentsLog = {};
+        obj.agentIssuesTime = Date.now();
+    }
 
     // Authenticate the user
     obj.authenticate = function (name, pass, domain, fn) {

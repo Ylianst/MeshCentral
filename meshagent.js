@@ -78,6 +78,13 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
     obj.send = function (data, func) { try { if (typeof data == 'string') { ws.send(Buffer.from(data), func); } else { ws.send(data, func); } } catch (e) { } };
     obj.sendBinary = function (data, func) { try { if (typeof data == 'string') { ws.send(Buffer.from(data, 'binary'), func); } else { ws.send(data, func); } } catch (e) { } };
 
+    // Hold this agent connection, the agent stays connected but is not used. It counts as held until it disconnects.
+    function holdConnection(reason) {
+        if ((obj.holdReason != null) || (obj.authenticated == -1)) return; // Already counted, or a late callback for a connection that already closed
+        obj.holdReason = reason;
+        parent.agentsOnHold[reason] = (parent.agentsOnHold[reason] || 0) + 1;
+    }
+
     // Disconnect this agent
     obj.close = function (arg) {
         dataAccounting();
@@ -109,6 +116,9 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
 
         // Remove this agent from the list of agents with bad web certificates
         if (obj.badWebCert) { delete parent.wsagentsWithBadWebCerts[obj.badWebCert]; }
+
+        // This connection is no longer held
+        if (obj.holdReason != null) { parent.agentsOnHold[obj.holdReason]--; delete obj.holdReason; }
 
         // Get the current mesh
         const mesh = parent.meshes[obj.dbMeshKey];
@@ -157,6 +167,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
         // Perform timer cleanup
         if (obj.pingtimer) { clearInterval(obj.pingtimer); delete obj.pingtimer; }
         if (obj.pongtimer) { clearInterval(obj.pongtimer); delete obj.pongtimer; }
+        if (obj.retryTimer) { clearTimeout(obj.retryTimer); delete obj.retryTimer; }
 
         // Perform aggressive cleanup
         delete obj.name;
@@ -492,6 +503,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                         }
                         parent.agentStats.agentBadWebCertHashCount++;
                         parent.setAgentIssue(obj, "BadWebCertHash: " + Buffer.from(msg.substring(2, 50), 'binary').toString('hex'));
+                        holdConnection('BadWebCertificate');
                         parent.parent.debug('agent', 'Agent bad web cert hash (Agent:' + (Buffer.from(msg.substring(2, 50), 'binary').toString('hex').substring(0, 10)) + ' != Server:' + (Buffer.from(getWebCertHash(domain), 'binary').toString('hex').substring(0, 10)) + ' or ' + (Buffer.from(getWebCertFullHash(domain), 'binary').toString('hex').substring(0, 10)) + '), holding connection (' + obj.remoteaddrport + ').');
                         parent.parent.debug('agent', 'Agent reported web cert hash:' + (Buffer.from(msg.substring(2, 50), 'binary').toString('hex')) + '.');
                         console.log('Agent bad web cert hash (Agent:' + (Buffer.from(msg.substring(2, 50), 'binary').toString('hex').substring(0, 10)) + ' != Server:' + (Buffer.from(getWebCertHash(domain), 'binary').toString('hex').substring(0, 10)) + ' or ' + (Buffer.from(getWebCertFullHash(domain), 'binary').toString('hex').substring(0, 10)) + '), holding connection (' + obj.remoteaddrport + ').');
@@ -532,6 +544,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                     if (processAgentSignature(obj.unauthsign) == false) {
                         parent.agentStats.agentBadSignature1Count++;
                         parent.setAgentIssue(obj, "BadSignature1");
+                        holdConnection('BadSignature');
                         parent.parent.debug('agent', 'Agent connected with bad signature, holding connection (' + obj.remoteaddrport + ').');
                         console.log('Agent connected with bad signature, holding connection (' + obj.remoteaddrport + ').'); return;
                     } else { completeAgentConnection(); }
@@ -553,6 +566,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                     if (processAgentSignature(msg.substring(4 + certlen)) == false) {
                         parent.agentStats.agentBadSignature2Count++;
                         parent.setAgentIssue(obj, "BadSignature2");
+                        holdConnection('BadSignature');
                         parent.parent.debug('agent', 'Agent connected with bad signature, holding connection (' + obj.remoteaddrport + ').');
                         console.log('Agent connected with bad signature, holding connection (' + obj.remoteaddrport + ').'); return;
                     }
@@ -697,6 +711,14 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
     function sendPing() { obj.send('{"action":"ping"}'); }
     function sendPong() { obj.send('{"action":"pong"}'); }
 
+    // A held agent stays connected and never reconnects on its own, so check it again later
+    function retryAgentConnection() {
+        delete obj.retryTimer;
+        delete obj.pendingCompleteAgentConnection;
+        if (obj.holdReason != null) { parent.agentsOnHold[obj.holdReason]--; delete obj.holdReason; }
+        completeAgentConnection();
+    }
+
     // Once we get all the information about an agent, run this to hook everything up to the server
     function completeAgentConnection() {
         if ((obj.authenticated != 1) || (obj.meshid == null) || obj.pendingCompleteAgentConnection || (obj.agentInfo == null)) { return; }
@@ -735,8 +757,10 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
 
             // Check if we have too many user sessions
             if (domainAgentSessionCount >= domain.limits.maxagentsessions) {
-                // Too many, hold the connection.
-                parent.agentStats.agentMaxSessionHoldCount++;
+                // Too many, hold the connection and check again in a minute, another agent may have disconnected by then.
+                if (obj.maxSessionHold !== true) { obj.maxSessionHold = true; parent.agentStats.agentMaxSessionHoldCount++; }
+                holdConnection('MaxSessionsReached');
+                obj.retryTimer = setTimeout(retryAgentConnection, 60000);
                 return;
             }
         }
@@ -829,6 +853,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                     // If we disconnect, the agent will just reconnect. We need to log this or tell agent to connect in a few hours.
                     parent.agentStats.invalidDomainMesh2Count++;
                     parent.setAgentIssue(obj, "invalidDomainMesh2");
+                    holdConnection('UnknownDeviceGroup');
                     parent.parent.debug('agent', 'Agent connected with invalid domain/mesh, holding connection (' + obj.remoteaddrport + ', ' + obj.dbMeshKey + ').');
                     console.log('Agent connected with invalid domain/mesh, holding connection (' + obj.remoteaddrport + ', ' + obj.dbMeshKey + ').');
                     return;
@@ -839,6 +864,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                     // If we disconnect, the agent will just reconnect. We need to log this or tell agent to connect in a few hours.
                     parent.agentStats.invalidMeshType2Count++;
                     parent.setAgentIssue(obj, "invalidMeshType2");
+                    holdConnection('InvalidDeviceGroupType');
                     parent.parent.debug('agent', 'Agent connected with invalid mesh type, holding connection (' + obj.remoteaddrport + ').');
                     console.log('Agent connected with invalid mesh type, holding connection (' + obj.remoteaddrport + ').');
                     return;
@@ -896,6 +922,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
             // If we disconnect, the agent will just reconnect. We need to log this or tell agent to connect in a few hours.
             parent.agentStats.invalidDomainMeshCount++;
             parent.setAgentIssue(obj, "invalidDomainMesh");
+            holdConnection('UnknownDeviceGroup');
             parent.parent.debug('agent', 'Agent connected with invalid domain/mesh, holding connection (' + obj.remoteaddrport + ', ' + obj.dbMeshKey + ').');
             console.log('Agent connected with invalid domain/mesh, holding connection (' + obj.remoteaddrport + ', ' + obj.dbMeshKey + ').');
             return;
@@ -906,6 +933,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
             // If we disconnect, the agent will just reconnect. We need to log this or tell agent to connect in a few hours.
             parent.agentStats.invalidMeshTypeCount++;
             parent.setAgentIssue(obj, "invalidMeshType");
+            holdConnection('InvalidDeviceGroupType');
             parent.parent.debug('agent', 'Agent connected with invalid mesh type, holding connection (' + obj.remoteaddrport + ').');
             console.log('Agent connected with invalid mesh type, holding connection (' + obj.remoteaddrport + ').');
             return;
@@ -940,6 +968,17 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
     }
 
     function completeAgentConnection3(device, mesh) {
+        // Check how many times this agent disconnected in the last few minutes.
+        const disconnectCount = parent.wsagentsDisconnections[obj.nodeid];
+        if (disconnectCount > 6) {
+            parent.parent.debug('agent', 'Agent in big trouble: NodeId=' + obj.nodeid + ', IP=' + obj.remoteaddrport + ', Agent=' + obj.agentInfo.agentId + '.');
+            console.log('Agent in big trouble: NodeId=' + obj.nodeid + ', IP=' + obj.remoteaddrport + ', Agent=' + obj.agentInfo.agentId + '.');
+            parent.agentStats.agentInBigTrouble++;
+            // Hold it before it shows as connected and try again after the disconnection counts are cleared, they are cleared every 2 minutes.
+            obj.retryTimer = setTimeout(retryAgentConnection, 120000);
+            return;
+        }
+
         // Check if this agent is already connected
         const dupAgent = parent.wsagents[obj.dbNodeKey];
         parent.wsagents[obj.dbNodeKey] = obj;
@@ -971,16 +1010,6 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
         // We are done, ready to communicate with this agent
         delete obj.pendingCompleteAgentConnection;
         obj.authenticated = 2;
-
-        // Check how many times this agent disconnected in the last few minutes.
-        const disconnectCount = parent.wsagentsDisconnections[obj.nodeid];
-        if (disconnectCount > 6) {
-            parent.parent.debug('agent', 'Agent in big trouble: NodeId=' + obj.nodeid + ', IP=' + obj.remoteaddrport + ', Agent=' + obj.agentInfo.agentId + '.');
-            console.log('Agent in big trouble: NodeId=' + obj.nodeid + ', IP=' + obj.remoteaddrport + ', Agent=' + obj.agentInfo.agentId + '.');
-            parent.agentStats.agentInBigTrouble++;
-            // TODO: Log or do something to recover?
-            return;
-        }
 
         // Command 4, inform mesh agent that it's authenticated.
         obj.sendBinary(common.ShortToStr(4));
