@@ -330,6 +330,23 @@ function CreateMeshRelayEx(parent, ws, req, domain, user, cookie) {
         try { if (obj.peer != null) { obj.peer.ws.send('{"ctrlChannel":"102938","type":"pong"}'); } } catch (ex) { }
     }
 
+    const iosDesktopHoldSeconds = [domain.iosdesktopholdseconds, parent.parent.config.settings.iosdesktopholdseconds]
+        .find(seconds => Number.isInteger(seconds) && seconds >= 15 && seconds <= 300) ?? 60;
+    const iosDesktopHoldMs = iosDesktopHoldSeconds * 1000;
+    var waitingForIosDesktop = false;
+
+    function setIosDesktopHold(node) {
+        if (node.agent?.id !== 46 || req.query.p != 2 || req.query.browser != 1) return;
+        waitingForIosDesktop = true;
+        const relay = parent.wsrelays[obj.id];
+        if (relay && relay.peer1 === obj && relay.state === 1 && relay.timeout) {
+            clearTimeout(relay.timeout);
+            relay.timeout = setTimeout(closeBothSides, iosDesktopHoldMs);
+            // Keep reading so the browser's WebSocket close frame can cancel the pending request.
+            ws._socket.resume();
+        }
+    }
+
     function performRelay() {
         if (obj.id == null) { try { obj.close(); } catch (e) { } return null; } // Attempt to connect without id, drop this.
         ws._socket.setKeepAlive(true, 240000); // Set TCP keep alive
@@ -653,7 +670,8 @@ function CreateMeshRelayEx(parent, ws, req, domain, user, cookie) {
                 } else {
                     ws._socket.pause(); // Hold traffic until the other connection
                     parent.parent.debug('relay', 'Relay holding: ' + obj.id + ' (' + obj.req.clientIp + ') ' + (obj.authenticated ? 'Authenticated' : ''));
-                    parent.wsrelays[obj.id] = { peer1: obj, state: 1, timeout: setTimeout(closeBothSides, 15000) };
+                    parent.wsrelays[obj.id] = { peer1: obj, state: 1, timeout: setTimeout(closeBothSides, waitingForIosDesktop ? iosDesktopHoldMs : 15000) };
+                    if (waitingForIosDesktop) { ws._socket.resume(); }
                 }
 
                 // Check if a peer server has this connection
@@ -826,6 +844,10 @@ function CreateMeshRelayEx(parent, ws, req, domain, user, cookie) {
                     if (peer.pingtimer != null) { clearInterval(peer.pingtimer); delete peer.pingtimer; }
                     if (peer.pongtimer != null) { clearInterval(peer.pongtimer); delete peer.pongtimer; }
                 } else {
+                    if (relayinfo.timeout) { clearTimeout(relayinfo.timeout); }
+                    if (waitingForIosDesktop && relayinfo.peer1 === obj && user != null) {
+                        obj.sendAgentMessage({ action: 'msg', type: 'desktopRequestClosed', nodeid: obj.nodeid, relayid: obj.id }, user._id, domain.id);
+                    }
                     parent.parent.debug('relay', 'Relay disconnect: ' + obj.id + ' (' + obj.req.clientIp + ')');
                 }
 
@@ -1037,6 +1059,7 @@ function CreateMeshRelayEx(parent, ws, req, domain, user, cookie) {
                 // Set nodeid and meshid
                 obj.nodeid = node._id;
                 obj.meshid = node.meshid;
+                setIosDesktopHold(node);
 
                 // Send connection request to agent
                 if (obj.id == null) { obj.id = parent.crypto.randomBytes(9).toString('base64').replace(/\+/g, '@').replace(/\//g, '$'); } // If there is no connection id, generate one.
@@ -1103,6 +1126,7 @@ function CreateMeshRelayEx(parent, ws, req, domain, user, cookie) {
                     // Set nodeid and meshid
                     obj.nodeid = node._id;
                     obj.meshid = node.meshid;
+                    setIosDesktopHold(node);
                 });
             }
         }

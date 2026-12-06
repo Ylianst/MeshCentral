@@ -712,6 +712,13 @@
           "default": false,
           "description": "When true, this server uses MeshCentral.com a push notification relay for Android notifications. Push notifications work even if the Android app is not open."
         },
+        "iosDesktopHoldSeconds": {
+          "type": "integer",
+          "minimum": 15,
+          "maximum": 300,
+          "default": 60,
+          "description": "Seconds to wait for an iOS desktop broadcast to join a standard relay."
+        },
         "desktopMultiplex": {
           "type": "boolean",
           "default": false,
@@ -2277,6 +2284,12 @@
                 }
               }
             }
+          },
+          "iosDesktopHoldSeconds": {
+            "type": "integer",
+            "minimum": 15,
+            "maximum": 300,
+            "description": "Seconds to wait for an iOS desktop broadcast to join a standard relay in this domain. If unset, uses settings.iosDesktopHoldSeconds or 60 seconds."
           },
           "consentMessages": {
             "type": "object",
