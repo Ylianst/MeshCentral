@@ -8334,7 +8334,7 @@
                 QV('MainDevFiles', (node.agent != null) && (node.agent.caps != null) && ((node.agent.caps & 4) != 0) && (meshrights & 8) && fileAccess);
                 QV('MainDevRegistry', (node.agent != null) && isWindowsNode(node) && (meshrights & 8) && ((meshrights == 0xFFFFFFFF) || ((meshrights & 4194304) == 0)));
                 QV('MainDevInfo', (node.mtype < 3) && ((meshrights & 1048576) != 0));
-                QV('MainDevApps', (node.agent != null) && (meshrights & 8) && ((meshrights == 0xFFFFFFFF) || ((meshrights & 8388608) == 0) || ((meshrights & 16777216) != 0)));
+                QV('MainDevApps', (node.agent != null) && (node.agent.id != 46) && (meshrights & 8) && ((meshrights == 0xFFFFFFFF) || ((meshrights & 8388608) == 0) || ((meshrights & 16777216) != 0)));
                 QV('MainDevAmt', (node.intelamt != null) && ((node.intelamt.state == 2) || (node.conn & 2)) && (meshrights & 8) && amtAccess);
                 QV('MainDevConsole', (consoleRights && ((node.agent != null) && (node.agent.caps != null) && ((node.agent.caps & 8) != 0))) && (meshrights & 8));
                 QV('MainDevPlugins', false);
@@ -16389,7 +16389,7 @@
                     if (((meshrights & 8) != 0) && (meshrights & 1024) != 0) r.push("No Files");
                     if (((meshrights & 8) != 0) && (meshrights & 4194304) != 0) r.push("No Registry");
                     if (((meshrights & 8) != 0) && (meshrights & 8388608) != 0) r.push("No Software");
-                    if ((user.removeRights & 0x01000000) != 0) { userFeatures.push("Software View Only"); }
+                    if (((meshrights & 8) != 0) && (meshrights & 16777216) != 0) r.push("Software View Only");
                     if (((meshrights & 8) != 0) && (meshrights & 2048) != 0) r.push("No Intel&reg; AMT");
                     if (((meshrights & 8) != 0) && ((meshrights & 4096) != 0) && ((meshrights & 256) == 0)) r.push("Limited Input");
                     if ((meshrights & 8192) != 0) r.push("Self Events Only");
@@ -18660,6 +18660,7 @@
                     if ((user.removeRights & 0x00000400) != 0) { userFeatures.push("No Files"); }
                     if ((user.removeRights & 0x00400000) != 0) { userFeatures.push("No Registry"); }
                     if ((user.removeRights & 0x00800000) != 0) { userFeatures.push("No Software"); }
+                    if ((user.removeRights & 0x01000000) != 0) { userFeatures.push("Software View Only"); }
                 }
                 if ((user.removeRights & 0x00000010) != 0) { userFeatures.push("No Console"); }
                 if ((user.removeRights & 0x00008000) != 0) { userFeatures.push("No Uninstall"); }
