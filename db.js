@@ -853,7 +853,7 @@ module.exports.CreateDB = function (parent, func) {
         obj.databaseType = DB_ACEBASE;
         const { AceBase } = require('acebase');
         // For information on AceBase sponsor: https://github.com/appy-one/acebase/discussions/100
-        obj.file = new AceBase('meshcentral', { sponsor: ((typeof parent.args.acebase == 'object') && (parent.args.acebase.sponsor)), logLevel: 'error', storage: { path: parent.datapath } });
+        obj.file = new AceBase('meshcentral', { sponsor: ((typeof parent.args.acebase == 'object') && (parent.args.acebase.sponsor)), logLevel: 'error', storage: { path: parent.datapath, removeVoidProperties: true } }); // AceBase refuses undefined values, the other databases drop them
         // Get all the databases ready
         obj.file.ready(function () {
             // Create AceBase indexes
@@ -2060,15 +2060,14 @@ module.exports.CreateDB = function (parent, func) {
             // Database actions on the events collection
             obj.GetAllEvents = function (func) { 
                 obj.file.ref('events').get(function (snapshot) { 
-                    const val = snapshot.val();
-                    const docs = Object.keys(val).map(function(key) { return val[key]; });
+                    const val = snapshot.val() || {};
+                    const docs = Object.keys(val).map(function(key) { return common.aceUnEscapeKeys(val[key]); });
                     func(null, docs);
                 })
             };
             obj.StoreEvent = function (event, func) {
-                if (typeof event.account == 'object') { event = Object.assign({}, event); event.account = common.aceEscapeFieldNames(event.account); }
                 obj.dbCounters.eventsSet++;
-                obj.file.ref('events').push(event).then(function (userRef) { if (func) { func(); } });
+                obj.file.ref('events').push(common.aceEscapeKeys(event)).then(function (userRef) { if (func) { func(); } }, function (err) { if (func) { func(err); } else { parent.debug('db', 'StoreEvent: ' + err); } });
             };
             obj.GetEvents = function (ids, domain, filter, func) {
                 // This request is slow since we have not found a .filter() that will take two arrays and match a single item.
@@ -2076,11 +2075,11 @@ module.exports.CreateDB = function (parent, func) {
                     obj.file.query('events').filter('domain', '==', domain).filter('action', '==', filter).sort('time', false).get({ exclude: ['_id', 'domain', 'node', 'type'] }, function (snapshots) {
                         const docs = [];
                         for (var i in snapshots) {
-                            const doc = snapshots[i].val();
+                            const doc = common.aceUnEscapeKeys(snapshots[i].val());
                             if ((doc.ids == null) || (!Array.isArray(doc.ids))) continue;
                             var found = false;
                             for (var j in doc.ids) { if (ids.indexOf(doc.ids[j]) >= 0) { found = true; } } // Check if one of the items in both arrays matches
-                            if (found) { delete doc.ids; if (typeof doc.account == 'object') { doc.account = common.aceUnEscapeFieldNames(doc.account); } docs.push(doc); }
+                            if (found) { delete doc.ids; docs.push(doc); }
                         }
                         func(null, docs);
                     });
@@ -2088,11 +2087,11 @@ module.exports.CreateDB = function (parent, func) {
                     obj.file.query('events').filter('domain', '==', domain).sort('time', false).get({ exclude: ['_id', 'domain', 'node', 'type'] }, function (snapshots) {
                         const docs = [];
                         for (var i in snapshots) {
-                            const doc = snapshots[i].val();
+                            const doc = common.aceUnEscapeKeys(snapshots[i].val());
                             if ((doc.ids == null) || (!Array.isArray(doc.ids))) continue;
                             var found = false;
                             for (var j in doc.ids) { if (ids.indexOf(doc.ids[j]) >= 0) { found = true; } } // Check if one of the items in both arrays matches
-                            if (found) { delete doc.ids; if (typeof doc.account == 'object') { doc.account = common.aceUnEscapeFieldNames(doc.account); } docs.push(doc); }
+                            if (found) { delete doc.ids; docs.push(doc); }
                         }
                         func(null, docs);
                     });
@@ -2104,76 +2103,92 @@ module.exports.CreateDB = function (parent, func) {
                 // obj.file.indexes.create('events', 'ids', { type: 'array' });
                 // db.query('events').filter('ids', 'array:contains-one-of', ids)
                 if (filter != null) {
-                    obj.file.query('events').filter('domain', '==', domain).filter('action', '==', filter).take(limit).sort('time', false).get({ exclude: ['_id', 'domain', 'node', 'type'] }, function (snapshots) {
+                    obj.file.query('events').filter('domain', '==', domain).filter('action', '==', filter).sort('time', false).get({ exclude: ['_id', 'domain', 'node', 'type'] }, function (snapshots) {
                         const docs = [];
                         for (var i in snapshots) {
-                            const doc = snapshots[i].val();
+                            const doc = common.aceUnEscapeKeys(snapshots[i].val());
                             if ((doc.ids == null) || (!Array.isArray(doc.ids))) continue;
                             var found = false;
                             for (var j in doc.ids) { if (ids.indexOf(doc.ids[j]) >= 0) { found = true; } } // Check if one of the items in both arrays matches
-                            if (found) { delete doc.ids; if (typeof doc.account == 'object') { doc.account = common.aceUnEscapeFieldNames(doc.account); } docs.push(doc); }
+                            if (found) { delete doc.ids; docs.push(doc); if (docs.length == limit) break; } // Take the limit after the ids match, most events in the domain can belong to others
                         }
                         func(null, docs);
                     });
                 } else {
-                    obj.file.query('events').filter('domain', '==', domain).take(limit).sort('time', false).get({ exclude: ['_id', 'domain', 'node', 'type'] }, function (snapshots) {
+                    obj.file.query('events').filter('domain', '==', domain).sort('time', false).get({ exclude: ['_id', 'domain', 'node', 'type'] }, function (snapshots) {
                         const docs = [];
                         for (var i in snapshots) {
-                            const doc = snapshots[i].val();
+                            const doc = common.aceUnEscapeKeys(snapshots[i].val());
                             if ((doc.ids == null) || (!Array.isArray(doc.ids))) continue;
                             var found = false;
                             for (var j in doc.ids) { if (ids.indexOf(doc.ids[j]) >= 0) { found = true; } } // Check if one of the items in both arrays matches
-                            if (found) { delete doc.ids; if (typeof doc.account == 'object') { doc.account = common.aceUnEscapeFieldNames(doc.account); } docs.push(doc); }
+                            if (found) { delete doc.ids; docs.push(doc); if (docs.length == limit) break; }
                         }
                         func(null, docs);
                     });
                 }
             };
-            obj.GetUserEvents = function (ids, domain, userid, filter, func) {
-                if (filter != null) {
-                    obj.file.query('events').filter('domain', '==', domain).filter('userid', 'in', userid).filter('ids', 'in', ids).filter('action', '==', filter).sort('time', false).get({ exclude: ['_id', 'domain', 'node', 'type', 'ids'] }, function (snapshots) { const docs = []; for (var i in snapshots) { docs.push(snapshots[i].val()); } func(null, docs); });
-                } else {
-                    obj.file.query('events').filter('domain', '==', domain).filter('userid', 'in', userid).filter('ids', 'in', ids).sort('time', false).get({ exclude: ['_id', 'domain', 'node', 'type', 'ids'] }, function (snapshots) { const docs = []; for (var i in snapshots) { docs.push(snapshots[i].val()); } func(null, docs); });
-                }
-            };
-            obj.GetUserEventsWithLimit = function (ids, domain, userid, limit, filter, func) {
-                if (filter != null) {
-                    obj.file.query('events').take(limit).filter('domain', '==', domain).filter('userid', 'in', userid).filter('ids', 'in', ids).filter('action', '==', filter).sort('time', false).get({ exclude: ['_id', 'domain', 'node', 'type', 'ids'] }, function (snapshots) { const docs = []; for (var i in snapshots) { docs.push(snapshots[i].val()); } func(null, docs); });
-                } else {
-                    obj.file.query('events').take(limit).filter('domain', '==', domain).filter('userid', 'in', userid).filter('ids', 'in', ids).sort('time', false).get({ exclude: ['_id', 'domain', 'node', 'type', 'ids'] }, function (snapshots) { const docs = []; for (var i in snapshots) { docs.push(snapshots[i].val()); } func(null, docs); });
-                }
-            };
+            // Same match as NeDB and MongoDB, events that list one of the ids or that the user did. AceBase can't "or" two fields in a query.
+            function getUserEvents(ids, domain, userid, limit, filter, func) {
+                var query = obj.file.query('events').filter('domain', '==', domain);
+                if (filter != null) { query = query.filter('action', '==', filter); }
+                query.sort('time', false).get({ exclude: ['_id', 'domain', 'node', 'type'] }, function (snapshots) {
+                    const docs = [];
+                    for (var i in snapshots) {
+                        const doc = common.aceUnEscapeKeys(snapshots[i].val());
+                        var found = (doc.userid == userid);
+                        if (Array.isArray(doc.ids)) { for (var j in doc.ids) { if (ids.indexOf(doc.ids[j]) >= 0) { found = true; } } }
+                        if (found) { delete doc.ids; docs.push(doc); if (docs.length == limit) break; }
+                    }
+                    func(null, docs);
+                });
+            }
+            obj.GetUserEvents = function (ids, domain, userid, filter, func) { getUserEvents(ids, domain, userid, null, filter, func); };
+            obj.GetUserEventsWithLimit = function (ids, domain, userid, limit, filter, func) { getUserEvents(ids, domain, userid, limit, filter, func); };
+            // AceBase ignores or drops some filters when several are combined on events (nodeid next to the domain index
+            // that includes it, userid next to nodeid, the time range next to domain), so these use one filter and check the rest here.
+            // User and node ids carry their domain.
             obj.GetEventsTimeRange = function (ids, domain, msgids, start, end, func) {
-                obj.file.query('events').filter('domain', '==', domain).filter('ids', 'in', ids).filter('msgid', 'in', msgids).filter('time', 'between', [start, end]).sort('time', false).get({ exclude: ['type', '_id', 'domain', 'node'] }, function (snapshots) { const docs = []; for (var i in snapshots) { docs.push(snapshots[i].val()); } func(null, docs); });
+                obj.file.query('events').filter('time', 'between', [start, end]).sort('time').get({ exclude: ['type', '_id', 'node'] }, function (snapshots) {
+                    const docs = [];
+                    for (var i in snapshots) {
+                        const doc = snapshots[i].val();
+                        if ((doc.domain != domain) || (msgids.indexOf(doc.msgid) < 0) || (!Array.isArray(doc.ids)) || (!doc.ids.some(function (id) { return ids.indexOf(id) >= 0; }))) continue;
+                        delete doc.domain; docs.push(common.aceUnEscapeKeys(doc));
+                    }
+                    func(null, docs);
+                });
             };
             obj.GetUserLoginEvents = function (domain, userid, func) {
-                obj.file.query('events').filter('domain', '==', domain).filter('action', 'in', ['authfail', 'login']).filter('userid', '==', userid).filter('msgArgs', 'exists').sort('time', false).get({ include: ['action', 'time', 'msgid', 'msgArgs', 'tokenName'] }, function (snapshots) { const docs = []; for (var i in snapshots) { docs.push(snapshots[i].val()); } func(null, docs); });
+                obj.file.query('events').filter('userid', '==', userid).sort('time', false).get({ include: ['action', 'time', 'msgid', 'msgArgs', 'tokenName'] }, function (snapshots) {
+                    const docs = [];
+                    for (var i in snapshots) { const doc = snapshots[i].val(); if (((doc.action == 'authfail') || (doc.action == 'login')) && (doc.msgArgs != null)) { docs.push(doc); } }
+                    func(null, docs);
+                });
             };
-            obj.GetNodeEventsWithLimit = function (nodeid, domain, limit, filter, func) {
-                if (filter != null) {
-                    obj.file.query('events').take(limit).filter('domain', '==', domain).filter('nodeid', '==', nodeid).filter('action', '==', filter).sort('time', false).get({ exclude: ['type', 'etype', '_id', 'domain', 'ids', 'node', 'nodeid'] }, function (snapshots) { const docs = []; for (var i in snapshots) { docs.push(snapshots[i].val()); } func(null, docs); });
-                } else {
-                    obj.file.query('events').take(limit).filter('domain', '==', domain).filter('nodeid', '==', nodeid).sort('time', false).get({ exclude: ['type', 'etype', '_id', 'domain', 'ids', 'node', 'nodeid'] }, function (snapshots) { const docs = []; for (var i in snapshots) { docs.push(snapshots[i].val()); } func(null, docs); });
-                }
-            };
-            obj.GetNodeEventsSelfWithLimit = function (nodeid, domain, userid, limit, filter, func) {
-                if (filter != null) {
-                    obj.file.query('events').take(limit).filter('domain', '==', domain).filter('nodeid', '==', nodeid).filter('userid', '==', userid).filter('action', '==', filter).sort('time', false).get({ exclude: ['type', 'etype', '_id', 'domain', 'ids', 'node', 'nodeid'] }, function (snapshots) { const docs = []; for (var i in snapshots) { docs.push(snapshots[i].val()); } func(null, docs); });
-                } else {
-                    obj.file.query('events').take(limit).filter('domain', '==', domain).filter('nodeid', '==', nodeid).filter('userid', '==', userid).sort('time', false).get({ exclude: ['type', 'etype', '_id', 'domain', 'ids', 'node', 'nodeid'] }, function (snapshots) { const docs = []; for (var i in snapshots) { docs.push(snapshots[i].val()); } func(null, docs); });
-                }
-                obj.file.query('events').take(limit).filter('domain', '==', domain).filter('nodeid', '==', nodeid).filter('userid', '==', userid).sort('time', false).get({ exclude: ['type', 'etype', '_id', 'domain', 'ids', 'node', 'nodeid'] }, function (snapshots) { const docs = []; for (var i in snapshots) { docs.push(snapshots[i].val()); } func(null, docs); });
-            };
+            function getNodeEvents(nodeid, userid, limit, filter, func) {
+                obj.file.query('events').filter('nodeid', '==', nodeid).sort('time', false).get({ exclude: ['type', 'etype', '_id', 'domain', 'ids', 'node', 'nodeid'] }, function (snapshots) {
+                    const docs = [];
+                    for (var i in snapshots) {
+                        const doc = snapshots[i].val();
+                        if (((userid != null) && (doc.userid != userid)) || ((filter != null) && (doc.action != filter))) continue;
+                        docs.push(common.aceUnEscapeKeys(doc)); if (docs.length == limit) break;
+                    }
+                    func(null, docs);
+                });
+            }
+            obj.GetNodeEventsWithLimit = function (nodeid, domain, limit, filter, func) { getNodeEvents(nodeid, null, limit, filter, func); };
+            obj.GetNodeEventsSelfWithLimit = function (nodeid, domain, userid, limit, filter, func) { getNodeEvents(nodeid, userid, limit, filter, func); };
             obj.RemoveAllEvents = function (domain) {
-                obj.file.query('events').filter('domain', '==', domain).remove().then(function () { if (func) { func(); } });;
+                obj.file.query('events').filter('domain', '==', domain).remove();
             };
             obj.RemoveAllNodeEvents = function (domain, nodeid) {
                 if ((domain == null) || (nodeid == null)) return;
-                obj.file.query('events').filter('domain', '==', domain).filter('nodeid', '==', nodeid).remove().then(function () { if (func) { func(); } });;
+                obj.file.query('events').filter('nodeid', '==', nodeid).remove();
             };
             obj.RemoveAllUserEvents = function (domain, userid) {
                 if ((domain == null) || (userid == null)) return;
-                obj.file.query('events').filter('domain', '==', domain).filter('userid', '==', userid).remove().then(function () { if (func) { func(); } });;
+                obj.file.query('events').filter('domain', '==', domain).filter('userid', '==', userid).remove();
             };
             obj.GetFailedLoginCount = function (userid, domainid, lastlogin, func) {
                 obj.file.query('events').filter('domain', '==', domainid).filter('userid', '==', userid).filter('time', '>', lastlogin).sort('time', false).get({ snapshots: false }, function (snapshots) { func(null, snapshots.length); });
@@ -2196,12 +2211,12 @@ module.exports.CreateDB = function (parent, func) {
                     const docs = []; for (var i in snapshots) { docs.push(snapshots[i].val()); } func(null, docs);
                 });
             };
-            obj.removeAllPowerEvents = function () {
+            obj.removeAllPowerEvents = function (func) {
                 obj.file.ref('power').remove().then(function () { if (func) { func(); } });
             };
             obj.removeAllPowerEventsForNode = function (nodeid) {
                 if (nodeid == null) return;
-                obj.file.query('power').filter('nodeid', '==', nodeid).remove().then(function () { if (func) { func(); } });
+                obj.file.query('power').filter('nodeid', '==', nodeid).remove();
             };
 
             // Database actions on the SMBIOS collection
