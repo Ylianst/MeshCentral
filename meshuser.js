@@ -6041,6 +6041,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
         'serverconsole': serverCommandServerConsole,
         'servererrors': serverCommandServerErrors,
         'serverconfig': serverCommandServerConfig,
+        'serverconfigbackup': serverCommandServerConfigBackup,
         'serverbackuppassword': serverCommandServerBackuppassword,
         'serverstats': serverCommandServerStats,
         'servertimelinestats': serverCommandServerTimelineStats,
@@ -7417,7 +7418,29 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
         // Load the server config.json. This is a sensitive file so care must be taken to only send to trusted administrators.
         if (userHasSiteUpdate() && (domain.myserver !== false) && ((domain.myserver == null) || (domain.myserver.config === true))) {
             const configFilePath = common.joinPath(parent.parent.datapath, (parent.parent.args.configfile ? parent.parent.args.configfile : 'config.json'));
-            fs.readFile(configFilePath, 'utf8', function (err, data) { obj.send({ action: 'serverconfig', data: data }); });
+            fs.readFile(configFilePath, 'utf8', function (err, data) {
+                // Also send a sanitized copy, safe for sharing in bug reports.
+                var sanitized = null, sanitizeError = null;
+                if (data != null) { try { sanitized = require('./configsanitizer.js').sanitizeConfig(data); } catch (ex) { sanitizeError = ex.message; } }
+                obj.send({ action: 'serverconfig', data: data, sanitized: sanitized, sanitizeError: sanitizeError });
+            });
+        }
+    }
+
+    function serverCommandServerConfigBackup(command) {
+        // Send the server config.json packed in a password protected AES-256 ZIP file. Same access rules as 'serverconfig'.
+        if (userHasSiteUpdate() && (domain.myserver !== false) && ((domain.myserver == null) || (domain.myserver.config === true))) {
+            if ((typeof command.password != 'string') || (command.password.length < 8) || (command.password.length > 256)) { obj.send({ action: 'serverconfigbackup', error: 'Invalid password' }); return; }
+            const configFileName = (parent.parent.args.configfile ? parent.parent.args.configfile : 'config.json');
+            const configFilePath = common.joinPath(parent.parent.datapath, configFileName);
+            fs.readFile(configFilePath, 'utf8', function (err, data) {
+                if (data == null) { obj.send({ action: 'serverconfigbackup', error: 'Server has no config file' }); return; }
+                require('./configsanitizer.js').encryptConfig(data, command.password, path.basename(configFileName)).then(function (zip) {
+                    obj.send({ action: 'serverconfigbackup', data: zip.toString('base64') });
+                }).catch(function (ex) {
+                    obj.send({ action: 'serverconfigbackup', error: ex.message });
+                });
+            });
         }
     }
 
