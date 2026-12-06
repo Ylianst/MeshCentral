@@ -9851,9 +9851,9 @@
                     if (desktopsettings.remotekeymap == true) { desktop.m.remoteKeyMap = desktopsettings.remotekeymap; }
                     desktop.m.onDisplayinfo = deskDisplayInfo;
                     desktop.m.onScreenSizeChange = deskAdjust;
+                    desktop.contype = 1;
                     desktop.Start(desktopNode._id);
                     desktop.latency.callback = function(ms) { /* console.log('latency', ms); */ updateSessionTime(); };
-                    desktop.contype = 1;
                 } else if (contype == 3) {
                     // Ask for user sessions
                     meshserver.send({ action: 'msg', type: 'userSessions', nodeid: currentNode._id, tag: consent });
@@ -10042,6 +10042,9 @@
             if ((desktop != null) && (desktop.webRtcActive == true)) { str += ", WebRTC"; }
             if ((desktop != null) && (xstate == 3) && (desktop.contype == 4)) { str += ", RDP"; }
             //if (desktop.m.stopInput == true) { str += ', Loopback'; }
+            var waitingForIosShare = (state === 1 || state === 2) && xdesktop.contype === 1 && desktopNode && desktopNode.agent && desktopNode.agent.id === 46;
+            if (waitingForIosShare) { str = "Waiting for the user to start screen sharing"; }
+            Q('disconnectbutton1').value = waitingForIosShare ? "Cancel" : "Disconnect";
             QH('deskstatus', str);
             switch (state) {
                 case 0:
