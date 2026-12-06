@@ -3458,15 +3458,29 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 else if (args.webrtcconfig && (typeof args.webrtcconfig == 'object')) { webRtcConfig = encodeURIComponent(JSON.stringify(args.webrtcconfig)).replace(/'/g, '%27'); }
 
                 // Load default page style or new modern ui
-                var uiViewMode = 'default';
                 var webstateJSON = JSON.parse(webstate);
-                if (req.query.sitestyle != null) {
-                    if (req.query.sitestyle == 3) { uiViewMode = 'default3'; }
-                } else if (webstateJSON && webstateJSON.uiViewMode == 3) {
-                    uiViewMode = 'default3';
-                } else if (domain.sitestyle == 3) {
-                    uiViewMode = 'default3';
+                var requestedUiViewMode = null;
+                if ((req.query.sitestyle == 1) || (req.query.sitestyle == 2)) { requestedUiViewMode = 2; }
+                if (req.query.sitestyle == 3) { requestedUiViewMode = 3; }
+
+                // A valid user selection wins over the domain default. An explicit sitestyle query
+                // is also a user selection, so keep it in the server-side web state.
+                var forcedUiViewMode = ((typeof domain.forceduserwebstate == 'object') && (domain.forceduserwebstate.uiViewMode != null));
+                if ((requestedUiViewMode != null) && (forcedUiViewMode == false) && (webstateJSON.uiViewMode != requestedUiViewMode) && ((user.siteadmin == 0xFFFFFFFF) || ((user.siteadmin & 0x00000400) == 0))) {
+                    webstateJSON.uiViewMode = requestedUiViewMode;
+                    var filteredWebState = obj.filterUserWebState(webstateJSON);
+                    if (filteredWebState != null) {
+                        webstate = filteredWebState;
+                        obj.db.Set({ _id: 'ws' + user._id, state: webstate });
+                        obj.parent.DispatchEvent([user._id], obj, { action: 'userWebState', nolog: 1, domain: domain.id, state: webstate });
+                    }
                 }
+
+                var selectedUiViewMode = null;
+                if (requestedUiViewMode != null) { selectedUiViewMode = requestedUiViewMode; }
+                else if ((webstateJSON.uiViewMode == 2) || (webstateJSON.uiViewMode == 3)) { selectedUiViewMode = parseInt(webstateJSON.uiViewMode); }
+                else if (domain.sitestyle == 3) { selectedUiViewMode = 3; }
+                var uiViewMode = (selectedUiViewMode == 3) ? 'default3' : 'default';
                 // Refresh the session
                 render(dbGetFunc.req, dbGetFunc.res, getRenderPage(uiViewMode, dbGetFunc.req, domain), getRenderArgs({
                     authCookie: authCookie,
