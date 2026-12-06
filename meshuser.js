@@ -4417,6 +4417,15 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                             });
                         }
                     } else if ((idtype == 'user') && ((user.siteadmin & 2) != 0)) {
+                        var chguser = parent.users[command.id];
+                        if (chguser == null) break;
+                        
+                        // Only a full admin can read the notes of another full admin.
+                        if ((chguser.siteadmin === SITERIGHT_ADMIN) && (user.siteadmin !== SITERIGHT_ADMIN)) break;
+                        
+                        // If a manager has groups, we verify that the goal is in the same group.
+                        if ((user.groups != null) && (user.groups.length > 0) && ((chguser.groups == null) || (findOne(chguser.groups, user.groups) == false))) break;
+
                         // Get the notes about this node
                         db.Get('nt' + command.id, function (err, notes) {
                             try {
