@@ -578,18 +578,29 @@ var CreateAgentRemoteDesktop = function (canvasid, scrolldiv) {
     obj.xxMouseInputGrab = false;
     obj.xxKeyInputGrab = false;
     obj.xxMouseMove = function (e) { if (obj.State == 3) obj.SendMouseMsg(obj.KeyAction.NONE, e); return obj.haltEvent(e); }
+    // macOS pairs two clicks only through the click count on the event, and the agent sets that count only for the double click message.
+    // So the second press of a double click goes to a Mac as that message, which also releases the button, and its own release is not sent.
     obj.RemoteIsMac = false;
     obj.keyViewer = null;   // The viewer object that gets the keys when this one only gets the mouse, as in a WebRTC session
-    obj.xxMouseUp = function (e) { if (obj.State == 3) obj.SendMouseMsg(obj.KeyAction.UP, e); return obj.haltEvent(e); }
+    obj.macDblUp = false;   // The release of a press that went out as a double click is still to come
+    obj.xxMouseUp = function (e) { if (obj.State == 3) { if (obj.macDblUp && (e.button == 0)) { obj.macDblUp = false; } else { obj.SendMouseMsg(obj.KeyAction.UP, e); } } return obj.haltEvent(e); }
     obj.xxMouseDown = function (e) {
         if (obj.State == 3) {
-            obj.SendMouseMsg(obj.KeyAction.DOWN, e);
+            if (obj.RemoteIsMac && (e.button == 0) && (e.detail == 2)) { obj.macDblUp = true; obj.SendMouseMsg(obj.KeyAction.DBLCLICK, e); }
+            else { obj.macDblUp = false; obj.SendMouseMsg(obj.KeyAction.DOWN, e); }
             // A dead key right after the click must reach the field of the object that gets the keys
             if (obj.keyViewer != null) { obj.keyViewer.focusText(); } else { focusText(); }
         }
         return obj.haltEvent(e);
     }
-    obj.xxMouseDblClick = function (e) { if (obj.State == 3) obj.SendMouseMsg(obj.KeyAction.DBLCLICK, e); return obj.haltEvent(e); }
+    // The page's own double click detection and the touch double tap come after a normal press, which a Mac gets released first
+    obj.xxMouseDblClick = function (e) {
+        if (obj.State == 3) {
+            if (obj.RemoteIsMac != true) { obj.SendMouseMsg(obj.KeyAction.DBLCLICK, e); }
+            else if (obj.macDblUp == false) { obj.SendMouseMsg(obj.KeyAction.UP, e); obj.SendMouseMsg(obj.KeyAction.DBLCLICK, e); obj.macDblUp = true; }
+        }
+        return obj.haltEvent(e);
+    }
     obj.xxDOMMouseScroll = function (e) { if (obj.State == 3) { obj.SendMouseMsg(obj.KeyAction.SCROLL, e); return false; } return true; }
     obj.xxMouseWheel = function (e) { if (obj.State == 3) { obj.SendMouseMsg(obj.KeyAction.SCROLL, e); return false; } return true; }
     // ---- Keyboard ----
