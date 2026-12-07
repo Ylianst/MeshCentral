@@ -6234,6 +6234,14 @@ body.is-mobile .mobile-submenu-arrow i {
     line-height: 18px;
     white-space: nowrap;
     cursor: pointer;
+    max-width: 140px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    vertical-align: middle;
+}
+
+.sessionUserBubbleMore::before {
+    content: none !important;
 }
 
 .sessionUserBubble::before {

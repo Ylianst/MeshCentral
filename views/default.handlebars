@@ -777,7 +777,7 @@
                             <input id="deskActionsBtn" type=button title="Perform power actions on the device" onkeypress="return false" onkeydown="return false" value=Actions onclick=deviceActionFunction() class="mR" />
                             <input id="deskActionsSettings" type="button" value="Settings..." title="Edit remote desktop settings" onkeypress="return false" onkeydown="return false" onclick="showDesktopSettings()" class="mR" />
                             <input type="button" title="Change the power state of the remote machine" onkeypress="return false" onkeydown="return false" value="Power Actions..." onclick="showPowerActionDlg()" style="display:none" />
-                            <div id="deskSessionUsers" style="float:left;margin-right:6px;line-height:22px;display:none"></div>
+                            <div id="deskSessionUsers" style="float:left;margin-right:6px;line-height:22px;white-space:nowrap;display:none"></div>
                             <div id="desktopCustomUpperRight" style="float:left;margin-right:6px"></div>
                             <div id="desktopCustomUiButtons" style="float:left"></div>
                         </div>
@@ -9955,8 +9955,9 @@
                         var uname = getUserName(i);
                         viewerCount += conn.metadata.users[i];
                         names.push(htmlUnescapeText(uname));
-                        bubbles += '<span class="sessionUserBubble" onclick=showSessionMetadata(1) title="' + EscapeHtml(htmlUnescapeText(uname)) + '">' + uname + '</span>';
+                        if (names.length <= 4) { bubbles += '<span class="sessionUserBubble" onclick=showSessionMetadata(1) title="' + EscapeHtml(htmlUnescapeText(uname)) + '">' + uname + '</span>'; }
                     }
+                    if (names.length > 4) { bubbles += '<span class="sessionUserBubble sessionUserBubbleMore" onclick=showSessionMetadata(1) title="' + EscapeHtml(names.slice(4).join('\n')) + '">' + format("+{0} more", names.length - 4) + '</span>'; }
                 }
                 if ((viewerCount > 1) && !bubbleMode) { str = '<span onclick=showSessionMetadata(1) style=cursor:pointer>' + format(", {0} watching", viewerCount) + '</span>'; }
             }

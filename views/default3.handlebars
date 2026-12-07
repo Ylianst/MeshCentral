@@ -1172,7 +1172,7 @@
                             <div id="desktopCustomUiButtons" style="float:left"></div>
                             <div id="desktopCustomUpperRight" style="float:left;margin-right:6px"></div>
                             <input type="button" class="btn btn-primary btn-sm" title="Change the power state of the remote machine" onkeypress="return false" onkeydown="return false" value="Power Actions..." onclick="showPowerActionDlg()" style="display:none" />
-                            <div id="deskSessionUsers" class="align-items-center flex-wrap me-1" style="display:none"></div>
+                            <div id="deskSessionUsers" class="me-1" style="white-space:nowrap;display:none"></div>
                             <input id="deskActionsBtn" type=button class="btn btn-primary btn-sm me-1" title="Perform power actions on the device" onkeypress="return false" onkeydown="return false" value=Actions onclick=deviceActionFunction() class="mR" />
                             <input id="deskActionsSettings" type="button" class="btn btn-primary btn-sm me-1" value="Settings" title="Edit remote desktop settings" onkeypress="return false" onkeydown="return false" onclick="showDesktopSettings()" class="mR" />
                             <input id="deskFocusBtn" type="button" title="Toggle focus mode, when active only the region around the mouse is updated" onkeypress="return false" onkeydown="return false" value="Focus All" onclick="deskToggleFocus()" style="margin-right:3px;display:none" />
@@ -11393,8 +11393,9 @@
                         var uname = getUserName(i);
                         viewerCount += conn.metadata.users[i];
                         names.push(htmlUnescapeText(uname));
-                        bubbles += '<span class="sessionUserBubble" onclick=showSessionMetadata(1) title="' + EscapeHtml(htmlUnescapeText(uname)) + '">' + uname + '</span>';
+                        if (names.length <= 4) { bubbles += '<span class="sessionUserBubble" onclick=showSessionMetadata(1) title="' + EscapeHtml(htmlUnescapeText(uname)) + '">' + uname + '</span>'; }
                     }
+                    if (names.length > 4) { bubbles += '<span class="sessionUserBubble sessionUserBubbleMore" onclick=showSessionMetadata(1) title="' + EscapeHtml(names.slice(4).join('\n')) + '">' + format("+{0} more", names.length - 4) + '</span>'; }
                 }
                 if ((viewerCount > 1) && !bubbleMode) { str = '<span onclick=showSessionMetadata(1) style=cursor:pointer>' + format(", {0} watching", viewerCount) + '</span>'; }
             }
