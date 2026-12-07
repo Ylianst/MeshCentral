@@ -63,7 +63,13 @@ var CreateAgentRemoteDesktop = function (canvasid, scrolldiv) {
 
     // Remote keyboard state
     obj.onKeyboardStateChanged = null;
+    obj.onKeyCapsChanged = null;
     obj.KeyboardState = 0; // 1 = NumLock, 2 = ScrollLock, 4 = CapsLock
+
+    // Key abilities the agent reported, 0 for an agent that reports none. Bit 1: it knows the right-hand modifier codes 161 and 165.
+    // Bit 2: it applies the modifiers it holds to the keys it posts, so Cmd shortcuts work on a Mac.
+    // The agent reports them with command 86, which carries the mask as a 16-bit value.
+    obj.agentKeyCaps = 0;
 
     obj.ScreenWidth = 960;
     obj.ScreenHeight = 701;
@@ -300,6 +306,12 @@ var CreateAgentRemoteDesktop = function (canvasid, scrolldiv) {
                 var screenCount = ((cmdsize - 4) / 10), screenInfo = {}, ptr = 4;
                 for (var i = 0; i < screenCount; i++) { screenInfo[(view[ptr + 0] << 8) + view[ptr + 1]] = { x: ((view[ptr + 2] << 8) + view[ptr + 3]), y: ((view[ptr + 4] << 8) + view[ptr + 5]), w: ((view[ptr + 6] << 8) + view[ptr + 7]), h: ((view[ptr + 8] << 8) + view[ptr + 9]) }; ptr += 10; }
                 //console.log('ScreenInfo', JSON.stringify(screenInfo, null, 2));
+                break;
+            case 86: // Key abilities of the agent
+                if (cmdsize < 6) break;
+                obj.agentKeyCaps = (view[4] << 8) + view[5];
+                if (obj.keyViewer != null) { obj.keyViewer.agentKeyCaps = obj.agentKeyCaps; }
+                if (obj.onKeyCapsChanged) { obj.onKeyCapsChanged(obj, obj.agentKeyCaps); }
                 break;
             case 87: // MNG_KVM_INPUT_LOCK
                 if (cmdsize != 5) break;
