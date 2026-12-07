@@ -5110,7 +5110,7 @@
                     break;
                 }
                 case 'pluginError': {
-                    setModalContent('xxAddAgent', "Plugin Error", message.msg);
+                    setModalContent('xxAddAgent', "Plugin Error", EscapeHtml(message.msg));
                     showModal('xxAddAgentModal', 'idx_dlgOkButton');
                     break;
                 }
@@ -23623,7 +23623,7 @@
                 installedPluginList.forEach(function (p) {
                     var cant_action = [];
                     if (p.hasAdminPanel == true && p.status) {
-                        p.nameHtml = '<a onclick="return goPlugin(\'' + p.shortName + '\', \'' + p.name.replace(/'/g, "\\'") + '\');">' + EscapeHtml(p.name) + '</a>';
+                        p.nameHtml = '<a onclick="return goPlugin(\'' + EscapeHtml(p.shortName) + '\', \'' + EscapeHtml(p.name.replace(/\\/g, '\\\\').replace(/'/g, "\\'")) + '\');">' + EscapeHtml(p.name) + '</a>';
                     } else {
                         p.nameHtml = EscapeHtml(p.name);
                     }
@@ -23636,11 +23636,11 @@
                     if (installedPluginList['version_info'] != null && installedPluginList['version_info'][p._id] != null) {
                         var vin = installedPluginList['version_info'][p._id];
                         if (vin.hasUpdate) {
-                            p.upgradeAvail = '<a title="' + "View Changelog" + '" rel="noreferrer noopener" target="_blank" href="' + vin.changelogUrl + '">' + vin.version + '</a>';
+                            p.upgradeAvail = '<a title="' + "View Changelog" + '" rel="noreferrer noopener" target="_blank" href="' + EscapeHtml(vin.changelogUrl) + '">' + EscapeHtml(vin.version) + '</a>';
                         } else {
                             cant_action.push('upgrade');
                             if (p.status) p.upgradeAvail = "Up to date";
-                            else p.upgradeAvail = '<a title="' + "View Changelog" + '" rel="noreferrer noopener" target="_blank" href="' + vin.changelogUrl + '">' + vin.version + '</a>';
+                            else p.upgradeAvail = '<a title="' + "View Changelog" + '" rel="noreferrer noopener" target="_blank" href="' + EscapeHtml(vin.changelogUrl) + '">' + EscapeHtml(vin.version) + '</a>';
                         }
                         if (!vin.meshCentralCompat) {
                             p.upgradeAvail += vers_not_compat;
@@ -23742,7 +23742,7 @@
 
         function goPlugin(pname, title) {
             if (pluginHandler == null) return;
-            if (pname == null) { Q('p43iframe').src = ''; } else { QH('p43title', title); Q('p43iframe').src = '/pluginadmin.ashx?pin=' + pname; go(43); }
+            if (pname == null) { Q('p43iframe').src = ''; } else { QH('p43title', EscapeHtml(title)); Q('p43iframe').src = '/pluginadmin.ashx?pin=' + pname; go(43); }
         }
 
         // Plugin Permissions Dialog - Custom Modal Implementation

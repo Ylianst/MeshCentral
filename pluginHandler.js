@@ -33,11 +33,14 @@ module.exports.pluginHandler = function (parent) {
     obj.exports = {};
     obj.loadList = obj.parent.config.settings.plugins.list; // For local development / manual install, not from DB
 
+    // The short name is used as a folder, file and property name. Published plugins use letters, digits and underscores.
+    obj.isValidShortName = function (name) { return (typeof name == 'string') && /^[A-Za-z][A-Za-z0-9_]*$/.test(name); };
+
     if (typeof obj.loadList != 'object') {
         obj.loadList = {};
         parent.db.getPlugins(function (err, plugins) {
             plugins.forEach(function (plugin) {
-                if (plugin.status != 1) return;
+                if ((plugin.status != 1) || (obj.isValidShortName(plugin.shortName) == false)) return;
                 if (obj.fs.existsSync(obj.pluginPath + '/' + plugin.shortName)) {
                     try {
                         obj.plugins[plugin.shortName] = require(obj.pluginPath + '/' + plugin.shortName + '/' + plugin.shortName + '.js')[plugin.shortName](obj);
@@ -48,6 +51,7 @@ module.exports.pluginHandler = function (parent) {
                     try { // try loading local info about plugin to database (if it changed locally)
                         var plugin_config = obj.fs.readFileSync(obj.pluginPath + '/' + plugin.shortName + '/config.json');
                         plugin_config = JSON.parse(plugin_config);
+                        delete plugin_config.shortName; // The plugin folder is named after the stored short name
                         parent.db.updatePlugin(plugin._id, plugin_config);
                     } catch (e) { console.log("Plugin config file for " + plugin.name + " could not be parsed."); }
                 }
@@ -225,7 +229,7 @@ module.exports.pluginHandler = function (parent) {
         var isValid = true;
         if (!(
             typeof conf.name == 'string'
-            && typeof conf.shortName == 'string'
+            && obj.isValidShortName(conf.shortName)
             && typeof conf.version == 'string'
             //  && typeof conf.author == 'string'
             && typeof conf.description == 'string'
@@ -388,131 +392,98 @@ module.exports.pluginHandler = function (parent) {
         });
     };
 
-    obj.installPlugin = function (id, version_only, force_url, func) {
-        parent.db.getPlugin(id, function (err, docs) {
-            if ((docs == null) || (docs.length == 0)) { if (typeof func == 'function') { func('Unknown plugin'); } return; } // The page can still list a plugin another admin removed
+    // Download a plugin ZIP to a temporary file, following up to 10 redirects
+    obj.downloadPlugin = function (url, redirects, func) {
+        var q = null;
+        try { q = new URL(url); } catch (ex) { }
+        if ((q == null) || ((q.protocol != 'http:') && (q.protocol != 'https:'))) { func('Invalid plugin download URL'); return; }
+        var http = (q.protocol == 'http:') ? require('http') : require('https');
+        var opts = {
+            path: q.pathname + q.search,
+            host: q.hostname,
+            port: q.port,
+            headers: {
+                'User-Agent': 'MeshCentral'
+            },
+            method: 'GET'
+        };
+        if (typeof parent.config.settings.plugins.proxy == 'string' || process.env['HTTP_PROXY'] || process.env['HTTPS_PROXY'] || process.env['http_proxy'] || process.env['https_proxy']) { // Proxy support
+            opts.agent = new (require('https-proxy-agent').HttpsProxyAgent)(parent.config.settings.plugins.proxy || process.env['HTTP_PROXY'] || process.env['HTTPS_PROXY'] || process.env['http_proxy'] || process.env['https_proxy']);
+        }
+        var done = false;
+        function end(err, fileName) { if (done) return; done = true; func(err, fileName); }
+        var request = http.get(opts, function (response) {
+            if ((response.statusCode >= 300) && (response.statusCode < 400) && (response.headers.location != null)) {
+                response.resume();
+                var next = null;
+                try { next = new URL(response.headers.location, q).href; } catch (ex) { } // Location can be relative
+                if (next == null) { end('Error downloading plugin: bad redirect'); return; }
+                if (redirects >= 10) { end('Error downloading plugin: too many redirects'); return; }
+                done = true;
+                obj.downloadPlugin(next, redirects + 1, func);
+                return;
+            }
+            if (response.statusCode != 200) { response.resume(); end('Error downloading plugin: HTTP ' + response.statusCode); return; }
             // the "id" would probably suffice, but is probably an sanitary issue, generate a random instead
             var randId = Math.random().toString(32).replace('0.', '');
             var tmpDir = require('os').tmpdir();
-            var fileName = obj.parent.path.join(tmpDir, 'Plugin_' + randId + '.zip');
             try {
                 obj.fs.accessSync(tmpDir, obj.fs.constants.W_OK);
             } catch (e) {
-                var pluginTmpPath = obj.parent.path.join(obj.pluginPath, '_tmp');
-                if (!obj.fs.existsSync(pluginTmpPath)) {
-                    obj.fs.mkdirSync(pluginTmpPath, { recursive: true });
-                }
-                fileName = obj.parent.path.join(pluginTmpPath, 'Plugin_' + randId + '.zip');
+                tmpDir = obj.parent.path.join(obj.pluginPath, '_tmp');
+                try { obj.fs.mkdirSync(tmpDir, { recursive: true }); } catch (ex) { }
             }
-            var plugin = docs[0];
-            if (plugin.repository.type == 'git') {
-                var file;
-                try {
-                    file = obj.fs.createWriteStream(fileName);
-                } catch (e) {
-                    if (fileName.indexOf(tmpDir) >= 0) {
-                        var pluginTmpPath = obj.parent.path.join(obj.pluginPath, '_tmp');
-                        if (!obj.fs.existsSync(pluginTmpPath)) {
-                            obj.fs.mkdirSync(pluginTmpPath, { recursive: true });
-                        }
-                        fileName = obj.parent.path.join(pluginTmpPath, 'Plugin_' + randId + '.zip');
-                        file = obj.fs.createWriteStream(fileName);
-                    } else {
-                        throw e;
-                    }
-                }
-                var dl_url = plugin.downloadUrl;
-                if (version_only != null && version_only != false) dl_url = version_only.url;
-                if (force_url != null) dl_url = force_url;
-                var q = new URL(dl_url);
-                var http = (q.protocol == "http:") ? require('http') : require('https');
-                var opts = {
-                    path: q.pathname,
-                    host: q.hostname,
-                    port: q.port,
-                    headers: {
-                        'User-Agent': 'MeshCentral'
-                    },
-                    followRedirects: true,
-                    method: 'GET'
-                };
-                if (typeof parent.config.settings.plugins.proxy == 'string' || process.env['HTTP_PROXY'] || process.env['HTTPS_PROXY'] || process.env['http_proxy'] || process.env['https_proxy']) { // Proxy support
-                    opts.agent = new (require('https-proxy-agent').HttpsProxyAgent)(parent.config.settings.plugins.proxy || process.env['HTTP_PROXY'] || process.env['HTTPS_PROXY'] || process.env['http_proxy'] || process.env['https_proxy']);
-                }
-                var done = false;
-                var request = http.get(opts, function (response) {
-                    // handle redirections with grace
-                    if (response.headers.location) {
-                        file.close(() => obj.fs.unlink(fileName, () => {}));
-                        return obj.installPlugin(id, version_only, response.headers.location, func);
-                    }
-                    if ((response.statusCode != null) && (response.statusCode >= 400)) { return console.log('Error downloading plugin: HTTP ' + response.statusCode); }
-                    response.pipe(file);
-                    file.on('finish', function () {
-                        file.close(function () {
-                            var yauzl = require('yauzl');
-                            if (!obj.fs.existsSync(obj.pluginPath)) {
-                                obj.fs.mkdirSync(obj.pluginPath);
-                            }
-                            if (!obj.fs.existsSync(obj.parent.path.join(obj.pluginPath, plugin.shortName))) {
-                                obj.fs.mkdirSync(obj.parent.path.join(obj.pluginPath, plugin.shortName));
-                            }
-                            yauzl.open(fileName, { lazyEntries: true }, function (err, zipfile) {
-                                if (err) throw err;
-                                zipfile.readEntry();
-                                zipfile.on('entry', function (entry) {
-                                    let pluginPath = obj.parent.path.join(obj.pluginPath, plugin.shortName);
-                                    let pathReg = new RegExp(/(.*?\/)/);
-                                    //if (process.platform == 'win32') { pathReg = new RegExp(/(.*?\\/); }
-                                    let filePath = obj.parent.path.join(pluginPath, entry.fileName.replace(pathReg, '')); // remove top level dir
+            var fileName = obj.parent.path.join(tmpDir, 'Plugin_' + randId + '.zip'), opened = false;
+            var file = obj.fs.createWriteStream(fileName, { flags: 'wx' }); // Shared temp folder, never write through a file or link someone else put there
+            file.on('open', function () { opened = true; });
+            require('stream').pipeline(response, file, function (err) {
+                if (err) { if (opened) { obj.fs.unlink(fileName, function () { }); } end('Error downloading plugin: ' + err.message); return; }
+                end(null, fileName);
+            });
+        });
+        request.on('error', function (e) { end('Error downloading plugin: ' + e.message); });
+        request.setTimeout(30000, function () { request.destroy(new Error('Timed out while downloading plugin')); });
+    };
 
-                                    if (/\/$/.test(entry.fileName)) { // dir
-                                        if (!obj.fs.existsSync(filePath))
-                                            obj.fs.mkdirSync(filePath);
-                                        zipfile.readEntry();
-                                    } else { // file
-                                        zipfile.openReadStream(entry, function (err, readStream) {
-                                            if (err) throw err;
-                                            readStream.on('end', function () { zipfile.readEntry(); });
-                                            if (process.platform == 'win32') {
-                                                readStream.pipe(obj.fs.createWriteStream(filePath));
-                                            } else {
-                                                var fileMode = (entry.externalFileAttributes >> 16) & 0x0fff;
-                                                if( fileMode <= 0 ) fileMode = 0o644;
-                                                readStream.pipe(obj.fs.createWriteStream(filePath, { mode: fileMode }));
-                                            }
-                                        });
-                                    }
-                                });
-                                zipfile.on('end', function () {
-                                    setTimeout(function () {
-                                        try { obj.fs.unlinkSync(fileName); } catch (ex) { }
-                                        if (version_only == null || version_only === false) {
-                                            parent.db.setPluginStatus(id, 1, function () { if (done) return; done = true; if (typeof func == 'function') { func(null); } });
-                                        } else {
-                                            parent.db.updatePlugin(id, { status: 1, version: version_only.name }, function () { if (done) return; done = true; if (typeof func == 'function') { func(null); } });
-                                        }
-                                        try {
-                                            obj.plugins[plugin.shortName] = require(obj.pluginPath + '/' + plugin.shortName + '/' + plugin.shortName + '.js')[plugin.shortName](obj);
-                                            obj.exports[plugin.shortName] = obj.plugins[plugin.shortName].exports;
-                                            if (typeof obj.plugins[plugin.shortName].server_startup == 'function') obj.plugins[plugin.shortName].server_startup();
-                                        } catch (e) { console.log('Error instantiating new plugin: ', e); }
-                                        obj.loadPluginPermissions(plugin.shortName); // Startup only loads the permissions of plugins that were enabled then
-                                        try {
-                                            var plugin_config = obj.fs.readFileSync(obj.pluginPath + '/' + plugin.shortName + '/config.json');
-                                            plugin_config = JSON.parse(plugin_config);
-                                            parent.db.updatePlugin(plugin._id, plugin_config);
-                                        } catch (e) { console.log('Error reading plugin config upon install'); }
-                                        parent.updateMeshCore();
-                                    });
-                                });
-                                zipfile.on('error', function (e) { console.log('Error extracting plugin ZIP: ' + e.message); });
-                            });
-                        });
-                    });
+    obj.installPlugin = function (id, version_only, force_url, func) {
+        if (typeof func != 'function') { func = function () { }; }
+        parent.db.getPlugin(id, function (err, docs) {
+            if ((docs == null) || (docs.length == 0)) { func('Unknown plugin'); return; } // The page can still list a plugin another admin removed
+            var plugin = docs[0];
+            if (obj.isValidShortName(plugin.shortName) == false) { func('Invalid plugin short name'); return; }
+            if (plugin.repository.type == 'git') {
+                var dl_url = plugin.downloadUrl;
+                if ((version_only != null) && (version_only !== false)) {
+                    if ((typeof version_only != 'object') || (typeof version_only.name != 'string')) { func('Invalid plugin version'); return; }
+                    dl_url = version_only.url;
+                }
+                if (force_url != null) dl_url = force_url;
+                obj.downloadPlugin(dl_url, 0, function (err, fileName) {
+                    if (err) { console.log(err); func(err); return; }
+                    // Drops the top folder of GitHub archives. Every entry is checked before anything is written, so a bad entry leaves nothing behind.
+                    require('./backup.js').zipExtract(fileName, obj.parent.path.join(obj.pluginPath, plugin.shortName), [], '', true).then(function (result) {
+                        try { obj.fs.unlinkSync(fileName); } catch (ex) { }
+                        if (result.res !== true) { console.log('Error extracting plugin ZIP: ' + result.mes); func('Error extracting plugin: ' + result.mes); return; }
+                        if (version_only == null || version_only === false) {
+                            parent.db.setPluginStatus(id, 1, function () { func(null); });
+                        } else {
+                            parent.db.updatePlugin(id, { status: 1, version: version_only.name }, function () { func(null); });
+                        }
+                        try {
+                            obj.plugins[plugin.shortName] = require(obj.pluginPath + '/' + plugin.shortName + '/' + plugin.shortName + '.js')[plugin.shortName](obj);
+                            obj.exports[plugin.shortName] = obj.plugins[plugin.shortName].exports;
+                            if (typeof obj.plugins[plugin.shortName].server_startup == 'function') obj.plugins[plugin.shortName].server_startup();
+                        } catch (e) { console.log('Error instantiating new plugin: ', e); }
+                        obj.loadPluginPermissions(plugin.shortName); // Startup only loads the permissions of plugins that were enabled then
+                        try {
+                            var plugin_config = obj.fs.readFileSync(obj.pluginPath + '/' + plugin.shortName + '/config.json');
+                            plugin_config = JSON.parse(plugin_config);
+                            delete plugin_config.shortName; // The plugin folder is named after the stored short name
+                            parent.db.updatePlugin(plugin._id, plugin_config);
+                        } catch (e) { console.log('Error reading plugin config upon install'); }
+                        parent.updateMeshCore();
+                    }).catch(function (ex) { console.log('Error installing plugin: ', ex); });
                 });
-                request.on('error', function (e) { console.log('Error downloading plugin: ' + e.message); });
-                request.setTimeout(30000, function () { request.destroy(new Error('Timed out while downloading plugin')); });
             } else if (plugin.repository.type == 'npm') {
                 // @TODO npm support? (need a test plugin)
             }
@@ -582,7 +553,7 @@ module.exports.pluginHandler = function (parent) {
             if ((docs == null) || (docs.length == 0)) { if (func) { func(); } return; }
             var plugin = docs[0];
             let pluginPath = obj.parent.path.join(obj.pluginPath, plugin.shortName);
-            if (obj.fs.existsSync(pluginPath)) {
+            if (obj.isValidShortName(plugin.shortName) && obj.fs.existsSync(pluginPath)) { // Records added before short names were checked can point anywhere
                 try {
                     obj.fs.rmSync(pluginPath, { recursive: true, force: true });
                 } catch (e) {
@@ -597,6 +568,7 @@ module.exports.pluginHandler = function (parent) {
     // Reload a specific plugin without restarting the server
     // Useful for development and upgrading - call this after modifying plugin files
     obj.reloadPlugin = function (pluginName, func) {
+        if (obj.isValidShortName(pluginName) == false) { if (func) func({ success: false, error: "Invalid plugin name" }); return; }
         var pluginPath = obj.pluginPath + '/' + pluginName;
         var mainFile = pluginPath + '/' + pluginName + '.js';
 
