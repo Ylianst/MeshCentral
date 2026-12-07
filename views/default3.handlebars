@@ -2702,10 +2702,7 @@
             if (sessionTime >= 10) { sessionRefreshTimer = setTimeout(refreshCookieSession, Math.round((sessionTime * 60000) * 0.8)); }
 
             // Set the user's desktop shortcut keys
-            deskKeyboardShortcuts = [];
-            var deskKeyboardShortcutsStr = getstore('deskKeyShortcuts', '0x0A002E,0x100000,0x100028,0x100026,0x10004C,0x10004D,0x11004D,0x100052,0x020073,0x080057,0x020009,0x100025,0x100027').split(',');
-            for (var i in deskKeyboardShortcutsStr) { if (deskKeyboardShortcutsStr[i] != "") { deskKeyboardShortcuts.push(parseInt(deskKeyboardShortcutsStr[i])); } }
-            updateDeskShortcutKeys();
+            loadDeskShortcutKeys(null);
 
             // Set the user's desktop strings
             try { deskKeyboardStrings = JSON.parse(getstore('deskStrings', '[]')); } catch (ex) { }
@@ -4410,12 +4407,9 @@
                                         if (Q('DevFilterSelect').value == 3) { mainUpdate(5); } else { mainUpdate(4); }
                                         if (currentNode) { refreshDevice(currentNode._id); }
                                     }
-                                    if (webstate.deskKeyShortcuts != null) {
+                                    if ((webstate.deskKeyShortcuts != null) || (webstate.deskKeyShortcutsMac != null)) {
                                         // Set the user's desktop shortcut keys
-                                        deskKeyboardShortcuts = [];
-                                        var deskKeyboardShortcutsStr = webstate.deskKeyShortcuts.split(',');
-                                        for (var i in deskKeyboardShortcutsStr) { if (deskKeyboardShortcutsStr[i] != "") { deskKeyboardShortcuts.push(parseInt(deskKeyboardShortcutsStr[i])); } }
-                                        updateDeskShortcutKeys();
+                                        loadDeskShortcutKeys(webstate);
                                     }
                                     if (webstate.deskStrings != null) {
                                         // Set the user's desktop strings
@@ -5884,6 +5878,7 @@
                                 desktop.onStateChanged = onMultiDesktopStateChange;
                                 desktop.m.onRemoteInputLockChanged = null;
                                 desktop.m.onKeyboardStateChanged = null;
+                                desktop.m.onKeyCapsChanged = null;
                                 multiDesktop[id] = desktop;
                                 desktop = desktopNode = currentNode = null;
                                 // Setup a replacement desktop
@@ -10935,6 +10930,7 @@
                         QS('p11scrolllock').display = ((state & 2) ? 'inline-block' : 'none');
                         QS('p11capslock').display = ((state & 4) ? 'inline-block' : 'none');
                     }
+                    desktop.m.onKeyCapsChanged = function () { updateDesktopButtons(); };
                     desktopNode = currentNode;
                     onDesktopStateChange(desktop, desktop.State);
                     delete multiDesktop[currentNode._id];
@@ -11015,8 +11011,9 @@
             QE('DeskType', deskState == 3);
             QV('DeskType', inputAllowed);
             QE('DeskWD', deskState == 3);
-            QV('DeskWD', inputAllowed);
-            QV('deskkeys', inputAllowed);
+            setDeskShortcutMode(deskShortcutModeFor(currentNode));
+            QV('DeskWD', inputAllowed && deskShortcutsUsable());
+            QV('deskkeys', inputAllowed && deskShortcutsUsable());
             QE('deskkeys', desktop != null);
             QV('DeskTimer', deskState == 3);
             QV('DeskLatency', deskState == 3);
@@ -11197,6 +11194,7 @@
                         QS('p11scrolllock').display = ((state & 2) ? 'inline-block' : 'none');
                         QS('p11capslock').display = ((state & 4) ? 'inline-block' : 'none');
                     }
+                    desktop.m.onKeyCapsChanged = function () { updateDesktopButtons(); };
                     desktop.onConsoleMessageChange = function () {
                         if (desktop.consoleMessage) {
                             Q('p11DeskConsoleMsg').innerHTML += formatAgentConsoleMessage(desktop.consoleMessage, desktop.consoleMessageId, desktop.consoleMessageArgs);
@@ -11942,6 +11940,34 @@
         // Desktop Shortcut Keys
         //
 
+        // A Mac remote gets a shortcut list of its own, stored apart from the list for other remotes, because Windows key combinations do nothing on a Mac.
+        // On a Mac the Win flag stands for Cmd and the Alt flag for Option.
+        var deskShortcutDefaults = { pc: '0x0A002E,0x100000,0x100028,0x100026,0x10004C,0x10004D,0x11004D,0x100052,0x020073,0x080057,0x020009,0x100025,0x100027', mac: '0x100009,0x110009,0x100020,0x12001B,0x180051,0x080026,0x080028,0x080025,0x080027,0x110033,0x110034,0x110035,0x100051,0x100057,0x100048,0x10004D' };
+        var deskShortcutLists = null, deskShortcutMode = 'pc';
+        function deskShortcutStoreName(m) { return (m == 'mac') ? 'deskKeyShortcutsMac' : 'deskKeyShortcuts'; }
+        function deskShortcutModeFor(node) { return ((node != null) && isMacNode(node)) ? 'mac' : 'pc'; }
+        // The Mac shortcut list is only shown for an agent that applies held modifiers itself, see earlyMods() in agent-desktop-0.0.2.js
+        function deskShortcutsUsable() { return (deskShortcutModeFor(currentNode) != 'mac') || ((desktop != null) && (desktop.m != null) && ((desktop.m.agentKeyCaps & 2) != 0)); }
+        function parseDeskShortcutKeys(s) { var r = [], a = s.split(','); for (var i in a) { if (a[i] != '') { r.push(parseInt(a[i])); } } return r; }
+
+        // Takes both lists from the server's copy of the settings when given, else from local storage
+        function loadDeskShortcutKeys(state) {
+            deskShortcutLists = {};
+            for (var m in deskShortcutDefaults) {
+                var n = deskShortcutStoreName(m);
+                deskShortcutLists[m] = parseDeskShortcutKeys(((state != null) && (typeof state[n] == 'string')) ? state[n] : getstore(n, deskShortcutDefaults[m]));
+            }
+            deskKeyboardShortcuts = deskShortcutLists[deskShortcutMode];
+            updateDeskShortcutKeys();
+        }
+
+        // The list follows the device shown, a Mac or another kind
+        function setDeskShortcutMode(m) {
+            if ((deskShortcutLists == null) || (m == deskShortcutMode)) return;
+            deskShortcutLists[deskShortcutMode] = deskKeyboardShortcuts; deskShortcutMode = m; deskKeyboardShortcuts = deskShortcutLists[m];
+            updateDeskShortcutKeys();
+        }
+
         function updateDeskShortcutKeys() {
             var x = '', v = parseInt(Q('deskkeys').value);
             if ((v == '') && (deskKeyboardShortcuts.length > 0)) { v = deskKeyboardShortcuts[0]; }
@@ -11955,9 +11981,9 @@
         function keyShortcutTotext(n) {
             var x = [];
             if (n & 0x010000) { x.push("Shift"); }
-            if (n & 0x020000) { x.push("Alt"); }
+            if (n & 0x020000) { x.push(((deskShortcutMode == 'mac') ? "Option" : "Alt")); }
             if (n & 0x080000) { x.push("Ctrl"); }
-            if (n & 0x100000) { x.push("Win"); }
+            if (n & 0x100000) { x.push(((deskShortcutMode == 'mac') ? "Cmd" : "Win")); }
             n = (n & 0xFFFF);
             if ((n >= 112) && (n <= 123)) { x.push('F' + (n - 111)); } // Fx keys
             else if ((n != 0) && (keyStrings[n])) { x.push(keyStrings[n]); }
@@ -11973,9 +11999,9 @@
             // Modifier checkboxes
             x += '<div class="d-flex flex-wrap gap-3 mb-2">';
             x += '<div class="form-check"><input id="d1kshift" type="checkbox" class="form-check-input"><label class="form-check-label" for="d1kshift">Shift</label></div>';
-            x += '<div class="form-check"><input id="d1kalt"   type="checkbox" class="form-check-input"><label class="form-check-label" for="d1kalt">Alt</label></div>';
+            x += '<div class="form-check"><input id="d1kalt"   type="checkbox" class="form-check-input"><label class="form-check-label" for="d1kalt">' + ((deskShortcutMode == 'mac') ? "Option" : "Alt") + '</label></div>';
             x += '<div class="form-check"><input id="d1kctrl"  type="checkbox" class="form-check-input"><label class="form-check-label" for="d1kctrl">Ctrl</label></div>';
-            x += '<div class="form-check"><input id="d1kwin"   type="checkbox" class="form-check-input"><label class="form-check-label" for="d1kwin">Win</label></div>';
+            x += '<div class="form-check"><input id="d1kwin"   type="checkbox" class="form-check-input"><label class="form-check-label" for="d1kwin">' + ((deskShortcutMode == 'mac') ? "Cmd" : "Win") + '</label></div>';
             x += '</div>';
             // Key select + Add button
             x += '<div class="d-flex gap-2 mb-3">';
@@ -11995,7 +12021,8 @@
         }
 
         function deskCustomizeKeysEx() {
-            putstore('deskKeyShortcuts', deskKeyboardShortcuts.join(','));
+            deskShortcutLists[deskShortcutMode] = deskKeyboardShortcuts;
+            putstore(deskShortcutStoreName(deskShortcutMode), deskKeyboardShortcuts.join(','));
             updateDeskShortcutKeys();
         }
 
@@ -12042,9 +12069,8 @@
 
         function restoreDeskCustomizeKey() {
             deskKeyboardShortcuts = [];
-            putstore('deskKeyShortcuts', null);
-            var deskKeyboardShortcutsStr = getstore('deskKeyShortcuts', '0x0A002E,0x100000,0x100028,0x100026,0x10004C,0x10004D,0x11004D,0x100052,0x020073,0x080057,0x020009,0x100025,0x100027').split(',');
-            for (var i in deskKeyboardShortcutsStr) { if (deskKeyboardShortcutsStr[i] != "") { deskKeyboardShortcuts.push(parseInt(deskKeyboardShortcutsStr[i])); } }
+            putstore(deskShortcutStoreName(deskShortcutMode), null);
+            deskKeyboardShortcuts = deskShortcutLists[deskShortcutMode] = parseDeskShortcutKeys(deskShortcutDefaults[deskShortcutMode]);
             updateDeskShortcutKeys();
             deskUpdateShortcutList();
         }
@@ -24654,7 +24680,7 @@
                         var k = localStorage.key(i);
                         if (k[0] != '_') {
                             s[k] = localStorage.getItem(k);
-                            if ((k != 'desktopsettings') && (k != 'stars') && (k != 'deskKeyShortcuts') && (k != 'deskStrings') && (k != 'cmdopt') && (typeof s[k] == 'string') && (s[k].length > 64)) { delete s[k]; }
+                            if ((k != 'desktopsettings') && (k != 'stars') && (k != 'deskKeyShortcuts') && (k != 'deskKeyShortcutsMac') && (k != 'deskStrings') && (k != 'cmdopt') && (typeof s[k] == 'string') && (s[k].length > 64)) { delete s[k]; }
                         }
                     }
                 } catch (ex) { }

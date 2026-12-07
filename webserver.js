@@ -10365,6 +10365,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             out.desktopsettings = JSON.stringify(out.desktopsettings);
         }
         if ((typeof state.deskKeyShortcuts == 'string') && (state.deskKeyShortcuts.length < 2048)) { out.deskKeyShortcuts = state.deskKeyShortcuts; }
+        if ((typeof state.deskKeyShortcutsMac == 'string') && (state.deskKeyShortcutsMac.length < 2048)) { out.deskKeyShortcutsMac = state.deskKeyShortcutsMac; }
         if ((typeof state.deskStrings == 'string') && (state.deskStrings.length < 10000)) { out.deskStrings = state.deskStrings; }
         if ((typeof state.runopt == 'string') && (state.runopt.length < 30000)) { out.runopt = state.runopt; }
         return JSON.stringify(out);

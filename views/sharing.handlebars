@@ -301,6 +301,7 @@
         var intelAmtPresent = false;
         var deskAspectRatio = 0;
         var desktopsettings = { encoding: 2, showfocus: false, showmouse: true, showcad: true, quality: 40, scaling: 1024, framerate: 100, localkeymap: false, remotekeymap: false };
+        var remoteIsMac = ([11, 16, 29].indexOf(parseInt('{{{agentId}}}')) >= 0);   // The Mac agent ids
         var serverPublicNamePort = '{{{serverDnsName}}}:{{{serverPublicPort}}}';
         var domain = '{{{domain}}}';
         var domainUrl = '{{{domainurl}}}';
@@ -350,6 +351,12 @@
             document.onkeydown = ondockeydown;
             document.onkeyup = ondockeyup;
             window.onblur = ondocblur;
+            // A Mac remote gets Mac shortcuts, sent by code with the modifier flags in the high bits
+            if (remoteIsMac) {
+                var mk = [[0x100009, "Cmd+Tab"], [0x110009, "Shift+Cmd+Tab"], [0x100020, "Cmd+Space"], [0x12001B, "Option+Cmd+Escape"], [0x180051, "Ctrl+Cmd+Q"], [0x080026, "Ctrl+Up"], [0x080028, "Ctrl+Down"], [0x080025, "Ctrl+Left"], [0x080027, "Ctrl+Right"], [0x110033, "Shift+Cmd+3"], [0x110034, "Shift+Cmd+4"], [0x110035, "Shift+Cmd+5"], [0x100051, "Cmd+Q"], [0x100057, "Cmd+W"], [0x100048, "Cmd+H"], [0x10004D, "Cmd+M"]], mx = '';
+                for (var i in mk) { mx += '<option value=' + mk[i][0] + '>' + mk[i][1] + '</option>'; }
+                QH('deskkeys', mx);
+            }
             setupDesktop();
             setupTerminal();
             setupFiles();
@@ -479,6 +486,9 @@
             updateMetadata(desktop, 'deskmetadata');
         }
 
+        // The Mac shortcut list is only shown for an agent that applies held modifiers itself, see earlyMods() in agent-desktop-0.0.2.js
+        function deskShortcutsUsable() { return !remoteIsMac || ((desktop != null) && (desktop.m != null) && ((desktop.m.agentKeyCaps & 2) != 0)); }
+
         // Show and enable the right buttons
         function updateDesktopButtons() {
             var deskState = 0;
@@ -500,9 +510,9 @@
             QV('DeskClip', false); // Clipboard not supported on this page
             QE('DeskClip', deskState == 3);
             QE('DeskType', deskState == 3);
-            QV('DeskWD', viewOnly != 1);
+            QV('DeskWD', (viewOnly != 1) && deskShortcutsUsable());
             QE('DeskWD', deskState == 3);
-            QV('deskkeys', viewOnly != 1);
+            QV('deskkeys', (viewOnly != 1) && deskShortcutsUsable());
             QE('deskkeys', deskState == 3);
             QV('DeskTimer', deskState == 3);
             QV('DeskLatency', deskState == 3);
@@ -577,7 +587,7 @@
                                     webRtcDesktop.webRtcActive = true;
                                     webRtcDesktop.softdesktop = CreateKvmDataChannel(webRtcDesktop.webchannel, CreateAgentRemoteDesktop('Desk', Q('id_mainarea')), desktop.m);
                                     webRtcDesktop.softdesktop.m.UseExtendedKeyFlag = ([1, 2, 3, 4, 21, 22, 34, 42, 43].indexOf(parseInt('{{{agentId}}}')) >= 0);
-                                    webRtcDesktop.softdesktop.m.RemoteIsMac = ([11, 16, 29].indexOf(parseInt('{{{agentId}}}')) >= 0);
+                                    webRtcDesktop.softdesktop.m.RemoteIsMac = remoteIsMac;
                                     webRtcDesktop.softdesktop.m.keyViewer = desktop.m;
                                     webRtcDesktop.softdesktop.m.setRotation(desktop.m.rotation);
                                     webRtcDesktop.softdesktop.m.onScreenSizeChange = deskAdjust;
@@ -629,7 +639,8 @@
                     // Setup the Mesh Agent remote desktop
                     desktop = CreateAgentRedirect(null, CreateAgentRemoteDesktop('Desk'), serverPublicNamePort, authCookie, null, domainUrl);
                     desktop.m.UseExtendedKeyFlag = ([1, 2, 3, 4, 21, 22, 34, 42, 43].indexOf(parseInt('{{{agentId}}}')) >= 0);
-                    desktop.m.RemoteIsMac = ([11, 16, 29].indexOf(parseInt('{{{agentId}}}')) >= 0);
+                    desktop.m.RemoteIsMac = remoteIsMac;
+                    desktop.m.onKeyCapsChanged = function () { updateDesktopButtons(); };
                     desktop.m.stopInput = (viewOnly == 1);
                     desktop.m.mouseCursorActive(true);
                     desktop.debugmode = debugmode;
@@ -938,6 +949,13 @@
             Q('DeskWD').blur();
             if (xxdialogMode || desktop == null || desktop.State != 3) return;
             var ks = Q('deskkeys').value;
+            if (parseInt(ks) >= 0x10000) {
+                var kc = parseInt(ks), mods = [[1, 16], [2, 18], [8, 17], [16, 0x5B]], keys = [], ups = [];
+                for (var i in mods) { if ((kc >> 16) & mods[i][0]) { keys.push([desktop.m.KeyAction.DOWN, mods[i][1]]); ups.unshift([desktop.m.KeyAction.UP, mods[i][1]]); } }
+                keys.push([desktop.m.KeyAction.DOWN, kc & 0xFFFF]); ups.unshift([desktop.m.KeyAction.UP, kc & 0xFFFF]);
+                desktop.m.SendKeyMsgKC(keys.concat(ups));
+                return;
+            }
             if (ks == 0) { // WIN+Down arrow
                 if (desktop.contype == 2) {
                     desktop.m.sendkey([[0xffe7, 1], [0xff54, 1], [0xff54, 0], [0xffe7, 0]]); // Intel AMT: Meta-left down, Down arrow press, Down arrow release, Meta-left release
