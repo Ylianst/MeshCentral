@@ -4824,6 +4824,7 @@
                     // Setup the Mesh Agent remote desktop
                     desktop = CreateAgentRedirect(meshserver, CreateAgentRemoteDesktop('Desk'), serverPublicNamePort, authCookie, authRelayCookie, domainUrl);
                     desktop.m.UseExtendedKeyFlag = isWindowsNode(desktopNode);
+                    desktop.m.RemoteIsMac = ((desktopNode.agent != null) && ([11, 16, 29].indexOf(desktopNode.agent.id) >= 0));
                     desktop.debugmode = debugmode;
                     desktop.m.debugmode = debugmode;
                     desktop.attemptWebRTC = attemptWebRTC;
