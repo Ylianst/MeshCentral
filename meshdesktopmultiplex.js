@@ -412,7 +412,7 @@ function CreateDesktopMultiplexor(parent, domain, nodeid, id, func) {
 
     // Send the list of all users currently vieweing this session to all viewers and servers
     obj.sendSessionMetadata = function () {
-        var allUsers = {};
+        var allUsers = {}, userTimes = {};
         if (obj.viewers != null) {
             for (var i in obj.viewers) {
                 var v = obj.viewers[i];
@@ -420,9 +420,10 @@ function CreateDesktopMultiplexor(parent, domain, nodeid, id, func) {
                     var id = v.user._id;
                     if (v.guestName) { id += '/guest:' + Buffer.from(v.guestName).toString('base64'); } // If this is a guest connect, add the Base64 guest name.
                     if (allUsers[id] == null) { allUsers[id] = 1; } else { allUsers[id]++; }
+                    if ((typeof v.startTime == 'number') && ((userTimes[id] == null) || (v.startTime < userTimes[id]))) { userTimes[id] = v.startTime; } // Time this user first joined the session
                 }
             }
-            obj.sendToAllViewers(JSON.stringify({ type: 'metadata', 'ctrlChannel': '102938', users: allUsers, startTime: obj.startTime }));
+            obj.sendToAllViewers(JSON.stringify({ type: 'metadata', 'ctrlChannel': '102938', users: allUsers, userTimes: userTimes, startTime: obj.startTime }));
         }
 
         // Update the sessions attached the to agent
