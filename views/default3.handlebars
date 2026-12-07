@@ -1172,6 +1172,7 @@
                             <div id="desktopCustomUiButtons" style="float:left"></div>
                             <div id="desktopCustomUpperRight" style="float:left;margin-right:6px"></div>
                             <input type="button" class="btn btn-primary btn-sm" title="Change the power state of the remote machine" onkeypress="return false" onkeydown="return false" value="Power Actions..." onclick="showPowerActionDlg()" style="display:none" />
+                            <div id="deskSessionUsers" class="align-items-center flex-wrap me-1" style="display:none"></div>
                             <input id="deskActionsBtn" type=button class="btn btn-primary btn-sm me-1" title="Perform power actions on the device" onkeypress="return false" onkeydown="return false" value=Actions onclick=deviceActionFunction() class="mR" />
                             <input id="deskActionsSettings" type="button" class="btn btn-primary btn-sm me-1" value="Settings" title="Edit remote desktop settings" onkeypress="return false" onkeydown="return false" onclick="showDesktopSettings()" class="mR" />
                             <input id="deskFocusBtn" type="button" title="Toggle focus mode, when active only the region around the mouse is updated" onkeypress="return false" onkeydown="return false" value="Focus All" onclick="deskToggleFocus()" style="margin-right:3px;display:none" />
@@ -11385,14 +11386,27 @@
         }
 
         function updateMetadata(conn, elementid) {
-            var str = '', viewerCount = 0;
+            var str = '', viewerCount = 0, names = [], bubbles = '', bubbleMode = ((serverinfo != null) && (serverinfo.sessionUsersDisplay == 'bubbles'));
             if (conn && (conn.State == 3)) {
-                if (conn.metadata && conn.metadata.users) { for (var i in conn.metadata.users) { viewerCount += conn.metadata.users[i]; } }
-                if (viewerCount > 1) { str = '<span onclick=showSessionMetadata(1) style=cursor:pointer>' + format(", {0} watching", viewerCount) + '</span>'; }
+                if (conn.metadata && conn.metadata.users) {
+                    for (var i in conn.metadata.users) {
+                        var uname = getUserName(i), ucount = conn.metadata.users[i];
+                        viewerCount += ucount;
+                        names.push(htmlUnescapeText(uname) + ((ucount > 1) ? (' (' + ucount + ')') : ''));
+                        bubbles += '<span class="sessionUserBubble" onclick=showSessionMetadata(1) title="' + EscapeHtml(htmlUnescapeText(uname)) + ((ucount > 1) ? (' - ' + format("{0} connections", ucount)) : '') + '">' + uname + ((ucount > 1) ? (' &times;' + ucount) : '') + '</span>';
+                    }
+                }
+                if ((viewerCount > 1) && !bubbleMode) { str = '<span onclick=showSessionMetadata(1) style=cursor:pointer>' + format(", {0} watching", viewerCount) + '</span>'; }
             }
+            var title = (names.length > 0) ? (format("Connected users: {0}", names.length) + '\n' + names.join('\n')) : '';
             QH('deskmetadata', str);
+            if (Q('deskmetadata')) { Q('deskmetadata').title = title; }
+            if (Q('deskstatus')) { Q('deskstatus').title = title; }
+            if (Q('deskSessionUsers')) { QH('deskSessionUsers', bubbleMode ? bubbles : ''); QV('deskSessionUsers', bubbleMode && (bubbles != '')); }
             if ((conn == desktop) && (xxdialogTag == ('sessionMetadata1'))) { showSessionMetadata(1); }
         }
+
+        function htmlUnescapeText(x) { var t = document.createElement('textarea'); t.innerHTML = x; return t.value; }
 
         function showSessionMetadata(cid) {
             if (xxdialogMode && (xxdialogTag != ('sessionMetadata' + cid))) return;

@@ -1461,6 +1461,12 @@
             },
             "description": "Users in this list are allowed to see and manage all device groups within their domain. For example ['billybob','fred'] would allow billybob and fred to manage all device groups from all users in their domain."
           },
+          "sessionUsersDisplay": {
+            "type": "string",
+            "enum": [ "hover", "bubbles" ],
+            "default": "hover",
+            "description": "Controls how the users connected to a remote desktop session are shown. \"hover\" keeps the \"Connected, N watching\" text and lists the connected users when hovering over it. \"bubbles\" shows only \"Connected\" and lists each connected user as a colored bubble next to the Actions button."
+          },
           "maxDeviceView": {
             "type": "integer",
             "default": null,
