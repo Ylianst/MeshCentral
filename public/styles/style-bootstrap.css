@@ -6256,3 +6256,15 @@ body.is-mobile .mobile-submenu-arrow i {
     color: #fff;
     border-color: rgba(255,255,255,0.2);
 }
+
+.sessionUserGuestTag {
+    display: inline-block;
+    margin-left: 5px;
+    padding: 0 5px;
+    border-radius: 6px;
+    background-color: rgba(255,255,255,0.25);
+    color: inherit;
+    font-size: x-small;
+    line-height: 14px;
+    vertical-align: middle;
+}
