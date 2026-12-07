@@ -101,11 +101,11 @@ module.exports.zipExtract = async function (zipPath, destPath, removePath = '', 
 
             // reject any parent-dir token outright (split on both separators; segment match, not substring)
             if (name.split(/[/\\]/).includes('..')) {
-                throw new Error('Aborting, nothing restored. Illegal path (parent traversal) in zip, entry: ' + entry.filename);
+                throw new Error('Aborting, nothing extracted. Illegal path (parent traversal) in zip, entry: ' + entry.filename);
             }
             // reject absolute paths (posix root, or Windows drive / UNC)
             if (path.isAbsolute(name) || /^[a-zA-Z]:/.test(name) || name.startsWith('\\')) {
-                throw new Error('Aborting, nothing restored. Illegal absolute path in zip, entry: ' + entry.filename);
+                throw new Error('Aborting, nothing extracted. Illegal absolute path in zip, entry: ' + entry.filename);
             }
 
             // backstop: resolved target must stay inside destPath
