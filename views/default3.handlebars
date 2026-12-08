@@ -23371,11 +23371,7 @@
             if (idtype == 'account') { go(2); }
             if (idtype == 'events') { go(3); }
             if (idtype == 'users') { go(4); }
-            if (idtype == 'files') {
-                // Remind the user to add two factor authentication
-                if ((features & 0x00040000) && !((userinfo.otpsecret == 1) || (userinfo.otphkeys > 0) || (userinfo.otpkeys > 0) || ((features & 0x00800000) && (userinfo.otpekey == 1)))) { setDialogMode(2, "Account Security", 1, null, "Unable to access this feature until two-factor authentication is enabled. This is required for extra security. Go to the \"My Account\" and look at the \"Account Security\" section."); return; }
-                go(5);
-            }
+            if (idtype == 'files') { go(5); }
             if (idtype == 'server') { go(6); }
         }
 
@@ -23388,7 +23384,7 @@
             // Remind the user to add two factor authentication
             if ((features & 0x00040000) && (count2factoraAuths() == 0) && (x > 2)) {
                 x = 2;
-                setModalContent('xxAddAgent', "Account Security", 'Unable to access this feature until two - factor authentication is enabled.This is required for extra security.Go to the \"My Account\" tab and look at the \"Account Security\" section.');
+                setModalContent('xxAddAgent', "Account Security", "Unable to access this feature until two-factor authentication is enabled. This is required for extra security. Go to the \"My Account\" tab and look at the \"Account Security\" section.");
                 showModal('xxAddAgentModal', 'idx_dlgOkButton');
             }
 
