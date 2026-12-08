@@ -870,7 +870,11 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
 
                             // Add device sessions
                             const xagent = parent.wsagents[docs[i]._id];
-                            if ((xagent != null) && (xagent.sessions != null)) { docs[i].sessions = xagent.sessions; }
+                            if ((xagent != null) && (xagent.sessions != null)) {
+                                docs[i].sessions = xagent.sessions;
+                                const sessionNames = parent.meshDesktopMultiplexHandler.getSessionUserNames(domain, parent.users, xagent.sessions); // Display names of users in terminal and files sessions
+                                if (sessionNames != null) { docs[i].sessionNames = sessionNames; }
+                            }
 
                             // Add IP-KVM sessions
                             if (parent.parent.ipKvmManager != null) {
