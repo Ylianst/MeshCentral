@@ -3675,6 +3675,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         if (change == 1) {
                             // Save the node
                             db.Set(parent.cleanDevice(node));
+                            if (parent.wsagents[node._id] != null) { parent.wsagents[node._id].name = node.name; } // Name used in the agent's disconnect notification
 
                             // Event the node change. Only do this if the database will not do it.
                             event.msg = 'Changed device ' + node.name + ' from group ' + mesh.name + ': ' + changes.join(', ');
