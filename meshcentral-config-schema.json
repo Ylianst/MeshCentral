@@ -1467,6 +1467,12 @@
             "default": "hover",
             "description": "Controls how the users connected to a remote desktop session are shown. \"hover\" keeps the \"Connected, N watching\" text and lists the connected users when hovering over it. \"bubbles\" shows only \"Connected\" and lists each connected user as a colored bubble next to the Actions button."
           },
+          "sessionUsersNameFormat": {
+            "type": "string",
+            "enum": [ "full", "username", "email", "firstname", "lastname" ],
+            "default": "full",
+            "description": "How users connected to a remote desktop session are named in the toolbar, tooltip and Connected Users dialog. \"full\" is the full name, or the username if no full name is set. \"username\" is the account name. \"email\" is the email address. \"firstname\" and \"lastname\" are the first and last word of the full name. If the value is not set for a user, the full name or username is shown instead. Guests connected using a sharing link always show the name they were given."
+          },
           "maxDeviceView": {
             "type": "integer",
             "default": null,

@@ -410,9 +410,28 @@ function CreateDesktopMultiplexor(parent, domain, nodeid, id, func) {
         }
     }
 
+    // Return true if this viewer is a guest using a device sharing link, or has no user authentication
+    function isGuestViewer(v) { return (v.guestName != null) || (v.pid != null) || (v.nouser === true); }
+
+    // Return the name of a user as set by the domain's sessionUsersNameFormat: 'full' (default), 'username', 'email', 'firstname' or 'lastname'
+    // Falls back to the full name, then the username, when the requested value is not set for this user.
+    function getSessionUserDisplayName(user) {
+        var format = (typeof domain.sessionusersnameformat == 'string') ? domain.sessionusersnameformat.toLowerCase() : 'full';
+        var realname = ((typeof user.realname == 'string') && (user.realname.trim() != '')) ? user.realname.trim() : null;
+        var fullname = (realname != null) ? realname : user.name;
+        if (format == 'username') { return user.name; }
+        if (format == 'email') { return ((typeof user.email == 'string') && (user.email != '')) ? user.email : fullname; }
+        if ((format == 'firstname') || (format == 'lastname')) {
+            if (realname == null) return user.name;
+            var parts = realname.split(/\s+/);
+            return (format == 'firstname') ? parts[0] : parts[parts.length - 1];
+        }
+        return fullname;
+    }
+
     // Send the list of all users currently vieweing this session to all viewers and servers
     obj.sendSessionMetadata = function () {
-        var allUsers = {}, userTimes = {};
+        var allUsers = {}, userTimes = {}, userNames = {};
         if (obj.viewers != null) {
             for (var i in obj.viewers) {
                 var v = obj.viewers[i];
@@ -421,9 +440,13 @@ function CreateDesktopMultiplexor(parent, domain, nodeid, id, func) {
                     if (v.guestName) { id += '/guest:' + Buffer.from(v.guestName).toString('base64'); } // If this is a guest connect, add the Base64 guest name.
                     if (allUsers[id] == null) { allUsers[id] = 1; } else { allUsers[id]++; }
                     if ((typeof v.startTime == 'number') && ((userTimes[id] == null) || (v.startTime < userTimes[id]))) { userTimes[id] = v.startTime; } // Time this user first joined the session
+                    if (!isGuestViewer(v) && (userNames[id] == null)) { userNames[id] = getSessionUserDisplayName(v.user); } // Display name, in the format set by the domain's sessionUsersNameFormat
                 }
             }
-            obj.sendToAllViewers(JSON.stringify({ type: 'metadata', 'ctrlChannel': '102938', users: allUsers, userTimes: userTimes, startTime: obj.startTime }));
+            // Users see the display names of everyone connected, guests connected using a sharing link do not
+            const userMsg = JSON.stringify({ type: 'metadata', 'ctrlChannel': '102938', users: allUsers, userTimes: userTimes, userNames: userNames, startTime: obj.startTime });
+            const guestMsg = JSON.stringify({ type: 'metadata', 'ctrlChannel': '102938', users: allUsers, userTimes: userTimes, startTime: obj.startTime });
+            for (var i in obj.viewers) { obj.sendToViewer(obj.viewers[i], isGuestViewer(obj.viewers[i]) ? guestMsg : userMsg); }
         }
 
         // Update the sessions attached the to agent

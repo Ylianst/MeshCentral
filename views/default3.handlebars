@@ -11397,7 +11397,7 @@
                         e.guest = true; e.owner = getUserName(split[0] + '/' + split[1] + '/' + split[2]);
                         try { e.name = EscapeHtml(decode_utf8(atob(split[3].substring(6)))); } catch (ex) { }
                         if (!e.name) { e.name = "Guest"; }
-                    } else { e.name = getUserName(i); }
+                    } else { e.name = ((conn.metadata.userNames != null) && (typeof conn.metadata.userNames[i] == 'string')) ? EscapeHtml(conn.metadata.userNames[i]) : getUserName(i); }
                     r.push(e);
                 }
                 r.sort(function (a, b) { if ((a.time != null) && (b.time != null) && (a.time != b.time)) { return a.time - b.time; } return a.order - b.order; });
