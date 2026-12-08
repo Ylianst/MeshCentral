@@ -9953,10 +9953,10 @@
             if (conn && conn.metadata && conn.metadata.users) {
                 var times = conn.metadata.userTimes || {}, n = 0;
                 for (var i in conn.metadata.users) {
-                    var e = { id: i, name: null, guest: false, owner: null, time: (typeof times[i] == 'number') ? times[i] : null, order: n++ }, split = i.split('/');
+                    var e = { id: i, name: null, guest: false, count: 1, owner: null, time: (typeof times[i] == 'number') ? times[i] : null, order: n++ }, split = i.split('/');
                     if ((split.length == 4) && split[3].startsWith('guest:')) {
                         // Guest connected using a sharing link: show the name the guest was given, and remember who shared the device
-                        e.guest = true; e.owner = getUserName(split[0] + '/' + split[1] + '/' + split[2]);
+                        e.guest = true; e.count = conn.metadata.users[i]; e.owner = getUserName(split[0] + '/' + split[1] + '/' + split[2]); // Each connection on a sharing link is a separate guest
                         try { e.name = EscapeHtml(decode_utf8(atob(split[3].substring(6)))); } catch (ex) { }
                         if (!e.name) { e.name = "Guest"; }
                     } else { e.name = ((conn.metadata.userNames != null) && (typeof conn.metadata.userNames[i] == 'string')) ? EscapeHtml(conn.metadata.userNames[i]) : getUserName(i); }
@@ -9974,13 +9974,13 @@
                 var sessionUsers = getSessionUsers(conn);
                 for (var i = 0; i < sessionUsers.length; i++) {
                     var uname = sessionUsers[i].name;
-                    names.push(htmlUnescapeText(uname) + (sessionUsers[i].guest ? (' (' + "guest" + ')') : ''));
-                    if (i < maxBubbles) { bubbles += '<span class="sessionUserBubble" onclick=showSessionUsers(1) title="' + EscapeHtml(sessionUserTitle(sessionUsers[i])) + '">' + uname + (sessionUsers[i].guest ? ('<span class="sessionUserGuestTag">' + "guest" + '</span>') : '') + '</span>'; }
+                    names.push(htmlUnescapeText(uname) + (sessionUsers[i].guest ? (' (' + ((sessionUsers[i].count > 1) ? format("{0} guests", sessionUsers[i].count) : "guest") + ')') : ''));
+                    if (i < maxBubbles) { bubbles += '<span class="sessionUserBubble" onclick=showSessionUsers(1) title="' + EscapeHtml(sessionUserTitle(sessionUsers[i])) + '">' + uname + sessionGuestTag(sessionUsers[i]) + '</span>'; }
                 }
                 if (sessionUsers.length > maxBubbles) { bubbles += '<span class="sessionUserBubble sessionUserBubbleMore" onclick=showSessionUsers(1) title="' + EscapeHtml(names.slice(maxBubbles).join('\n')) + '">' + format("+{0} more", sessionUsers.length - maxBubbles) + '</span>'; }
                 if ((viewerCount > 1) && !bubbleMode) { str = '<span onclick=showSessionUsers(1) style=cursor:pointer>' + format(", {0} watching", viewerCount) + '</span>'; }
             }
-            var title = (names.length > 0) ? (format("Connected users: {0}", names.length) + '\n' + names.join('\n')) : '';
+            var title = (names.length > 0) ? (sessionUsersSummary(sessionUsers) + '\n' + names.join('\n')) : '';
             QH('deskmetadata', str);
             if (Q('deskmetadata')) { Q('deskmetadata').title = title; }
             if (Q('deskstatus')) { Q('deskstatus').title = title; }
@@ -9999,18 +9999,38 @@
             if (conn.metadata && conn.metadata.startTime) { x += addHtmlValue4("Start Time", printDateTime(new Date(conn.metadata.startTime))); }
             x += '<div style="max-height:300px;overflow-y:auto;margin-top:6px">';
             for (var i = 0; i < sessionUsers.length; i++) {
-                x += '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:3px 0"><span class="sessionUserBubble" style="cursor:default;max-width:260px" title="' + EscapeHtml(sessionUserTitle(sessionUsers[i])) + '">' + sessionUsers[i].name + (sessionUsers[i].guest ? ('<span class="sessionUserGuestTag">' + "guest" + '</span>') : '') + '</span><span style="font-size:small;white-space:nowrap">' + ((sessionUsers[i].time != null) ? format("Connected since {0}", printTime(new Date(sessionUsers[i].time))) : '') + '</span></div>';
+                x += '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:3px 0"><span class="sessionUserBubble" style="cursor:default;max-width:260px" title="' + EscapeHtml(sessionUserTitle(sessionUsers[i])) + '">' + sessionUsers[i].name + sessionGuestTag(sessionUsers[i]) + '</span><span style="font-size:small;white-space:nowrap">' + ((sessionUsers[i].time != null) ? format("Connected since {0}", printTime(new Date(sessionUsers[i].time))) : '') + '</span></div>';
             }
             x += '</div>';
-            setDialogMode(2, format("Connected Users ({0})", sessionUsers.length), 1, null, x, 'sessionUsers' + cid);
+            var counts = countSessionUsers(sessionUsers);
+            setDialogMode(2, (counts.guests > 0) ? format("Connected Users ({0} users, {1} guests)", counts.users, counts.guests) : format("Connected Users ({0})", counts.users), 1, null, x, 'sessionUsers' + cid);
         }
 
         // Tooltip text for a connected session user (plain text, not HTML)
         function sessionUserTitle(u) {
             var t = htmlUnescapeText(u.name);
-            if (u.guest) { t += ' - ' + ((u.owner != null) ? format("Guest shared by {0}", htmlUnescapeText(u.owner)) : "Guest"); }
+            if (u.guest) {
+                if (u.count > 1) { t += ' - ' + ((u.owner != null) ? format("{0} guests using a link shared by {1}", u.count, htmlUnescapeText(u.owner)) : format("{0} guests", u.count)); }
+                else { t += ' - ' + ((u.owner != null) ? format("Guest using a link shared by {0}", htmlUnescapeText(u.owner)) : "Guest"); }
+            }
             if (u.time != null) { t += ' - ' + format("Connected since {0}", htmlUnescapeText(printTime(new Date(u.time)))); }
             return t;
+        }
+
+        // Small tag shown inside a guest's bubble: "guest", or "3 guests" when several people use the same sharing link
+        function sessionGuestTag(u) { return u.guest ? ('<span class="sessionUserGuestTag">' + ((u.count > 1) ? format("{0} guests", u.count) : "guest") + '</span>') : ''; }
+
+        // Count the users and the guests connected to a session
+        function countSessionUsers(sessionUsers) {
+            var r = { users: 0, guests: 0 };
+            for (var i in sessionUsers) { if (sessionUsers[i].guest) { r.guests += sessionUsers[i].count; } else { r.users++; } }
+            return r;
+        }
+
+        // First line of the connected users tooltip
+        function sessionUsersSummary(sessionUsers) {
+            var counts = countSessionUsers(sessionUsers);
+            return (counts.guests > 0) ? format("Connected users: {0}, guests: {1}", counts.users, counts.guests) : format("Connected users: {0}", counts.users);
         }
 
         function htmlUnescapeText(x) { var t = document.createElement('textarea'); t.innerHTML = x; return t.value; }
