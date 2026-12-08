@@ -417,7 +417,7 @@
             "boolean",
             "string"
           ],
-          "default": "http://timestamp.comodoca.com/authenticode",
+          "default": "http://timestamp.sectigo.com",
           "description": "The time stamping server to use when code signing Windows executables. When set to false, the executables are not time stamped."
         },
         "agentTimeStampProxy": {
@@ -711,6 +711,13 @@
           "type": "boolean",
           "default": false,
           "description": "When true, this server uses MeshCentral.com a push notification relay for Android notifications. Push notifications work even if the Android app is not open."
+        },
+        "iosDesktopHoldSeconds": {
+          "type": "integer",
+          "minimum": 15,
+          "maximum": 300,
+          "default": 60,
+          "description": "Seconds to wait for an iOS desktop broadcast to join a standard relay."
         },
         "desktopMultiplex": {
           "type": "boolean",
@@ -1440,6 +1447,11 @@
             "type": "boolean",
             "default": true,
             "description": "When set to false, this setting will disable the mobile site."
+          },
+          "forceduserwebstate": {
+            "type": "object",
+            "default": null,
+            "description": "Forces the initial user web state if present. This object is merged over the user's web state (or the defaultuserwebstate), which lets administrators control which tabs/views a user sees on first login."
           },
           "orphanAgentUser": {
             "type": "string",
@@ -2451,6 +2463,12 @@
                 }
               }
             }
+          },
+          "iosDesktopHoldSeconds": {
+            "type": "integer",
+            "minimum": 15,
+            "maximum": 300,
+            "description": "Seconds to wait for an iOS desktop broadcast to join a standard relay in this domain. If unset, uses settings.iosDesktopHoldSeconds or 60 seconds."
           },
           "consentMessages": {
             "type": "object",
@@ -3464,7 +3482,7 @@
               "emailDelaySeconds": {
                 "type": "integer",
                 "default": 300,
-                "description": "Time to wait before sending a device connection/disconnection notification email. If many events occur, they will be merged into a single email."
+                "description": "Time to wait before sending a device connection/disconnection notification email. If many events occur, they will be merged into a single email. A device that disconnects and reconnects within this time, for example a reboot, is not reported."
               }
             },
             "required": [
@@ -3556,7 +3574,7 @@
               "emailDelaySeconds": {
                 "type": "integer",
                 "default": 300,
-                "description": "Time to wait before sending a device connection/disconnection notification email. If many events occur, they will be merged into a single email."
+                "description": "Time to wait before sending a device connection/disconnection notification email. If many events occur, they will be merged into a single email. A device that disconnects and reconnects within this time, for example a reboot, is not reported."
               }
             },
             "required": [
@@ -3592,7 +3610,7 @@
               "emailDelaySeconds": {
                 "type": "integer",
                 "default": 300,
-                "description": "Time to wait before sending a device connection/disconnection notification email. If many events occur, they will be merged into a single email."
+                "description": "Time to wait before sending a device connection/disconnection notification email. If many events occur, they will be merged into a single email. A device that disconnects and reconnects within this time, for example a reboot, is not reported."
               }
             }
           },
@@ -4711,7 +4729,7 @@
         "emailDelaySeconds": {
           "type": "integer",
           "default": 300,
-          "description": "Time to wait before sending a device connection/disconnection notification email. If many events occur, they will be merged into a single email."
+          "description": "Time to wait before sending a device connection/disconnection notification email. If many events occur, they will be merged into a single email. A device that disconnects and reconnects within this time, for example a reboot, is not reported."
         }
       },
       "required": [
@@ -4747,7 +4765,7 @@
         "emailDelaySeconds": {
           "type": "integer",
           "default": 300,
-          "description": "Time to wait before sending a device connection/disconnection notification email. If many events occur, they will be merged into a single email."
+          "description": "Time to wait before sending a device connection/disconnection notification email. If many events occur, they will be merged into a single email. A device that disconnects and reconnects within this time, for example a reboot, is not reported."
         }
       }
     },
