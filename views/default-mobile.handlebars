@@ -1024,6 +1024,12 @@
                                     <!--<input type="button" id="DeskSpecialKeys" value="Keys" onkeypress="return false" onkeydown="return false" onclick="sendSpecialKeys()" style="height:28px">-->
                                     <input type="button" id="DeskScreens" value="Screens" onkeypress="return false" onkeydown="return false" onclick="deskSelectScreens()" style="display:none;height:28px">
                                     <label><span id="DeskControlSpan" style="display:none"><input id="DeskControl" type="checkbox" onkeypress="return false" onkeydown="return false">Input</span></label>
+                                    <span id="DeskAndroidNavigation" style="display:none">
+                                        <input type="button" style="height:28px" value="Back" onclick="sendAndroidNavigationKey(27)" />
+                                        <input type="button" style="height:28px" value="Home" onclick="sendAndroidNavigationKey(36)" />
+                                        <input type="button" style="height:28px" value="Recents" onclick="sendAndroidNavigationKey(93)" />
+                                        <input type="button" style="height:28px" value="Type" onclick="showAndroidTextDialog()" />
+                                    </span>
                                 </div>
                             </div>
                         </div>
@@ -4783,7 +4789,16 @@
             QV('DeskToastButton', ((meshrights & 16384) != 0) && (currentNode.agent) && (currentNode.agent.id < 5) && (meshrights & 8));
             //QE('DeskToastButton', online);
             QV('deskActionsBtn', meshrights & 8);
-            Q('DeskControl').checked = ((meshrights & 8) != 0);
+            var isAndroid = currentNode.agent && currentNode.agent.id == 14;
+            var androidTouchAllowed = isAndroid && canControlAndroidTouch(meshrights);
+            QV('DeskControlSpan', androidTouchAllowed);
+            QV('DeskAndroidNavigation', androidTouchAllowed && deskState == 3 && desktop.contype == 1);
+            if (isAndroid) {
+                QE('DeskControl', androidTouchAllowed);
+                if (!androidTouchAllowed) Q('DeskControl').checked = false;
+            } else {
+                Q('DeskControl').checked = ((meshrights & 8) != 0);
+            }
             if (online == false) QV('DeskTools', false);
         }
 
@@ -4802,6 +4817,7 @@
             QV('p11DeskSessionSelector', false);
             p11clearConsoleMsg();
             if (desktop == null) {
+                Q('DeskControl').checked = true;
                 desktopNode = currentNode;
                 if (contype == 2) {
                     // Setup the Intel AMT remote desktop
@@ -4823,7 +4839,7 @@
                 } else if ((contype == null) || (contype == 1) || ((contype == 3) && (currentNode.agent.id > 4))) {
                     // Setup the Mesh Agent remote desktop
                     desktop = CreateAgentRedirect(meshserver, CreateAgentRemoteDesktop('Desk'), serverPublicNamePort, authCookie, authRelayCookie, domainUrl);
-                    desktop.m.UseExtendedKeyFlag = isWindowsNode(desktopNode);
+                    desktop.m.androidDevice = !!desktopNode.agent && desktopNode.agent.id == 14;
                     desktop.debugmode = debugmode;
                     desktop.m.debugmode = debugmode;
                     desktop.attemptWebRTC = attemptWebRTC;
@@ -5390,10 +5406,47 @@
             QV('DeskScreens', displayCount > 1);
         }
 
-        function dmousedown(e) { setSessionActivity(); if ((!xxdialogMode && desktop != null)) { if (fullscreen) { e.addx = Q('p10desktop').scrollLeft * (1 / fullscreenzoom); e.addy = Q('p10desktop').scrollTop * (1 / fullscreenzoom); } desktop.m.mousedown(e); } }
-        function dmouseup(e) { setSessionActivity(); if ((!xxdialogMode && desktop != null)) { if (fullscreen) { e.addx = Q('p10desktop').scrollLeft * (1 / fullscreenzoom); e.addy = Q('p10desktop').scrollTop * (1 / fullscreenzoom); } desktop.m.mouseup(e); } }
-        function dmousemove(e) { setSessionActivity(); if ((!xxdialogMode && desktop != null)) { if (fullscreen) { e.addx = Q('p10desktop').scrollLeft * (1 / fullscreenzoom); e.addy = Q('p10desktop').scrollTop * (1 / fullscreenzoom); } desktop.m.mousemove(e); } }
-        function dmousewheel(e) { setSessionActivity(); if ((!xxdialogMode && desktop != null) && desktop.m.mousewheel) { if (fullscreen) { e.addx = Q('p10desktop').scrollLeft * (1 / fullscreenzoom); e.addy = Q('p10desktop').scrollTop * (1 / fullscreenzoom); } desktop.m.mousewheel(e); haltEvent(e); return true; } return false; }
+        function canSendAndroidInput() {
+            if (!desktop || desktop.State != 3 || desktop.contype != 1 || !desktop.m.androidDevice ||
+                !desktopNode || !currentNode || desktopNode._id != currentNode._id || !Q('DeskControl').checked ||
+                desktop.m.stopInput) return false;
+            var rights = GetNodeRights(currentNode);
+            return ((features2 & 0x2000) == 0) &&
+                (rights == 0xFFFFFFFF || ((rights & 8) != 0 && (rights & 0x11100) == 0));
+        }
+
+        function sendAndroidNavigationKey(key) {
+            if (!canSendAndroidInput()) return;
+            desktop.m.SendKeyMsgKC(1, key);
+            desktop.m.SendKeyMsgKC(2, key);
+        }
+
+        function sendAndroidText(text) {
+            if (canSendAndroidInput() && text.length > 0) {
+                desktop.m.SendMessage('android-text:' + encodeURIComponent(text.slice(0, 4096).replace(/[\uD800-\uDBFF]$/, '')));
+            }
+        }
+
+        function showAndroidTextDialog() {
+            if (!canSendAndroidInput() || xxdialogMode) return;
+            setDialogMode(2, "Type on Android", 3, function () { sendAndroidText(Q('androidRemoteText').value); },
+                '<textarea id="androidRemoteText" maxlength="4096" rows="4" style="width:100%"></textarea>');
+        }
+
+        function canControlAndroidTouch(rights) {
+            return ((features2 & 0x2000) == 0) &&
+                ((rights == 0xFFFFFFFF) || ((rights & 8) != 0 && (rights & 0x11100) == 0));
+        }
+
+        function canSendDesktopPointer() {
+            return !currentNode.agent || currentNode.agent.id != 14 ||
+                (Q('DeskControl').checked && canControlAndroidTouch(GetNodeRights(currentNode)));
+        }
+
+        function dmousedown(e) { setSessionActivity(); if ((!xxdialogMode && desktop != null && canSendDesktopPointer())) { if (fullscreen) { e.addx = Q('p10desktop').scrollLeft * (1 / fullscreenzoom); e.addy = Q('p10desktop').scrollTop * (1 / fullscreenzoom); } desktop.m.mousedown(e); } }
+        function dmouseup(e) { setSessionActivity(); if ((!xxdialogMode && desktop != null && canSendDesktopPointer())) { if (fullscreen) { e.addx = Q('p10desktop').scrollLeft * (1 / fullscreenzoom); e.addy = Q('p10desktop').scrollTop * (1 / fullscreenzoom); } desktop.m.mouseup(e); } }
+        function dmousemove(e) { setSessionActivity(); if ((!xxdialogMode && desktop != null && canSendDesktopPointer())) { if (fullscreen) { e.addx = Q('p10desktop').scrollLeft * (1 / fullscreenzoom); e.addy = Q('p10desktop').scrollTop * (1 / fullscreenzoom); } desktop.m.mousemove(e); } }
+        function dmousewheel(e) { setSessionActivity(); if ((!xxdialogMode && desktop != null && canSendDesktopPointer()) && desktop.m.mousewheel) { if (fullscreen) { e.addx = Q('p10desktop').scrollLeft * (1 / fullscreenzoom); e.addy = Q('p10desktop').scrollTop * (1 / fullscreenzoom); } desktop.m.mousewheel(e); haltEvent(e); return true; } return false; }
         function drotate(x) { if (!xxdialogMode && desktop != null) { desktop.m.setRotation(desktop.m.rotation + x); deskAdjust(); } }
 
         //

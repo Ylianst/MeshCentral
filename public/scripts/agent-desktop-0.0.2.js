@@ -92,6 +92,13 @@ var CreateAgentRemoteDesktop = function (canvasid, scrolldiv) {
     }
 
     obj.Stop = function () {
+        if (obj.androidDevice) {
+            document.removeEventListener('mouseup', obj.xxDocumentMouseUp);
+            obj.androidTileGeneration = (obj.androidTileGeneration || 0) + 1;
+            obj.androidLastRefresh = 0;
+            obj.PendingOperations.length = 0;
+            obj.KillDraw = obj.TilesDrawn = obj.tilesReceived = 0;
+        }
         obj.setRotation(0);
         obj.UnGrabKeyInput();
         obj.UnGrabMouseInput();
@@ -134,8 +141,10 @@ var CreateAgentRemoteDesktop = function (canvasid, scrolldiv) {
         // String.fromCharCode.apply() can't handle very large argument count, so we have to split like this.
         while ((tdata.byteLength - ptr) > 50000) { strs.push(String.fromCharCode.apply(null, tdata.slice(ptr, ptr + 50000))); ptr += 50000; }
         if (ptr > 0) { strs.push(String.fromCharCode.apply(null, tdata.slice(ptr))); } else { strs.push(String.fromCharCode.apply(null, tdata)); }
-        tile.src = 'data:image/jpeg;base64,' + btoa(strs.join(''));
+        if (!obj.androidDevice) { tile.src = 'data:image/jpeg;base64,' + btoa(strs.join('')); }
+        var androidGeneration = obj.androidTileGeneration;
         tile.onload = function () {
+            if (obj.androidDevice && androidGeneration !== obj.androidTileGeneration) return;
             //console.log('DecodeTile #' + this.xcount);
             if ((obj.Canvas != null) && (obj.KillDraw < r) && (obj.State != 0)) {
                 obj.PendingOperations.push([r, 2, tile, X, Y]);
@@ -144,7 +153,21 @@ var CreateAgentRemoteDesktop = function (canvasid, scrolldiv) {
                 obj.PendingOperations.push([r, 0]);
             }
         }
-        tile.onerror = function () { console.log('DecodeTileError'); obj.PendingOperations.push([r, 0]); if (obj.State != 0) { while (obj.DoPendingOperations()) { } } }
+        if (obj.androidDevice) {
+            tile.onerror = function () {
+                if (obj.State == 0 || androidGeneration !== obj.androidTileGeneration) return;
+                obj.PendingOperations.push([r, 0]);
+                while (obj.DoPendingOperations()) { }
+                var now = Date.now();
+                if (now - (obj.androidLastRefresh || 0) >= 2000) {
+                    obj.androidLastRefresh = now;
+                    obj.SendRefresh();
+                }
+            };
+        } else {
+            tile.error = function () { console.log('DecodeTileError'); };
+        }
+        if (obj.androidDevice) { tile.src = 'data:image/jpeg;base64,' + btoa(strs.join('')); }
     }
 
     obj.DoPendingOperations = function () {
@@ -579,7 +602,7 @@ var CreateAgentRemoteDesktop = function (canvasid, scrolldiv) {
         if (Object.keys(obj.TouchArray).length == 0 && obj.touchtimer != null) { clearInterval(obj.touchtimer); obj.touchtimer = null; }
     }
 
-    obj.SendMouseMsg = function (Action, event) {
+    obj.SendMouseMsg = function (Action, event, clampToCanvas) {
         if (obj.State != 3) return;
         if (Action != null && obj.Canvas != null) {
             if (!event) { var event = window.event; }
@@ -592,6 +615,10 @@ var CreateAgentRemoteDesktop = function (canvasid, scrolldiv) {
             if (event.addx) { X += event.addx; }
             if (event.addy) { Y += event.addy; }
 
+            if (clampToCanvas) {
+                X = Math.min(Math.max(X, 0), obj.Canvas.canvas.width - 1);
+                Y = Math.min(Math.max(Y, 0), obj.Canvas.canvas.height - 1);
+            }
             if (X >= 0 && X <= obj.Canvas.canvas.width && Y >= 0 && Y <= obj.Canvas.canvas.height) {
                 // Map the displayed (view-rotated) canvas position back to desktop coordinates,
                 // like amt-desktop does; without this every rotated view sends wrong mouse positions.
@@ -604,6 +631,9 @@ var CreateAgentRemoteDesktop = function (canvasid, scrolldiv) {
                 }
                 else if (Action == obj.KeyAction.SCROLL) {
                     if (event.detail) { Delta = (-1 * (event.detail * 120)); } else if (event.wheelDelta) { Delta = (event.wheelDelta * 3); }
+                    if (obj.androidDevice && typeof event.deltaY == 'number' && event.deltaY !== 0) {
+                        Delta = (event.deltaY > 0) ? -120 : 120;
+                    }
                 }
 
                 // Swap mouse buttons if needed
@@ -620,7 +650,8 @@ var CreateAgentRemoteDesktop = function (canvasid, scrolldiv) {
                     MouseMsg = String.fromCharCode(0x00, obj.InputType.MOUSE, 0x00, 0x0A, 0x00, 0x88, ((X / 256) & 0xFF), (X & 0xFF), ((Y / 256) & 0xFF), (Y & 0xFF));
                 } else if (Action == obj.KeyAction.SCROLL) {
                     var deltaHigh = 0, deltaLow = 0;
-                    if (Delta < 0) { deltaHigh = (255 - (Math.abs(Delta) >> 8)); deltaLow = (255 - (Math.abs(Delta) & 0xFF)); } else { deltaHigh = (Delta >> 8); deltaLow = (Delta & 0xFF); }
+                    if (obj.androidDevice) { deltaHigh = (Delta >> 8) & 255; deltaLow = Delta & 255; }
+                    else if (Delta < 0) { deltaHigh = (255 - (Math.abs(Delta) >> 8)); deltaLow = (255 - (Math.abs(Delta) & 0xFF)); } else { deltaHigh = (Delta >> 8); deltaLow = (Delta & 0xFF); }
                     MouseMsg = String.fromCharCode(0x00, obj.InputType.MOUSE, 0x00, 0x0C, 0x00, 0x00, ((X / 256) & 0xFF), (X & 0xFF), ((Y / 256) & 0xFF), (Y & 0xFF), deltaHigh, deltaLow);
                 } else {
                     MouseMsg = String.fromCharCode(0x00, obj.InputType.MOUSE, 0x00, 0x0A, 0x00, ((Action == obj.KeyAction.DOWN) ? Button : ((Button * 2) & 0xFF)), ((X / 256) & 0xFF), (X & 0xFF), ((Y / 256) & 0xFF), (Y & 0xFF));
@@ -656,14 +687,19 @@ var CreateAgentRemoteDesktop = function (canvasid, scrolldiv) {
     obj.xxMouseInputGrab = false;
     obj.xxKeyInputGrab = false;
     obj.xxMouseMove = function (e) { if (obj.State == 3) obj.SendMouseMsg(obj.KeyAction.NONE, e); if (e.preventDefault) e.preventDefault(); if (e.stopPropagation) e.stopPropagation(); return false; }
-    obj.xxMouseUp = function (e) { if (obj.State == 3) obj.SendMouseMsg(obj.KeyAction.UP, e); if (e.preventDefault) e.preventDefault(); if (e.stopPropagation) e.stopPropagation(); return false; }
-    obj.xxMouseDown = function (e) { if (obj.State == 3) obj.SendMouseMsg(obj.KeyAction.DOWN, e); if (e.preventDefault) e.preventDefault(); if (e.stopPropagation) e.stopPropagation(); return false; }
+    obj.xxMouseUp = function (e) { if (obj.androidDevice) document.removeEventListener('mouseup', obj.xxDocumentMouseUp); if (obj.State == 3) obj.SendMouseMsg(obj.KeyAction.UP, e, obj.androidDevice === true); if (e.preventDefault) e.preventDefault(); if (e.stopPropagation) e.stopPropagation(); return false; }
+    obj.xxMouseDown = function (e) { if (obj.State == 3) { obj.SendMouseMsg(obj.KeyAction.DOWN, e); if (obj.androidDevice) document.addEventListener('mouseup', obj.xxDocumentMouseUp); } if (e.preventDefault) e.preventDefault(); if (e.stopPropagation) e.stopPropagation(); return false; }
+    // Finish the drag at the nearest edge when the pointer is released outside the preview.
+    obj.xxDocumentMouseUp = function (e) {
+        document.removeEventListener('mouseup', obj.xxDocumentMouseUp);
+        if (obj.State == 3 && !obj.stopInput) obj.SendMouseMsg(obj.KeyAction.UP, e, true);
+    }
     obj.xxMouseDblClick = function (e) { if (obj.State == 3) obj.SendMouseMsg(obj.KeyAction.DBLCLICK, e); if (e.preventDefault) e.preventDefault(); if (e.stopPropagation) e.stopPropagation(); return false; }
     obj.xxDOMMouseScroll = function (e) { if (obj.State == 3) { obj.SendMouseMsg(obj.KeyAction.SCROLL, e); return false; } return true; }
     obj.xxMouseWheel = function (e) { if (obj.State == 3) { obj.SendMouseMsg(obj.KeyAction.SCROLL, e); return false; } return true; }
     obj.xxKeyUp = function (e) {
         if ((e.key != 'Dead') && (obj.State == 3)) {
-            if ((typeof e.key == 'string') && (e.key.length == 1) && (e.ctrlKey != true) && (e.altKey != true) && (obj.remoteKeyMap == false)) {
+            if ((typeof e.key == 'string') && (e.key.length == 1) && (e.ctrlKey != true) && (e.altKey != true) && (obj.androidDevice || obj.remoteKeyMap == false)) {
                 obj.SendKeyUnicode(obj.KeyAction.UP, e.key.charCodeAt(0));
             } else {
                 obj.SendKeyMsg(obj.KeyAction.UP, e);
@@ -673,7 +709,7 @@ var CreateAgentRemoteDesktop = function (canvasid, scrolldiv) {
     }
     obj.xxKeyDown = function (e) {
         if ((e.key != 'Dead') && (obj.State == 3)) {
-            if (!((typeof e.key == 'string') && (e.key.length == 1) && (e.ctrlKey != true) && (e.altKey != true) && (obj.remoteKeyMap == false))) {
+            if (!((typeof e.key == 'string') && (e.key.length == 1) && (e.ctrlKey != true) && (e.altKey != true) && (obj.androidDevice || obj.remoteKeyMap == false))) {
                 obj.SendKeyMsg(obj.KeyAction.DOWN, e);
                 if (e.preventDefault) e.preventDefault(); if (e.stopPropagation) e.stopPropagation(); return false;
             }
@@ -681,7 +717,7 @@ var CreateAgentRemoteDesktop = function (canvasid, scrolldiv) {
     }
     obj.xxKeyPress = function (e) {
         if ((e.key != 'Dead') && (obj.State == 3)) {
-            if ((typeof e.key == 'string') && (e.key.length == 1) && (e.ctrlKey != true) && (e.altKey != true) && (obj.remoteKeyMap == false)) {
+            if ((typeof e.key == 'string') && (e.key.length == 1) && (e.ctrlKey != true) && (e.altKey != true) && (obj.androidDevice || obj.remoteKeyMap == false)) {
                 obj.SendKeyUnicode(obj.KeyAction.DOWN, e.key.charCodeAt(0));
             } // else { obj.SendKeyMsg(obj.KeyAction.DOWN, e); }
         }
@@ -697,7 +733,7 @@ var CreateAgentRemoteDesktop = function (canvasid, scrolldiv) {
     obj.handleKeyUp = function (e) {
         //console.log('keyup', e.code, e.key, e.keyCode, (e.key.length == 1)?e.key.charCodeAt(0):0);
         if (obj.stopInput == true || desktop.State != 3) return false;
-        if (obj.firstUpKeys.length < 5) {
+        if (!obj.androidDevice && obj.firstUpKeys.length < 5) {
             obj.firstUpKeys.push(e.keyCode);
             if ((obj.firstUpKeys.length == 5)) { var j = obj.firstUpKeys.join(','); if ((j == '16,17,91,91,16') || (j == '16,17,18,91,92')) { obj.stopInput = true; } }
         }
