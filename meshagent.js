@@ -813,7 +813,6 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                 return;
             } else {
                 device = nodes[0];
-                obj.name = device.name;
 
                 // This device exists, meshid given by the device must be ignored, use the server side one.
                 if ((device.meshid != null) && (device.meshid != obj.dbMeshKey)) {
@@ -940,6 +939,8 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
     }
 
     function completeAgentConnection3(device, mesh) {
+        obj.name = device.name; // Used to name the device in disconnect notifications
+
         // Check if this agent is already connected
         const dupAgent = parent.wsagents[obj.dbNodeKey];
         parent.wsagents[obj.dbNodeKey] = obj;
@@ -1992,7 +1993,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                 var changes = [], change = 0, log = 0;
 
                 // Check if anything changes
-                if (command.name && (typeof command.name == 'string') && (command.name != device.name)) { change = 1; log = 1; device.name = command.name; changes.push('name'); }
+                if (command.name && (typeof command.name == 'string') && (command.name != device.name)) { change = 1; log = 1; device.name = obj.name = command.name; changes.push('name'); }
                 if ((command.caps != null) && (device.agent.core != command.value)) { if ((command.value == null) && (device.agent.core != null)) { delete device.agent.core; } else { device.agent.core = command.value; } change = 1; } // Don't save this as an event to the db.
                 if ((command.caps != null) && ((device.agent.caps & 0xFFFFFFE7) != (command.caps & 0xFFFFFFE7))) { device.agent.caps = ((device.agent.caps & 24) + (command.caps & 0xFFFFFFE7)); change = 1; } // Allow Javascript on the agent to change all capabilities except console and javascript support, Don't save this as an event to the db.
                 if ((command.osdesc != null) && (typeof command.osdesc == 'string') && (device.osdesc != command.osdesc)) { device.osdesc = command.osdesc; change = 1; changes.push('os desc'); } // Don't save this as an event to the db.

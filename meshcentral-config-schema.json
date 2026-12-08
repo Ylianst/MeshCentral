@@ -3303,7 +3303,7 @@
               "emailDelaySeconds": {
                 "type": "integer",
                 "default": 300,
-                "description": "Time to wait before sending a device connection/disconnection notification email. If many events occur, they will be merged into a single email."
+                "description": "Time to wait before sending a device connection/disconnection notification email. If many events occur, they will be merged into a single email. A device that disconnects and reconnects within this time, for example a reboot, is not reported."
               }
             },
             "required": [
@@ -3395,7 +3395,7 @@
               "emailDelaySeconds": {
                 "type": "integer",
                 "default": 300,
-                "description": "Time to wait before sending a device connection/disconnection notification email. If many events occur, they will be merged into a single email."
+                "description": "Time to wait before sending a device connection/disconnection notification email. If many events occur, they will be merged into a single email. A device that disconnects and reconnects within this time, for example a reboot, is not reported."
               }
             },
             "required": [
@@ -3431,7 +3431,7 @@
               "emailDelaySeconds": {
                 "type": "integer",
                 "default": 300,
-                "description": "Time to wait before sending a device connection/disconnection notification email. If many events occur, they will be merged into a single email."
+                "description": "Time to wait before sending a device connection/disconnection notification email. If many events occur, they will be merged into a single email. A device that disconnects and reconnects within this time, for example a reboot, is not reported."
               }
             }
           },
@@ -4550,7 +4550,7 @@
         "emailDelaySeconds": {
           "type": "integer",
           "default": 300,
-          "description": "Time to wait before sending a device connection/disconnection notification email. If many events occur, they will be merged into a single email."
+          "description": "Time to wait before sending a device connection/disconnection notification email. If many events occur, they will be merged into a single email. A device that disconnects and reconnects within this time, for example a reboot, is not reported."
         }
       },
       "required": [
@@ -4586,7 +4586,7 @@
         "emailDelaySeconds": {
           "type": "integer",
           "default": 300,
-          "description": "Time to wait before sending a device connection/disconnection notification email. If many events occur, they will be merged into a single email."
+          "description": "Time to wait before sending a device connection/disconnection notification email. If many events occur, they will be merged into a single email. A device that disconnects and reconnects within this time, for example a reboot, is not reported."
         }
       }
     },

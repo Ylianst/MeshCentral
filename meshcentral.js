@@ -2708,6 +2708,22 @@ function CreateMeshCentralServer(config, args) {
         }
     };
 
+    // Returns the users that set notifications on this device or its device group and can see the device.
+    // All users are checked, ManageAllDeviceGroups and rights on just this device do not show up in the device group links.
+    function getDeviceNotifyUsers(meshid, nodeid) {
+        const users = [];
+        for (var i in obj.webserver.users) {
+            const user = obj.webserver.users[i];
+            if (((user.links == null) || (user.links[meshid] == null) || (user.links[meshid].notify == null)) && ((user.notify == null) || ((user.notify[meshid] == null) && (user.notify[nodeid] == null)))) continue;
+            var visible = obj.webserver.IsMeshViewable(user, meshid) || ((user.links != null) && (user.links[nodeid] != null));
+            if ((visible == false) && (user.links != null)) {
+                for (var j in user.links) { if (j.startsWith('ugrp/')) { const g = obj.webserver.userGroups[j]; if ((g != null) && (g.links != null) && (g.links[nodeid] != null)) { visible = true; } } }
+            }
+            if (visible) { users.push(i); }
+        }
+        return users;
+    }
+
     // See if we need to notifiy any user of device state change
     obj.NotifyUserOfDeviceStateChange = function (meshid, nodeid, connectTime, connectType, powerState, serverid, stateSet, extraInfo) {
         // Check if there is a email server for this domain
@@ -2723,15 +2739,7 @@ function CreateMeshCentralServer(config, args) {
         if ((mesh == null) || (mesh.links == null)) return;
 
         // Get the list of users that have visibility to this device
-        // This includes users that are part of user groups
-        const users = [];
-        for (var i in mesh.links) {
-            if (i.startsWith('user/') && (users.indexOf(i) < 0)) { users.push(i); }
-            if (i.startsWith('ugrp/')) {
-                var usergrp = obj.webserver.userGroups[i];
-                if (usergrp.links != null) { for (var j in usergrp.links) { if (j.startsWith('user/') && (users.indexOf(j) < 0)) { users.push(j); } } }
-            }
-        }
+        const users = getDeviceNotifyUsers(meshid, nodeid);
 
         // Check if any user needs email notification
         for (var i in users) {
@@ -2740,7 +2748,7 @@ function CreateMeshCentralServer(config, args) {
                 var notify = 0;
 
                 // Device group notifications
-                const meshLinks = user.links[meshid];
+                const meshLinks = (user.links != null) ? user.links[meshid] : null;
                 if ((meshLinks != null) && (meshLinks.notify != null)) { notify |= meshLinks.notify; }
 
                 // User notifications
@@ -2805,15 +2813,7 @@ function CreateMeshCentralServer(config, args) {
         if ((mesh == null) || (mesh.links == null)) return;
 
         // Get the list of users that have visibility to this device
-        // This includes users that are part of user groups
-        const users = [];
-        for (var i in mesh.links) {
-            if (i.startsWith('user/') && (users.indexOf(i) < 0)) { users.push(i); }
-            if (i.startsWith('ugrp/')) {
-                var usergrp = obj.webserver.userGroups[i];
-                if (usergrp.links != null) { for (var j in usergrp.links) { if (j.startsWith('user/') && (users.indexOf(j) < 0)) { users.push(j); } } }
-            }
-        }
+        const users = getDeviceNotifyUsers(meshid, nodeid);
 
         // Check if any user needs email notification
         for (var i in users) {
@@ -2822,7 +2822,7 @@ function CreateMeshCentralServer(config, args) {
                 var notify = 0;
 
                 // Device group notifications
-                const meshLinks = user.links[meshid];
+                const meshLinks = (user.links != null) ? user.links[meshid] : null;
                 if ((meshLinks != null) && (meshLinks.notify != null)) { notify |= meshLinks.notify; }
 
                 // User notifications
@@ -2832,10 +2832,10 @@ function CreateMeshCentralServer(config, args) {
                 }
 
                 // Mail help request
-                if ((user.email != null) && (user.emailVerified == true) && ((notify & 64) != 0)) { mailserver.sendDeviceHelpMail(domain, user.name, user.email, devicename, nodeid, helpusername, helprequest, user.llang); }
+                if ((user.email != null) && (user.emailVerified == true) && (mailserver != null) && ((notify & 64) != 0)) { mailserver.sendDeviceHelpMail(domain, user.name, user.email, devicename, nodeid, helpusername, helprequest, user.llang); }
 
                 // Message help request
-                if ((user.msghandle != null) && ((notify & 512) != 0)) { obj.msgserver.sendDeviceHelpRequest(domain, user.name, user.msghandle, devicename, nodeid, helpusername, helprequest, user.llang); }
+                if ((user.msghandle != null) && (obj.msgserver != null) && ((notify & 512) != 0)) { obj.msgserver.sendDeviceHelpRequest(domain, user.name, user.msghandle, devicename, nodeid, helpusername, helprequest, user.llang); }
             }
         }
     }
