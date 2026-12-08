@@ -278,7 +278,14 @@ var CreateAgentRemoteDesktop = function (canvasid, scrolldiv) {
                 if (obj.onMessage != null) obj.onMessage(str, obj);
                 break;
             case 18: // MNG_KVM_KEYSTATE
-                if ((cmdsize != 5) || (obj.KeyboardState == view[4])) break;
+                if (cmdsize != 5) break;
+                noteLocks(obj, view[4]);
+                // In a WebRTC session the keys and the badge are on the other viewer object, which needs the state too
+                if (obj.keyViewer != null) {
+                    noteLocks(obj.keyViewer, view[4]);
+                    if (obj.keyViewer.KeyboardState != view[4]) { obj.keyViewer.KeyboardState = view[4]; if (obj.keyViewer.onKeyboardStateChanged) { obj.keyViewer.onKeyboardStateChanged(obj.keyViewer, view[4]); } }
+                }
+                if (obj.KeyboardState == view[4]) break;
                 obj.KeyboardState = view[4]; // 1 = NumLock, 2 = ScrollLock, 4 = CapsLock
                 if (obj.onKeyboardStateChanged) { obj.onKeyboardStateChanged(obj, obj.KeyboardState); }
                 console.log('MNG_KVM_KEYSTATE:' + ((obj.KeyboardState & 1) ? ' NumLock' : '') + ((obj.KeyboardState & 2) ? ' ScrollLock' : '') + ((obj.KeyboardState & 4) ? ' CapsLock' : ''));
@@ -676,8 +683,34 @@ var CreateAgentRemoteDesktop = function (canvasid, scrolldiv) {
         return [kc, ext];
     }
 
-    // A Mac browser reports Caps Lock as key-down for on and key-up for off, other browsers as down and up per press
-    function capsPress(e, down) { if ((down || obj.isMacBrowser) && (e.repeat != true)) { keyAct(true, [20, false]); keyAct(false, [20, false]); } }
+    // The lock keys of the remote are set to the local state when a viewer begins to type.
+    // A browser only reports its lock state with a key event, so this happens on the first key press.
+    var lockKeys = [['CapsLock', 4, 20, false], ['NumLock', 1, 144, true]];
+    obj.remoteLocks = 0;        // The agent's last report, plus the toggles sent since then
+    obj.lockSyncDue = true;     // The next key press is the start of typing
+
+    // A report that differs from what this viewer expects means someone else changed a lock key
+    function noteLocks(v, state) {
+        if ((state & 5) != (v.remoteLocks & 5)) { v.lockSyncDue = true; }
+        v.remoteLocks = state;
+    }
+
+    // A Mac has no Num Lock, and a Mac browser reports the Clear key as NumLock, which then goes out as a key
+    function lockKey(e) { return (e.code == 'CapsLock') || ((e.code == 'NumLock') && !obj.isMacBrowser && (obj.RemoteIsMac != true)); }
+
+    function syncLocks(e) {
+        if ((typeof e.getModifierState != 'function') || (obj.State != 3) || (obj.stopInput == true)) return;
+        obj.lockSyncDue = false;
+        for (var i in lockKeys) {
+            var k = lockKeys[i];
+            // A Mac has no Num Lock, and a Mac browser always reports it off
+            if ((k[0] == 'NumLock') && (obj.isMacBrowser || (obj.RemoteIsMac == true))) continue;
+            if (e.getModifierState(k[0]) == ((obj.remoteLocks & k[1]) != 0)) continue;
+            keyAct(true, [k[2], k[3]]); keyAct(false, [k[2], k[3]]);
+            // Counted as done until the agent reports, so an agent that never reports gets one toggle
+            obj.remoteLocks ^= k[1];
+        }
+    }
 
     obj.textBox = null;     // The hidden text field, made on first use
     obj.textKey = null;     // The last key-down the field got
@@ -735,7 +768,9 @@ var CreateAgentRemoteDesktop = function (canvasid, scrolldiv) {
         if (obj.State != 3) return;
         var m = modKeys[e.code], own = (obj.textBox != null) && (e.target === obj.textBox), w, t, k;
         obj.textSeen = e;
-        if (e.code == 'CapsLock') { capsPress(e, true); return obj.haltEvent(e); }
+        // The key-up has the settled state, except in a Mac browser, which sends key-down for on and key-up for off
+        if (lockKey(e)) { if (obj.isMacBrowser) { syncLocks(e); } return obj.haltEvent(e); }
+        if (obj.lockSyncDue) { syncLocks(e); }
         if (m) {
             obj.modSide[m[0]] = modCode(m);
             // With an early press the key-up is the release of that press, not a press of its own
@@ -771,7 +806,7 @@ var CreateAgentRemoteDesktop = function (canvasid, scrolldiv) {
     obj.xxKeyUp = function (e) {
         if (obj.State != 3) return;
         var m = modKeys[e.code], k = obj.keysDown[e.code];
-        if (e.code == 'CapsLock') { capsPress(e, false); return obj.haltEvent(e); }
+        if (lockKey(e)) { syncLocks(e); return obj.haltEvent(e); }
         if (k) { delete obj.keysDown[e.code]; keyAct(false, k); }
         if (m && (obj.modTap == e.code)) {
             // A modifier pressed and released on its own is a key press of its own, like the Windows key for the Start menu
@@ -810,7 +845,7 @@ var CreateAgentRemoteDesktop = function (canvasid, scrolldiv) {
     }
 
     // Release every key and modifier that is held on the remote side
-    obj.handleReleaseKeys = function () { releaseKeys(); releaseMods(); obj.modTap = null; if (obj.textBox != null) { obj.textBox.value = ''; obj.textBox.blur(); } }
+    obj.handleReleaseKeys = function () { releaseKeys(); releaseMods(); obj.modTap = null; obj.lockSyncDue = true;if (obj.textBox != null) { obj.textBox.value = ''; obj.textBox.blur(); } }
 
     // Mouse handlers
     obj.mousedblclick = function (e) { if (obj.stopInput == true) return false; return obj.xxMouseDblClick(e); }
