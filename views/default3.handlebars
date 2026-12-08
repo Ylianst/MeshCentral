@@ -7103,10 +7103,11 @@
         }
 
         // Bootstrap drops hide() during the fade-in, which left tiny-file uploads with a stuck-open dialog.
-        // Defer the hide until shown.bs.modal fires if the modal has not finished showing yet.
+        // Defer the hide until shown.bs.modal fires if the modal is still fading in. With no modal open there is
+        // nothing to hide, and a pending hide would hold back every later showModal().
         function hideModal() {
             if (xxModal == null) return;
-            if (xxModalShown) { xxModal.hide(); } else { xxModalHidePending = true; }
+            if (xxModalShown) { xxModal.hide(); } else if (xxModal._isShown) { xxModalHidePending = true; }
         }
 
         function copyAgentIdValue(id) {
@@ -17554,21 +17555,16 @@
         }
         function server_backupReady(message) {
             hideModal();
-            if (!message.ok) { backup_showMessage(EscapeHtml(message.msg ? message.msg : "Backup error.")); return; }
+            if (!message.ok) { messagebox("Download server backup", EscapeHtml(message.msg ? message.msg : "Backup error.")); return; }
             // Navigating the page makes Firefox drop the control web socket and the reconnect reload cancels the download, and
             // downloadFile() removes its frame after 10s, before a big backup is ready. Downloads never fire onload, errors do.
             var f = Q('fileDownloadFrame');
             f.onload = function () {
                 f.onload = null;
                 var x = ''; try { x = EscapeHtml(f.contentDocument.body.innerText); } catch (ex) { }
-                backup_showMessage(x);
+                messagebox("Download server backup", x);
             };
             f.src = '{{{domainurl}}}backup.zip' + ((urlargs.key)?('?key=' + urlargs.key):'');
-        }
-        function backup_showMessage(x) {
-            var show = function () { setModalContent('xxAddAgent', "Download server backup", x); showModal('xxAddAgentModal', 'idx_dlgOkButton'); };
-            // The status dialog may still be fading out, and Bootstrap ignores show() mid-transition
-            if (xxModal) { Q('xxAddAgentModal').addEventListener('hidden.bs.modal', show, { once: true }); } else { show(); }
         }
 
         function server_showRestoreDlg() {
