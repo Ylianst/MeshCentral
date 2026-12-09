@@ -630,8 +630,17 @@ var CreateAgentRemoteDesktop = function (canvasid, scrolldiv) {
     // The agent reports them with command 86, which carries the mask as a 16-bit value.
     obj.agentKeyCaps = 0;
 
-    // Only a Windows remote, or an agent that says so, knows the right Shift code
-    function modCode(m) { return [((m[1] == 161) && (obj.UseExtendedKeyFlag != true) && ((obj.agentKeyCaps & 1) == 0)) ? 16 : m[1], m[2]]; }
+    // Right Shift goes out as its own code only to a Windows remote or to an agent that reports it knows that code.
+    // Right Alt on a layout without AltGr goes out as plain Alt, so the remote does what the local key does.
+    // With the remote keyboard map on, it goes out as the remote's right Alt key, which the remote layout turns into AltGr where it has one.
+    function modCode(m) {
+        if ((m[1] == 161) && (obj.UseExtendedKeyFlag != true) && ((obj.agentKeyCaps & 1) == 0)) return [16, false];
+        if ((m[1] == 18) && (m[2] == true)) {
+            if (obj.remoteKeyMap != true) return [18, false];
+            if ((obj.agentKeyCaps & 1) != 0) return [165, true];
+        }
+        return [m[1], m[2]];
+    }
 
     // AltGr stays 225 as released, and is right Alt for an agent that knows that code
     function modFor(n) { return ((n == 'altgr') && ((obj.agentKeyCaps & 1) != 0)) ? [165, true] : (obj.modSide[n] || modDefault[n]); }
