@@ -12890,8 +12890,7 @@
             if ((e.dataTransfer == null) || (e.dataTransfer.files.length == 0) || (p13filetree == null)) return;
 
             // Check if these are files we can upload, remove all folders.
-            var files = [];
-            for (var i in e.dataTransfer.files) { if ((e.dataTransfer.files[i].size != null) && (e.dataTransfer.files[i].size != 0)) { files.push(e.dataTransfer.files[i]); } }
+            var files = getDroppedFiles(e);
             if (files.length == 0) return;
 
             p13doUploadFiles(files);
@@ -13218,6 +13217,12 @@
                 case 'uploadstart':
                     uploadFile.blocksInFlight = 0;
                     uploadFile.uploadComplete = false;
+                    if ((uploadFile.xfile ? uploadFile.xfile.size : uploadFile.xdata.byteLength) == 0) {
+                        // An empty file: the device created it when it got the upload command, there is no data to send, close it
+                        uploadFile.uploaddoneSent = true;
+                        files.sendText(JSON.stringify({ action: 'uploaddone', reqid: uploadFile.xfilePtr }));
+                        break;
+                    }
                     p13uploadNextPart();
                     break;
                 case 'uploadack':
