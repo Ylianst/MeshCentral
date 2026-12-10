@@ -22,6 +22,8 @@ limitations under the License.
 //   regex    - first capture group (or the whole match) of "pattern" in the file at "path"
 //   dir      - an entry of the folder at "path" whose name matches "match": pick first/last (by name), newest/oldest (by date) or count
 //   fileinfo - "exists", "size" or "mtime" of "path"
+//   fileversion - version of a Windows program or library (.exe, .dll) at "path", as Properties > Details shows it:
+//              "property" is "file" (File version, the default) or "product" (Product version)
 //   registry - Windows registry value "key" under "path", such as HKLM\SOFTWARE\Vendor\App
 //   env      - environment variable "name"
 // "path" can also be a list, tried in order until one gives a value. Each collector runs every "interval" minutes.
@@ -111,6 +113,51 @@ function readFileInfo(c) {
     return (t == 0) ? null : new Date(t).toISOString();
 }
 
+// Read the version of a Windows executable from its version resource (VS_FIXEDFILEINFO). Only the headers and the resource
+// section are read; the rest of the file is skipped in chunks, so a large program is never held in memory.
+function readFileVersion(c) {
+    var fs = require('fs'), fd = null;
+    try { fd = fs.openSync(c.path, 'rbN'); } catch (ex) { fd = fs.openSync(c.path, 'r'); }
+    try {
+        var pos = 0;
+        var read = function (n) {
+            var buf = Buffer.alloc(n), got = 0;
+            while (got < n) { var r = fs.readSync(fd, buf, got, n - got, null); if (!(r > 0)) break; got += r; }
+            pos += got;
+            if (got < n) { throw ('not a Windows program (file ends early)'); }
+            return buf;
+        };
+        var skipTo = function (target) {
+            if (target < pos) { throw ('not a Windows program (bad header)'); }
+            while (pos < target) { read(Math.min(65536, target - pos)); }
+        };
+        var dos = read(64);
+        if ((dos[0] != 0x4D) || (dos[1] != 0x5A)) { throw ('not a Windows program'); } // "MZ"
+        skipTo(dos.readUInt32LE(60));
+        var pe = read(24);
+        if ((pe[0] != 0x50) || (pe[1] != 0x45) || (pe[2] != 0) || (pe[3] != 0)) { throw ('not a Windows program'); } // "PE\0\0"
+        var sectionCount = pe.readUInt16LE(6), optionalSize = pe.readUInt16LE(20);
+        if (optionalSize > 0) { read(optionalSize); }
+        var table = read(sectionCount * 40), rsrc = null;
+        for (var i = 0; i < sectionCount; i++) {
+            var name = table.slice(i * 40, i * 40 + 8).toString().split('\0')[0];
+            if (name == '.rsrc') { rsrc = { offset: table.readUInt32LE(i * 40 + 20), size: table.readUInt32LE(i * 40 + 16) }; break; }
+        }
+        if ((rsrc == null) || (rsrc.size == 0)) return null; // No resources, so no version information
+        if (rsrc.size > 64 * 1024 * 1024) { throw ('resource section too large'); }
+        skipTo(rsrc.offset);
+        var res = read(rsrc.size);
+        // VS_FIXEDFILEINFO starts with the signature 0xFEEF04BD followed by the structure version 0x00010000
+        for (var j = 0; j + 24 <= res.length; j++) {
+            if ((res[j] == 0xBD) && (res[j + 1] == 0x04) && (res[j + 2] == 0xEF) && (res[j + 3] == 0xFE) && (res.readUInt32LE(j + 4) == 0x00010000)) {
+                var ms = res.readUInt32LE(j + ((c.property == 'product') ? 16 : 8)), ls = res.readUInt32LE(j + ((c.property == 'product') ? 20 : 12));
+                return [(ms >>> 16), (ms & 0xFFFF), (ls >>> 16), (ls & 0xFFFF)].join('.');
+            }
+        }
+        return null; // Resources without a version
+    } finally { try { fs.closeSync(fd); } catch (ex) { } }
+}
+
 function readRegistry(c) {
     if (process.platform != 'win32') { throw ('registry is only on Windows'); }
     var reg = require('win-registry');
@@ -148,6 +195,7 @@ function runPath(c) {
         case 'regex': return readRegex(c);
         case 'dir': return readDir(c);
         case 'fileinfo': return readFileInfo(c);
+        case 'fileversion': return readFileVersion(c);
         case 'registry': return readRegistry(c);
         case 'env': return (process.env[c.name] != null) ? String(process.env[c.name]) : null;
     }

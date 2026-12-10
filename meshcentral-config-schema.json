@@ -2197,7 +2197,7 @@
                   "properties": {
                     "tag": {
                       "type": "string",
-                      "description": "Tag template, for example \"SN:{hardware.identifiers.bios_serial|upper}\". Placeholders are {path|filter|filter:arg}; filters are upper, lower, trim, default:X, truncate:N, replace:find:with, split:sep:index, regex:pattern, first, last, count, join:sep, date (or date:format with YYYY, YY, MMM, MM, M, DD, D, ddd; reads YYYYMMDD, YYYY-MM-DD and month-day-year like 11 12 2026), days. A placeholder with no value skips the tag. Use {{ and }} for literal braces."
+                      "description": "Tag template, for example \"SN:{hardware.identifiers.bios_serial|upper}\". Placeholders are {path|filter|filter:arg}; filters are upper, lower, trim, default:X, truncate:N, replace:find:with, split:sep:index, regex:pattern, first, last, count, join:sep, version:N (first N parts of a version, \"19.1\"), date (or date:format with YYYY, YY, MMM, MM, M, DD, D, ddd; reads YYYYMMDD, YYYY-MM-DD and month-day-year like 11 12 2026), days. A placeholder with no value skips the tag. Use {{ and }} for literal braces."
                     },
                     "tags": {
                       "type": "array",
@@ -2211,7 +2211,7 @@
                         "object",
                         "array"
                       ],
-                      "description": "Condition: { \"field\": path, test: value } with tests equals, notEquals, in, notIn, contains, matches (regex), exists, gt, gte, lt, lte, olderThanDays, newerThanDays; combine with { \"all\": [...] }, { \"any\": [...] }, { \"not\": {...} }. An array means all."
+                      "description": "Condition: { \"field\": path, test: value } with tests equals, notEquals, in, notIn, contains, matches (regex), exists, gt, gte, lt, lte, olderThanDays, newerThanDays, versionLt, versionLte, versionGt, versionGte, versionEq (versions compared part by part, so 19.10 > 19.9; separators such as . or _ do not matter); combine with { \"all\": [...] }, { \"any\": [...] }, { \"not\": {...} }. An array means all."
                     },
                     "forEach": {
                       "type": "string",
@@ -2225,6 +2225,11 @@
                       "type": "boolean",
                       "default": false,
                       "description": "Show this rule's tags in the remote desktop toolbar."
+                    },
+                    "colorWhen": {
+                      "type": "array",
+                      "description": "Color the rule's tags by condition: a list of { \"if\": condition, \"color\": color }; the first entry whose condition holds wins, an entry without \"if\" always holds, and with none \"color\" is used. For example red below a version and green from it.",
+                      "items": { "type": "object", "properties": { "if": { "type": ["object", "array"] }, "color": { "type": "string" } } }
                     },
                     "order": {
                       "type": "number",
@@ -2293,10 +2298,11 @@
                         "regex",
                         "dir",
                         "fileinfo",
+                        "fileversion",
                         "registry",
                         "env"
                       ],
-                      "description": "ini: value of key in path (optionally in [section]). regex: first capture group of pattern in the file at path. dir: entry of folder path whose name matches match, picked by pick. fileinfo: property (exists, size, mtime) of path. registry: Windows registry value key under path (HKLM\\\\... or HKU\\\\...). env: environment variable name."
+                      "description": "ini: value of key in path (optionally in [section]). regex: first capture group of pattern in the file at path. dir: entry of folder path whose name matches match, picked by pick. fileinfo: property (exists, size, mtime) of path. fileversion: version of the Windows program or library (.exe, .dll) at path, property file (File version, default) or product (Product version), as Properties > Details shows it. registry: Windows registry value key under path (HKLM\\\\... or HKU\\\\...). env: environment variable name."
                     },
                     "path": {
                       "type": [
@@ -2333,9 +2339,11 @@
                       "enum": [
                         "exists",
                         "size",
-                        "mtime"
+                        "mtime",
+                        "file",
+                        "product"
                       ],
-                      "default": "exists"
+                      "description": "fileinfo: exists (default), size or mtime. fileversion: file (default) or product."
                     },
                     "name": {
                       "type": "string"

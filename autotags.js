@@ -30,7 +30,7 @@ const MAX_FOREACH_ITEMS = 100;
 const MAX_COLLECTORS = 32;
 const MAX_COLLECTOR_PATHS = 10;
 const MAX_COLLECTED_VALUE = 1024;
-const COLLECTOR_TYPES = ['ini', 'regex', 'dir', 'fileinfo', 'registry', 'env'];
+const COLLECTOR_TYPES = ['ini', 'regex', 'dir', 'fileinfo', 'fileversion', 'registry', 'env'];
 const DEFAULT_COLLECT_INTERVAL = 60;  // minutes
 const MAX_COLLECT_INTERVAL = 10080;   // one week, in minutes
 
@@ -136,6 +136,23 @@ function looseEquals(a, b) {
     return a === b;
 }
 
+// "19.1.120.0", "v19.1 build 120" -> [19, 1, 120, 0] / [19, 1, 120]: the numbers in a version, or null when there are none.
+function parseVersion(v) {
+    const t = toText(v);
+    if (t == null) return null;
+    const m = t.match(/\d+/g);
+    return (m == null) ? null : m.map(function (x) { return parseInt(x, 10); });
+}
+
+// Compare versions part by part, missing parts counting as 0, so "19.10" > "19.9" and "19.1" == "19.1.0.0".
+function compareVersions(a, b) {
+    for (var i = 0; i < Math.max(a.length, b.length); i++) {
+        const x = (i < a.length) ? a[i] : 0, y = (i < b.length) ? b[i] : 0;
+        if (x != y) return (x < y) ? -1 : 1;
+    }
+    return 0;
+}
+
 // --- Templates -----------------------------------------------------------
 
 // Filters run left to right on a placeholder's value: {path|filter|filter:arg}.
@@ -167,7 +184,8 @@ const FILTERS = {
     count: function (v) { return Array.isArray(v) ? v.length : ((v && (typeof v == 'object')) ? Object.keys(v).length : (isEmpty(v) ? 0 : 1)); },
     join: function (v, arg) { return Array.isArray(v) ? v.map(toText).filter(function (x) { return x != null; }).join(arg || ' ') : v; },
     date: function (v, arg) { const t = toTime(v); return isNaN(t) ? null : formatDate(t, arg || 'YYYY-MM-DD'); },
-    days: function (v) { const t = toTime(v); return isNaN(t) ? null : Math.floor((Date.now() - t) / 86400000); }
+    days: function (v) { const t = toTime(v); return isNaN(t) ? null : Math.floor((Date.now() - t) / 86400000); },
+    version: function (v, arg) { const p = parseVersion(v), n = parseInt(arg); if (p == null) return null; return (isNaN(n) || (n < 1)) ? p.join('.') : p.slice(0, n).join('.'); } // version:2 -> "19.1"
 };
 
 function compileFilter(text) {
@@ -222,7 +240,7 @@ function renderTemplate(parts, ctx) {
 
 // --- Conditions ----------------------------------------------------------
 
-const CONDITION_OPS = ['equals', 'notequals', 'in', 'notin', 'contains', 'matches', 'exists', 'gt', 'gte', 'lt', 'lte', 'olderthandays', 'newerthandays'];
+const CONDITION_OPS = ['equals', 'notequals', 'in', 'notin', 'contains', 'matches', 'exists', 'gt', 'gte', 'lt', 'lte', 'olderthandays', 'newerthandays', 'versionlt', 'versionlte', 'versiongt', 'versiongte', 'versioneq'];
 
 function compileCondition(c, paths) {
     if (c == null) return null;
@@ -240,6 +258,7 @@ function compileCondition(c, paths) {
         const o = { op: op, value: c[op] };
         if (op == 'matches') { o.re = new RegExp(String(c[op]), 'i'); }
         if (((op == 'in') || (op == 'notin')) && !Array.isArray(c[op])) { throw new Error('"' + op + '" needs an array'); }
+        if (op.startsWith('version')) { o.version = parseVersion(c[op]); if (o.version == null) { throw new Error('"' + op + '" needs a version, such as "19.1"'); } }
         ops.push(o);
     }
     if (ops.length == 0) { throw new Error('condition on "' + c.field + '" has no test (' + CONDITION_OPS.join(', ') + ')'); }
@@ -265,6 +284,12 @@ function testOp(o, v) {
             const a = Number(v), b = Number(o.value);
             if (isEmpty(v) || isNaN(a) || isNaN(b)) return false;
             return (o.op == 'gt') ? (a > b) : (o.op == 'gte') ? (a >= b) : (o.op == 'lt') ? (a < b) : (a <= b);
+        }
+        case 'versionlt': case 'versionlte': case 'versiongt': case 'versiongte': case 'versioneq': {
+            const p = parseVersion(v);
+            if (p == null) return false;
+            const d = compareVersions(p, o.version);
+            return (o.op == 'versionlt') ? (d < 0) : (o.op == 'versionlte') ? (d <= 0) : (o.op == 'versiongt') ? (d > 0) : (o.op == 'versiongte') ? (d >= 0) : (d == 0);
         }
         case 'olderthandays': case 'newerthandays': {
             const t = toTime(v), days = Number(o.value);
@@ -326,6 +351,7 @@ function compileCollector(name, c) {
         if (['first', 'last', 'newest', 'oldest', 'count'].indexOf(r.pick) == -1) { throw new Error('"pick" must be first, last, newest, oldest or count'); }
     }
     if (type == 'fileinfo') { str('property', 16, false); r.property = (r.property || 'exists').toLowerCase(); if (['exists', 'size', 'mtime'].indexOf(r.property) == -1) { throw new Error('"property" must be exists, size or mtime'); } }
+    if (type == 'fileversion') { str('property', 16, false); r.property = (r.property || 'file').toLowerCase(); if (['file', 'product'].indexOf(r.property) == -1) { throw new Error('"property" must be file or product'); } }
     if (type == 'registry') { str('key', 256, false); }
     var interval = (c.interval == null) ? DEFAULT_COLLECT_INTERVAL : Number(c.interval);
     if (isNaN(interval) || (interval < 1)) { throw new Error('"interval" must be at least 1 (minutes)'); }
@@ -350,7 +376,7 @@ function checkKeys(o, known, what) {
 }
 
 const TOP_KEYS = ['enabled', 'rules', 'colors', 'desktoptags', 'collect', 'uicollectors', 'sort', 'manualtags', 'comment'];
-const RULE_KEYS = ['tag', 'tags', 'if', 'foreach', 'color', 'desktop', 'order', 'enabled', 'name', 'comment'];
+const RULE_KEYS = ['tag', 'tags', 'if', 'foreach', 'color', 'colorwhen', 'desktop', 'order', 'enabled', 'name', 'comment'];
 const DEFAULT_ORDER = 100; // "order" of a rule that doesn't set one
 
 function compile(cfg, log) {
@@ -384,6 +410,19 @@ function compile(cfg, log) {
             const rule = { texts: texts.slice(), templates: texts.map(function (t) { return compileTemplate(t, rulePaths); }), cond: compileCondition(r['if'], rulePaths), color: null, foreach: null, desktop: (r.desktop === true) };
             if (r.color != null) { rule.color = normalizeColor(r.color); if (rule.color == null) { throw new Error('color must be #rgb, #rrggbb or one of ' + Object.keys(NAMED_COLORS).join(', ')); } }
             if (r.foreach != null) { rule.foreach = parsePath(r.foreach); rulePaths.push(rule.foreach); }
+            // "colorWhen": [ { "if": {...}, "color": "red" }, ..., { "color": "green" } ]: the first entry whose condition holds
+            // (an entry without "if" always holds) colors the tag; with none, "color" does.
+            rule.colorWhen = null;
+            if (r.colorwhen != null) {
+                if (!Array.isArray(r.colorwhen)) { throw new Error('"colorWhen" must be a list of { "if": ..., "color": ... }'); }
+                rule.colorWhen = r.colorwhen.map(function (e, k) {
+                    if ((e == null) || (typeof e != 'object') || Array.isArray(e)) { throw new Error('colorWhen entry ' + (k + 1) + ' must be an object'); }
+                    checkKeys(e, ['if', 'color', 'comment'], 'colorWhen entry');
+                    const color = normalizeColor(e.color);
+                    if (color == null) { throw new Error('colorWhen entry ' + (k + 1) + ': color must be #rgb, #rrggbb or one of ' + Object.keys(NAMED_COLORS).join(', ')); }
+                    return { cond: compileCondition(e['if'], rulePaths), color: color };
+                });
+            }
             rule.order = DEFAULT_ORDER;
             if (r.order != null) { rule.order = Number(r.order); if ((typeof r.order == 'boolean') || !isFinite(rule.order) || (Math.abs(rule.order) > 1000000)) { throw new Error('"order" must be a number'); } }
             rules.push(rule);
@@ -665,7 +704,11 @@ function computeTags(compiled, node, si, mesh, collected) {
             const tag = cleanTag(renderTemplate(t, scope));
             if ((tag == null) || (tags.length >= MAX_TAGS_PER_DEVICE)) continue;
             if (tags.indexOf(tag) == -1) { tags.push(tag); place[tag] = { order: rule.order, seq: tags.length }; }
-            if (rule.color && (colors[tag] == null)) { colors[tag] = rule.color; }
+            if (colors[tag] == null) {
+                var color = rule.color;
+                if (rule.colorWhen != null) { for (const cw of rule.colorWhen) { if (testCondition(cw.cond, scope)) { color = cw.color; break; } } }
+                if (color) { colors[tag] = color; }
+            }
             if (rule.desktop) { desktop[tag] = true; }
         }
     };

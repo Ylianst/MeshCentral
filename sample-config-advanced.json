@@ -360,7 +360,8 @@
           "lastexport": { "type": "dir", "path": "C:\\ProgramData\\Contoso\\Register\\Exports", "match": "^\\d{8}$", "pick": "last", "interval": 30 },
           "crashes": { "type": "dir", "path": "C:\\Windows\\Minidump", "match": "\\.dmp$", "pick": "count", "interval": 360 },
           "backup": { "type": "fileinfo", "path": "D:\\Backups\\nightly.bak", "property": "mtime", "interval": 60 },
-          "role": { "type": "env", "name": "CONTOSO_ROLE", "interval": 1440 }
+          "role": { "type": "env", "name": "CONTOSO_ROLE", "interval": 1440 },
+          "regver": { "type": "fileversion", "path": [ "C:\\Program Files (x86)\\Contoso\\Register\\Register.exe", "C:\\Program Files\\Contoso\\Register\\Register.exe" ], "interval": 60 }
         },
         "rules": [
           { "tag": "Activated", "color": "green", "if": { "field": "winact.activated", "equals": true } },
@@ -379,6 +380,7 @@
           { "tag": "Reboot-30d", "color": "orange", "if": { "field": "lastbootuptime", "olderThanDays": 30 } },
           { "tag": "AV-Problem", "color": "red", "if": { "all": [ { "field": "platform", "equals": "windows" }, { "field": "wsc.antiVirus", "exists": true }, { "field": "wsc.antiVirus", "notEquals": "OK" } ] } },
           { "tag": "Register {collected.appver}", "color": "purple" },
+          { "tag": "Register v{collected.regver|version:3}", "desktop": true, "colorWhen": [ { "if": { "field": "collected.regver", "versionLt": "4.0" }, "color": "red" }, { "if": { "field": "collected.regver", "versionLt": "4.2" }, "color": "orange" }, { "color": "green" } ] },
           { "tag": "Store:{collected.storeno|default:Unassigned}", "if": { "field": "collected.appver", "exists": true } },
           { "tag": "BizDate {collected.bizdate|date:ddd MMM D}", "color": "teal", "order": 2 },
           { "tag": "BizDate-Stale", "color": "red", "if": { "field": "collected.bizdate", "olderThanDays": 1 } },

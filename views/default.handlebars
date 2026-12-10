@@ -9594,7 +9594,7 @@
             };
             var x = '<div><b>' + "Example" + '</b> &nbsp;<a href=# onclick="return autoTagsUseExample()">' + "Use this example" + '</a></div>';
             x += '<pre id=autotagsexample style="margin:4px 0;font-size:11px;white-space:pre-wrap;line-height:normal">' + EscapeHtml(JSON.stringify(example, null, 2)) + '</pre>';
-            x += '<div style=font-size:x-small>' + EscapeHtml("Fields: name, host, ip, defaultRouteIp, osdesc, users, winact.*, wsc.*, mesh.name, platform, hardware.*, collected.<name>. Collector types: ini, regex, dir, fileinfo, registry, env. Collectors need file access rights on the device.") + '<br />' + EscapeHtml("Order: tags follow the order of the rules. \"order\": 1 on a rule moves its tags first (rules without it count as 100), \"sort\": \"alpha\" sorts them alphabetically and \"manualTags\": \"last\" puts tags set by hand after the generated ones.") + '</div>';
+            x += '<div style=font-size:x-small>' + EscapeHtml("Fields: name, host, ip, defaultRouteIp, osdesc, users, winact.*, wsc.*, mesh.name, platform, hardware.*, collected.<name>. Collector types: ini, regex, dir, fileinfo, fileversion (an .exe version), registry, env. Collectors need file access rights on the device. Versions: versionLt, versionGte... compare 19.10 above 19.9; colorWhen colors a tag by condition.") + '<br />' + EscapeHtml("Order: tags follow the order of the rules. \"order\": 1 on a rule moves its tags first (rules without it count as 100), \"sort\": \"alpha\" sorts them alphabetically and \"manualTags\": \"last\" puts tags set by hand after the generated ones.") + '</div>';
             QH('autotagsresult', x);
             return false;
         }
