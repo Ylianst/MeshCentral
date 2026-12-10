@@ -3773,6 +3773,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         if (change == 1) {
                             // Save the node
                             db.Set(parent.cleanDevice(node));
+                            if (parent.wsagents[node._id] != null) { parent.wsagents[node._id].name = node.name; } // Name used in the agent's disconnect notification
 
                             // Event the node change. Only do this if the database will not do it.
                             event.msg = 'Changed device ' + node.name + ' from group ' + mesh.name + ': ' + changes.join(', ');
@@ -4374,7 +4375,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     if (common.validateString(command.nodeid, 1, 1024) == false) break; // Check nodeid
                     parent.GetNodeWithRights(domain, user, command.nodeid, function (node, rights, visible) {
                         // Only allow use of devices with full rights
-                        if ((node == null) || (visible == false) || (rights != 0xFFFFFFFF) || (node.agent == null) || (node.agent.id != 14) || (node.pmt == null)) return;
+                        if ((node == null) || (visible == false) || (rights != 0xFFFFFFFF) || (node.agent == null) || (node.agent.id != 14 && node.agent.id != 46) || (node.pmt == null)) return;
 
                         // Encode the cookie
                         const code = Buffer.from(user.name).toString('base64');
@@ -4519,6 +4520,15 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                             });
                         }
                     } else if ((idtype == 'user') && ((user.siteadmin & 2) != 0)) {
+                        var chguser = parent.users[command.id];
+                        if (chguser == null) break;
+                        
+                        // Only a full admin can read the notes of another full admin.
+                        if ((chguser.siteadmin === SITERIGHT_ADMIN) && (user.siteadmin !== SITERIGHT_ADMIN)) break;
+                        
+                        // If a manager has groups, we verify that the goal is in the same group.
+                        if ((user.groups != null) && (user.groups.length > 0) && ((chguser.groups == null) || (findOne(chguser.groups, user.groups) == false))) break;
+
                         // Get the notes about this node
                         db.Get('nt' + command.id, function (err, notes) {
                             try {
@@ -5055,14 +5065,14 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
             }
             case 'plugins': {
                 // Since plugin actions generally require a server restart, use the Full admin permission
-                if ((user.siteadmin != SITERIGHT_ADMIN) || (parent.parent.pluginHandler == null)) break; // Must be full admin with plugins enabled
+                if ((user.siteadmin != SITERIGHT_ADMIN) || (parent.parent.pluginHandler == null) || (domain.myserver === false)) break; // Must be full admin with plugins enabled
                 parent.db.getPlugins(function(err, docs) {
                     try { ws.send(JSON.stringify({ action: 'updatePluginList', list: docs, result: err })); } catch (ex) { } 
                 });
                 break;
             }
             case 'pluginLatestCheck': {
-                if ((user.siteadmin != SITERIGHT_ADMIN) || (parent.parent.pluginHandler == null)) break; // Must be full admin with plugins enabled
+                if ((user.siteadmin != SITERIGHT_ADMIN) || (parent.parent.pluginHandler == null) || (domain.myserver === false)) break; // Must be full admin with plugins enabled
                 parent.parent.pluginHandler.getPluginLatest()
                 .then(function(latest) {
                     try { ws.send(JSON.stringify({ action: 'pluginVersionsAvailable', list: latest })); } catch (ex) { } 
@@ -5070,7 +5080,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                 break;
             }
             case 'addplugin': {
-                if ((user.siteadmin != SITERIGHT_ADMIN) || (parent.parent.pluginHandler == null)) break; // Must be full admin with plugins enabled
+                if ((user.siteadmin != SITERIGHT_ADMIN) || (parent.parent.pluginHandler == null) || (domain.myserver === false)) break; // Must be full admin with plugins enabled
                 try {
                     parent.parent.pluginHandler.getPluginConfig(command.url)
                     .then(parent.parent.pluginHandler.addPlugin)
@@ -5087,18 +5097,20 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                 break;
             }
             case 'installplugin': {
-                if ((user.siteadmin != SITERIGHT_ADMIN) || (parent.parent.pluginHandler == null)) break; // Must be full admin with plugins enabled
-                parent.parent.pluginHandler.installPlugin(command.id, command.version_only, null, function(){
+                if ((user.siteadmin != SITERIGHT_ADMIN) || (parent.parent.pluginHandler == null) || (domain.myserver === false)) break; // Must be full admin with plugins enabled
+                parent.parent.pluginHandler.installPlugin(command.id, command.version_only, null, function (error) {
+                    if (error) { try { ws.send(JSON.stringify({ action: 'pluginError', msg: error })); } catch (ex) { } }
                     parent.db.getPlugins(function(err, docs) {
                         try { ws.send(JSON.stringify({ action: 'updatePluginList', list: docs, result: err })); } catch (ex) { } 
                     });
+                    if (error) return;
                     var targets = ['*', 'server-users'];
                     parent.parent.DispatchEvent(targets, obj, { action: 'pluginStateChange' });
                 });
                 break;
             }
             case 'disableplugin': {
-                if ((user.siteadmin != SITERIGHT_ADMIN) || (parent.parent.pluginHandler == null)) break; // Must be full admin with plugins enabled
+                if ((user.siteadmin != SITERIGHT_ADMIN) || (parent.parent.pluginHandler == null) || (domain.myserver === false)) break; // Must be full admin with plugins enabled
                 parent.parent.pluginHandler.disablePlugin(command.id, function(){
                     parent.db.getPlugins(function(err, docs) {
                         try { ws.send(JSON.stringify({ action: 'updatePluginList', list: docs, result: err })); } catch (ex) { } 
@@ -5109,7 +5121,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                 break;
             }
             case 'removeplugin': {
-                if ((user.siteadmin != SITERIGHT_ADMIN) || (parent.parent.pluginHandler == null)) break; // Must be full admin with plugins enabled
+                if ((user.siteadmin != SITERIGHT_ADMIN) || (parent.parent.pluginHandler == null) || (domain.myserver === false)) break; // Must be full admin with plugins enabled
                 parent.parent.pluginHandler.removePlugin(command.id, function(){
                     parent.db.getPlugins(function(err, docs) {
                         try { ws.send(JSON.stringify({ action: 'updatePluginList', list: docs, result: err })); } catch (ex) { } 
@@ -5118,7 +5130,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                 break;
             }
             case 'reloadplugin': {
-                if ((user.siteadmin != SITERIGHT_ADMIN) || (parent.parent.pluginHandler == null)) break; // Must be full admin with plugins enabled
+                if ((user.siteadmin != SITERIGHT_ADMIN) || (parent.parent.pluginHandler == null) || (domain.myserver === false)) break; // Must be full admin with plugins enabled
                 if (command.plugin == "ALL") {
                     // Reload all plugins
                     parent.parent.pluginHandler.reloadAllPlugins(function(result) {
@@ -5133,21 +5145,21 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                 break;
             }
             case 'getpluginpermissions': {
-                if ((user.siteadmin != SITERIGHT_ADMIN) || (parent.parent.pluginHandler == null)) break; // Must be full admin
+                if ((user.siteadmin != SITERIGHT_ADMIN) || (parent.parent.pluginHandler == null) || (domain.myserver === false)) break; // Must be full admin
                 var perms = parent.parent.pluginHandler.getPluginPermissions(command.plugin);
                 try { ws.send(JSON.stringify({ action: 'pluginPermissions', plugin: command.plugin, permissions: perms })); } catch (ex) { }
                 break;
             }
             case 'setpluginpermissions': {
-                if ((user.siteadmin != SITERIGHT_ADMIN) || (parent.parent.pluginHandler == null)) break; // Must be full admin
+                if ((user.siteadmin != SITERIGHT_ADMIN) || (parent.parent.pluginHandler == null) || (domain.myserver === false)) break; // Must be full admin
                 parent.parent.pluginHandler.setPluginPermissions(command.plugin, command.data, function(err) {
-                    try { ws.send(JSON.stringify({ action: 'pluginPermissionsSet', plugin: command.plugin, success: !err, error: err })); } catch (ex) { }
+                    try { ws.send(JSON.stringify({ action: 'pluginPermissionsSet', plugin: command.plugin, success: !err, error: err ? String(err.message || err) : null })); } catch (ex) { }
                 });
                 break;
             }
             case 'getpluginpermissionlist': {
                 // Return list of users, user groups, meshes, nodes for permission assignment UI
-                if ((user.siteadmin != SITERIGHT_ADMIN) || (parent.parent.pluginHandler == null)) break;
+                if ((user.siteadmin != SITERIGHT_ADMIN) || (parent.parent.pluginHandler == null) || (domain.myserver === false)) break;
                 
                 var result = { users: [], userGroups: [], meshes: [], nodes: [] };
                 
@@ -5208,7 +5220,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                 break;
             }
             case 'getpluginversions': {
-                if ((user.siteadmin != SITERIGHT_ADMIN) || (parent.parent.pluginHandler == null)) break; // Must be full admin with plugins enabled
+                if ((user.siteadmin != SITERIGHT_ADMIN) || (parent.parent.pluginHandler == null) || (domain.myserver === false)) break; // Must be full admin with plugins enabled
                 parent.parent.pluginHandler.getPluginVersions(command.id)
                 .then(function (versionInfo) {
                     try { ws.send(JSON.stringify({ action: 'downgradePluginVersions', info: versionInfo, error: null })); } catch (ex) { } 

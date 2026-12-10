@@ -9,9 +9,8 @@
     "ipcheck": "0.1.0",
     "minimist": "1.2.8",
     "multiparty": "4.3.0",
-    "node-forge": "1.4.1",
+    "node-forge": "1.4.4",
     "otplib": "13.4.1",
     "ua-client-hints-js": "0.1.2",
     "ua-parser-js": "1.0.40",
-    "ws": "8.21.1",
-    "yauzl": "2.10.0"
+    "ws": "8.21.1"
