@@ -5234,7 +5234,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                             var originalName = names[i];
                             var safeName = obj.path.basename(originalName);
                             if ((safeName !== originalName) || (obj.common.IsFilenameValid(safeName) == false)) { res.sendStatus(404); return; }
-                            var filedata = Buffer.from(datas[i].split(',')[1], 'base64');
+                            var filedata = Buffer.from(datas[i].split(',')[1] || '', 'base64'); // An empty file has no data after the comma
                             if ((xfile.quota == null) || ((totalsize + filedata.length) < xfile.quota)) { // Check if quota would not be broken if we add this file
                                 // Create the user folder if needed
                                 (function (fullpath, filename, filedata) {
@@ -5284,8 +5284,12 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                                 }
                             });
                         } else {
-                            // Send a notification
-                            obj.parent.DispatchEvent([user._id], obj, { action: 'notify', title: "Disk quota exceed", value: file.originalFilename, nolog: 1, id: Math.random() });
+                            // An empty file field of a form is sent as a part with no file name, skip it without a message.
+                            // Otherwise say what was wrong: the file name, or the quota.
+                            if ((originalFilename !== '') || (file.size > 0)) {
+                                var problem = isFilenameAcceptable ? { title: "Disk quota exceed", value: originalFilename } : { title: "Invalid file name", value: (originalFilename !== '') ? originalFilename : "(no name)" };
+                                obj.parent.DispatchEvent([user._id], obj, { action: 'notify', title: problem.title, value: problem.value, nolog: 1, id: Math.random() });
+                            }
                             try { obj.fs.unlink(uploadTempPath, function (err) { }); } catch (e) { }
                         }
                     }
