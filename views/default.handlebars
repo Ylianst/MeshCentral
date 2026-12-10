@@ -13294,6 +13294,12 @@
                 case 'uploadstart':
                     up.blocksInFlight = 0;
                     up.uploadComplete = false;
+                    if (p13uploadFileSize(up) == 0) {
+                        // An empty file: the device created it when it got the upload command, there is no data to send, close it
+                        up.uploaddoneSent = true;
+                        conn.sendText(JSON.stringify({ action: 'uploaddone', reqid: up.xfilePtr }));
+                        break;
+                    }
                     p13uploadNextPart(up);
                     break;
                 case 'uploadack':
