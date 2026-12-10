@@ -165,7 +165,7 @@ var CreateAgentRemoteDesktop = function (canvasid, scrolldiv) {
                 }
             };
         } else {
-            tile.error = function () { console.log('DecodeTileError'); };
+            tile.onerror = function () { console.log('DecodeTileError'); obj.PendingOperations.push([r, 0]); if (obj.State != 0) { while (obj.DoPendingOperations()) { } } }
         }
         if (obj.androidDevice) { tile.src = 'data:image/jpeg;base64,' + btoa(strs.join('')); }
     }
@@ -615,7 +615,7 @@ var CreateAgentRemoteDesktop = function (canvasid, scrolldiv) {
             if (event.addx) { X += event.addx; }
             if (event.addy) { Y += event.addy; }
 
-            if (clampToCanvas) {
+            if (obj.androidDevice && clampToCanvas) {
                 X = Math.min(Math.max(X, 0), obj.Canvas.canvas.width - 1);
                 Y = Math.min(Math.max(Y, 0), obj.Canvas.canvas.height - 1);
             }

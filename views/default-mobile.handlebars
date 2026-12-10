@@ -4792,6 +4792,7 @@
             var isAndroid = currentNode.agent && currentNode.agent.id == 14;
             var androidTouchAllowed = isAndroid && canControlAndroidTouch(meshrights);
             QV('DeskControlSpan', androidTouchAllowed);
+            if (!isAndroid) QE('DeskControl', true);
             QV('DeskAndroidNavigation', androidTouchAllowed && deskState == 3 && desktop.contype == 1);
             if (isAndroid) {
                 QE('DeskControl', androidTouchAllowed);
@@ -4817,7 +4818,7 @@
             QV('p11DeskSessionSelector', false);
             p11clearConsoleMsg();
             if (desktop == null) {
-                Q('DeskControl').checked = true;
+                if (currentNode.agent && currentNode.agent.id == 14) Q('DeskControl').checked = true;
                 desktopNode = currentNode;
                 if (contype == 2) {
                     // Setup the Intel AMT remote desktop
@@ -4840,6 +4841,7 @@
                     // Setup the Mesh Agent remote desktop
                     desktop = CreateAgentRedirect(meshserver, CreateAgentRemoteDesktop('Desk'), serverPublicNamePort, authCookie, authRelayCookie, domainUrl);
                     desktop.m.androidDevice = !!desktopNode.agent && desktopNode.agent.id == 14;
+                    desktop.m.UseExtendedKeyFlag = isWindowsNode(desktopNode);
                     desktop.debugmode = debugmode;
                     desktop.m.debugmode = debugmode;
                     desktop.attemptWebRTC = attemptWebRTC;
@@ -5439,7 +5441,7 @@
         }
 
         function canSendDesktopPointer() {
-            return !currentNode.agent || currentNode.agent.id != 14 ||
+            return !desktop.m.androidDevice ||
                 (Q('DeskControl').checked && canControlAndroidTouch(GetNodeRights(currentNode)));
         }
 
