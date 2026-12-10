@@ -5328,8 +5328,12 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                                 }
                             });
                         } else {
-                            // Send a notification
-                            obj.parent.DispatchEvent([user._id], obj, { action: 'notify', title: "Disk quota exceed", value: file.originalFilename, nolog: 1, id: Math.random() });
+                            // An empty file field of a form is sent as a part with no file name, skip it without a message.
+                            // Otherwise say what was wrong: the file name, or the quota.
+                            if ((originalFilename !== '') || (file.size > 0)) {
+                                var problem = isFilenameAcceptable ? { title: "Disk quota exceed", value: originalFilename } : { title: "Invalid file name", value: (originalFilename !== '') ? originalFilename : "(no name)" };
+                                obj.parent.DispatchEvent([user._id], obj, { action: 'notify', title: problem.title, value: problem.value, nolog: 1, id: Math.random() });
+                            }
                             try { obj.fs.unlink(uploadTempPath, function (err) { }); } catch (e) { }
                         }
                     }

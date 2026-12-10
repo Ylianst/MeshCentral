@@ -19406,7 +19406,7 @@
             if ((files == null) || (files.length == 0) || (window.FormData == null)) return false;
             var fd = new FormData(), total = 0, names = [];
             fd.append('link', link);
-            for (var i = 0; i < files.length; i++) { if (files[i].size > 0) { fd.append('files', files[i], files[i].name); total += files[i].size; names.push(files[i].name); } }
+            for (var i = 0; i < files.length; i++) { if (files[i] != null) { fd.append('files', files[i], files[i].name); total += files[i].size; names.push(files[i].name); } } // Empty (0 byte) files are uploaded too
             if (names.length == 0) return false;
             var xhr = new XMLHttpRequest();
             var t = xferAdd({ name: (names.length == 1) ? names[0] : format("{0} files", names.length), title: names.join(', '), total: total, dir: 'up', server: true, cancel: function () { xhr.abort(); } });
@@ -19480,7 +19480,7 @@
         function p5updateUploadDialogOk() {
             // Check if these are files we can upload, remove all folders.
             var xallfiles = Q('p5uploadinput').files, files = [];
-            for (var i in xallfiles) { if ((xallfiles[i].size != null) && (xallfiles[i].size != 0)) { files.push(xallfiles[i]); } }
+            for (var i = 0; i < xallfiles.length; i++) { files.push(xallfiles[i]); } // A file picker can't select folders, empty (0 byte) files are real files
 
             // Check if these files are duplicates of existing files.
             var filetreex = filetree, allfiles = [], overWriteCount = 0;
@@ -19530,6 +19530,22 @@
         function p5updateClipview() { var x = ''; if ((p5clipboard != null) && (p5clipboard.length > 0)) { x = format("Holding {0} entrie{1} for {2}", p5clipboard.length, ((p5clipboard.length > 1) ? 's' : ''), (p5clipboardCut == 0 ? "Copy" : "Move")) + ', <a href=# onclick="return p5clearClip()" style=cursor:pointer>' + "Clear" + '</a>.' } QH('p5bottomstatus', x); p5setActions(); }
         function p5clearClip() { p5clipboard = null; p5clipboardFolder = null; p5clipboardCut = 0; p5updateClipview(); return false; }
 
+        // The files dropped on the page, without the folders. Copied to an array: the browser empties the dropped list once the drop
+        // event is over. Folders are found with webkitGetAsEntry(). Browsers without it give folders as empty files with no type,
+        // so there empty files are left out, as before.
+        function getDroppedFiles(e) {
+            var r = [], dt = e.dataTransfer;
+            if ((dt == null) || (dt.files == null)) return r;
+            var canTell = (dt.items != null) && (dt.items.length == dt.files.length) && (dt.items.length > 0) && (typeof dt.items[0].webkitGetAsEntry == 'function');
+            for (var i = 0; i < dt.files.length; i++) {
+                var f = dt.files[i];
+                if (canTell) { var entry = null; try { entry = dt.items[i].webkitGetAsEntry(); } catch (ex) { } if ((entry != null) && entry.isDirectory) continue; }
+                else if ((f.size == 0) && (f.type == '')) continue;
+                r.push(f);
+            }
+            return r;
+        }
+
         function p5fileDragDrop(e) {
             if (xxdialogMode) return;
             haltEvent(e);
@@ -19539,8 +19555,7 @@
 
             // Check if these are files we can upload, remove all folders.
             if (e.dataTransfer == null) return;
-            var files = [];
-            for (var i in e.dataTransfer.files) { if ((e.dataTransfer.files[i].size != null) && (e.dataTransfer.files[i].size != 0)) { files.push(e.dataTransfer.files[i]); } }
+            var files = getDroppedFiles(e);
             if (files.length == 0) return;
 
             // Check if these files are duplicates of existing files.
@@ -19550,24 +19565,26 @@
             }
             if (filetreex.f != null) {
                 for (var i in filetreex.f) { allfiles.push(i); }
-                for (var i = 0; i < e.dataTransfer.files.length; i++) {
-                    if (allfiles.indexOf(e.dataTransfer.files[i].name) >= 0) { overWriteCount++; } // TODO: If the server is Windows, we need to lowercase both names.
+                for (var i = 0; i < files.length; i++) {
+                    if (allfiles.indexOf(files[i].name) >= 0) { overWriteCount++; } // TODO: If the server is Windows, we need to lowercase both names.
                 }
             }
 
             if (overWriteCount == 0) {
                 // If no overwrite, go ahead with upload
-                p5PerformUpload(1, e.dataTransfer.files);
+                p5PerformUpload(1, files);
             } else {
                 // Otherwise, prompt for confirmation
                 setModalContent('xxAddAgent', "Upload File", format((overWriteCount == 1) ? "Upload will overwrite 1 file. Continue?" : "Upload will overwrite {0} files. Continue?", overWriteCount));
-                showModal('xxAddAgentModal', 'idx_dlgOkButton', () => p5PerformUpload(3, e.dataTransfer.files));
+                showModal('xxAddAgentModal', 'idx_dlgOkButton', () => p5PerformUpload(3, files));
             }
         }
 
         function p5PerformUpload(b, files) {
+            if ((files == null) || (files.length == 0)) return;
             // Upload in the background, with its progress in the transfers tray
             if (xferUpload(files, encodeURIComponentEx(filetreelinkpath))) return;
+            if (Array.isArray(files)) { try { var dt = new DataTransfer(); for (var i = 0; i < files.length; i++) { dt.items.add(files[i]); } files = dt.files; } catch (ex) { } } // The fallback below needs a FileList
 
             // For Chrome & Firefox
             var error = 0;
