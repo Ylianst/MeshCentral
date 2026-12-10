@@ -10732,9 +10732,7 @@
             x += '<br /><a style=cursor:pointer target="mcrouterframe" rel="noreferrer noopener" href="' + url + '"><input type=button style=width:100%;cursor:pointer value="' + "Launch MeshCentral Router" + '" class="btn btn-primary btn-block" /></a>';
             x += '<iframe class="d-none" name="mcrouterframe"></iframe>';
             setModalContent('xxAddAgent', "MeshCentral Router", x);
-            showModal('xxAddAgentModal', 'idx_dlgOkButton', function () {
-                p20showAddMeshUserDialogEx(1, 'fileDownload');
-            });
+            showModal('xxAddAgentModal', 'idx_dlgOkButton');
         }
 
         // Request MQTT login credentials
