@@ -2581,7 +2581,7 @@
             // Mass deployment of files and commands
             MeshDeploy.init({ send: function (cmd) { meshserver.send(cmd); }, getNode: getNodeFromId, isWindows: isWindowsNode, getRights: GetNodeRights, authCookie: function () { return authCookie; }, gotoDevice: function (nodeid) { gotoDevice(nodeid, 10); }, onRunningChange: updateMassDeployButton });
             Q('xdevices').addEventListener('dragover', function (e) { if ((getCheckedDevices().length > 0) && e.dataTransfer && (Array.prototype.indexOf.call(e.dataTransfer.types, 'Files') >= 0)) { e.preventDefault(); } });
-            Q('xdevices').addEventListener('drop', function (e) { if ((getCheckedDevices().length > 0) && e.dataTransfer && (e.dataTransfer.files.length > 0)) { e.preventDefault(); openMassDeploy(e.dataTransfer.files); } });
+            Q('xdevices').addEventListener('drop', function (e) { if ((getCheckedDevices().length > 0) && e.dataTransfer && (e.dataTransfer.files.length > 0)) { e.preventDefault(); var f = MeshDeploy.droppedFiles(e); if (f.length > 0) { openMassDeploy(f); } } });
 
             // Setup page controls
             Q('sortselect').selectedIndex = sort = getstore('sort', 0);

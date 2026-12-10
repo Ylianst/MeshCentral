@@ -175,7 +175,7 @@ var MeshDeploy = (function () {
         root.addEventListener('click', function (e) { if ((e.target === root) && root.xdown) { close(); } root.xdown = false; });
         // Dropping files anywhere in the dialog adds them to the deployment
         root.addEventListener('dragover', function (e) { if (hasFiles(e)) { e.preventDefault(); } });
-        root.addEventListener('drop', function (e) { if (hasFiles(e)) { e.preventDefault(); showTab('deploy'); addFiles(e.dataTransfer.files); } });
+        root.addEventListener('drop', function (e) { if (hasFiles(e)) { e.preventDefault(); showTab('deploy'); addFiles(droppedFiles(e)); } });
 
         var modal = el('div', { 'class': 'md-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Mass Deploy' }, [
             el('div', { 'class': 'md-head' }, [
@@ -394,11 +394,25 @@ var MeshDeploy = (function () {
         ]);
     }
 
+    // The files of a drop event, without the folders, copied to an array (the browser empties the dropped list after the event).
+    // Folders are found with webkitGetAsEntry(). Without it, empty files with no type are taken for folders. Empty files are real files.
+    function droppedFiles(e) {
+        var r = [], dt = e && e.dataTransfer;
+        if ((dt == null) || (dt.files == null)) return r;
+        var canTell = (dt.items != null) && (dt.items.length == dt.files.length) && (dt.items.length > 0) && (typeof dt.items[0].webkitGetAsEntry == 'function');
+        for (var i = 0; i < dt.files.length; i++) {
+            var f = dt.files[i];
+            if (canTell) { var entry = null; try { entry = dt.items[i].webkitGetAsEntry(); } catch (ex) { } if ((entry != null) && entry.isDirectory) continue; }
+            else if ((f.size == 0) && (f.type == '')) continue;
+            r.push(f);
+        }
+        return r;
+    }
+
     function addFiles(list) {
         if (!state || !state.form || !list) return;
         for (var i = 0; i < list.length; i++) {
             var f = list[i];
-            if (f.size === 0 && f.type === '' && !f.name.includes('.')) { continue; } // A dropped folder
             var dup = -1;
             for (var j in state.form.files) { if (state.form.files[j].name.toLowerCase() == f.name.toLowerCase()) { dup = j; } }
             if (dup >= 0) { state.form.files[dup] = f; } else { state.form.files.push(f); }
@@ -878,6 +892,7 @@ var MeshDeploy = (function () {
     }
 
     return {
+        droppedFiles: droppedFiles,
         init: function (o) { opts = o; },
         refresh: function () { if (opts != null) { refreshList(); } },
         open: function (nodeids, files) { open(nodeids, files, null); },
