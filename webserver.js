@@ -5261,7 +5261,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                         const uploadTempPath = resolveSafeUploadTempPath(file.path);
                         if (uploadTempPath == null) { res.sendStatus(400); return; }
                         if (isFilenameAcceptable && ((xfile.quota == null) || ((totalsize + file.size) < xfile.quota))) { // Check if quota would not be broken if we add this file
-                            var fpath = obj.path.join(xfile.fullpath, safeOriginalFilename);
+                            const fpath = obj.path.join(xfile.fullpath, safeOriginalFilename); // One per file: the rename callback runs after the loop is done
 
                             // See if we need to create the folder
                             var domainx = 'domain';
