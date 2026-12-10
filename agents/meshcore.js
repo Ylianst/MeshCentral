@@ -3301,8 +3301,7 @@ function tunnel_kvm_end()
         this.httprequest.desktop.kvm.end();
         if (this.httprequest.desktop.kvm.connectionBar)
         {
-            this.httprequest.desktop.kvm.connectionBar.removeAllListeners('close');
-            this.httprequest.desktop.kvm.connectionBar.close();
+            kvm_closeConnectionBar(this.httprequest.desktop.kvm.connectionBar);
             this.httprequest.desktop.kvm.connectionBar = null;
         }
     } else
@@ -3340,8 +3339,7 @@ function kvm_consoleSession() {
 // Shows the privacy bar and replaces the one already there
 function kvm_showConnectionBar(kvm, req) {
     if (kvm.connectionBar) {
-        kvm.connectionBar.removeAllListeners('close');
-        kvm.connectionBar.close();
+        kvm_closeConnectionBar(kvm.connectionBar);
         kvm.connectionBar = null;
     } else {
         // A session picked at the console follows the console from here on, as the KVM does
@@ -3369,10 +3367,38 @@ function kvm_startConnectionBar(kvm, state) {
     kvm.connectionBar = bar;
     bar.on('close', function (code) {
         bar.ended = true;
+        kvm_closeLogonBar(bar);
         var logout = (code == 0x40010004); // The exit code of a process that windows ends at a logout
         kvm_connectionBarClosed(kvm, bar, state, session, kvm_consoleSession(), logout, logout ? 30 : 10);
     });
-    if ((process.platform == 'win32') && (state.tsid == null)) { kvm_watchConnectionBar(kvm, bar, state, session, session); }
+    if ((process.platform == 'win32') && (state.tsid == null)) {
+        try { kvm_startLogonBar(bar, state); } catch (ex) { }
+        kvm_watchConnectionBar(kvm, bar, state, session, session);
+    }
+}
+
+// The logon screen, the lock screen and a UAC prompt are on the winlogon desktop, where the bar above does not show.
+// So an agent that runs as a service starts a second bar there, in the console session.
+function kvm_startLogonBar(bar, state) {
+    if (require('user-sessions').getProcessOwnerName(process.pid).tsid != 0) { return; }
+    var notifybar = require('notifybar-desktop');
+    var script = "require('notifybar-desktop').DefaultPinned=" + notifybar.DefaultPinned + ";require('notifybar-desktop').MaxWidth=" + notifybar.MaxWidth + ";require('notifybar-desktop')('" + state.text + "', " + JSON.stringify(color_options) + ").on('close', function(){process._exit();});require('DescriptorEvents').addDescriptor(require('util-descriptors').getProcessHandle(" + process.pid + ")).on('signaled', function(){process._exit();});";
+    bar.logon = require('child_process').execFile(process.execPath, [process.execPath.split('\\').pop(), '-b64exec', Buffer.from(script).toString('base64')], { type: 2 });
+    bar.logon.descriptorMetadata = 'notifybar-desktop';
+    bar.logon.stdout.on('data', function (c) { });
+    bar.logon.stderr.on('data', function (c) { });
+    // Exit code 0 is a click on its X, which ends the other bar too and is then handled as closed by the user
+    bar.logon.on('exit', function (code) { if (code == 0) { bar.close(); } });
+}
+
+function kvm_closeLogonBar(bar) {
+    if (bar.logon) { bar.logon.removeAllListeners('exit'); bar.logon.kill(); }
+}
+
+function kvm_closeConnectionBar(bar) {
+    bar.removeAllListeners('close');
+    bar.close();
+    kvm_closeLogonBar(bar);
 }
 
 // A user switch leaves the old session and its bar running, so move the bar once a new console session is seen twice
@@ -3383,8 +3409,7 @@ function kvm_watchConnectionBar(kvm, bar, state, session, seen) {
         if ((now != null) && (now !== session) && (now === seen)) {
             try {
                 kvm_startConnectionBar(kvm, state);
-                bar.removeAllListeners('close');
-                bar.close();
+                kvm_closeConnectionBar(bar);
                 return;
             } catch (ex) { }
         }
