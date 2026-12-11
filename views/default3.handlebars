@@ -3921,13 +3921,13 @@
                             if (splitip.length > 2) {
                                 // IPv6
                                 var v6addr = splitip.slice(0, -1).join(':');
-                                x += addHtmlValue2("Last agent address", (isPrivateIP(v6addr) ? currentNode.lastaddr : '<a href="https://iplocation.com/?ip=' + encodeURIComponent(v6addr) + '" rel="noreferrer noopener" target="MeshIPLookup">' + currentNode.lastaddr + '</a>') + ' <i class="fa-fw fa-regular fa-clipboard fa-sm" role=button title="' + "Copy address to clipboard" + '" onclick=copyTextToClip2("' + encodeURIComponentEx(currentNode.lastaddr) + '")></i>');
+                                x += addHtmlValue2("Last agent address", (isPrivateIP(v6addr) ? EscapeHtml(currentNode.lastaddr) : '<a href="https://iplocation.com/?ip=' + encodeURIComponent(v6addr) + '" rel="noreferrer noopener" target="MeshIPLookup">' + EscapeHtml(currentNode.lastaddr) + '</a>') + ' <i class="fa-fw fa-regular fa-clipboard fa-sm" role=button title="' + "Copy address to clipboard" + '" onclick=copyTextToClip2("' + encodeURIComponentEx(currentNode.lastaddr) + '")></i>');
                             } else {
                                 // IPv4
                                 if (isPrivateIP(currentNode.lastaddr)) {
-                                    x += addHtmlValue2("Last agent address", splitip[0] + ' <i class="fa-fw fa-regular fa-clipboard fa-sm" role=button title="' + "Copy address to clipboard" + '" onclick=copyTextToClip2("' + encodeURIComponentEx(splitip[0]) + '")></i>');
+                                    x += addHtmlValue2("Last agent address", EscapeHtml(splitip[0]) + ' <i class="fa-fw fa-regular fa-clipboard fa-sm" role=button title="' + "Copy address to clipboard" + '" onclick=copyTextToClip2("' + encodeURIComponentEx(splitip[0]) + '")></i>');
                                 } else {
-                                    x += addHtmlValue2("Last agent address", '<a href="https://iplocation.com/?ip=' + splitip[0] + '" rel="noreferrer noopener" target="MeshIPLookup">' + splitip[0] + '</a> <i class="fa-fw fa-regular fa-clipboard fa-sm" role=button title="' + "Copy address to clipboard" + '" onclick=copyTextToClip2("' + encodeURIComponentEx(splitip[0]) + '")></i>');
+                                    x += addHtmlValue2("Last agent address", '<a href="https://iplocation.com/?ip=' + encodeURIComponent(splitip[0]) + '" rel="noreferrer noopener" target="MeshIPLookup">' + EscapeHtml(splitip[0]) + '</a> <i class="fa-fw fa-regular fa-clipboard fa-sm" role=button title="' + "Copy address to clipboard" + '" onclick=copyTextToClip2("' + encodeURIComponentEx(splitip[0]) + '")></i>');
                                 }
                             }
                         }
@@ -8469,10 +8469,10 @@
                         map_cm_popup.setPosition(coord);
                         var featid = feature.getId();
                         if (featid) {
-                            QH('xmap-info-window', feature.get('name'));
+                            QH('xmap-info-window', EscapeHtml(feature.get('name')));
                         } else {
                             var nodeFeat = getCorrespondingFeature(feature); // Return the node feature associated to pointer.
-                            QH('xmap-info-window', nodeFeat.get('name'));
+                            QH('xmap-info-window', EscapeHtml(nodeFeat.get('name')));
                         }
                     } else {
                         xxmap.map.getTargetElement().style.cursor = '';
@@ -14407,7 +14407,7 @@
                 } else if ((data.msg == 'zippingFile') && ((!xxdialogMode) || (xxdialogTag == 'fileMsgDialog'))) {
                     // Show the dialog box message
                     xxdialogMode = 1; xxdialogTag = 'fileMsgDialog';
-                    setModalContent('xxAddAgent', "File Operation", '<div style=margin:10px>' + EscapeHtml(data.file) + '</div><br /><progress value=' + EscapeHtml(data.progress) + ' style=width:100% max=100 />');
+                    setModalContent('xxAddAgent', "File Operation", '<div style=margin:10px>' + EscapeHtml(data.file) + '</div><br /><progress value="' + (parseInt(data.progress) || 0) + '" style=width:100% max=100 />');
                     showModal('xxAddAgentModal', 'idx_dlgOkButton', () => p13fileOperationDialogEx(10));
                 } else if ((data.msg == 'unzipping') && ((!xxdialogMode) || (xxdialogTag == 'fileMsgDialog'))) {
                     // Show the dialog box message
@@ -15652,9 +15652,9 @@
                     } else {
                         // IPv4
                         if (isPrivateIP(node.lastaddr)) {
-                            x += addDetailItem("Last agent address", splitip[0]);
+                            x += addDetailItem("Last agent address", EscapeHtml(splitip[0]));
                         } else {
-                            x += addDetailItem("Last agent address", '<a href="https://iplocation.com/?ip=' + splitip[0] + '" rel="noreferrer noopener" target="MeshIPLookup">' + splitip[0] + '</a>');
+                            x += addDetailItem("Last agent address", '<a href="https://iplocation.com/?ip=' + encodeURIComponent(splitip[0]) + '" rel="noreferrer noopener" target="MeshIPLookup">' + EscapeHtml(splitip[0]) + '</a>');
                         }
                     }
                 }
@@ -16291,7 +16291,7 @@
 						x += '<td style="text-align:center">';
 						var userRights = GetNodeRights(currentNode);
 						if (hasUninstall && (userRights == 0xFFFFFFFF)) {
-							x += '<button class="btn btn-sm btn-secondary" onclick="uninstallStoreApp(\'' + encodeURIComponent(app.name) + '\')">Remove</button>';
+							x += '<button class="btn btn-sm btn-secondary" onclick="uninstallStoreApp(\'' + encodeURIComponentEx(app.name) + '\')">Remove</button>';
 						} else {
 							x += '<span style="color:var(--bs-secondary)">-</span>';
 						}
