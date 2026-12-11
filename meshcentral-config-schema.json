@@ -1655,8 +1655,8 @@
           },
           "deviceSearchBarServerAndClientName": {
             "type": "boolean",
-            "default": false,
-            "description": "When set to true, the devices search box will match on both the server name and client name of a device."
+            "default": true,
+            "description": "By default, My Devices search matches both the device name in MC and its OS hostname. Set this to false to disable searching both names."
           },
           "deviceSearchBarGroupName": {
             "type": "boolean",

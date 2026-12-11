@@ -3263,13 +3263,13 @@
                         } else {
                             if(features2 & 0x10000000){
                                 if (showRealNames) {
-                                    if ((nodes[d].rnamel != null) && rx.test(nodes[d].rnamel.toLowerCase()) || (rx.test(meshes[nodes[d].meshid].name.toLowerCase()))) { r.push(d); }
+                                    if (((nodes[d].rnamel != null) && rx.test(nodes[d].rnamel.toLowerCase())) || ((deviceServerFilter != '') && rx.test(nodes[d].name.toLowerCase())) || (rx.test(meshes[nodes[d].meshid].name.toLowerCase()))) { r.push(d); }
                                 } else {
                                     if (rx.test(nodes[d].name.toLowerCase()) || (rx.test(meshes[nodes[d].meshid].name.toLowerCase()))) { r.push(d); }
                                 }
                             }else{
                                 if (showRealNames) {
-                                    if ((nodes[d].rnamel != null) && rx.test(nodes[d].rnamel.toLowerCase())) { r.push(d); }
+                                    if (((nodes[d].rnamel != null) && rx.test(nodes[d].rnamel.toLowerCase())) || ((deviceServerFilter != '') && rx.test(nodes[d].name.toLowerCase()))) { r.push(d); }
                                 } else {
                                     if (rx.test(nodes[d].name.toLowerCase())) { r.push(d); }
                                 }
