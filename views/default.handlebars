@@ -1709,7 +1709,7 @@
         var deskKeyboardStrings = [];
         var deskLastClipboardSent = null;
         var deskLastClipboardReceived = null;
-        var deskClipboardRequestTime = 0; // When this page last asked the device for its clipboard (tags 2 and 3)
+        var deskClipboardRequests = {}; // Clipboard requests this page is waiting for, by tag (2 = clipboard-in button, 3 = auto clipboard): { nodeid, time }
         var requestedLastConnects = false;
         var devicePagingState = null;
 
@@ -2908,9 +2908,10 @@
                             } else if ((message.type === 'getclip') && (currentNode != null) && (currentNode._id == message.nodeid)) {
                                 if ((message.tag == 1) && (xxdialogTag === 'clipboard')) {
                                     Q('d2clipText').value = message.data; // Put remote clipboard data into dialog box
-                                } else if ((message.tag === 2) || (message.tag === 3)) {
-                                    // tag 2 = manual clipboard-in button, tag 3 = auto-clipboard poll
-                                    if ((navigator.clipboard != null) && ((Date.now() - deskClipboardRequestTime) < 10000) && (message.data != deskLastClipboardReceived) && document.hasFocus()) { // Only if this page asked for it
+                                } else if (((message.tag === 2) || (message.tag === 3)) && (deskClipboardRequests[message.tag] != null) && (deskClipboardRequests[message.tag].nodeid == message.nodeid) && ((Date.now() - deskClipboardRequests[message.tag].time) < 10000)) {
+                                    // tag 2 = manual clipboard-in button, tag 3 = auto-clipboard poll. Only the reply to a request this page made to this device, with the same tag, is used, and only once.
+                                    delete deskClipboardRequests[message.tag];
+                                    if ((navigator.clipboard != null) && (message.data != deskLastClipboardReceived) && document.hasFocus()) {
                                         deskLastClipboardReceived = message.data;
                                         deskLastClipboardSent = message.data; // prevent echo back to remote
                                         navigator.clipboard.writeText(message.data).then(function() { }).catch(function(err) { });
@@ -7813,6 +7814,7 @@
             var mesh = meshes[node.meshid];
             var meshrights = GetNodeRights(node);
             var deviceSwitch = ((currentNode == null) || (currentNode._id != nodeid));
+            if (deviceSwitch) { deskClipboardRequests = {}; } // Clipboard requests made to the previous device no longer count
             if (!currentNode || currentNode._id != node._id || refresh == true) {
                 currentNode = node;
 
@@ -8760,7 +8762,7 @@
                 var text = desktop.m.getClipboard();
                 if ((text != null) && (navigator.clipboard != null)) { navigator.clipboard.writeText(text).then(function() { }).catch(function(err) { console.log(err); }) } // Put remote clipboard data into our clipboard
             } else {
-                deskClipboardRequestTime = Date.now(); meshserver.send({ action: 'msg', type: 'getclip', nodeid: currentNode._id, tag: 2 });
+                deskClipboardRequests[2] = { nodeid: currentNode._id, time: Date.now() }; meshserver.send({ action: 'msg', type: 'getclip', nodeid: currentNode._id, tag: 2 });
             }
         }
 
@@ -10123,7 +10125,7 @@
                     }
                     // Remote -> Local: poll remote clipboard every second (non-RDP only; RDP uses onClipboardChanged callback)
                     if ((desktop.contype != 4) && (currentNode != null) && (navigator.clipboard.writeText != null)) {
-                        deskClipboardRequestTime = Date.now(); meshserver.send({ action: 'msg', type: 'getclip', nodeid: currentNode._id, tag: 3 });
+                        deskClipboardRequests[3] = { nodeid: currentNode._id, time: Date.now() }; meshserver.send({ action: 'msg', type: 'getclip', nodeid: currentNode._id, tag: 3 });
                     }
                 }
             } else {
