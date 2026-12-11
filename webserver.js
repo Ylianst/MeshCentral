@@ -7449,8 +7449,11 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             const domain = req.xdomain = getDomain(req);
             parent.debug('webrequest', '(' + req.clientIp + ') ' + req.url);
 
-            // Skip the rest if this is an agent connection
-            if ((req.url.indexOf('/meshrelay.ashx/.websocket') >= 0) || (req.url.indexOf('/agent.ashx/.websocket') >= 0) || (req.url.indexOf('/localrelay.ashx/.websocket') >= 0)) { next(); return; }
+            // Check the session if bound to the external IP address. This is done before the agent connection check below, so it also applies to WebSocket relays.
+            if ((req.session != null) && (req.session.ip != null) && (req.clientIp != null) && !checkCookieIp(req.session.ip, req.clientIp)) { req.session = {}; }
+
+            // Skip the rest if this is an agent connection. Only the path is checked, not the query string.
+            if (req.path.endsWith('/meshrelay.ashx/.websocket') || req.path.endsWith('/agent.ashx/.websocket') || req.path.endsWith('/localrelay.ashx/.websocket')) { next(); return; }
 
             // Setup security headers
             const geourl = (domain.geolocation ? ' *.openstreetmap.org' : '');
@@ -7506,9 +7509,6 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 for (var i in domain.httpheaders) { if (domain.httpheaders[i] === null) { delete headers[i]; } else { headers[i] = domain.httpheaders[i]; } }
             }
             res.set(headers);
-
-            // Check the session if bound to the external IP address
-            if ((req.session.ip != null) && (req.clientIp != null) && !checkCookieIp(req.session.ip, req.clientIp)) { req.session = {}; }
 
             // Extend the session time by forcing a change to the session every minute.
             if (req.session.userid != null) { req.session.t = Math.floor(Date.now() / 60e3); } else { delete req.session.t; }
