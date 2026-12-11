@@ -1716,7 +1716,7 @@ module.exports.CreateDB = function (parent, func) {
                 args.push(type); q += '(type = $' + args.length + ') AND ';
                 args.push(domain); q += '(domain = $' + args.length + ') AND ';
                 q += (extrasids == null) ? ('(extra IN (' + dbMergeSqlArray(meshes) + '))') : ('((extra IN (' + dbMergeSqlArray(meshes) + ')) OR (id IN (' + dbMergeSqlArray(extrasids) + ')))');
-                if (nameFilter != null) { args.push(dbNameFilterLike(nameFilter)); q += ' AND (LOWER(json_extract(doc, \'$.name\')) LIKE $' + args.length + ' ESCAPE \'\\\')'; }
+                if (nameFilter != null) { const like = dbNameFilterLike(nameFilter); args.push(like, like); q += ' AND (LOWER(json_extract(doc, \'$.name\')) LIKE $' + (args.length - 1) + ' ESCAPE \'\\\' OR LOWER(json_extract(doc, \'$.rname\')) LIKE $' + args.length + ' ESCAPE \'\\\')'; }
                 args.push(limit); q += ' ORDER BY LOWER(json_extract(doc, \'$.name\')) LIMIT $' + args.length;
                 args.push(skip); q += ' OFFSET $' + args.length;
                 sqlDbQuery(q, args, function (err, docs) {
@@ -1732,7 +1732,7 @@ module.exports.CreateDB = function (parent, func) {
                 args.push(type); q += '(type = $' + args.length + ') AND ';
                 args.push(domain); q += '(domain = $' + args.length + ') AND ';
                 q += (extrasids == null) ? ('(extra IN (' + dbMergeSqlArray(meshes) + '))') : ('((extra IN (' + dbMergeSqlArray(meshes) + ')) OR (id IN (' + dbMergeSqlArray(extrasids) + ')))');
-                if (nameFilter != null) { args.push(dbNameFilterLike(nameFilter)); q += ' AND (LOWER(json_extract(doc, \'$.name\')) LIKE $' + args.length + ' ESCAPE \'\\\')'; }
+                if (nameFilter != null) { const like = dbNameFilterLike(nameFilter); args.push(like, like); q += ' AND (LOWER(json_extract(doc, \'$.name\')) LIKE $' + (args.length - 1) + ' ESCAPE \'\\\' OR LOWER(json_extract(doc, \'$.rname\')) LIKE $' + args.length + ' ESCAPE \'\\\')'; }
                 sqlDbQuery(q, args, function (err, docs) { func(err, (err == null) ? docs[0]['COUNT(doc)'] : null); });
             };
             obj.GetAllTypeNodeFiltered = function (nodes, domain, type, id, func) {
@@ -2015,18 +2015,28 @@ module.exports.CreateDB = function (parent, func) {
                 if (typeof filter == 'function') { func = filter; filter = null; } // Backwards compatible: filter is optional
                 if (meshes.length == 0) { func(null, []); return; }
                 const nameFilter = dbNameFilter(filter);
-                var query = obj.file.query('meshcentral').sort('name', true).skip(skip).take(limit).filter('type', '==', type).filter('domain', '==', domain);
+                var query = obj.file.query('meshcentral').sort('name', true).filter('type', '==', type).filter('domain', '==', domain);
                 if (id) { query = query.filter('_id', '==', id); }
-                if (nameFilter != null) { query = query.filter('name', 'like', '*' + nameFilter + '*'); }
-                if (extrasids == null) {
-                    query = query.filter('meshid', 'in', meshes);
+                if ((extrasids == null) && (nameFilter == null)) {
+                    query = query.skip(skip).take(limit).filter('meshid', 'in', meshes);
                     query.get(function (snapshots) { const docs = []; for (var i in snapshots) { docs.push(snapshots[i].val()); } func(null, performTypedRecordDecrypt(docs)); });
                 } else {
+                    if (extrasids == null) { query = query.filter('meshid', 'in', meshes); }
                     // TODO: This is a slow query as we did not find a filter-or-filter, so we query everything and filter manualy.
                     query.get(function (snapshots) {
                         const docs = [];
-                        for (var i in snapshots) { const x = snapshots[i].val(); if ((extrasids.indexOf(x._id) >= 0) || (meshes.indexOf(x.meshid) >= 0)) { docs.push(x); } }
-                        func(null, performTypedRecordDecrypt(docs));
+                        for (var i in snapshots) {
+                            const x = snapshots[i].val();
+                            if ((extrasids != null) && (extrasids.indexOf(x._id) < 0) && (meshes.indexOf(x.meshid) < 0)) { continue; }
+                            if (nameFilter != null) {
+                                const n = (typeof x.name == 'string') ? x.name.toLowerCase() : '';
+                                const rn = (typeof x.rname == 'string') ? x.rname.toLowerCase() : '';
+                                if ((n.indexOf(nameFilter) < 0) && (rn.indexOf(nameFilter) < 0)) { continue; }
+                            }
+                            docs.push(x);
+                        }
+                        const paged = (limit > 0) ? docs.slice(skip, skip + limit) : docs.slice(skip);
+                        func(null, performTypedRecordDecrypt(paged));
                     });
                 }
             };
@@ -2302,7 +2312,7 @@ module.exports.CreateDB = function (parent, func) {
                 args.push(domain); q += '(domain = $' + args.length + ') AND ';
                 args.push(meshes); q += '((extra = ANY ($' + args.length + '))';
                 if ((extrasids != null) || (id && (id != ''))) { args.push((extrasids == null) ? [] : extrasids); q += ' OR (id = ANY ($' + args.length + ')))'; } else { q += ')'; }
-                if (nameFilter != null) { args.push(dbNameFilterLike(nameFilter)); q += ' AND (LOWER(doc->>\'name\') LIKE $' + args.length + ')'; }
+                if (nameFilter != null) { args.push(dbNameFilterLike(nameFilter)); q += ' AND (LOWER(doc->>\'name\') LIKE $' + args.length + ' OR LOWER(doc->>\'rname\') LIKE $' + args.length + ')'; }
                 args.push(limit); q += ' ORDER BY LOWER(doc->>\'name\') LIMIT $' + args.length;
                 args.push(skip); q += ' OFFSET $' + args.length;
                 sqlDbQuery(q, args, function (err, docs) { if (err == null) { for (var i in docs) { delete docs[i].type } } func(err, performTypedRecordDecrypt(docs)); });
@@ -2316,7 +2326,7 @@ module.exports.CreateDB = function (parent, func) {
                 args.push(domain); q += '(domain = $' + args.length + ') AND ';
                 args.push(meshes); q += '((extra = ANY ($' + args.length + '))';
                 if ((extrasids != null) || (id && (id != ''))) { args.push((extrasids == null) ? [] : extrasids); q += ' OR (id = ANY ($' + args.length + ')))'; } else { q += ')'; }
-                if (nameFilter != null) { args.push(dbNameFilterLike(nameFilter)); q += ' AND (LOWER(doc->>\'name\') LIKE $' + args.length + ')'; }
+                if (nameFilter != null) { args.push(dbNameFilterLike(nameFilter)); q += ' AND (LOWER(doc->>\'name\') LIKE $' + args.length + ' OR LOWER(doc->>\'rname\') LIKE $' + args.length + ')'; }
                 sqlDbQuery(q, args, function (err, docs) { func(err, docs); });
             };
             obj.GetAllTypeNodeFiltered = function (nodes, domain, type, id, func) {
@@ -2564,7 +2574,7 @@ module.exports.CreateDB = function (parent, func) {
                 var q = 'SELECT doc FROM main WHERE ';
                 if (id && (id != '')) { args.push(id); q += 'id = ? AND '; }
                 args.push(type, domain, meshes, extrasids); q += 'type = ? AND domain = ? AND (extra IN (?) OR id IN (?))';
-                if (nameFilter != null) { args.push(dbNameFilterLike(nameFilter)); q += ' AND LOWER(JSON_UNQUOTE(JSON_EXTRACT(doc, \'$.name\'))) LIKE ?'; }
+                if (nameFilter != null) { const like = dbNameFilterLike(nameFilter); args.push(like, like); q += ' AND (LOWER(JSON_UNQUOTE(JSON_EXTRACT(doc, \'$.name\'))) LIKE ? OR LOWER(JSON_UNQUOTE(JSON_EXTRACT(doc, \'$.rname\'))) LIKE ?)'; }
                 args.push(limit, skip); q += ' ORDER BY LOWER(JSON_UNQUOTE(JSON_EXTRACT(doc, \'$.name\'))) LIMIT ? OFFSET ?';
                 sqlDbQuery(q, args, function (err, docs) { if (err == null) { for (var i in docs) { delete docs[i].type } } func(err, performTypedRecordDecrypt(docs)); });
             };
@@ -2576,7 +2586,7 @@ module.exports.CreateDB = function (parent, func) {
                 var q = 'SELECT COUNT(doc) FROM main WHERE ';
                 if (id && (id != '')) { args.push(id); q += 'id = ? AND '; }
                 args.push(type, domain, meshes, extrasids); q += 'type = ? AND domain = ? AND (extra IN (?) OR id IN (?))';
-                if (nameFilter != null) { args.push(dbNameFilterLike(nameFilter)); q += ' AND LOWER(JSON_UNQUOTE(JSON_EXTRACT(doc, \'$.name\'))) LIKE ?'; }
+                if (nameFilter != null) { const like = dbNameFilterLike(nameFilter); args.push(like, like); q += ' AND (LOWER(JSON_UNQUOTE(JSON_EXTRACT(doc, \'$.name\'))) LIKE ? OR LOWER(JSON_UNQUOTE(JSON_EXTRACT(doc, \'$.rname\'))) LIKE ?)'; }
                 sqlDbQuery(q, args, function (err, docs) { func(err, docs); });
             };
             obj.GetAllTypeNodeFiltered = function (nodes, domain, type, id, func) {
@@ -2870,7 +2880,7 @@ module.exports.CreateDB = function (parent, func) {
                 const nameFilter = dbNameFilter(filter);
                 const x = (extrasids == null) ? { type: type, domain: domain, meshid: { $in: meshes } } : { type: type, domain: domain, $or: [ { meshid: { $in: meshes } }, { _id: { $in: extrasids } } ] };
                 if (id) { x._id = id; }
-                if (nameFilter != null) { x.name = { $regex: dbNameFilterRegExp(nameFilter) }; }
+                dbApplyNameFilter(x, nameFilter);
                 var f = obj.file.find(x, { type: 0 }).collation({ locale: 'en', strength: 2 }).sort({ name: 1 });
                 if (skip > 0) f = f.skip(skip); // Skip records
                 if (limit > 0) f = f.limit(limit); // Limit records
@@ -2881,7 +2891,7 @@ module.exports.CreateDB = function (parent, func) {
                 const nameFilter = dbNameFilter(filter);
                 const x = (extrasids == null) ? { type: type, domain: domain, meshid: { $in: meshes } } : { type: type, domain: domain, $or: [{ meshid: { $in: meshes } }, { _id: { $in: extrasids } }] };
                 if (id) { x._id = id; }
-                if (nameFilter != null) { x.name = { $regex: dbNameFilterRegExp(nameFilter) }; }
+                dbApplyNameFilter(x, nameFilter);
                 var f = obj.file.find(x, { type: 0 });
                 if (f.countDocuments) {
                     f.countDocuments(function (err, count) { func(err, count); });
@@ -3129,7 +3139,7 @@ module.exports.CreateDB = function (parent, func) {
                 const nameFilter = dbNameFilter(filter);
                 const x = (extrasids == null) ? { type: type, domain: domain, meshid: { $in: meshes } } : { type: type, domain: domain, $or: [{ meshid: { $in: meshes } }, { _id: { $in: extrasids } }] };
                 if (id) { x._id = id; }
-                if (nameFilter != null) { x.name = { $regex: dbNameFilterRegExp(nameFilter) }; }
+                dbApplyNameFilter(x, nameFilter);
                 obj.file.count(x, function (err, count) { func(err, count); });
             };
             obj.GetAllTypeNoTypeFieldMeshFiltered = function (meshes, extrasids, domain, type, id, skip, limit, filter, func) {
@@ -3137,7 +3147,7 @@ module.exports.CreateDB = function (parent, func) {
                 const nameFilter = dbNameFilter(filter);
                 const x = (extrasids == null) ? { type: type, domain: domain, meshid: { $in: meshes } } : { type: type, domain: domain, $or: [{ meshid: { $in: meshes } }, { _id: { $in: extrasids } }] };
                 if (id) { x._id = id; }
-                if (nameFilter != null) { x.name = { $regex: dbNameFilterRegExp(nameFilter) }; }
+                dbApplyNameFilter(x, nameFilter);
                 obj.file.find(x).sort({ name: 1 }).skip(skip).limit(limit).exec(function (err, docs) { func(err, performTypedRecordDecrypt(docs)); });
             };
             obj.GetAllTypeNodeFiltered = function (nodes, domain, type, id, func) {
@@ -4532,6 +4542,11 @@ module.exports.CreateDB = function (parent, func) {
     function dbNameFilter(filter) { return ((typeof filter == 'string') && (filter.trim() != '')) ? filter.trim().toLowerCase() : null; }
     function dbNameFilterLike(filter) { return '%' + filter.replace(/[\\%_]/g, function (c) { return '\\' + c; }) + '%'; }
     function dbNameFilterRegExp(filter) { return new RegExp(filter.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'); }
+    function dbApplyNameFilter(x, nameFilter) {
+        if (nameFilter == null) return;
+        const rx = dbNameFilterRegExp(nameFilter), nameOr = [{ name: { $regex: rx } }, { rname: { $regex: rx } }];
+        if (x.$or) { x.$and = [{ $or: x.$or }, { $or: nameOr }]; delete x.$or; } else { x.$or = nameOr; }
+    }
 
     return obj;
 };
