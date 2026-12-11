@@ -61,6 +61,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
     const MESHRIGHT_RELAY               = 0x00200000; // 2097152
     const MESHRIGHT_NOREGISTRY          = 0x00400000; // 4194304
     const MESHRIGHT_NOSOFTWARE          = 0x00800000; // 8388608
+    const MESHRIGHT_SOFTWAREREAD        = 0x01000000; // 16777216
     const MESHRIGHT_ADMIN               = 0xFFFFFFFF;
     const MESHRIGHT_RESTRICTIONS        = MESHRIGHT_REMOTEVIEWONLY | MESHRIGHT_NOTERMINAL | MESHRIGHT_NOFILES | MESHRIGHT_NOAMT | MESHRIGHT_DESKLIMITEDINPUT | MESHRIGHT_LIMITEVENTS | MESHRIGHT_NODESKTOP | MESHRIGHT_NOREGISTRY | MESHRIGHT_NOSOFTWARE;
 
@@ -1011,15 +1012,15 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     break;
                 }
             case 'software': {
-                // The inventory needs the software right, an uninstall needs full administrator rights on the device, same as the web UI.
+                // The inventory needs the software right, an uninstall needs full administrator rights or not the Software Read right on the device, same as the web UI.
                 var swfunc = null;
                 if (command.responseid != null) { swfunc = function (r) { try { ws.send(JSON.stringify({ action: 'software', responseid: command.responseid, result: r ? 'OK' : 'Denied' })); } catch (ex) { } }; }
                 if (common.validateString(command.nodeid, 1, 1024) == false) { if (swfunc) { swfunc(false); } break; }
                 if (command.nodeid.indexOf('/') == -1) { command.nodeid = 'node/' + domain.id + '/' + command.nodeid; }
                 parent.GetNodeWithRights(domain, user, command.nodeid, function (node, rights, visible) {
                     var allowed = false;
-                    if ((command.type == 'installedapps') || (command.type == 'installedstoreapps')) { allowed = ((rights == MESHRIGHT_ADMIN) || ((rights & MESHRIGHT_NOSOFTWARE) == 0)); }
-                    else if ((command.type == 'uninstallapp') || (command.type == 'uninstallstoreapp')) { allowed = (rights == MESHRIGHT_ADMIN); }
+                    if ((command.type == 'installedapps') || (command.type == 'installedstoreapps')) { allowed = ((rights == MESHRIGHT_ADMIN) || ((rights & MESHRIGHT_NOSOFTWARE) == 0) || ((rights & MESHRIGHT_SOFTWAREREAD) != 0)); }
+                    else if ((command.type == 'uninstallapp') || (command.type == 'uninstallstoreapp')) { allowed = ((rights == MESHRIGHT_ADMIN) || ((rights & (MESHRIGHT_REMOTECONTROL)) == (MESHRIGHT_REMOTECONTROL)) && ((rights & (MESHRIGHT_NOSOFTWARE | MESHRIGHT_SOFTWAREREAD)) == 0)); }
                     if ((node == null) || (allowed == false)) { if (swfunc) { swfunc(false); } return; }
                     routeCommandToNode(command, null, null, swfunc);
                 });
