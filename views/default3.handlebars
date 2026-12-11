@@ -2448,6 +2448,7 @@
         var deskKeyboardStrings = [];
         var deskLastClipboardSent = null;
         var deskLastClipboardReceived = null;
+        var deskClipboardRequestTime = 0; // When this page last asked the device for its clipboard (tags 2 and 3)
         var requestedLastConnects = false;
         var devicePagingState = null;
 
@@ -3729,6 +3730,7 @@
                     break;
                 }
                 case 'software': {
+                    if ((currentNode == null) || (message.nodeid != currentNode._id)) break; // Only show the software of the device that is open
                     try {
                         var softwareData = message.value;
                         if (JSON.parse(message.value).error) {
@@ -3807,7 +3809,7 @@
                                     Q('d2clipText').value = message.data; // Put remote clipboard data into dialog box
                                 } else if ((message.tag === 2) || (message.tag === 3)) {
                                     // tag 2 = manual clipboard-in button, tag 3 = auto-clipboard poll
-                                    if ((navigator.clipboard != null) && (message.data != deskLastClipboardReceived) && document.hasFocus()) {
+                                    if ((navigator.clipboard != null) && ((Date.now() - deskClipboardRequestTime) < 10000) && (message.data != deskLastClipboardReceived) && document.hasFocus()) { // Only if this page asked for it
                                         deskLastClipboardReceived = message.data;
                                         deskLastClipboardSent = message.data; // prevent echo back to remote
                                         navigator.clipboard.writeText(message.data).then(function () { }).catch(function (err) { });
@@ -9930,7 +9932,7 @@
                 var text = desktop.m.getClipboard();
                 if ((text != null) && (navigator.clipboard != null)) { navigator.clipboard.writeText(text).then(function () { }).catch(function (err) { console.log(err); }) } // Put remote clipboard data into our clipboard
             } else {
-                meshserver.send({ action: 'msg', type: 'getclip', nodeid: currentNode._id, tag: 2 });
+                deskClipboardRequestTime = Date.now(); meshserver.send({ action: 'msg', type: 'getclip', nodeid: currentNode._id, tag: 2 });
             }
         }
 
@@ -11605,7 +11607,7 @@
                     }
                     // Remote -> Local: poll remote clipboard every second (non-RDP only; RDP uses onClipboardChanged callback)
                     if ((desktop.contype != 4) && (currentNode != null) && (navigator.clipboard.writeText != null)) {
-                        meshserver.send({ action: 'msg', type: 'getclip', nodeid: currentNode._id, tag: 3 });
+                        deskClipboardRequestTime = Date.now(); meshserver.send({ action: 'msg', type: 'getclip', nodeid: currentNode._id, tag: 3 });
                     }
                 }
             } else {
