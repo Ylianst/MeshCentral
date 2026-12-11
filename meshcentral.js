@@ -4139,12 +4139,19 @@ function CreateMeshCentralServer(config, args) {
             if (key == null) { key = obj.serverKey; }
             if (key.length < 80) { return null; }
             cookie = Buffer.from(cookie.replace(/\@/g, '+').replace(/\$/g, '/'), obj.args.cookieencoding ? obj.args.cookieencoding : 'base64');
+            if ((cookie.length < 80) || ((cookie.length % 16) != 0)) { return null; } // 16 byte IV, then the 48 byte HMAC and the message, padded to 16 byte blocks
             const decipher = obj.crypto.createDecipheriv('aes-256-cbc', key.slice(48, 80), cookie.slice(0, 16));
-            const rawmsg = decipher.update(cookie.slice(16), 'binary', 'binary') + decipher.final('binary');
+            decipher.setAutoPadding(false); // The padding is checked below together with the HMAC, so a bad padding and a bad HMAC are handled the same way
+            const raw = Buffer.concat([decipher.update(cookie.slice(16)), decipher.final()]);
+            const padlen = raw[raw.length - 1];
+            var badpad = ((padlen < 1) || (padlen > 16)) ? 1 : 0;
+            for (var i = 1; i <= 16; i++) { if ((i <= padlen) && (raw[raw.length - i] !== padlen)) { badpad = 1; } }
+            const msg = raw.slice(48, raw.length - (badpad ? 16 : padlen));
             const hmac = obj.crypto.createHmac('sha384', key.slice(0, 48));
-            hmac.update(rawmsg.slice(48));
-            if (Buffer.compare(hmac.digest(), Buffer.from(rawmsg.slice(0, 48))) == false) { return null; }
-            const o = JSON.parse(rawmsg.slice(48).toString('utf8'));
+            hmac.update(msg);
+            const hmacok = obj.crypto.timingSafeEqual(hmac.digest(), raw.slice(0, 48));
+            if ((badpad !== 0) || (hmacok !== true)) { obj.debug('cookie', 'ERR: Bad AESSHA cookie'); return null; }
+            const o = JSON.parse(msg.toString('utf8'));
             if ((o.time == null) || (o.time == null) || (typeof o.time != 'number')) { obj.debug('cookie', 'ERR: Bad cookie due to invalid time'); return null; }
             o.time = o.time * 1000; // Decode the cookie creation time
             o.dtime = Date.now() - o.time; // Decode how long ago the cookie was created (in milliseconds)
