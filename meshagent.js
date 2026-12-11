@@ -1607,8 +1607,8 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
 
                     // Indicates if the agent has a coredump available
                     if ((command.exists === true) && (typeof command.agenthashhex == 'string') && (/^[0-9a-fA-F]{96}$/.test(command.agenthashhex))) {
-                        // Check if we already have this exact dump file
-                        const coreDumpFile = parent.path.join(parent.parent.datapath, '..', 'meshcentral-coredumps', obj.agentInfo.agentId + '-' + command.agenthashhex + '-' + obj.nodeid + '.dmp');
+                        // Check if we already have this dump file. RequestCoreDump() saves it under the first 16 characters of the agent hash.
+                        const coreDumpFile = parent.path.join(parent.parent.datapath, '..', 'meshcentral-coredumps', obj.agentInfo.agentId + '-' + command.agenthashhex.substring(0, 16) + '-' + obj.nodeid + '.dmp');
                         parent.fs.stat(coreDumpFile, function (err, stats) {
                             if (stats != null) return;
                             obj.coreDumpPresent = true;
