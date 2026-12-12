@@ -38,12 +38,7 @@ var CreateAgentRemoteDesktop = function (canvasid, scrolldiv) {
     obj.debugmode = 0;
     obj.firstUpKeys = [];
     obj.stopInput = false;
-    obj.localKeyMap = true;
     obj.remoteKeyMap = false; // If false, the remote keyboard mapping is not used.
-    obj.pressedKeys = [];
-    obj._altGrArmed = false;       // Windows AltGr detection
-    obj._altGrTimeout = 0;
-    obj._altGrDeferredDown = false; // a ControlLeft keydown is held back pending AltGr detection
     obj.isWindowsBrowser = isWindowsBrowser();
 
     obj.sessionid = 0;
@@ -63,6 +58,7 @@ var CreateAgentRemoteDesktop = function (canvasid, scrolldiv) {
 
     // Remote keyboard state
     obj.onKeyboardStateChanged = null;
+    obj.onKeyCapsChanged = null;
     obj.KeyboardState = 0; // 1 = NumLock, 2 = ScrollLock, 4 = CapsLock
 
     obj.ScreenWidth = 960;
@@ -95,6 +91,7 @@ var CreateAgentRemoteDesktop = function (canvasid, scrolldiv) {
         obj.setRotation(0);
         obj.UnGrabKeyInput();
         obj.UnGrabMouseInput();
+        if (obj.textBox != null) { obj.textBox.blur(); if (obj.textBox.parentNode) { obj.textBox.parentNode.removeChild(obj.textBox); } obj.textBox = null; }
         obj.touchenabled = 0;
         if (obj.onScreenSizeChange != null) { obj.onScreenSizeChange(obj, obj.ScreenWidth, obj.ScreenHeight, obj.CanvasId); }
         obj.Canvas.clearRect(0, 0, obj.CanvasId.width, obj.CanvasId.height);
@@ -281,7 +278,14 @@ var CreateAgentRemoteDesktop = function (canvasid, scrolldiv) {
                 if (obj.onMessage != null) obj.onMessage(str, obj);
                 break;
             case 18: // MNG_KVM_KEYSTATE
-                if ((cmdsize != 5) || (obj.KeyboardState == view[4])) break;
+                if (cmdsize != 5) break;
+                noteLocks(obj, view[4]);
+                // In a WebRTC session the keys and the badge are on the other viewer object, which needs the state too
+                if (obj.keyViewer != null) {
+                    noteLocks(obj.keyViewer, view[4]);
+                    if (obj.keyViewer.KeyboardState != view[4]) { obj.keyViewer.KeyboardState = view[4]; if (obj.keyViewer.onKeyboardStateChanged) { obj.keyViewer.onKeyboardStateChanged(obj.keyViewer, view[4]); } }
+                }
+                if (obj.KeyboardState == view[4]) break;
                 obj.KeyboardState = view[4]; // 1 = NumLock, 2 = ScrollLock, 4 = CapsLock
                 if (obj.onKeyboardStateChanged) { obj.onKeyboardStateChanged(obj, obj.KeyboardState); }
                 console.log('MNG_KVM_KEYSTATE:' + ((obj.KeyboardState & 1) ? ' NumLock' : '') + ((obj.KeyboardState & 2) ? ' ScrollLock' : '') + ((obj.KeyboardState & 4) ? ' CapsLock' : ''));
@@ -300,6 +304,12 @@ var CreateAgentRemoteDesktop = function (canvasid, scrolldiv) {
                 var screenCount = ((cmdsize - 4) / 10), screenInfo = {}, ptr = 4;
                 for (var i = 0; i < screenCount; i++) { screenInfo[(view[ptr + 0] << 8) + view[ptr + 1]] = { x: ((view[ptr + 2] << 8) + view[ptr + 3]), y: ((view[ptr + 4] << 8) + view[ptr + 5]), w: ((view[ptr + 6] << 8) + view[ptr + 7]), h: ((view[ptr + 8] << 8) + view[ptr + 9]) }; ptr += 10; }
                 //console.log('ScreenInfo', JSON.stringify(screenInfo, null, 2));
+                break;
+            case 86: // Key abilities of the agent
+                if (cmdsize < 6) break;
+                obj.agentKeyCaps = (view[4] << 8) + view[5];
+                if (obj.keyViewer != null) { obj.keyViewer.agentKeyCaps = obj.agentKeyCaps; }
+                if (obj.onKeyCapsChanged) { obj.onKeyCapsChanged(obj, obj.agentKeyCaps); }
                 break;
             case 87: // MNG_KVM_INPUT_LOCK
                 if (cmdsize != 5) break;
@@ -409,94 +419,6 @@ var CreateAgentRemoteDesktop = function (canvasid, scrolldiv) {
     }
 
     var extendedKeyTable = ['AltRight', 'ControlRight', 'Home', 'End', 'Insert', 'Delete', 'PageUp', 'PageDown', 'NumpadDivide', 'NumpadEnter', 'NumLock', 'Pause'];
-    obj.SendKeyMsg = function (action, event) {
-        if (action == null) return;
-        if (!event) { event = window.event; }
-
-        var extendedKey = false; // Test feature, add ?extkeys=1 to url to use.
-
-        if ((obj.UseExtendedKeyFlag || (urlargs.extkeys == 1)) && (typeof event.code == 'string') && (event.code.startsWith('Arrow') || (extendedKeyTable.indexOf(event.code) >= 0))) {
-            extendedKey = true; 
-        }
-
-        if (obj.isWindowsBrowser) {
-            if( obj.checkAltGr(obj, event, action) ) {
-              return;
-            }; 
-        }
-
-        if ((obj.UseExtendedKeyFlag || (urlargs.extkeys == 1)) && ((event.code == 'ShiftRight') || ((event.keyCode == 16) && (event.location == 2)))) {
-            // Right Shift has its own scan code, not an extended Left Shift scan code.
-            obj.SendKeyMsgKC(action, 161, false);
-        } else if ((extendedKey == false) && event.code && (event.code.startsWith('NumPad') == false) && (obj.localKeyMap == false)) {
-            // Convert "event.code" into a scancode. This works the same regardless of the keyboard language.
-            // Older browsers will not support this.
-            var kc = convertKeyCode(event);
-            if (kc != null) { obj.SendKeyMsgKC(action, kc, extendedKey); }
-        } else {
-            // Use this keycode, this works best with "US-EN" keyboards.
-            // Older browser support this.
-            var kc = event.keyCode;
-            if (kc == 0x3B) { kc = 0xBA; } // Fix the ';' key
-            else if (kc == 173) { kc = 189; } // Fix the '-' key for Firefox
-            else if (kc == 61) { kc = 187; } // Fix the '=' key for Firefox
-            obj.SendKeyMsgKC(action, kc, extendedKey);
-        }
-    }
-
-    const ControlLeftKc = 17;
-    const AltGrKc = 225;
-    //return true: Key is alredy handled. 
-    obj.checkAltGr = function (obj, event, action) {
-        // Windows doesn't have a proper AltGr, but handles it using
-        // fake Ctrl+Alt. However the remote end might not be Windows,
-        // so we need to merge those into a single AltGr event. We
-        // detect this case by seeing the two key events directly after
-        // each other with a very short time between them (<50ms).
-        if (obj._altGrArmed) {
-            obj._altGrArmed = false;
-            clearTimeout(obj._altGrTimeout);
-            var deferredCtrlDown = obj._altGrDeferredDown;
-            obj._altGrDeferredDown = false;
-
-            if ((event.code === "AltRight") &&  ((event.timeStamp - obj._altGrCtrlTime) < 50)) {
-                //AltGr detected.
-                obj.SendKeyMsgKC( action, AltGrKc, false);
-                return true;
-            } 
-
-            // Not an AltGr sequence: flush the deferred ControlLeft keydown BEFORE processing
-            // this event, so the remote sees Ctrl go down first. Previously it was dropped
-            // here, which lost fast Left-Ctrl taps and delivered "C before Ctrl" on a quick
-            // Ctrl+C (issue #6491).
-            if (deferredCtrlDown) {
-                obj.SendKeyMsgKC( 1, ControlLeftKc, false);
-            }
-        }
-
-        // Possible start of AltGr sequence? 
-        // NOTE: `in` on an array tests INDICES, not membership — must be indexOf. Arming on
-        // keyup (no timer, falls through to return false so the keyup still sends) is
-        // intentional: it lets the AltRight keyup that follows merge into an AltGr keyup.
-        if ((event.code === "ControlLeft") && (obj.pressedKeys.indexOf(ControlLeftKc) == -1)) {
-          obj._altGrArmed = true;
-            obj._altGrCtrlTime = event.timeStamp;
-          if( action == 1 ) {
-            obj._altGrDeferredDown = true;
-            obj._altGrTimeout = setTimeout(obj._handleAltGrTimeout.bind(obj), 100);
-            return true;
-          }
-        }
-        return false;
-    }
-
-    obj._handleAltGrTimeout = function () { //Windows and no Ctrl+Alt -> send only Ctrl.
-        obj._altGrArmed = false;
-        obj._altGrDeferredDown = false;
-        clearTimeout(obj._altGrTimeout);
-        obj.SendKeyMsgKC( 1, ControlLeftKc, false); // (KeyDown, "ControlLeft", false)
-    }
-
     // Send remote input lock. 0 = Unlock, 1 = Lock, 2 = Query
     obj.SendRemoteInputLock = function (code) { obj.send(String.fromCharCode(0x00, 87, 0x00, 0x05, code)); }
 
@@ -504,16 +426,14 @@ var CreateAgentRemoteDesktop = function (canvasid, scrolldiv) {
         if (obj.State == 3) obj.send(String.fromCharCode(0x00, 0x11) + obj.shortToStr(4 + msg.length) + msg); // 0x11 = 17 MNG_KVM_MESSAGE
     }
 
+    // A Mac agent that does not apply held modifiers itself takes them from the system state, which does not have a modifier press posted just before.
+    // So for such an agent a modifier press goes out when its key goes down, as the released viewer did.
+    function earlyMods() { return (obj.RemoteIsMac == true) && ((obj.agentKeyCaps & 2) == 0); }
+
     obj.SendKeyMsgKC = function (action, kc, extendedKey) {
         if (obj.State != 3) return;
         if (typeof action == 'object') { for (var i in action) { obj.SendKeyMsgKC(action[i][0], action[i][1], action[i][2]); } }
         else {
-            if (action == 1) { // Key Down
-                if (obj.pressedKeys.indexOf(kc) == -1) { obj.pressedKeys.unshift(kc); } // Add key press to start of array
-            } else if (action == 2) { // Key Up
-                var i = obj.pressedKeys.indexOf(kc);
-                if (i != -1) { obj.pressedKeys.splice(i, 1); } // Remove the key press from the pressed array
-            }
             if (obj.debugmode > 0) { console.log('Sending Key ' + kc + ', action ' + action); }
 
             var up = (action - 1);
@@ -583,6 +503,12 @@ var CreateAgentRemoteDesktop = function (canvasid, scrolldiv) {
         if (obj.State != 3) return;
         if (Action != null && obj.Canvas != null) {
             if (!event) { var event = window.event; }
+            var move = (Action == obj.KeyAction.NONE), syncAfter = false;
+            if (typeof event.shiftKey == 'boolean') {
+                // Held modifiers go with clicks, wheel turns, drags and plain moves. Option in a Mac browser is left out
+                // of plain moves, because a press and release of Alt on its own opens the menu bar on a Windows remote.
+                if (!move || (event.buttons > 0) || !(obj.isMacBrowser && (event.altKey == true))) { obj.modTap = null; if (move) { syncAfter = true; } else { syncMods(event, true); } }
+            }
 
             var ScaleFactorHeight = (obj.Canvas.canvas.height / obj.CanvasId.clientHeight);
             var ScaleFactorWidth = (obj.Canvas.canvas.width / obj.CanvasId.clientWidth);
@@ -632,6 +558,9 @@ var CreateAgentRemoteDesktop = function (canvasid, scrolldiv) {
                     obj.send(MouseMsg);
                 }
             }
+            // A browser reports a modifier change after a move of its own, and both go out in that order.
+            // A master Mac agent gives each event the modifier state of that moment, so a move sent right after a release sets that modifier again.
+            if (syncAfter) { syncMods(event, true); }
         }
     }
 
@@ -655,37 +584,252 @@ var CreateAgentRemoteDesktop = function (canvasid, scrolldiv) {
 
     obj.xxMouseInputGrab = false;
     obj.xxKeyInputGrab = false;
-    obj.xxMouseMove = function (e) { if (obj.State == 3) obj.SendMouseMsg(obj.KeyAction.NONE, e); if (e.preventDefault) e.preventDefault(); if (e.stopPropagation) e.stopPropagation(); return false; }
-    obj.xxMouseUp = function (e) { if (obj.State == 3) obj.SendMouseMsg(obj.KeyAction.UP, e); if (e.preventDefault) e.preventDefault(); if (e.stopPropagation) e.stopPropagation(); return false; }
-    obj.xxMouseDown = function (e) { if (obj.State == 3) obj.SendMouseMsg(obj.KeyAction.DOWN, e); if (e.preventDefault) e.preventDefault(); if (e.stopPropagation) e.stopPropagation(); return false; }
-    obj.xxMouseDblClick = function (e) { if (obj.State == 3) obj.SendMouseMsg(obj.KeyAction.DBLCLICK, e); if (e.preventDefault) e.preventDefault(); if (e.stopPropagation) e.stopPropagation(); return false; }
+    obj.xxMouseMove = function (e) { if (obj.State == 3) obj.SendMouseMsg(obj.KeyAction.NONE, e); return obj.haltEvent(e); }
+    // macOS pairs two clicks only through the click count on the event, and the agent sets that count only for the double click message.
+    // So the second press of a double click goes to a Mac as that message, which also releases the button, and its own release is not sent.
+    obj.RemoteIsMac = false;
+    obj.keyViewer = null;   // The viewer object that gets the keys when this one only gets the mouse, as in a WebRTC session
+    obj.macDblUp = false;   // The release of a press that went out as a double click is still to come
+    obj.xxMouseUp = function (e) { if (obj.State == 3) { if (obj.macDblUp && (e.button == 0)) { obj.macDblUp = false; } else { obj.SendMouseMsg(obj.KeyAction.UP, e); } } return obj.haltEvent(e); }
+    obj.xxMouseDown = function (e) {
+        if (obj.State == 3) {
+            if (obj.RemoteIsMac && (e.button == 0) && (e.detail == 2)) { obj.macDblUp = true; obj.SendMouseMsg(obj.KeyAction.DBLCLICK, e); }
+            else { obj.macDblUp = false; obj.SendMouseMsg(obj.KeyAction.DOWN, e); }
+            // A dead key right after the click must reach the field of the object that gets the keys
+            if (obj.keyViewer != null) { obj.keyViewer.focusText(); } else { focusText(); }
+        }
+        return obj.haltEvent(e);
+    }
+    // The page's own double click detection and the touch double tap come after a normal press, which a Mac gets released first
+    obj.xxMouseDblClick = function (e) {
+        if (obj.State == 3) {
+            if (obj.RemoteIsMac != true) { obj.SendMouseMsg(obj.KeyAction.DBLCLICK, e); }
+            else if (obj.macDblUp == false) { obj.SendMouseMsg(obj.KeyAction.UP, e); obj.SendMouseMsg(obj.KeyAction.DBLCLICK, e); obj.macDblUp = true; }
+        }
+        return obj.haltEvent(e);
+    }
     obj.xxDOMMouseScroll = function (e) { if (obj.State == 3) { obj.SendMouseMsg(obj.KeyAction.SCROLL, e); return false; } return true; }
     obj.xxMouseWheel = function (e) { if (obj.State == 3) { obj.SendMouseMsg(obj.KeyAction.SCROLL, e); return false; } return true; }
-    obj.xxKeyUp = function (e) {
-        if ((e.key != 'Dead') && (obj.State == 3)) {
-            if ((typeof e.key == 'string') && (e.key.length == 1) && (e.ctrlKey != true) && (e.altKey != true) && (obj.remoteKeyMap == false)) {
-                obj.SendKeyUnicode(obj.KeyAction.UP, e.key.charCodeAt(0));
-            } else {
-                obj.SendKeyMsg(obj.KeyAction.UP, e);
-            }
+    // ---- Keyboard ----
+    // A key press is sent as text (the character the local layout made) or as a key, never both.
+    // Modifier presses are sent only when a key or mouse message needs them, and are taken from the event's own state. earlyMods() is the exception.
+    obj.isMacBrowser = ((typeof navigator == 'object') && (typeof navigator.platform == 'string') && (navigator.platform.indexOf('Mac') == 0));
+    obj.modDown = {};   // Modifiers held on the remote side: name -> [keycode, extended]
+    obj.modSide = {};   // The side last pressed locally: name -> [keycode, extended]
+    obj.keysDown = {};  // Other keys held on the remote side: e.code -> [keycode, extended]
+    obj.modTap = null;  // A modifier that went down with nothing else pressed since
+
+    var modKeys = {
+        'ShiftLeft': ['shift', 16, false], 'ShiftRight': ['shift', 161, false], 'ControlLeft': ['ctrl', 17, false], 'ControlRight': ['ctrl', 17, true],
+        'AltLeft': ['alt', 18, false], 'AltRight': ['alt', 18, true], 'MetaLeft': ['meta', 91, false], 'MetaRight': ['meta', 92, false]
+    };
+    var modDefault = { shift: [16, false], ctrl: [17, false], alt: [18, false], meta: [91, false], altgr: [225, false] };
+
+    // Key abilities the agent reported, 0 for an agent that reports none. Bit 1: it knows the right-hand modifier codes 161 and 165.
+    // Bit 2: it applies the modifiers it holds to the keys it posts, so Cmd shortcuts work on a Mac.
+    // The agent reports them with command 86, which carries the mask as a 16-bit value.
+    obj.agentKeyCaps = 0;
+
+    // Right Shift goes out as its own code only to a Windows remote or to an agent that reports it knows that code.
+    // Right Alt on a layout without AltGr goes out as plain Alt, so the remote does what the local key does.
+    // With the remote keyboard map on, it goes out as the remote's right Alt key, which the remote layout turns into AltGr where it has one.
+    function modCode(m) {
+        if ((m[1] == 161) && (obj.UseExtendedKeyFlag != true) && ((obj.agentKeyCaps & 1) == 0)) return [16, false];
+        if ((m[1] == 18) && (m[2] == true)) {
+            if (obj.remoteKeyMap != true) return [18, false];
+            if ((obj.agentKeyCaps & 1) != 0) return [165, true];
         }
-        if (e.preventDefault) e.preventDefault(); if (e.stopPropagation) e.stopPropagation(); return false;
+        return [m[1], m[2]];
     }
+
+    // AltGr stays 225 as released, and is right Alt for an agent that knows that code
+    function modFor(n) { return ((n == 'altgr') && ((obj.agentKeyCaps & 1) != 0)) ? [165, true] : (obj.modSide[n] || modDefault[n]); }
+
+    function keyAct(down, k) { obj.SendKeyMsgKC(down ? obj.KeyAction.DOWN : obj.KeyAction.UP, k[0], (k[1] == true) && (obj.UseExtendedKeyFlag == true)); }
+    function releaseKeys() { for (var c in obj.keysDown) { keyAct(false, obj.keysDown[c]); } obj.keysDown = {}; }
+    function releaseMods() { for (var n in obj.modDown) { keyAct(false, obj.modDown[n]); } obj.modDown = {}; }
+
+    // AltGr shows up as Ctrl+Alt on a Windows browser, so with AltGr active those two are not counted
+    function wantedMods(e) {
+        var g = (typeof e.getModifierState == 'function') && (e.getModifierState('AltGraph') == true);
+        return { shift: (e.shiftKey == true), ctrl: (e.ctrlKey == true) && !g, alt: (e.altKey == true) && !g, meta: (e.metaKey == true), altgr: g };
+    }
+
+    // Releases are sent at once. Presses are sent only when asked, just before the key or click that needs them.
+    function syncMods(e, press) {
+        var w = wantedMods(e), n;
+        for (n in obj.modDown) {
+            if (w[n]) continue;
+            // A Mac browser sends no key-up for a key released while Cmd is held, so those keys go up before Cmd does
+            if (n == 'meta') { releaseKeys(); }
+            keyAct(false, obj.modDown[n]); delete obj.modDown[n];
+        }
+        if (press) { for (n in w) { if (w[n] && !obj.modDown[n]) { obj.modDown[n] = modFor(n); keyAct(true, obj.modDown[n]); } } }
+        return w;
+    }
+
+    // The character to type, or null when this press is a key or a shortcut.
+    // Ctrl and Cmd make a shortcut on every browser. Alt does too, except on a Mac where Option makes characters.
+    function textOf(e, w) {
+        var k = e.key;
+        if ((obj.remoteKeyMap == true) || (typeof k != 'string') || w.ctrl || w.meta || (w.alt && !obj.isMacBrowser)) return null;
+        if ((k.length == 1) || ((k.length == 2) && (k.charCodeAt(0) >= 0xD800) && (k.charCodeAt(0) <= 0xDBFF))) return k;
+        return null;
+    }
+
+    function keyFor(e) {
+        var code = (typeof e.code == 'string') ? e.code : '';
+        var ext = code.startsWith('Arrow') || (extendedKeyTable.indexOf(code) >= 0);
+        var c = ((typeof e.key == 'string') && (e.key.length == 1)) ? e.key.toUpperCase().charCodeAt(0) : 0, kc;
+        // A shortcut means the key that types this letter or digit, wherever the local layout has it
+        if ((obj.remoteKeyMap == false) && !code.startsWith('Numpad') && (((c >= 65) && (c <= 90)) || ((c >= 48) && (c <= 57)))) return [c, false];
+        // A Mac agent reads key codes as US key positions, so with the remote keyboard map the key's position goes out, for the remote layout to apply
+        if ((obj.remoteKeyMap == true) && (obj.RemoteIsMac == true) && code && ((kc = convertKeyCode(e)) != null)) return [kc, ext];
+        kc = e.keyCode;
+        if (kc == 0x3B) { kc = 0xBA; } else if (kc == 173) { kc = 189; } else if (kc == 61) { kc = 187; }
+        // During a composition the browser gives 229, the key is then taken from e.code
+        if ((!kc || (kc == 229)) && code && !ext) { kc = convertKeyCode(e); }
+        return [kc, ext];
+    }
+
+    // The lock keys of the remote are set to the local state when a viewer begins to type.
+    // A browser only reports its lock state with a key event, so this happens on the first key press.
+    var lockKeys = [['CapsLock', 4, 20, false], ['NumLock', 1, 144, true]];
+    obj.remoteLocks = 0;        // The agent's last report, plus the toggles sent since then
+    obj.lockSyncDue = true;     // The next key press is the start of typing
+
+    // A report that differs from what this viewer expects means someone else changed a lock key
+    function noteLocks(v, state) {
+        if ((state & 5) != (v.remoteLocks & 5)) { v.lockSyncDue = true; }
+        v.remoteLocks = state;
+    }
+
+    // A Mac has no Num Lock, and a Mac browser reports the Clear key as NumLock, which then goes out as a key
+    function lockKey(e) { return (e.code == 'CapsLock') || ((e.code == 'NumLock') && !obj.isMacBrowser && (obj.RemoteIsMac != true)); }
+
+    function syncLocks(e) {
+        if ((typeof e.getModifierState != 'function') || (obj.State != 3) || (obj.stopInput == true)) return;
+        obj.lockSyncDue = false;
+        for (var i in lockKeys) {
+            var k = lockKeys[i];
+            // A Mac has no Num Lock, and a Mac browser always reports it off
+            if ((k[0] == 'NumLock') && (obj.isMacBrowser || (obj.RemoteIsMac == true))) continue;
+            if (e.getModifierState(k[0]) == ((obj.remoteLocks & k[1]) != 0)) continue;
+            keyAct(true, [k[2], k[3]]); keyAct(false, [k[2], k[3]]);
+            // Counted as done until the agent reports, so an agent that never reports gets one toggle
+            obj.remoteLocks ^= k[1];
+        }
+    }
+
+    obj.textBox = null;     // The hidden text field, made on first use
+    obj.textKey = null;     // The last key-down the field got
+    obj.textSeen = null;    // The last key-down the page passed on to xxKeyDown
+    obj.composing = false;
+    obj.altCode = false;    // An Alt code is being typed on the numpad
+
+    function sendText(t) {
+        if ((obj.State != 3) || (obj.stopInput == true) || (typeof t != 'string')) return;
+        // Shift, Option and AltGr are already part of the character
+        releaseMods();
+        for (var i = 0; i < t.length; i++) { obj.SendKeyUnicode(obj.KeyAction.DOWN, t.charCodeAt(i)); obj.SendKeyUnicode(obj.KeyAction.UP, t.charCodeAt(i)); }
+    }
+
+    // The page decides which key-downs reach xxKeyDown, so text of a key it held back is dropped
+    function textAllowed() { return (obj.remoteKeyMap == false) && (obj.textKey != null) && (obj.textKey === obj.textSeen); }
+
+    // With this field focused the browser builds dead key and input method text itself
+    function textBox() {
+        var b = obj.textBox;
+        if (b != null) return b;
+        b = obj.textBox = document.createElement('textarea');
+        b.tabIndex = -1; b.spellcheck = false; b.className = 'kvmTextBox';
+        b.setAttribute('autocomplete', 'off'); b.setAttribute('autocorrect', 'off'); b.setAttribute('autocapitalize', 'off');
+        // No on-screen keyboard on a touch device
+        b.setAttribute('inputmode', 'none'); b.setAttribute('aria-hidden', 'true');
+        b.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;border:0;padding:0;resize:none;pointer-events:none';
+        b.addEventListener('keydown', function (e) { obj.textKey = e; });
+        // The page's key-press handler would cancel the character, its check was already done on the key-down
+        b.addEventListener('keypress', function (e) { e.stopPropagation(); });
+        b.addEventListener('compositionstart', function () { obj.composing = true; });
+        b.addEventListener('compositionend', function (e) { obj.composing = false; if (textAllowed()) { sendText(e.data); } b.value = ''; });
+        b.addEventListener('input', function (e) {
+            // Composed text is sent at compositionend, and Safari reports it here once more
+            if (obj.composing || (e.isComposing == true)) return;
+            if ((e.inputType == 'insertText') && textAllowed()) { sendText(e.data); }
+            b.value = '';
+        });
+        document.body.appendChild(b);
+        return b;
+    }
+    // Another text field of the page keeps the focus, like the on-screen keyboard field of the phone pages.
+    // The hidden field of a second viewer object does not, a WebRTC session has one for the mouse and one for the keys.
+    function focusText() {
+        // With the remote keyboard map no text is taken, and the field would only let local dead keys and input methods act on the keys
+        if (obj.remoteKeyMap == true) { if ((obj.textBox != null) && (document.activeElement === obj.textBox)) { obj.textBox.blur(); } return; }
+        var b = textBox(), a = document.activeElement;
+        if (a === b) return;
+        if ((a != null) && (a.className != 'kvmTextBox') && ((a.tagName == 'TEXTAREA') || ((a.tagName == 'INPUT') && /^(text|search|password|email|url|tel|number)$/.test(a.type)))) return;
+        b.focus({ preventScroll: true });
+    }
+    obj.focusText = focusText;
+
     obj.xxKeyDown = function (e) {
-        if ((e.key != 'Dead') && (obj.State == 3)) {
-            if (!((typeof e.key == 'string') && (e.key.length == 1) && (e.ctrlKey != true) && (e.altKey != true) && (obj.remoteKeyMap == false))) {
-                obj.SendKeyMsg(obj.KeyAction.DOWN, e);
-                if (e.preventDefault) e.preventDefault(); if (e.stopPropagation) e.stopPropagation(); return false;
-            }
+        if (obj.State != 3) return;
+        var m = modKeys[e.code], own = (obj.textBox != null) && (e.target === obj.textBox), w, t, k;
+        obj.textSeen = e;
+        // The key-up has the settled state, except in a Mac browser, which sends key-down for on and key-up for off
+        if (lockKey(e)) { if (obj.isMacBrowser) { syncLocks(e); } return obj.haltEvent(e); }
+        if (obj.lockSyncDue) { syncLocks(e); }
+        if (m) {
+            obj.modSide[m[0]] = modCode(m);
+            // With an early press the key-up is the release of that press, not a press of its own
+            var early = earlyMods();
+            if (early) { obj.modTap = null; } else if (e.repeat != true) { obj.modTap = e.code; }
+            syncMods(e, early);
+            return obj.haltEvent(e);
         }
+        obj.modTap = null;
+        // The browser needs these keys to build the text it reports through the hidden field
+        if ((obj.remoteKeyMap == false) && ((e.key == 'Dead') || (e.key == 'Process') || (e.isComposing == true) || (e.keyCode == 229))) { syncMods(e, false); focusText(); return; }
+        w = wantedMods(e);
+        obj.altCode = false;
+        // Alt with numpad digits types a character by its code in a Windows browser. The browser reports that
+        // character as text when Alt goes up, so these keys are not sent, or the remote side would type it too.
+        if ((obj.remoteKeyMap == false) && obj.isWindowsBrowser && w.alt && !w.ctrl && !w.meta && /^Numpad[0-9]$/.test(e.code) && /^[0-9]$/.test(e.key)) { obj.altCode = true; focusText(); return obj.haltEvent(e); }
+        if ((t = textOf(e, w)) != null) {
+            // With the hidden field focused the character arrives through its input event
+            if (own) { releaseMods(); return; }
+            sendText(t);
+        } else if (obj.isMacBrowser && earlyMods() && w.meta && !w.ctrl && !w.alt && (typeof e.key == 'string') && (e.key.length == 1)) {
+            // Cmd with a character key goes out as Cmd alone to a Mac agent without bit 2, because such an agent would type the letter instead
+            syncMods(e, true);
+        } else {
+            syncMods(e, true);
+            k = keyFor(e);
+            if (k[0]) { obj.keysDown[e.code] = k; keyAct(true, k); }
+        }
+        focusText();
+        return obj.haltEvent(e);
     }
+
+    obj.xxKeyUp = function (e) {
+        if (obj.State != 3) return;
+        var m = modKeys[e.code], k = obj.keysDown[e.code];
+        if (lockKey(e)) { syncLocks(e); return obj.haltEvent(e); }
+        if (k) { delete obj.keysDown[e.code]; keyAct(false, k); }
+        if (m && (obj.modTap == e.code)) {
+            // A modifier pressed and released on its own is a key press of its own, like the Windows key for the Start menu
+            syncMods(e, true); k = modCode(m); keyAct(true, k); keyAct(false, k);
+        } else { syncMods(e, false); }
+        obj.modTap = null;
+        return obj.haltEvent(e);
+    }
+
+    // Text is taken from the key-down. Only the character of an Alt code arrives here, when the hidden field does not have the focus.
     obj.xxKeyPress = function (e) {
-        if ((e.key != 'Dead') && (obj.State == 3)) {
-            if ((typeof e.key == 'string') && (e.key.length == 1) && (e.ctrlKey != true) && (e.altKey != true) && (obj.remoteKeyMap == false)) {
-                obj.SendKeyUnicode(obj.KeyAction.DOWN, e.key.charCodeAt(0));
-            } // else { obj.SendKeyMsg(obj.KeyAction.DOWN, e); }
-        }
-        if (e.preventDefault) e.preventDefault(); if (e.stopPropagation) e.stopPropagation(); return false;
+        if (obj.State != 3) return;
+        if (obj.altCode && (typeof e.key == 'string') && (e.key.length == 1)) { obj.altCode = false; sendText(e.key); }
+        return obj.haltEvent(e);
     }
 
     // Key handlers
@@ -709,11 +853,8 @@ var CreateAgentRemoteDesktop = function (canvasid, scrolldiv) {
         return obj.xxKeyDown(e);
     }
 
-    // Release the CTRL, ALT, SHIFT keys if they are pressed.
-    obj.handleReleaseKeys = function () {
-        var p = JSON.parse(JSON.stringify(obj.pressedKeys)); // Clone the pressed array
-        for (var i in p) { obj.SendKeyMsgKC(obj.KeyAction.UP, p[i]); } // Release all keys
-    }
+    // Release every key and modifier that is held on the remote side
+    obj.handleReleaseKeys = function () { releaseKeys(); releaseMods(); obj.modTap = null; obj.lockSyncDue = true;if (obj.textBox != null) { obj.textBox.value = ''; obj.textBox.blur(); } }
 
     // Mouse handlers
     obj.mousedblclick = function (e) { if (obj.stopInput == true) return false; return obj.xxMouseDblClick(e); }
