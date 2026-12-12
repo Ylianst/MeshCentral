@@ -1839,8 +1839,7 @@
             }
 
             // Show the modern ui switcher
-            QV('textnewui', ((features2 & 0x40000000) != 0));
-            QV('uiViewButton7', ((features2 & 0x40000000) != 0));
+            QV('textnewui', ((features2 & 0x40000000) == 0) ? false : true);
 
             // Show Connect All and Disconnect All
             QV('KvmDesktopButtons', ((features3 & 0x00000001) == 0) ? true : false);
