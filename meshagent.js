@@ -1245,7 +1245,9 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
             // Verify the RSA signature. This is the fast way, without using forge.
             const verify = parent.crypto.createVerify('SHA384');
             verify.end(Buffer.from(obj.agentSeenCerthash + obj.nonce + obj.agentnonce, 'binary')); // Test using the private key hash
-            if (verify.verify(obj.unauth.nodeCertPem, Buffer.from(msg, 'binary')) !== true) {
+            var rsaVerified = false;
+            try { rsaVerified = verify.verify(obj.unauth.nodeCertPem, Buffer.from(msg, 'binary')); } catch (ex) { } // A certificate that can't be parsed here counts as a failed signature
+            if (rsaVerified !== true) {
                 parent.agentStats.invalidRsaSignatureCount++;
                 parent.setAgentIssue(obj, "invalidRsaSignature");
                 return false;
@@ -1604,9 +1606,9 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                     if ((parent.lastCoreDumpRequest != null) && ((Date.now() - parent.lastCoreDumpRequest) < 60000)) break;
 
                     // Indicates if the agent has a coredump available
-                    if ((command.exists === true) && (typeof command.agenthashhex == 'string') && (command.agenthashhex.length == 96)) {
-                        // Check if we already have this exact dump file
-                        const coreDumpFile = parent.path.join(parent.parent.datapath, '..', 'meshcentral-coredumps', obj.agentInfo.agentId + '-' + command.agenthashhex + '-' + obj.nodeid + '.dmp');
+                    if ((command.exists === true) && (typeof command.agenthashhex == 'string') && (/^[0-9a-fA-F]{96}$/.test(command.agenthashhex))) {
+                        // Check if we already have this dump file. RequestCoreDump() saves it under the first 16 characters of the agent hash.
+                        const coreDumpFile = parent.path.join(parent.parent.datapath, '..', 'meshcentral-coredumps', obj.agentInfo.agentId + '-' + command.agenthashhex.substring(0, 16) + '-' + obj.nodeid + '.dmp');
                         parent.fs.stat(coreDumpFile, function (err, stats) {
                             if (stats != null) return;
                             obj.coreDumpPresent = true;
