@@ -779,6 +779,7 @@
                         <div style="margin:4px">
                             <span style="width:20px;display:inline-block;text-align:center;cursor:pointer;font-size:16px" onclick=clearSearchInput()><b>X</b></span>
                             <input id=SearchInput autocomplete=off type=search placeholder=Filter onchange=onDeviceSearchChanged(event) onclick=onDeviceSearchChanged(event) onkeyup=onDeviceSearchChanged(event) style="padding:2px;margin:0;height:20px;background-color:#FFF" />&nbsp;
+                            <span id="p2searchcountspan" style="display:none;vertical-align:middle;font-size:12px"><span id="p2searchcount">0 / 0</span></span>
                             <label class=noselect><input type=checkbox id=RealNameCheckBox onclick=onRealNameCheckBox() />OS Name</label>
                             <label class=noselect><input type=checkbox id=OnlineCheckBox onclick=onOnlineCheckBox(event) />Online</label>
                         </div>
@@ -3302,6 +3303,30 @@
                 deviceServerFilter = f;
                 meshserver.send({ action: 'nodes', skip: 0, filter: f });
             }, 400);
+        }
+
+        // Search / filter counter for the mobile My Devices toolbar (issue #8469).
+        // Shows how many devices match the current search (shown / total). Only visible
+        // while a search text or the "Online" filter is active. Plain, old-school text.
+        function p2updateSearchCountBadge() {
+            if ((nodes == null) || (Q('SearchInput') == null)) return;
+            var totalCount = Object.keys(nodes).length;
+            var shownCount = 0;
+            for (var i in nodes) { if (nodes[i].v === true) { shownCount++; } }
+            var searchtext = (Q('SearchInput').value || '').trim();
+            var onlineOnly = (Q('OnlineCheckBox') != null) && (Q('OnlineCheckBox').checked);
+            if ((searchtext != '') || (onlineOnly)) {
+                if (shownCount == 0) {
+                    QH('p2searchcount', '0 / ' + totalCount);
+                    Q('p2searchcount').style.color = '#CC0000';
+                } else {
+                    QH('p2searchcount', shownCount + ' / ' + totalCount);
+                    Q('p2searchcount').style.color = '';
+                }
+                QV('p2searchcountspan', true);
+            } else {
+                QV('p2searchcountspan', false);
+            }
         }
 
         function onSearchInputChanged() {

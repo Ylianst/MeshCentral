@@ -330,6 +330,9 @@
                             <button type="button" title="Expand All" id="ExpandAllButton" onclick="cmexpandaction(1)"><img src="images/icon-expand.png" width="10" height="10"></button>
                             <input type=button id=SelectAllButton onclick="selectallButtonFunction();" value="Select All" />&nbsp;
                             <input type=button id=GroupActionButton disabled="disabled" value="Group Action" onclick=groupActionFunction() />&nbsp;
+                            <span id="p1selectedcountspan" style="display:none;vertical-align:middle">
+                                <span id="p1selectedcount" style="font-size:12px;">0 selected</span>
+                            </span>
                             <input type=button id=ScrollToTopButton onclick="onDevicesScroll(true);" style="display:none;margin-right:4px" value="Scroll To Top" />
                             <input id=SearchInput type=input autocomplete=off placeholder=Filter onchange=onDeviceSearchChanged(event) onclick=onDeviceSearchChanged(event) onkeyup=onDeviceSearchChanged(event) onfocus=onSearchFocus(1) onblur=onSearchFocus(0) title="Filter devices by name or prefix: user: (u:) ip: group: (g:) tag: (t:) atag: (a:) os: amt: desc: wsc:ok/noav/noupdate/nofirewall/any connectivity: (c:) - Prefix with ! to negate, e.g. !tag:abc - Separate terms with `,`, `or`, or `and`: `device1,device2` or `device1 or device2` = OR; `device1 and device2` = AND; prefix with `!` to exclude, e.g. `u:user1 and !g:group1`."/>&nbsp;
                             <span id=SearchInputClearButton style="display:none;position:relative"><img src="images/x16.png" type="button" onclick="clearDeviceSearch()" style="position:absolute;cursor:pointer;left:-18px;top:-8px" srcset="images/x32.png 2x"/></span>
@@ -344,6 +347,9 @@
                                 <option value=7>Tagged</option>
                                 <option value=8>Untagged</option>
                             </select>
+                            <span id="p1searchcountspan" style="display:none;vertical-align:middle">
+                                <span id="p1searchcount" style="font-size:12px;">0 / 0</span>
+                            </span>
                             <label><input type=checkbox id=RealNameCheckBox onclick=onRealNameCheckBox() /><span title="Show devices operating system name">OS Name</span></label>
                             <label style="display:none"><input type=checkbox id=OnlineCheckBox onclick=onOnlineCheckBox(event) /><span title="Only show devices that are online">Online</span></label>
                             <span id="devsCustomUIBar"></span>
@@ -6166,6 +6172,10 @@
                 QV('cxmdesktop', false);
             }
 
+            // Device count badges (My Devices toolbar, issue #8469)
+            p1updateSelectedCountBadge();
+            p1updateSearchCountBadge();
+
             // Custom UI
             if (customui != null) {
                 if (customui.devicesbarbuttons) {
@@ -6174,6 +6184,52 @@
                         if (customui.devicesbarbuttons[i].selection == 'many') { QE('cui:' + i, checkcount >= 1); }
                     }
                 }
+            }
+        }
+
+        // Device count badges for the My Devices toolbar (issue #8469)
+        // Shows how many devices are currently selected (with the names on hover) and,
+        // while a search text or filter is active, how many devices match (shown / total).
+        function p1updateSelectedCountBadge() {
+            var checkcount = Object.keys(checkedNodeids).length;
+            if (checkcount > 0) {
+                var title = checkcount + ' selected';
+                var names = [];
+                for (var id in checkedNodeids) { var n = getNodeFromId(id); if (n != null) { names.push(n.name); } }
+                if (names.length > 0) {
+                    names.sort();
+                    var maxNames = 25;
+                    var listed = names.slice(0, maxNames);
+                    title += '\n' + listed.join('\n');
+                    if (names.length > maxNames) { title += '\n+' + (names.length - maxNames) + ' ...'; }
+                }
+                QH('p1selectedcount', checkcount + ' selected');
+                Q('p1selectedcountspan').setAttribute('title', title);
+                QV('p1selectedcountspan', true);
+            } else {
+                Q('p1selectedcountspan').removeAttribute('title');
+                QV('p1selectedcountspan', false);
+            }
+        }
+
+        function p1updateSearchCountBadge() {
+            if ((nodes == null) || (Q('SearchInput') == null) || (Q('DevFilterSelect') == null)) return;
+            var totalCount = Object.keys(nodes).length;
+            var shownCount = 0;
+            for (var i in nodes) { if (nodes[i].v === true) { shownCount++; } }
+            var searchtext = (Q('SearchInput').value || '').trim();
+            var devfilter = Q('DevFilterSelect').value;
+            if ((searchtext != '') || (devfilter != 0)) {
+                if (shownCount == 0) {
+                    QH('p1searchcount', '0 / ' + totalCount);
+                    Q('p1searchcount').style.color = '#CC0000';
+                } else {
+                    QH('p1searchcount', shownCount + ' / ' + totalCount);
+                    Q('p1searchcount').style.color = '';
+                }
+                QV('p1searchcountspan', true);
+            } else {
+                QV('p1searchcountspan', false);
             }
         }
 
@@ -6794,6 +6850,9 @@
             if (devFilter == 6) { for (var d in nodes) { var n = nodes[d]; if ((n.sessions == null) || (n.sessions.help == null)) { n.v = false; } } } // Sessions
             if (devFilter == 7) { for (var d in nodes) { var n = nodes[d]; if ((n.tags == null) || (n.tags.length == 0)) { n.v = false; } } } // Tagged
             if (devFilter == 8) { for (var d in nodes) { var n = nodes[d]; if ((n.tags != null) && (n.tags.length > 0)) { n.v = false; } } } // Untagged
+
+            // Device count badge (My Devices toolbar, issue #8469)
+            p1updateSearchCountBadge();
         }
 
         var contextelement = null;
