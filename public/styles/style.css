@@ -3882,3 +3882,57 @@ a {
     background-color: #AAA;
     font-weight: bold;
 }
+
+.sessionUserBubble {
+    display: inline-block;
+    max-width: none;
+    background-color: #198754;
+    color: #fff;
+    border: 1px solid rgba(0,0,0,0.15);
+    padding: 1px 8px;
+    margin: 1px 2px;
+    border-radius: 10px;
+    font-size: small;
+    line-height: 18px;
+    white-space: nowrap;
+    cursor: pointer;
+    vertical-align: middle;
+}
+
+.sessionUserName {
+    display: inline-block;
+    max-width: 140px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    vertical-align: top;
+}
+
+.sessionUserBubbleMore::before {
+    content: none !important;
+}
+
+.sessionUserBubble::before {
+    content: "\25CF";
+    color: #b6f5c9;
+    margin-right: 4px;
+    font-size: x-small;
+}
+
+.night .sessionUserBubble {
+    background-color: #2e9e6a;
+    color: #fff;
+    border-color: rgba(255,255,255,0.2);
+}
+
+.sessionUserGuestTag {
+    display: inline-block;
+    margin-left: 5px;
+    padding: 0 5px;
+    border-radius: 6px;
+    background-color: rgba(255,255,255,0.25);
+    color: inherit;
+    font-size: x-small;
+    line-height: 14px;
+    vertical-align: middle;
+}

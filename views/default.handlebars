@@ -777,6 +777,7 @@
                             <input id="deskActionsBtn" type=button title="Perform power actions on the device" onkeypress="return false" onkeydown="return false" value=Actions onclick=deviceActionFunction() class="mR" />
                             <input id="deskActionsSettings" type="button" value="Settings..." title="Edit remote desktop settings" onkeypress="return false" onkeydown="return false" onclick="showDesktopSettings()" class="mR" />
                             <input type="button" title="Change the power state of the remote machine" onkeypress="return false" onkeydown="return false" value="Power Actions..." onclick="showPowerActionDlg()" style="display:none" />
+                            <div id="deskSessionUsers" style="float:left;margin-right:6px;line-height:22px;white-space:nowrap;display:none"></div>
                             <div id="desktopCustomUpperRight" style="float:left;margin-right:6px"></div>
                             <div id="desktopCustomUiButtons" style="float:left"></div>
                         </div>
@@ -877,6 +878,7 @@
                                     <div id="idx_termFullBtn2" onclick=deskToggleFull(event) style="float:right">&nbsp;&#x2716;</div>
                                     <div id="termRecordIcon" class='deskareaicon' title="Server is recording this session" style="display:none;background-color:red;width:12px;height:12px;border-radius:6px;margin-top:5px;margin-left:5px"></div>
                                     <input id="termActionsBtn" type=button title="Perform power actions on the device" onkeypress="return false" onkeydown="return false" value=Actions onclick=deviceActionFunction() />
+                                    <div id="termSessionUsers" style="float:left;margin-right:6px;line-height:22px;white-space:nowrap;display:none"></div>
                                     <div id="terminalCustomUpperRight" style="float:left;margin-right:6px"></div>
                                     <div id="terminalCustomUiButtons" style="float:left"></div>
                                 </div>
@@ -935,6 +937,7 @@
                             <div class="toright2">
                                 <input id="filesActionsBtn" type=button title="Perform power actions on the device" value=Actions onclick=deviceActionFunction() />
                                 <div id="filesRecordIcon" class='deskareaicon' title="Server is recording this session" style="display:none;background-color:red;width:12px;height:12px;border-radius:6px;margin-top:5px;margin-left:5px"></div>
+                                <div id="filesSessionUsers" style="float:left;margin-right:6px;line-height:22px;white-space:nowrap;display:none"></div>
                                 <div id="filesCustomUpperRight" style="float:left;margin-right:6px"></div>
                                 <div id="filesCustomUiButtons" style="float:left"></div>
                             </div>
@@ -4010,12 +4013,14 @@
                             var node = getNodeFromId(message.event.nodeid);
                             if (node == null) break; // Unknown node
                             node.sessions = message.event.sessions;
+                            node.sessionNames = message.event.sessionNames; // Display names of users in terminal and files sessions
                             if (node.sessions != null) {
                                 for (var i in node.sessions) { if (Object.keys(node.sessions[i]).length == 0) { delete node.sessions[i]; } }
                                 if (Object.keys(node.sessions).length == 0) { delete node.sessions; }
                             }
                             updateDeviceViewDevice(node);
                             if ((currentNode != null) && (currentNode._id == message.event.nodeid)) { gotoDevice(currentNode._id, xxcurrentView, true); }
+                            if (((terminalNode != null) && (terminalNode._id == message.event.nodeid)) || ((filesNode != null) && (filesNode._id == message.event.nodeid))) { updateTabSessionUsers(); }
 
                             // If we are looking at the sessions dialog box for this device now, update it
                             if (xxdialogTag == ('SESSIONS-' + message.event.nodeid)) { showDeviceSessions(message.event.nodeid, true); }
@@ -9947,15 +9952,119 @@
             }
         }
 
+        // Return the users in a session as [{ id, name (HTML escaped), guest, count, owner, time }], sorted by the time each user joined.
+        // users is userid -> number of connections, times (optional) is userid -> join time, names (optional) is userid -> display name sent by the server.
+        function getSessionUsersFrom(users, times, names) {
+            var r = [], n = 0;
+            if ((users == null) || (typeof users != 'object')) return r;
+            if (times == null) { times = {}; }
+            for (var i in users) {
+                var e = { id: i, name: null, guest: false, count: 1, owner: null, time: (typeof times[i] == 'number') ? times[i] : null, order: n++ }, split = i.split('/');
+                if ((split.length == 4) && split[3].startsWith('guest:')) {
+                    // Guest connected using a sharing link: show the name the guest was given, and remember who shared the device
+                    e.guest = true; e.count = users[i]; e.owner = getUserName(split[0] + '/' + split[1] + '/' + split[2]); // Each connection on a sharing link is a separate guest
+                    try { e.name = EscapeHtml(decode_utf8(atob(split[3].substring(6)))); } catch (ex) { }
+                    if (!e.name) { e.name = "Guest"; }
+                } else { e.name = ((names != null) && (typeof names[i] == 'string')) ? EscapeHtml(names[i]) : getUserName(i); }
+                r.push(e);
+            }
+            r.sort(function (a, b) { if ((a.time != null) && (b.time != null) && (a.time != b.time)) { return a.time - b.time; } return a.order - b.order; });
+            return r;
+        }
+
+        // Users connected to a session. cid: 1 = Desktop, 2 = Terminal, 3 = Files
+        function getSessionUsers(cid) {
+            if (cid == 1) {
+                if ((desktop == null) || (desktop.State != 3) || (desktop.metadata == null)) return [];
+                return getSessionUsersFrom(desktop.metadata.users, desktop.metadata.userTimes, desktop.metadata.userNames);
+            }
+            // Terminal and files sessions are reported by the agent, SSH, SFTP and Intel AMT sessions don't go thru the agent and are not listed.
+            var conn = (cid == 2) ? terminal : files, node = (cid == 2) ? terminalNode : filesNode, type = (cid == 2) ? 'terminal' : 'files';
+            if ((conn == null) || (conn.State != 3) || (node == null)) return [];
+            if ((cid == 2) && ((conn.contype == 2) || (conn.contype == 3))) return [];
+            if ((cid == 3) && (conn.contype == 2)) return [];
+            var xnode = getNodeFromId(node._id); if (xnode != null) { node = xnode; } // Use the device entry that receives agent session updates
+            if ((node.sessions == null) || (node.sessions[type] == null)) return [];
+            return getSessionUsersFrom(node.sessions[type], null, node.sessionNames);
+        }
+
+        // Show the users connected to a session on the toolbar: a tooltip on the status, and bubbles if the server has sessionUsersDisplay set to 'bubbles'
+        function showSessionUsersOnToolbar(cid, sessionUsers, statusIds, bubblesId) {
+            var names = [], bubbles = '', bubbleMode = ((serverinfo != null) && (serverinfo.sessionUsersDisplay == 'bubbles')), maxBubbles = 4;
+            for (var i = 0; i < sessionUsers.length; i++) {
+                names.push(htmlUnescapeText(sessionUsers[i].name) + (sessionUsers[i].guest ? (' (' + ((sessionUsers[i].count > 1) ? format("{0} guests", sessionUsers[i].count) : "guest") + ')') : ''));
+                if (i < maxBubbles) { bubbles += '<span class="sessionUserBubble" onclick=showSessionUsers(' + cid + ') title="' + EscapeHtml(sessionUserTitle(sessionUsers[i])) + '"><span class="sessionUserName">' + sessionUsers[i].name + '</span>' + sessionGuestTag(sessionUsers[i]) + '</span>'; }
+            }
+            if (sessionUsers.length > maxBubbles) { bubbles += '<span class="sessionUserBubble sessionUserBubbleMore" onclick=showSessionUsers(' + cid + ') title="' + EscapeHtml(names.slice(maxBubbles).join('\n')) + '">' + format("+{0} more", sessionUsers.length - maxBubbles) + '</span>'; }
+            var title = (names.length > 0) ? (sessionUsersSummary(sessionUsers) + '\n' + names.join('\n')) : '';
+            for (var i in statusIds) { if (Q(statusIds[i])) { Q(statusIds[i]).title = title; } }
+            if (Q(bubblesId)) { QH(bubblesId, bubbleMode ? bubbles : ''); QV(bubblesId, bubbleMode && (bubbles != '')); }
+            if (xxdialogTag == ('sessionUsers' + cid)) { showSessionUsers(cid); }
+        }
+
         function updateMetadata(conn, elementid) {
-            var str = '', viewerCount = 0;
+            var str = '', viewerCount = 0, bubbleMode = ((serverinfo != null) && (serverinfo.sessionUsersDisplay == 'bubbles'));
             if (conn && (conn.State == 3)) {
                 if (conn.metadata && conn.metadata.users) { for (var i in conn.metadata.users) { viewerCount += conn.metadata.users[i]; } }
-                if (viewerCount > 1) { str = '<span onclick=showSessionMetadata(1) style=cursor:pointer>' + format(", {0} watching", viewerCount) + '</span>'; }
+                if ((viewerCount > 1) && !bubbleMode) { str = '<span onclick=showSessionUsers(1) style=cursor:pointer>' + format(", {0} watching", viewerCount) + '</span>'; }
             }
             QH('deskmetadata', str);
+            if (conn == desktop) { showSessionUsersOnToolbar(1, getSessionUsers(1), ['deskmetadata', 'deskstatus'], 'deskSessionUsers'); }
             if ((conn == desktop) && (xxdialogTag == ('sessionMetadata1'))) { showSessionMetadata(1); }
         }
+
+        // Update the users shown on the terminal and files toolbars, called when the connection state or the device's agent sessions change
+        function updateTabSessionUsers() {
+            showSessionUsersOnToolbar(2, getSessionUsers(2), ['termstatus'], 'termSessionUsers');
+            showSessionUsersOnToolbar(3, getSessionUsers(3), ['p13Status'], 'filesSessionUsers');
+        }
+
+        // Show all users connected to a session, in the order they joined. cid: 1 = Desktop, 2 = Terminal, 3 = Files
+        function showSessionUsers(cid) {
+            if (xxdialogMode && (xxdialogTag != ('sessionUsers' + cid))) return;
+            var sessionUsers = getSessionUsers(cid), x = '';
+            if (sessionUsers.length == 0) { if (xxdialogTag == ('sessionUsers' + cid)) { setDialogMode(0); } return; }
+            if (xxdialogMode) { setDialogMode(0); }
+            if ((cid == 1) && desktop.metadata && desktop.metadata.startTime) { x += addHtmlValue4("Start Time", printDateTime(new Date(desktop.metadata.startTime))); }
+            if (cid == 2) { x += '<div style="font-size:small">' + "Users with a terminal session open on this device" + '</div>'; }
+            if (cid == 3) { x += '<div style="font-size:small">' + "Users with a files session open on this device" + '</div>'; }
+            x += '<div style="max-height:300px;overflow-y:auto;margin-top:6px">';
+            for (var i = 0; i < sessionUsers.length; i++) {
+                x += '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:3px 0"><span class="sessionUserBubble" style="cursor:default;max-width:260px" title="' + EscapeHtml(sessionUserTitle(sessionUsers[i])) + '"><span class="sessionUserName" style="max-width:220px">' + sessionUsers[i].name + '</span>' + sessionGuestTag(sessionUsers[i]) + '</span><span style="font-size:small;white-space:nowrap">' + ((sessionUsers[i].time != null) ? format("Connected since {0}", printTime(new Date(sessionUsers[i].time))) : '') + '</span></div>';
+            }
+            x += '</div>';
+            var counts = countSessionUsers(sessionUsers);
+            setDialogMode(2, (counts.guests > 0) ? format("Connected Users ({0} users, {1} guests)", counts.users, counts.guests) : format("Connected Users ({0})", counts.users), 1, null, x, 'sessionUsers' + cid);
+        }
+
+        // Tooltip text for a connected session user (plain text, not HTML)
+        function sessionUserTitle(u) {
+            var t = htmlUnescapeText(u.name);
+            if (u.guest) {
+                if (u.count > 1) { t += ' - ' + ((u.owner != null) ? format("{0} guests using a link shared by {1}", u.count, htmlUnescapeText(u.owner)) : format("{0} guests", u.count)); }
+                else { t += ' - ' + ((u.owner != null) ? format("Guest using a link shared by {0}", htmlUnescapeText(u.owner)) : "Guest"); }
+            }
+            if (u.time != null) { t += ' - ' + format("Connected since {0}", htmlUnescapeText(printTime(new Date(u.time)))); }
+            return t;
+        }
+
+        // Small tag shown inside a guest's bubble: "guest", or "3 guests" when several people use the same sharing link
+        function sessionGuestTag(u) { return u.guest ? ('<span class="sessionUserGuestTag">' + ((u.count > 1) ? format("{0} guests", u.count) : "guest") + '</span>') : ''; }
+
+        // Count the users and the guests connected to a session
+        function countSessionUsers(sessionUsers) {
+            var r = { users: 0, guests: 0 };
+            for (var i in sessionUsers) { if (sessionUsers[i].guest) { r.guests += sessionUsers[i].count; } else { r.users++; } }
+            return r;
+        }
+
+        // First line of the connected users tooltip
+        function sessionUsersSummary(sessionUsers) {
+            var counts = countSessionUsers(sessionUsers);
+            return (counts.guests > 0) ? format("Connected users: {0}, guests: {1}", counts.users, counts.guests) : format("Connected users: {0}", counts.users);
+        }
+
+        function htmlUnescapeText(x) { var t = document.createElement('textarea'); t.innerHTML = x; return t.value; }
 
         function showSessionMetadata(cid) {
             if (xxdialogMode && (xxdialogTag != ('sessionMetadata' + cid))) return;
@@ -11293,6 +11402,7 @@
                 if (xterminal.webRtcActive == true) { str += ", WebRTC"; }
             }
             QH('termstatus', str);
+            updateTabSessionUsers();
             switch (state) {
                 case 0:
                     // Disconnected, clear the terminal
@@ -11698,6 +11808,7 @@
                 if (files.webRtcActive == true) { str += ", WebRTC"; }
             }
             Q('p13Status').textContent = str;
+            updateTabSessionUsers();
             switch (state) {
                 case 0:
                     // Disconnected, clear the files

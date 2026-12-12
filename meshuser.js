@@ -661,6 +661,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
             }
             
             if (domain.maxdeviceview != null) { serverinfo.maxdeviceview = domain.maxdeviceview; } // Maximum number of devices a user can view at any given time
+            if ((typeof domain.sessionusersdisplay == 'string') && (domain.sessionusersdisplay.toLowerCase() == 'bubbles')) { serverinfo.sessionUsersDisplay = 'bubbles'; } // How users connected to a remote desktop session are shown: 'hover' (default) or 'bubbles'
 
             // Send server information
             try { ws.send(JSON.stringify({ action: 'serverinfo', serverinfo: serverinfo })); } catch (ex) { }
@@ -869,7 +870,11 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
 
                             // Add device sessions
                             const xagent = parent.wsagents[docs[i]._id];
-                            if ((xagent != null) && (xagent.sessions != null)) { docs[i].sessions = xagent.sessions; }
+                            if ((xagent != null) && (xagent.sessions != null)) {
+                                docs[i].sessions = xagent.sessions;
+                                const sessionNames = parent.meshDesktopMultiplexHandler.getSessionUserNames(domain, parent.users, xagent.sessions); // Display names of users in terminal and files sessions
+                                if (sessionNames != null) { docs[i].sessionNames = sessionNames; }
+                            }
 
                             // Add IP-KVM sessions
                             if (parent.parent.ipKvmManager != null) {
