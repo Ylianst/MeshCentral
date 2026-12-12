@@ -693,7 +693,8 @@ function CreateMeshRelayEx(parent, ws, req, domain, user, cookie) {
     ws.flushSink = function () { try { ws._socket.resume(); } catch (ex) { console.log(ex); } };
 
     // When data is received from the mesh relay web socket
-    ws.on('message', function (data) {
+    ws.on('message', function (data, isBinary) {
+        if (isBinary === false) { data = data.toString(); } // ws 8 delivers text frames as buffers.
         // Perform traffic accounting
         parent.trafficStats.relayIn[this._socket.p] += (this._socket.bytesRead - this._socket.bytesReadEx);
         parent.trafficStats.relayOut[this._socket.p] += (this._socket.bytesWritten - this._socket.bytesWrittenEx);
