@@ -2589,6 +2589,9 @@ function CreateMeshCentralServer(config, args) {
             }
         }
     };
+    // Pending device tasks: actions queued for a device while it is offline, delivered when its agent next connects (issue #8102)
+    obj.pendingDeviceTasks = require("./pendingdevicetasks.js").CreatePendingDeviceTasks(obj);
+
     obj.DispatchEvent = function (ids, source, event, fromPeerServer) {
         // If the database is not setup, exit now.
         if (!obj.db) return;
