@@ -3446,6 +3446,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                     if (domain.myserver.trace !== true) { serverFeatures -= 32; } // Disallow server tracing
                     if (domain.myserver.config !== true) { serverFeatures -= 128; } // Disallow server configuration
                 }
+                if ((domain.id === '') && (domain.myserver !== false) && require('./configeditor.js').isEnabled(obj.parent)) { serverFeatures += 256; } // 256 = Web configuration editor, full administrators only
                 if (obj.db.databaseType != 1) { // If not using NeDB, we can't backup using the simple system.
                     // backup function changed to support all types, only NeDB can be restored through the webinterface
                     // if ((serverFeatures & 1) != 0) { serverFeatures -= 1; } // Disallow server backups

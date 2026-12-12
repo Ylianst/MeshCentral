@@ -707,6 +707,11 @@
           "default": true,
           "description": "When false, the built-in supervisor exits after an unexpected child server error instead of restarting the child. Expected restarts for configuration changes, certificate updates, server updates and administrator requests are not affected. External service managers may start MeshCentral again according to their own restart policy."
         },
+        "webConfigEditor": {
+          "type": "boolean",
+          "default": false,
+          "description": "When true, full administrators of the default domain can edit this config.json from the web site (My Server tab, Edit server configuration) with checkboxes, drop down lists and text boxes built from this schema, then restart the server. Only works when config.json is read from the data folder, not from the database or Vault. A backup of the previous file is kept in meshcentral-data/config-backups. Set this in config.json by hand along with the settings needed to reach the server (for example cert, port and redirPort)."
+        },
         "publicPushNotifications": {
           "type": "boolean",
           "default": false,
@@ -1494,6 +1499,40 @@
             "type": "integer",
             "description": "This is the maximum amount of data in kilobytes that can be placed in the “My Files” tab for a given mesh"
           },
+          "userGroupFiles": {
+            "type": "boolean",
+            "default": true,
+            "description": "Gives each user group a folder of files on the server, shown in the “My Files” tab. Members of the user group can view and download the files, users who can manage user groups can also add, change and remove them. Users need server file access for either. Set to false to turn user group files off."
+          },
+          "userGroupQuota": {
+            "type": "integer",
+            "description": "This is the maximum amount of data, in bytes, that can be placed in the “My Files” tab for a given user group. Default: no limit."
+          },
+          "sharedFiles": {
+            "type": "boolean",
+            "default": true,
+            "description": "Gives the domain a folder of shared files on the server, shown at the top of the “My Files” tab for all users who have server file access. Set to false to turn shared files off."
+          },
+          "sharedFilesWrite": {
+            "type": "string",
+            "enum": [ "managers", "admins", "all" ],
+            "default": "managers",
+            "description": "Who can add, change and remove shared files; everyone else can only view and download them. managers: full administrators and users who can manage users or user groups. admins: full administrators only. all: every user who can see the shared files."
+          },
+          "sharedFilesUserGroups": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "Limits the shared files to the members of these user groups, given by name or id. Full administrators always see them. Default: all users."
+          },
+          "sharedFilesName": {
+            "type": "string",
+            "default": "Shared Files",
+            "description": "The name of the shared files folder in the “My Files” tab."
+          },
+          "sharedFilesQuota": {
+            "type": "integer",
+            "description": "This is the maximum amount of data, in bytes, that can be placed in the shared files. Default: no limit."
+          },
           "loginKey": {
             "type": [
               "string",
@@ -2144,6 +2183,69 @@
             "default": false,
             "description": "When enabled, device groups will be collapsed by default in the devices tab."
           },
+          "fileCommander": {
+            "type": "object",
+            "description": "Locations offered in the device pane of the File Commander (Files tab, Commander button). Paths can use these variables, worked out from the device's operating system and logged in user (they are not read from the device): on Windows %SystemDrive%, %SystemRoot%, %WINDIR%, %ProgramData%, %ProgramFiles%, %ProgramFiles(x86)%, %PUBLIC% and %TEMP%, and for the logged in user %USERPROFILE%, %USERNAME%, %APPDATA%, %LOCALAPPDATA%, %ONEDRIVE%, %DESKTOP%, %DOCUMENTS%, %DOWNLOADS%, %PICTURES%, %MUSIC% and %VIDEOS% (Desktop, Documents and Pictures follow OneDrive when it moved them); elsewhere $HOME or ~ and $DESKTOP, $DOCUMENTS, $DOWNLOADS, $PICTURES, $MUSIC and $VIDEOS. Locations using a variable that is not known for the device, for example a user folder when nobody is logged in, are not shown.",
+            "additionalProperties": false,
+            "properties": {
+              "drives": {
+                "type": "boolean",
+                "default": true,
+                "description": "Show Computer and the drive letters of Windows devices in the location list."
+              },
+              "commonLocations": {
+                "type": "boolean",
+                "default": true,
+                "description": "Show the built-in locations, such as Desktop, Downloads, AppData and ProgramData on Windows or Home, /tmp and /var/log elsewhere."
+              },
+              "startPath": {
+                "type": "string",
+                "description": "Folder the device pane opens on the first time a device is opened, for example %USERPROFILE% or $HOME. Later visits reopen the last folder. Default: the list of drives on Windows, / elsewhere."
+              },
+              "locations": {
+                "type": "array",
+                "description": "Extra locations, shown above the built-in ones. Each is a path or { name, path, os }.",
+                "items": {
+                  "anyOf": [
+                    { "type": "string" },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "name": { "type": "string", "description": "Name shown in the list. Default: the path." },
+                        "path": { "type": "string", "description": "Folder, for example %DESKTOP%, D:\\Shares or /srv/data." },
+                        "os": { "type": "string", "enum": [ "windows", "linux", "mac", "unix" ], "description": "Devices the location is shown for. unix is Linux, macOS and other non-Windows devices. Default: guessed from the path." }
+                      },
+                      "required": [ "path" ]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "activeSessionsPanel": {
+            "type": [ "boolean", "object" ],
+            "default": false,
+            "description": "When enabled, shows an \"Active Sessions\" section above all device groups in the devices tab listing every device with open remote sessions (desktop, terminal, files...), even across device groups. Each user can collapse it and pick between their own sessions and, if allowed, all users' sessions.",
+            "additionalProperties": false,
+            "properties": {
+              "enabled": { "type": "boolean", "default": true, "description": "Set to false to disable the panel." },
+              "defaultScope": { "type": "string", "enum": [ "own", "all" ], "default": "own", "description": "Scope used until the user picks one. \"all\" only applies to users allowed by allowAllScope." },
+              "allowAllScope": { "type": [ "string", "array" ], "items": { "type": "string" }, "default": "fulladmin", "description": "Who may switch the panel to show all users' sessions: \"fulladmin\", \"manageusers\" (users with the manage users right), \"everyone\", \"none\", or an array of user ids (user//name) and user group ids (ugrp//xxx). Users only ever see sessions on devices they already have access to." }
+            }
+          },
+          "keepRemoteSessions": {
+            "type": [ "boolean", "object" ],
+            "default": false,
+            "description": "When enabled for a user, moving to another device no longer disconnects the remote desktop, terminal or files session of the previous device. The session stays connected in the background and is picked up again when the user returns to that device. Desktops are paused while in the background. true is the same as { \"allow\": \"fulladmin\", \"max\": 4 } with all session types. Applies to agent sessions, not Intel AMT, RDP, SSH or SFTP.",
+            "additionalProperties": false,
+            "properties": {
+              "enabled": { "type": "boolean", "default": true, "description": "Set to false to disable." },
+              "allow": { "type": [ "string", "array" ], "items": { "type": "string" }, "default": "fulladmin", "description": "Who may keep sessions in the background: \"fulladmin\", \"manageusers\", \"everyone\", \"none\", or an array of user ids (user//name) and user group ids (ugrp//xxx)." },
+              "sessions": { "type": "array", "items": { "type": "string", "enum": [ "desktop", "terminal", "files" ] }, "default": [ "desktop", "terminal", "files" ], "description": "Which session types are kept in the background." },
+              "max": { "type": "integer", "minimum": 0, "maximum": 20, "default": 4, "description": "Maximum number of background sessions of each type per browser tab. When exceeded, the one in the background longest is disconnected." }
+            }
+          },
           "terminalUserVariable": {
             "type": "string",
             "enum": [
@@ -2189,6 +2291,163 @@
               }
             }
           },
+          "autoTags": {
+            "type": [
+              "object",
+              "array"
+            ],
+            "description": "Generates device tags automatically from rules. Rules read device fields (name, host, ip, defaultRouteIp, osdesc, winact, av, wsc, users, agent.*, mesh.name, platform, ...), system information (hardware.*), and values from collectors the agent runs (collected.<name>). Tags added this way are removed again when they stop applying; tags set by hand are kept. Use the 'autotags <nodeid>' server console command to test rules on a device. Can also be just the array of rules. Device groups and devices can add their own rules, collectors and colors in the web UI (Auto Tags on the group and device pages), and a tag typed with {placeholders} in a device's tag editor works as a template.",
+            "properties": {
+              "enabled": {
+                "type": "boolean",
+                "default": true,
+                "description": "Set to false to turn auto tags off without removing the config."
+              },
+              "rules": {
+                "type": "array",
+                "description": "Tag rules, applied in order.",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "tag": {
+                      "type": "string",
+                      "description": "Tag template, for example \"SN:{hardware.identifiers.bios_serial|upper}\". Placeholders are {path|filter|filter:arg}; filters are upper, lower, trim, default:X, truncate:N, replace:find:with, split:sep:index, regex:pattern, first, last, count, join:sep, date (or date:format with YYYY, YY, MMM, MM, M, DD, D, ddd; reads YYYYMMDD, YYYY-MM-DD and month-day-year like 11 12 2026), days. A placeholder with no value skips the tag. Use {{ and }} for literal braces."
+                    },
+                    "tags": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Several tag templates for one rule."
+                    },
+                    "if": {
+                      "type": [
+                        "object",
+                        "array"
+                      ],
+                      "description": "Condition: { \"field\": path, test: value } with tests equals, notEquals, in, notIn, contains, matches (regex), exists, gt, gte, lt, lte, olderThanDays, newerThanDays; combine with { \"all\": [...] }, { \"any\": [...] }, { \"not\": {...} }. An array means all."
+                    },
+                    "forEach": {
+                      "type": "string",
+                      "description": "Path to an array; the rule runs once per element, which templates and conditions read as item (and its position as index)."
+                    },
+                    "color": {
+                      "type": "string",
+                      "description": "Tag color: #rgb, #rrggbb, or red, orange, yellow, green, teal, blue, purple, pink, gray, black, white."
+                    },
+                    "desktop": {
+                      "type": "boolean",
+                      "default": false,
+                      "description": "Show this rule's tags in the remote desktop toolbar."
+                    },
+                    "enabled": {
+                      "type": "boolean",
+                      "default": true
+                    }
+                  }
+                }
+              },
+              "colors": {
+                "type": "array",
+                "description": "Colors for any tag on a device, including tags set by hand: { \"tag\": name, \"color\": c } or { \"match\": regex, \"color\": c }.",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "tag": {
+                      "type": "string"
+                    },
+                    "match": {
+                      "type": "string"
+                    },
+                    "color": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "uiCollectors": {
+                "type": "boolean",
+                "default": true,
+                "description": "Set to false so collectors can only be set in config.json. Rules, colors and tag templates can still be set on device groups and devices in the web UI. When true, collectors set in the web UI need file access rights (and registry access rights for registry collectors) on the device or group."
+              },
+              "desktopTags": {
+                "type": [
+                  "boolean",
+                  "array"
+                ],
+                "description": "Tags shown in the remote desktop toolbar: true for all, or a list of tag names and \"/regex/\" patterns."
+              },
+              "collect": {
+                "type": "object",
+                "description": "Values the agent collects for rules to read as collected.<name>. Names are 1 to 32 letters, digits, _ or -. Up to 32 collectors. The agent runs these as SYSTEM/root and anyone who can see a device can see the tags made from them.",
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "ini",
+                        "regex",
+                        "dir",
+                        "fileinfo",
+                        "registry",
+                        "env"
+                      ],
+                      "description": "ini: value of key in path (optionally in [section]). regex: first capture group of pattern in the file at path. dir: entry of folder path whose name matches match, picked by pick. fileinfo: property (exists, size, mtime) of path. registry: Windows registry value key under path (HKLM\\\\... or HKU\\\\...). env: environment variable name."
+                    },
+                    "path": {
+                      "type": [
+                        "string",
+                        "array"
+                      ],
+                      "description": "File or folder, or a list of them tried in order until one gives a value."
+                    },
+                    "section": {
+                      "type": "string"
+                    },
+                    "key": {
+                      "type": "string"
+                    },
+                    "pattern": {
+                      "type": "string"
+                    },
+                    "match": {
+                      "type": "string"
+                    },
+                    "pick": {
+                      "type": "string",
+                      "enum": [
+                        "first",
+                        "last",
+                        "newest",
+                        "oldest",
+                        "count"
+                      ],
+                      "default": "last"
+                    },
+                    "property": {
+                      "type": "string",
+                      "enum": [
+                        "exists",
+                        "size",
+                        "mtime"
+                      ],
+                      "default": "exists"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "interval": {
+                      "type": "integer",
+                      "default": 60,
+                      "minimum": 1,
+                      "description": "Minutes between runs."
+                    }
+                  }
+                }
+              }
+            }
+          },
           "lockAgentDownload": {
             "type": "boolean",
             "default": false,
@@ -2203,6 +2462,11 @@
             "type": "boolean",
             "default": false,
             "description": "When enabled, the remote agents will submit there approximate location to MeshCentral, Use in combination with \"geoLocation\"."
+          },
+          "softwareManagement": {
+            "type": "boolean",
+            "default": true,
+            "description": "When set to false, disables installing Windows updates, installing packages (MSI on Windows; deb, rpm, Flatpak and AppImage on Linux) and uninstalling software from the Software tab for all users in this domain. Users also need the \"Manage Software\" device right, and \"Remote Commands\" to install packages."
           },
           "novnc": {
             "type": "boolean",
@@ -3218,6 +3482,34 @@
             "type": "boolean",
             "default": true,
             "description": "When false, users can't get the clipboard of a remove device."
+          },
+          "remotePrinting": {
+            "type": [
+              "boolean",
+              "object"
+            ],
+            "default": true,
+            "description": "Remote printing. When enabled by a user in the remote desktop settings, a virtual printer is installed on the remote device and documents printed to it are downloaded by the user's browser. Set to false to disable.",
+            "properties": {
+              "enabled": {
+                "type": "boolean",
+                "default": true,
+                "description": "When false, remote printing is disabled."
+              },
+              "printerName": {
+                "type": "string",
+                "default": "MeshCentral Printer",
+                "description": "Name of the printer installed on the remote device."
+              },
+              "port": {
+                "type": "integer",
+                "minimum": 1024,
+                "maximum": 65535,
+                "default": 35500,
+                "description": "Local TCP port on 127.0.0.1 the agent listens on to receive print jobs from the printer."
+              }
+            },
+            "additionalProperties": false
           },
           "localSessionRecording": {
             "type": "boolean",
