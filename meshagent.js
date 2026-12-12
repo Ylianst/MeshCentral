@@ -1310,6 +1310,8 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                 case 'software':
                     {
                         // Todo - save software into database for offline access but send to web clients for now
+                        // This is a reply to a request from a user session, send it only to that session.
+                        if (typeof command.sessionid != 'string') break;
                         parent.routeAgentCommand(command, obj.domain.id, obj.dbNodeKey, obj.dbMeshKey);
                         break;
                     }
