@@ -6426,7 +6426,8 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 if (argentInfo.mtime != null) { res.setHeader('Last-Modified', argentInfo.mtime.toUTCString()); }
                 if (req.query.zip == 1) { if (argentInfo.zdata != null) { setContentDispositionHeader(res, 'application/octet-stream', meshagentFilename + '.zip', null, 'meshagent.zip'); res.send(argentInfo.zdata); } else { try { res.sendStatus(404); } catch (ex) { } } return; } // Send compressed agent
                 setContentDispositionHeader(res, 'application/octet-stream', meshagentFilename, null, 'meshagent');
-                if (argentInfo.data == null) { res.sendFile(argentInfo.path); } else { res.send(argentInfo.data); }
+                // The copy in memory can carry a random msh in its certificate table, raw=1 asks for the file as signed
+                if ((argentInfo.data == null) || (req.query.raw == 1)) { res.sendFile(argentInfo.path); } else { res.send(argentInfo.data); }
                 return;
             } else {
                 // Check if the meshid is a time limited, encrypted cookie
@@ -7088,6 +7089,55 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         res.send(meshsettings);
     };
 
+    // SHA-384 of an agent file as raw=1 serves it, computed again when the file changes
+    function getAgentFileHash(agentInfo) {
+        if ((agentInfo == null) || (agentInfo.path == null)) return '';
+        try {
+            const stats = obj.fs.statSync(agentInfo.path), tag = agentInfo.path + '/' + stats.size + '/' + stats.mtimeMs;
+            if (agentInfo.rawHashTag != tag) { agentInfo.rawHash = obj.crypto.createHash('sha384').update(obj.fs.readFileSync(agentInfo.path)).digest('hex'); agentInfo.rawHashTag = tag; }
+            return agentInfo.rawHash;
+        } catch (ex) { return ''; }
+    }
+
+    // Handle a request for the Windows install script of a device group, made to be run with "irm <url> | iex"
+    obj.handleMeshInstallScriptRequest = function (req, res) {
+        const domain = getDomain(req);
+        if (domain == null) { return; }
+        if ((domain.loginkey != null) && (domain.loginkey.indexOf(req.query.key) == -1)) { res.sendStatus(404); return; } // Check 3FA URL key
+
+        // getMshFromRequest() replaces an invitation cookie in req.query.id with the group id, the script needs the value as given
+        const meshId = req.query.id;
+        if ((typeof meshId != 'string') || (getMshFromRequest(req, res, domain) == null)) { res.sendStatus(401); return; }
+
+        // Every value goes into a single-quoted PowerShell string, so none of them may hold a quote
+        const urlValue = function (v) { return encodeURIComponent(v).split('\'').join('%27'); };
+        var xdomain = (domain.dns == null) ? domain.id : '';
+        if (xdomain != '') xdomain += '/';
+        const httpsPort = ((obj.args.aliasport == null) ? obj.args.port : obj.args.aliasport); // Use HTTPS alias port is specified
+        const server = 'https://' + obj.getWebServerName(domain, req) + ((httpsPort != 443) ? (':' + httpsPort) : '') + '/' + xdomain;
+        if (/^[A-Za-z0-9.:\/\[\]_-]+$/.test(server) == false) { res.sendStatus(500); return; }
+
+        var settingsQuery = 'id=' + urlValue(meshId);
+        if ((typeof req.query.tag == 'string') && (obj.common.isAlphaNumeric(req.query.tag) == true)) { settingsQuery += '&tag=' + req.query.tag; }
+        if ((req.query.installflags != null) && (req.query.installflags != 0) && (parseInt(req.query.installflags) == req.query.installflags)) { settingsQuery += '&installflags=' + parseInt(req.query.installflags); }
+        const keyQuery = (typeof req.query.key == 'string') ? ('&key=' + urlValue(req.query.key)) : '';
+        const action = (['install', 'connect', 'uninstall'].indexOf(req.query.action) >= 0) ? req.query.action : '';
+        const prompt = (req.query.prompt == 1) ? '1' : '';
+
+        var script = null;
+        try { script = obj.fs.readFileSync(obj.path.join(__dirname, 'agents', 'meshinstall-windows.ps1'), 'utf8'); } catch (ex) { }
+        if (script == null) { res.sendStatus(404); return; }
+        script = script.split('{{SERVER}}').join(server).split('{{SETTINGSQUERY}}').join(settingsQuery).split('{{KEYQUERY}}').join(keyQuery).split('{{ACTION}}').join(action).split('{{PROMPT}}').join(prompt);
+        const archs = [3, 4, 43];
+        for (var i in archs) {
+            const agentInfo = (domain.meshAgentBinaries && domain.meshAgentBinaries[archs[i]]) ? domain.meshAgentBinaries[archs[i]] : obj.parent.meshAgentBinaries[archs[i]];
+            script = script.split('{{HASH' + archs[i] + '}}').join(getAgentFileHash(agentInfo));
+        }
+
+        res.set({ 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.send(script);
+    };
+
     // Handle a request for power events
     obj.handleDevicePowerEvents = function (req, res) {
         const domain = checkUserIpAddress(req, res);
@@ -7641,6 +7691,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 obj.app.get(url + 'messenger.png', handleMessengerImageRequest);
                 obj.app.get(url + 'meshosxagent', obj.handleMeshOsxAgentRequest);
                 obj.app.get(url + 'meshsettings', obj.handleMeshSettingsRequest);
+                obj.app.get(url + 'meshinstall.ps1', obj.handleMeshInstallScriptRequest);
                 obj.app.get(url + 'devicepowerevents.ashx', obj.handleDevicePowerEvents);
                 obj.app.get(url + 'downloadfile.ashx', handleDownloadFile);
                 obj.app.get(url + 'commander.ashx', handleMeshCommander);

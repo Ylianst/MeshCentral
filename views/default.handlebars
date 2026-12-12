@@ -5929,6 +5929,7 @@
             x += addHtmlValue("Mesh Agent", '<a id=aginsw32lnk name="meshagents?id=3&meshid=' + meshid.split('/')[2] + '&installflags=0' + (urlargs.key?('&key=' + urlargs.key):'') + '" title="' + "x86 32bit version of the MeshAgent" + '">' + "Windows x86-32 (.exe)" + '</a> <img src=images/link4.png height=10 width=10 title="' + "Copy Windows x86 32bit agent URL to clipboard" + '" style=cursor:pointer onclick=copyAgentUrl("meshagents?id=3&meshid=' + meshid.split('/')[2] + '&installflags=",1)>');
             x += addHtmlValue("Mesh Agent", '<a id=aginsw64lnk name="meshagents?id=4&meshid=' + meshid.split('/')[2] + '&installflags=0' + (urlargs.key?('&key=' + urlargs.key):'') + '" title="' + "x86 64bit version of the MeshAgent" + '">' + "Windows x86-64 (.exe)" + '</a> <img src=images/link4.png height=10 width=10 title="' + "Copy Windows x86 64bit agent URL to clipboard" + '" style=cursor:pointer onclick=copyAgentUrl("meshagents?id=4&meshid=' + meshid.split('/')[2] + '&installflags=",1)>');
             x += addHtmlValue("Mesh Agent", '<a id=aginswa64lnk name="meshagents?id=43&meshid=' + meshid.split('/')[2] + '&installflags=0' + (urlargs.key?('&key=' + urlargs.key):'') + '" title="' + "ARM 64bit version of the MeshAgent" + '">' + "Windows ARM-64 (.exe)" + '</a> <img src=images/link4.png height=10 width=10 title="' + "Copy Windows ARM 64bit agent URL to clipboard" + '" style=cursor:pointer onclick=copyAgentUrl("meshagents?id=43&meshid=' + meshid.split('/')[2] + '&installflags=",1)>');
+            x += addHtmlValue("PowerShell", '<input id=aginswpscmd type=text style="width:216px" readonly /> <img src=images/link4.png height=10 width=10 title="' + "Copy PowerShell install command to clipboard" + '" style=cursor:pointer onclick=copyAgentIdValue("aginswpscmd")><br /><label><input id=aginswpsprompt type=checkbox onchange=addAgentToMeshClick()>' + "Ask to install or connect" + '</label><br /><label><input id=aginswpsskipcert type=checkbox onchange=addAgentToMeshClick()>' + "Skip certificate check (insecure)" + '</label>');
             if (debugmode > 0) { x += addHtmlValue("Settings File", '<a id=aginswmshlnk name="meshsettings?id=' + meshid.split('/')[2] + '&installflags=0' + (urlargs.key?('&key=' + urlargs.key):'') + '">' + format("{0} settings (.msh)", EscapeHtml(mesh.name)) + '</a>'); }
             x += '</div>';
 
@@ -6005,6 +6006,7 @@
                 Q('agins_linux_area_un').value = 'wget "https://' + servername + portStr + domainUrl + 'meshagents?script=1' + (urlargs.key?('&key=' + urlargs.key):'') + '" --no-proxy' + (((features & 0x80000000) != 0)?' --no-check-certificate':'') + ' -O ./meshinstall.sh && chmod 755 ./meshinstall.sh && sudo -E ./meshinstall.sh uninstall https://' + servername + portStr + domainUrlNoSlash + ' \'' + meshid.split('/')[2] + '\' || ./meshinstall.sh uninstall https://' + servername + portStr + domainUrlNoSlash + ' \'' + meshid.split('/')[2] + '\'\r\n';
                 //Q('agins_linux_area_un').value = 'wget "https://' + servername + portStr + domainUrl + 'meshagents?script=1' + (urlargs.key?('&key=' + urlargs.key):'') + '" --no-proxy' + (((features & 0x80000000) != 0)?' --no-check-certificate':'') + ' -O ./meshinstall.sh && chmod 755 ./meshinstall.sh && sudo ./meshinstall.sh uninstall\r\n';
             }
+            Q('aginswpscmd').name = 'https://' + servername + portStr + domainUrl + 'meshinstall.ps1?id=' + meshid.split('/')[2].split('$').join('%24').split('@').join('%40');
             Q('aginsSelect').focus();
             addAgentToMeshClick();
             return false;
@@ -6044,6 +6046,10 @@
             QV('asinsTypeDiv', (v == 7));
 
             // Fix the links if needed
+            var pscmd = 'irm \'' + Q('aginswpscmd').name + ((Q('aginsType').value != 0) ? ('&installflags=' + Q('aginsType').value) : '') + (urlargs.key ? ('&key=' + urlargs.key) : '') + (Q('aginswpsprompt').checked ? '&prompt=1' : '') + '\' | iex';
+            // Windows PowerShell skips the check only through ServicePointManager, PowerShell 7 only through -SkipCertificateCheck, which the script's own downloads also get
+            if (Q('aginswpsskipcert').checked) { pscmd = '& { $PSDefaultParameterValues = @{ \'Invoke-*:SkipCertificateCheck\' = $true }; [Net.ServicePointManager]::ServerCertificateValidationCallback = { $true }; try { ' + pscmd + ' } finally { [Net.ServicePointManager]::ServerCertificateValidationCallback = $null } }'; }
+            Q('aginswpscmd').value = pscmd;
             Q('aginsw32lnk').onclick = function() { downloadFile((Q('aginsw32lnk').name.split('installflags=')[0]) + 'installflags=' + Q('aginsType').value + (urlargs.key?('&key=' + urlargs.key):''), null, true); }
             Q('aginsw64lnk').onclick = function() { downloadFile((Q('aginsw64lnk').name.split('installflags=')[0]) + 'installflags=' + Q('aginsType').value + (urlargs.key?('&key=' + urlargs.key):''), null, true); }
             Q('aginswa64lnk').onclick = function() { downloadFile((Q('aginswa64lnk').name.split('installflags=')[0]) + 'installflags=' + Q('aginsType').value + (urlargs.key?('&key=' + urlargs.key):''), null, true); }
