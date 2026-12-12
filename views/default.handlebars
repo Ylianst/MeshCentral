@@ -851,6 +851,11 @@
                             <input id="DeskClip" type="button" value="Clipboard" onkeypress="return false" onkeydown="return false" onclick="showDeskClip()" />
                             <input id="DeskType" cmenu="deskPreConfigShortcutContextMenu" type="button" value="Type" onkeypress="return false" onkeydown="return false" onclick="showDeskType()" />
                             <label><span id="DeskControlSpan" title="Toggle mouse and keyboard input"><input id="DeskControl" type="checkbox" onkeypress="return false" onkeydown="return false" onclick="toggleKvmControl()" />Input</span></label>&nbsp;
+                            <span id="DeskAndroidNavigation" style="display:none">
+                                <input type="button" value="Back" onclick="sendAndroidNavigationKey(27)" />
+                                <input type="button" value="Home" onclick="sendAndroidNavigationKey(36)" />
+                                <input type="button" value="Recents" onclick="sendAndroidNavigationKey(93)" />
+                            </span>
                         </div>
                     </div>
                 </div>
@@ -9693,15 +9698,23 @@
             QE('DeskToolsButton', inputAllowed);
             QV('DeskOpenWebButton', (browserfullscreen == false) && (inputAllowed) && (currentNode.agent) && online);
             QV('DeskBackgroundButton', inputAllowed && (deskState == 3) && (desktop.contype == 1) && (currentNode.agent) && (currentNode.agent.id != 11) && (currentNode.agent.id != 16) && online);
-            QV('DeskControlSpan', inputAllowed)
+            var androidTouchAllowed = currentNode.agent && currentNode.agent.id == 14 &&
+                ((features2 & 0x2000) == 0) && ((rights == 0xFFFFFFFF) || ((rights & 8) != 0 && (rights & 0x11100) == 0));
+            QV('DeskControlSpan', inputAllowed || androidTouchAllowed);
+            QV('DeskAndroidNavigation', androidTouchAllowed && deskState == 3 && desktop.contype == 1);
+            if (androidTouchAllowed && deskState == 3 && desktop.contype == 1) QV('DeskType', true);
             QV('DeskRefreshButton', (deskState == 3) && (desktop.contype == 1))
-            // GetNodeRights() returns 0 when currentNode is null or its device group is not (yet) in the
-            // local "meshes" cache, which is indistinguishable from "no remote control right". Remote input
-            // is enforced server-side by the agent and the desktop multiplexor, so only clear the toggle when
-            // we could actually evaluate the rights, instead of silently unchecking it on a transient state.
-            var deskRightsKnown = (currentNode != null) && (meshes[currentNode.meshid] != null);
-            if (rights & 8) { Q('DeskControl').checked = (getstore('DeskControl', 1) == 1); }
-            else if (deskRightsKnown) { Q('DeskControl').checked = false; }
+            if (currentNode.agent && currentNode.agent.id == 14) {
+                Q('DeskControl').checked = androidTouchAllowed && (getstore('DeskControl', 1) == 1);
+            } else {
+                // GetNodeRights() returns 0 when currentNode is null or its device group is not (yet) in the
+                // local "meshes" cache, which is indistinguishable from "no remote control right". Remote input
+                // is enforced server-side by the agent and the desktop multiplexor, so only clear the toggle when
+                // we could actually evaluate the rights, instead of silently unchecking it on a transient state.
+                var deskRightsKnown = (currentNode != null) && (meshes[currentNode.meshid] != null);
+                if (rights & 8) { Q('DeskControl').checked = (getstore('DeskControl', 1) == 1); }
+                else if (deskRightsKnown) { Q('DeskControl').checked = false; }
+            }
             QS('DeskControlSpan').color = Q('DeskControl').checked?null:'red';
 
             if (online == false) QV('DeskTools', false);
@@ -9823,6 +9836,7 @@
                 } else if ((contype == null) || (contype == 1) || ((contype == 3) && ((currentNode.agent.id > 4) && ((debugmode == null))))) {
                     // Setup the Mesh Agent remote desktop
                     desktop = CreateAgentRedirect(meshserver, CreateAgentRemoteDesktop('Desk'), serverPublicNamePort, authCookie, authRelayCookie, domainUrl);
+                    desktop.m.androidDevice = !!desktopNode.agent && desktopNode.agent.id == 14;
                     desktop.m.UseExtendedKeyFlag = isWindowsNode(desktopNode);
                     desktop.m.mouseCursorActive(xxcurrentView == 11);
                     desktop.debugmode = debugmode;
@@ -10729,6 +10743,10 @@
         function showDeskTypeEx(text) {
             var txt, ltxt, x = [], shift = false;
             if (typeof text == 'string') { txt = text, ltxt = text.toUpperCase() } else { txt = Q('d2typeText').value, ltxt = Q('d2typeText').value.toUpperCase(); }
+            if (desktop.m.androidDevice) {
+                sendAndroidText(txt);
+                return;
+            }
             if (desktop.contype == 2) {
                 // Intel AMT
                 for (var i in txt) { var a = txt.charCodeAt(i); x.push([a, 1], [a, 0]); }
@@ -11020,6 +11038,27 @@
         }
 
         // Toggle mouse and keyboard input
+        function canSendAndroidInput() {
+            if (!desktop || desktop.State != 3 || desktop.contype != 1 || !desktop.m.androidDevice ||
+                !desktopNode || !currentNode || desktopNode._id != currentNode._id || !Q('DeskControl').checked ||
+                desktop.m.stopInput) return false;
+            var rights = GetNodeRights(currentNode);
+            return ((features2 & 0x2000) == 0) &&
+                (rights == 0xFFFFFFFF || ((rights & 8) != 0 && (rights & 0x11100) == 0));
+        }
+
+        function sendAndroidNavigationKey(key) {
+            if (!canSendAndroidInput()) return;
+            desktop.m.SendKeyMsgKC(1, key);
+            desktop.m.SendKeyMsgKC(2, key);
+        }
+
+        function sendAndroidText(text) {
+            if (canSendAndroidInput() && text.length > 0) {
+                desktop.m.SendMessage('android-text:' + encodeURIComponent(text.slice(0, 4096).replace(/[\uD800-\uDBFF]$/, '')));
+            }
+        }
+
         function toggleKvmControl() { Q('DeskControl').blur(); putstore('DeskControl', (Q('DeskControl').checked?1:0)); QS('DeskControlSpan').color = Q('DeskControl').checked?null:'red'; }
 
         // Toggle desktop session recording
