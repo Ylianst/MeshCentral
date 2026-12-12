@@ -6349,6 +6349,18 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         });
     }
 
+    // Agent binaries come from GitHub releases, so a known agent can be missing while they download or after the download failed.
+    function sendMissingAgent(res, id) {
+        const type = obj.parent.meshAgentsArchitectureNumbers[id], status = ((type != null) && (obj.parent.agentDefaults != null)) ? obj.parent.agentDefaults.status() : null;
+        const file = (status != null) ? status.files.find(function (f) { return f.filename == (type.base || type.localname); }) : null;
+        if (file == null) { try { res.sendStatus(404); } catch (ex) { } return; }
+        var msg;
+        if (status.busy || status.activating) { msg = "This agent is not available yet, the server is still downloading the agent files from GitHub. Try again in a few minutes."; }
+        else if (file.status == 'Ready') { msg = "This agent is not available, the server could not load the agent files. An administrator can find the details in the server warnings."; }
+        else { msg = "This agent is not available, the server could not get the agent files from GitHub. An administrator can find the details in the server warnings."; }
+        try { res.status(404).type('text/plain').send(msg); } catch (ex) { }
+    }
+
     // Handle a request to download a mesh agent
     obj.handleMeshAgentRequest = function (req, res) {
         var domain = getDomain(req, res);
@@ -6374,7 +6386,8 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             var argentInfo = obj.parent.meshAgentBinaries[agentid];
             if (domain.meshAgentBinaries && domain.meshAgentBinaries[agentid]) { argentInfo = domain.meshAgentBinaries[agentid]; }
             var scriptInfo = obj.parent.meshAgentInstallScripts[6];
-            if ((argentInfo == null) || (scriptInfo == null) || (argentInfo.platform == 'win32')) { try { res.sendStatus(404); } catch (ex) { } return; }
+            if (argentInfo == null) { sendMissingAgent(res, agentid); return; }
+            if ((scriptInfo == null) || (argentInfo.platform == 'win32')) { try { res.sendStatus(404); } catch (ex) { } return; }
 
             // Change the .msh file into JSON format and merge it into the install script
             var tokens, msh = {}, meshsettingslines = meshsettings.split('\r').join('').split('\n');
@@ -6393,7 +6406,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             // Send a specific mesh agent back
             var argentInfo = obj.parent.meshAgentBinaries[req.query.id];
             if (domain.meshAgentBinaries && domain.meshAgentBinaries[req.query.id]) { argentInfo = domain.meshAgentBinaries[req.query.id]; }
-            if (argentInfo == null) { try { res.sendStatus(404); } catch (ex) { } return; }
+            if (argentInfo == null) { sendMissingAgent(res, req.query.id); return; }
 
             // Download PDB debug files, only allowed for administrator or accounts with agent dump access
             if (req.query.pdb == 1) {
@@ -6576,7 +6589,8 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             if (((agentid == 3) || (agentid == 4) || (agentid == 43)) && (obj.parent.meshAgentBinaries[agentid + 10000] != null)) { agentid += 10000; } // Avoid merging javascript to a signed mesh agent.
             var argentInfo = obj.parent.meshAgentBinaries[agentid];
             if (domain.meshAgentBinaries && domain.meshAgentBinaries[agentid]) { argentInfo = domain.meshAgentBinaries[agentid]; }
-            if ((argentInfo == null) || (obj.parent.defaultMeshCmd == null)) { try { res.sendStatus(404); } catch (ex) { } return; }
+            if (argentInfo == null) { sendMissingAgent(res, agentid); return; }
+            if (obj.parent.defaultMeshCmd == null) { try { res.sendStatus(404); } catch (ex) { } return; }
             setContentDispositionHeader(res, 'application/octet-stream', (req.query.meshcmd == 43) ? 'meshcmd-arm64.exe' : 'meshcmd' + ((req.query.meshcmd <= 4) ? '.exe' : ''), null, 'meshcmd');
             res.statusCode = 200;
 
@@ -6883,7 +6897,8 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         // Send a specific mesh agent back
         var argentInfo = obj.parent.meshAgentBinaries[req.query.id];
         if (domain.meshAgentBinaries && domain.meshAgentBinaries[req.query.id]) { argentInfo = domain.meshAgentBinaries[req.query.id]; }
-        if ((argentInfo == null) || (req.query.meshid == null)) { res.sendStatus(404); return; }
+        if (argentInfo == null) { sendMissingAgent(res, req.query.id); return; }
+        if (req.query.meshid == null) { res.sendStatus(404); return; }
 
         // Check if the meshid is a time limited, encrypted cookie
         var meshcookie = obj.parent.decodeCookie(req.query.meshid, obj.parent.invitationLinkEncryptionKey);

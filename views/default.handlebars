@@ -21905,6 +21905,8 @@
         function downloadFile(link, name, closeDialog) {
             var element = document.createElement('iframe');
             element.style.cssText = 'display:none;width:0;height:0;border:0;visibility:hidden;';
+            // Downloads never fire onload, errors do, such as the 404 for an agent the server has not downloaded yet.
+            element.onload = function () { var x = null; try { x = element.contentDocument.body.innerText; } catch (ex) { } if (x) { messagebox("Download", EscapeHtml(x)); } };
             element.src = link;
             document.body.appendChild(element);
             setTimeout(function() { try { if (element.parentNode) { document.body.removeChild(element); } } catch(e) { } }, 10000);
