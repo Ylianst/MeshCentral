@@ -2585,6 +2585,15 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             // The MeshId is specified in the query string, use that
             var mesh = obj.meshes['mesh/' + domain.id + '/' + req.query.m.toLowerCase()];
             if (mesh == null) { res.sendStatus(404); return; }
+
+            // Restrict agent invite links to users who can manage the device group
+            var sessionUser = (req.session && typeof req.session.userid == 'string') ? obj.users[req.session.userid] : null;
+            if ((sessionUser == null) || (obj.IsMeshViewable(sessionUser, mesh) == false) ||
+                ((obj.GetMeshRights(sessionUser, mesh) & (MESHRIGHT_EDITMESH | MESHRIGHT_MANAGECOMPUTERS)) == 0)) {
+                res.sendStatus(403);
+                return;
+            }
+
             var installflags = 0;
             if (req.query.f) { installflags = parseInt(req.query.f); }
             if (typeof installflags != 'number') { installflags = 0; }
