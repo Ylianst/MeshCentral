@@ -119,6 +119,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
     obj.deviceSkip = 0; // How many devices to skip
     obj.deviceLimit = 0; // How many devices to view
     obj.visibleDevices = null; // An object of visible nodeid's if the user is in paging mode
+    obj.startDeviceId = null; // Device opened directly instead of the current page
     obj.deviceFilter = null; // Device name filter applied by the server before paging, only used in paging mode
     if (domain.maxdeviceview != null) { obj.deviceLimit = domain.maxdeviceview; }
 
@@ -792,8 +793,9 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         break;
                     }
 
-                    // Request a list of all nodes
-                    db.GetAllTypeNoTypeFieldMeshFiltered(links, extraids, domain.id, 'node', command.id, obj.deviceSkip, obj.deviceLimit, obj.deviceFilter, function (err, docs) {
+                    const paged = (domain.maxdeviceview != null) && !command.id && !command.meshid;
+                    if (paged && (command.startDevice === null)) { obj.startDeviceId = null; }
+                    const sendNodes = function (err, docs, startDevice) {
 
                         //console.log(err, docs, links, extraids, domain.id, 'node', command.id);
 
@@ -888,7 +890,10 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                             r[meshid].push(docs[i]);
                         }
                         const response = { action: 'nodes', responseid: command.responseid, nodes: r, tag: command.tag };
-                        if (domain.maxdeviceview != null) {
+                        if (startDevice) {
+                            response.startDevice = true;
+                            try { ws.send(JSON.stringify(response)); } catch (ex) { }
+                        } else if (domain.maxdeviceview != null) {
                             // If in paging mode, report back the skip and limit values
                             response.skip = obj.deviceSkip;
                             response.limit = obj.deviceLimit;
@@ -920,7 +925,34 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                             obj.visibleDevices = null; // We are not in paging mode
                             try { ws.send(JSON.stringify(response)); } catch (ex) { }
                         }
-                    });
+                    };
+
+                    function getDevicePage(callback) {
+                        db.GetAllTypeNoTypeFieldMeshFiltered(links, extraids, domain.id, 'node', command.id, obj.deviceSkip, obj.deviceLimit, obj.deviceFilter, callback);
+                    }
+
+                    // Resolve an embedding target before applying the page limit or list search filter.
+                    const selector = paged && (typeof command.startDevice == 'object') && command.startDevice;
+                    const field = selector && (selector.name != null ? 'name' : (selector.rname != null ? 'rname' : 'ip'));
+                    const value = field && selector[field];
+                    const id = (selector && (typeof selector.id == 'string') && /^[A-Za-z0-9@$]{1,128}$/.test(selector.id)) ? ('node/' + domain.id + '/' + selector.id) : null;
+                    if ((id != null) || common.validateString(value, 1, 256) || (typeof value == 'number')) {
+                        getDevicePage(function (err, page) {
+                            if ((err != null) || (page == null) || page.some(function (node) { return (id != null) ? (node._id == id) : (node[field] == value); })) { sendNodes(err, page); return; }
+                            db.GetAllTypeNoTypeFieldMeshFiltered(links, extraids, domain.id, 'node', id, 0, 1, (id == null) ? { field: field, value: String(value) } : null, function (err, docs) {
+                                if ((err != null) || (docs == null) || (docs.length == 0)) { sendNodes(null, page); return; }
+                                obj.startDeviceId = docs[0]._id;
+                                sendNodes(null, docs, true);
+                            });
+                        });
+                    } else if (paged && (obj.startDeviceId != null)) {
+                        const startDeviceId = obj.startDeviceId;
+                        db.GetAllTypeNoTypeFieldMeshFiltered(links, extraids, domain.id, 'node', startDeviceId, 0, 1, null, function (err, docs) {
+                            if (obj.startDeviceId == startDeviceId) { sendNodes(err, docs, true); }
+                        });
+                    } else {
+                        getDevicePage(sendNodes);
+                    }
                     break;
                 }
             case 'fileoperation':

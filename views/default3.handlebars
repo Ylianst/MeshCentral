@@ -3249,7 +3249,21 @@
                 meshserver.send({ action: 'usergroups' });
                 meshserver.send({ action: 'meshes' });
                 deviceServerFilter = getDeviceServerFilter();
-                meshserver.send({ action: 'nodes', id: '{{currentNode}}', skip: (devicePagingState == null) ? 0 : devicePagingState.skip, filter: deviceServerFilter });
+                var nodeRequest = { action: 'nodes', id: '{{currentNode}}', skip: (devicePagingState == null) ? 0 : devicePagingState.skip, filter: deviceServerFilter };
+                if (nodeRequest.id == '') {
+                    if (args.gotonode != null) {
+                        if (typeof args.gotonode == 'number') { args.gotonode = new URLSearchParams(window.location.search).getAll('gotonode').pop() || String(args.gotonode); }
+                        if (args.gotonode.length == 96) { args.gotonode = btoa(hex2rstr(args.gotonode)).split('+').join('@').split('/').join('$'); } // This is a HEX encoded NodeID, convert it to Base64
+                        nodeRequest.startDevice = { id: String(args.gotonode) };
+                    } else if (args.gotodevicename != null) {
+                        nodeRequest.startDevice = { name: (typeof args.gotodevicename == 'number') ? new URLSearchParams(window.location.search).getAll('gotodevicename').pop() : args.gotodevicename };
+                    } else if (args.gotodevicername != null) {
+                        nodeRequest.startDevice = { rname: (typeof args.gotodevicername == 'number') ? new URLSearchParams(window.location.search).getAll('gotodevicername').pop() : args.gotodevicername };
+                    } else if (args.gotodeviceip != null) {
+                        nodeRequest.startDevice = { ip: args.gotodeviceip };
+                    }
+                }
+                meshserver.send(nodeRequest);
                 meshserver.send({ action: 'loginTokens' });
                 if (pluginHandler != null) { meshserver.send({ action: 'plugins' }); }
                 if ('{{currentNode}}'.toLowerCase() == '') { meshserver.send({ action: 'files' }); }
@@ -3659,6 +3673,7 @@
                     break;
                 }
                 case 'nodes': {
+                    startDeviceView = (message.startDevice === true);
                     nodes = [];
                     for (var m in message.nodes) {
                         for (var n in message.nodes[m]) {
@@ -5177,6 +5192,7 @@
         }
 
         // Go to the correct starting view page
+        var startDeviceView = false;
         function gotoStartViewPage() {
             var xviewmode = parseInt('{{viewmode}}');
             if (xxcurrentView != -1) return;
@@ -5184,7 +5200,6 @@
                 if (getNodeFromId('{{currentNode}}') == null) return; // This node is not loaded yet
                 gotoDevice('{{currentNode}}', xviewmode);
             } else if (args.gotonode != null) {
-                if (args.gotonode.length == 96) { args.gotonode = btoa(hex2rstr(args.gotonode)).split('+').join('@').split('/').join('$'); } // This is a HEX encoded NodeID, convert it to Base64
                 if (getNodeFromId('node/' + domain + '/' + args.gotonode) == null) return; // This node is not loaded yet
                 gotoDevice('node/' + domain + '/' + args.gotonode, xviewmode);
                 goBackStack.push(1);
@@ -23411,6 +23426,12 @@
 
             // If we are going to the same place, do nothing.
             if (xxcurrentView == x) return;
+
+            // Restore the paged list when leaving the startup device view.
+            if (startDeviceView && (x > 0) && (x < 9)) {
+                startDeviceView = false;
+                meshserver.send({ action: 'nodes', startDevice: null, skip: 0, filter: deviceServerFilter });
+            }
 
             // Set the goback stack, if going to top-level view, clear the stack.
             if ((xxcurrentView < 0) || (x < 9)) { goBackStack = []; } else {
