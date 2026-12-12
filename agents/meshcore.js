@@ -3301,8 +3301,7 @@ function tunnel_kvm_end()
         this.httprequest.desktop.kvm.end();
         if (this.httprequest.desktop.kvm.connectionBar)
         {
-            this.httprequest.desktop.kvm.connectionBar.removeAllListeners('close');
-            this.httprequest.desktop.kvm.connectionBar.close();
+            kvm_closeConnectionBar(this.httprequest.desktop.kvm.connectionBar);
             this.httprequest.desktop.kvm.connectionBar = null;
         }
     } else
@@ -3313,29 +3312,13 @@ function tunnel_kvm_end()
             {
                 for (var j in this.httprequest.desktop.kvm.rusers) { if (this.httprequest.desktop.kvm.rusers[j] == this.httprequest.realname) { this.httprequest.desktop.kvm.rusers.splice(j, 1); break; } }
                 this.httprequest.desktop.kvm.users.splice(i, 1);
-                this.httprequest.desktop.kvm.connectionBar.removeAllListeners('close');
-                this.httprequest.desktop.kvm.connectionBar.close();
-                if (require('notifybar-desktop').MaxWidth != null) { require('notifybar-desktop').MaxWidth = this.httprequest.privacybarmaxwidth; }
-                this.httprequest.desktop.kvm.connectionBar = require('notifybar-desktop')(this.httprequest.privacybartext.replace(/\{0\}/g, this.httprequest.desktop.kvm.rusers.join(', ')).replace(/\{1\}/g, this.httprequest.desktop.kvm.users.join(', ')).replace(/'/g, "\\'\\"), require('MeshAgent')._tsid, color_options);
-                this.httprequest.desktop.kvm.connectionBar.httprequest = this.httprequest;
-                this.httprequest.desktop.kvm.connectionBar.on('close', function ()
+                try { kvm_showConnectionBar(this.httprequest.desktop.kvm, (this.httprequest.desktop.kvm.tunnels[0] || this).httprequest); } catch (ex)
                 {
-                    MeshServerLogEx(29, null, "Remote Desktop Connection forcefully closed by local user (" + this.httprequest.remoteaddr + ")", this.httprequest);
-                    for (var i in this.httprequest.desktop.kvm._pipedStreams)
-                    {
-                        this.httprequest.desktop.kvm._pipedStreams[i].end();
-                    }
-                    this.httprequest.desktop.kvm.end();
-                });
+                    MeshServerLogEx(32, null, "Remote Desktop Connection Bar Failed or not Supported (" + this.httprequest.remoteaddr + ")", this.httprequest);
+                }
                 break;
             }
         }
-    }
-
-    if(this.httprequest.desktop.kvm.connectionBar)
-    {
-        console.info1('Setting ConnectionBar request to NULL');
-        this.httprequest.desktop.kvm.connectionBar.httprequest = null;
     }
 
     this.httprequest = null;
@@ -3345,6 +3328,112 @@ function tunnel_kvm_end()
 function kvm_tunnel_consentpromise_closehandler()
 {
     if (this._consentpromise && this._consentpromise.close) { this._consentpromise.close(); }
+}
+
+// The session at the windows console, or null when there is none and on other platforms
+function kvm_consoleSession() {
+    if (process.platform != 'win32') { return null; }
+    try { return require('user-sessions').consoleUid(); } catch (ex) { return null; }
+}
+
+// Shows the privacy bar and replaces the one already there
+function kvm_showConnectionBar(kvm, req) {
+    if (kvm.connectionBar) {
+        kvm_closeConnectionBar(kvm.connectionBar);
+        kvm.connectionBar = null;
+    } else {
+        // A session picked at the console follows the console from here on, as the KVM does
+        kvm.connectionBarTsid = (mesh._tsid === kvm_consoleSession()) ? null : mesh._tsid;
+    }
+    // A copy, because this viewer can leave before the bar ends
+    kvm_startConnectionBar(kvm, {
+        tsid: kvm.connectionBarTsid,
+        text: req.privacybartext.replace(/\{0\}/g, kvm.rusers.join(', ')).replace(/\{1\}/g, kvm.users.join(', ')).replace(/'/g, "\\'\\"),
+        maxWidth: req.privacybarmaxwidth,
+        userid: req.userid,
+        xuserid: req.xuserid,
+        username: req.username,
+        sessionid: req.sessionid,
+        remoteaddr: req.remoteaddr,
+        guestname: req.guestname
+    });
+}
+
+function kvm_startConnectionBar(kvm, state) {
+    var notifybar = require('notifybar-desktop');
+    var session = kvm_consoleSession();
+    if (notifybar.MaxWidth != null) { notifybar.MaxWidth = state.maxWidth; }
+    var bar = notifybar(state.text, state.tsid, color_options);
+    kvm.connectionBar = bar;
+    bar.on('close', function (code) {
+        bar.ended = true;
+        kvm_closeLogonBar(bar);
+        var logout = (code == 0x40010004); // The exit code of a process that windows ends at a logout
+        kvm_connectionBarClosed(kvm, bar, state, session, kvm_consoleSession(), logout, logout ? 30 : 10);
+    });
+    if ((process.platform == 'win32') && (state.tsid == null)) {
+        try { kvm_startLogonBar(bar, state); } catch (ex) { }
+        kvm_watchConnectionBar(kvm, bar, state, session, session);
+    }
+}
+
+// The logon screen, the lock screen and a UAC prompt are on the winlogon desktop, where the bar above does not show.
+// So an agent that runs as a service starts a second bar there, in the console session.
+function kvm_startLogonBar(bar, state) {
+    if (require('user-sessions').getProcessOwnerName(process.pid).tsid != 0) { return; }
+    var notifybar = require('notifybar-desktop');
+    var script = "require('notifybar-desktop').DefaultPinned=" + notifybar.DefaultPinned + ";require('notifybar-desktop').MaxWidth=" + notifybar.MaxWidth + ";require('notifybar-desktop')('" + state.text + "', " + JSON.stringify(color_options) + ").on('close', function(){process._exit();});require('DescriptorEvents').addDescriptor(require('util-descriptors').getProcessHandle(" + process.pid + ")).on('signaled', function(){process._exit();});";
+    bar.logon = require('child_process').execFile(process.execPath, [process.execPath.split('\\').pop(), '-b64exec', Buffer.from(script).toString('base64')], { type: 2 });
+    bar.logon.descriptorMetadata = 'notifybar-desktop';
+    bar.logon.stdout.on('data', function (c) { });
+    bar.logon.stderr.on('data', function (c) { });
+    // Exit code 0 is a click on its X, which ends the other bar too and is then handled as closed by the user
+    bar.logon.on('exit', function (code) { if (code == 0) { bar.close(); } });
+}
+
+function kvm_closeLogonBar(bar) {
+    if (bar.logon) { bar.logon.removeAllListeners('exit'); bar.logon.kill(); }
+}
+
+function kvm_closeConnectionBar(bar) {
+    bar.removeAllListeners('close');
+    bar.close();
+    kvm_closeLogonBar(bar);
+}
+
+// A user switch leaves the old session and its bar running, so move the bar once a new console session is seen twice
+function kvm_watchConnectionBar(kvm, bar, state, session, seen) {
+    setTimeout(function () {
+        if ((kvm.connectionBar !== bar) || bar.ended) { return; }
+        var now = kvm_consoleSession();
+        if ((now != null) && (now !== session) && (now === seen)) {
+            try {
+                kvm_startConnectionBar(kvm, state);
+                kvm_closeConnectionBar(bar);
+                return;
+            } catch (ex) { }
+        }
+        kvm_watchConnectionBar(kvm, bar, state, session, now);
+    }, 1000);
+}
+
+function kvm_connectionBarClosed(kvm, bar, state, session, seen, logout, tries) {
+    // The bar also ends with its session, at a logout or a login into another session.
+    // The console can take several seconds to change its session after that, so look at it once a second.
+    setTimeout(function () {
+        if (kvm.connectionBar !== bar) { return; } // The last viewer left, or there is a new bar
+        var now = kvm_consoleSession();
+        if ((state.tsid == null) && (tries > 0) && (logout || (now !== session))) {
+            if ((now != null) && (now !== session) && (now === seen)) {
+                try { kvm_startConnectionBar(kvm, state); return; } catch (ex) { }
+            }
+            kvm_connectionBarClosed(kvm, bar, state, session, now, logout, tries - 1);
+            return;
+        }
+        MeshServerLogEx(29, null, "Remote Desktop Connection forcefully closed by local user (" + state.remoteaddr + ")", state);
+        for (var i in kvm._pipedStreams) { kvm._pipedStreams[i].end(); }
+        kvm.end();
+    }, (process.platform == 'win32') ? 1000 : 0);
 }
 
 function kvm_consent_ok(ws) {
@@ -3364,35 +3453,11 @@ function kvm_consent_ok(ws) {
     }
     if (ws.httprequest.consent && (ws.httprequest.consent & 0x40)) {
         // Connection Bar is required
-        if (ws.httprequest.desktop.kvm.connectionBar) {
-            ws.httprequest.desktop.kvm.connectionBar.removeAllListeners('close');
-            ws.httprequest.desktop.kvm.connectionBar.close();
-        }
         try {
-            if (require('notifybar-desktop').MaxWidth != null) { require('notifybar-desktop').MaxWidth = ws.httprequest.privacybarmaxwidth; }
-            ws.httprequest.desktop.kvm.connectionBar = require('notifybar-desktop')(ws.httprequest.privacybartext.replace(/\{0\}/g, ws.httprequest.desktop.kvm.rusers.join(', ')).replace(/\{1\}/g, ws.httprequest.desktop.kvm.users.join(', ')).replace(/'/g, "\\'\\"), require('MeshAgent')._tsid, color_options);
+            kvm_showConnectionBar(ws.httprequest.desktop.kvm, ws.httprequest);
             MeshServerLogEx(31, null, "Remote Desktop Connection Bar Activated/Updated (" + ws.httprequest.remoteaddr + ")", ws.httprequest);
         } catch (ex) {
             MeshServerLogEx(32, null, "Remote Desktop Connection Bar Failed or not Supported (" + ws.httprequest.remoteaddr + ")", ws.httprequest);
-        }
-        if (ws.httprequest.desktop.kvm.connectionBar) {
-            ws.httprequest.desktop.kvm.connectionBar.state = {
-                userid: ws.httprequest.userid,
-                xuserid: ws.httprequest.xuserid,
-                username: ws.httprequest.username,
-                sessionid: ws.httprequest.sessionid,
-                remoteaddr: ws.httprequest.remoteaddr,
-                guestname: ws.httprequest.guestname,
-                desktop: ws.httprequest.desktop
-            };
-            ws.httprequest.desktop.kvm.connectionBar.on('close', function () {
-                console.info1('Connection Bar Forcefully closed');
-                MeshServerLogEx(29, null, "Remote Desktop Connection forcefully closed by local user (" + this.state.remoteaddr + ")", this.state);
-                for (var i in this.state.desktop.kvm._pipedStreams) {
-                    this.state.desktop.kvm._pipedStreams[i].end();
-                }
-                this.state.desktop.kvm.end();
-            });
         }
     }
     ws.httprequest.desktop.kvm.pipe(ws, { dataTypeSkip: 1 });
@@ -3481,40 +3546,15 @@ function kvm_consentpromise_resolved(always)
     if (this.ws.httprequest.consent && (this.ws.httprequest.consent & 0x40))
     {
         // Connection Bar is required
-        if (this.ws.httprequest.desktop.kvm.connectionBar)
-        {
-            this.ws.httprequest.desktop.kvm.connectionBar.removeAllListeners('close');
-            this.ws.httprequest.desktop.kvm.connectionBar.close();
-        }
         try
         {
-            if (require('notifybar-desktop').MaxWidth != null) { require('notifybar-desktop').MaxWidth = this.ws.httprequest.privacybarmaxwidth; }
-            this.ws.httprequest.desktop.kvm.connectionBar = require('notifybar-desktop')(this.ws.httprequest.privacybartext.replace(/\{0\}/g, this.ws.httprequest.desktop.kvm.rusers.join(', ')).replace(/\{1\}/g, this.ws.httprequest.desktop.kvm.users.join(', ')).replace(/'/g, "\\'\\"), require('MeshAgent')._tsid, color_options);
+            kvm_showConnectionBar(this.ws.httprequest.desktop.kvm, this.ws.httprequest);
             MeshServerLogEx(31, null, "Remote Desktop Connection Bar Activated/Updated (" + this.ws.httprequest.remoteaddr + ")", this.ws.httprequest);
         } catch (ex)
         {
             if (process.platform != 'darwin')
             {
                 MeshServerLogEx(32, null, "Remote Desktop Connection Bar Failed or Not Supported (" + this.ws.httprequest.remoteaddr + ")", this.ws.httprequest);
-            }
-        }
-        try {
-			if (this.ws.httprequest.desktop.kvm.connectionBar) {
-				this.ws.httprequest.desktop.kvm.connectionBar.httprequest = this.ws.httprequest;
-				this.ws.httprequest.desktop.kvm.connectionBar.on('close', function () {
-					MeshServerLogEx(29, null, "Remote Desktop Connection forcefully closed by local user (" + this.httprequest.remoteaddr + ")", this.httprequest);
-					for (var i in this.httprequest.desktop.kvm._pipedStreams) {
-						this.httprequest.desktop.kvm._pipedStreams[i].end();
-					}
-					this.httprequest.desktop.kvm.end();
-				});
-			}
-		}
-		catch (ex)
-        {
-            if (process.platform != 'darwin')
-            {
-                MeshServerLogEx(32, null, "Failed2(" + this.ws.httprequest.remoteaddr + ")", this.ws.httprequest);
             }
         }
     }
