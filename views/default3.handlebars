@@ -2139,6 +2139,19 @@
                             <input id="d4SizeButton" class="btn btn-primary me-1 mb-1" type="button" value="Small" onclick="d4ToggleSize()" />
                             <input id="d4EncodingButton" class="btn btn-primary me-1 mb-1" type="button" value="Raw" onclick="d4ToggleEncoding()" />
                             <input id="d4LineBreakButton" class="btn btn-primary me-1 mb-1" type="button" value="Windows" onclick="d4ToggleLineBreak()" />
+                            <span id="d4ConfigButtons" style="display:none">
+                                <input type="button" class="btn btn-primary me-1 mb-1" value="Download Sanitized Config" title="Download config.json with secrets, domains and public IP addresses removed, safe to share in a bug report" onclick="d4DownloadSanitizedConfig()" />
+                                <input type="button" class="btn btn-primary me-1 mb-1" value="Copy Sanitized Config" title="Copy config.json with secrets, domains and public IP addresses removed to the clipboard" onclick="d4CopySanitizedConfig()" />
+                                <input type="button" class="btn btn-primary me-1 mb-1" value="Backup Encrypted Config" title="Download config.json in a password protected AES-256 ZIP file" onclick="d4ShowConfigBackup()" />
+                                <span id="d4ConfigStatus" style="margin-left:6px"></span>
+                            </span>
+                            <div id="d4ConfigBackup" style="display:none;margin:4px 0">
+                                <input id="d4ConfigBackupPass1" type="password" class="form-control d-inline-block w-auto me-1 mb-1" autocomplete="new-password" placeholder="Backup password" onkeyup="d4ConfigBackupUpdate(event)" />
+                                <input id="d4ConfigBackupPass2" type="password" class="form-control d-inline-block w-auto me-1 mb-1" autocomplete="new-password" placeholder="Confirm password" onkeyup="d4ConfigBackupUpdate(event)" />
+                                <input id="d4ConfigBackupOk" type="button" class="btn btn-primary me-1 mb-1" value="Download" disabled onclick="d4DownloadConfigBackup()" />
+                                <input type="button" class="btn btn-primary me-1 mb-1" value="Cancel" onclick="d4HideConfigBackup()" />
+                                <span id="d4ConfigBackupHelp">Minimum 8 characters. The password is not stored; without it the backup cannot be opened.</span>
+                            </div>
                             <textarea id=d4editorarea autocomplete="off" style="height:calc(100vh - 286px);width:100%;overflow:scroll;resize:none;white-space:pre"></textarea>
                         </div>
                         <div id=dialog7 class="tab-content" style="">
@@ -4052,9 +4065,22 @@
                             QV('d4LineBreakButton', false);
                             Q('d4editorarea').value = message.data;
                             Q('d4editorarea').setAttribute('readonly', 'readonly');
+                            d4ServerConfig = message;
+                            QV('d4ConfigButtons', true);
+                            QV('d4ConfigBackup', false);
+                            QH('d4ConfigStatus', (message.sanitized == null) ? EscapeHtml("Unable to sanitize config: " + message.sanitizeError) : '');
                         }
                         showModal('xxAddAgentModal', 'idx_dlgOkButton');
                     }
+                    break;
+                }
+                case 'serverconfigbackup': {
+                    if ((d4ServerConfig == null) || (Q('d4ConfigButtons').style.display == 'none')) break;
+                    if (message.error) { QH('d4ConfigStatus', EscapeHtml("Backup failed: " + message.error)); break; }
+                    var bin = atob(message.data), bytes = new Uint8Array(bin.length);
+                    for (var i = 0; i < bin.length; i++) { bytes[i] = bin.charCodeAt(i); }
+                    saveAs(new Blob([bytes], { type: 'application/zip' }), 'config.encrypted.' + d4ConfigDateStamp() + '.zip');
+                    QH('d4ConfigStatus', "Encrypted backup downloaded.");
                     break;
                 }
                 case 'serverconsole': {
@@ -4306,7 +4332,7 @@
                     }
                     setModalContent('xxAddAgent', EscapeHtml(message.file), 4, 'extra-large');
                     showModal('xxAddAgentModal', 'idx_dlgOkButton', () => p5editSaveBack(3, message));
-                    QV('d4EncodingButton', true);
+                    QV('d4EncodingButton', true); QV('d4ConfigButtons', false); QV('d4ConfigBackup', false);
                     QV('d4LineBreakButton', true);
                     if (d4EditEncodingVal == 1) {
                         Q('d4editorarea').value = decode_utf8(atob(message.data)); // UTF8 Encoding
@@ -15051,7 +15077,7 @@
                 d4EditLineBreakVal = 2; // Mac (CR)
             }
             d4ToggleLineBreak(true);
-            QV('d4EncodingButton', true);
+            QV('d4EncodingButton', true); QV('d4ConfigButtons', false); QV('d4ConfigBackup', false);
             QV('d4LineBreakButton', true);
             if (d4EditEncodingVal == 1) {
                 Q('d4editorarea').value = decode_utf8(gdownloadFile.data); // UTF8 Encoding
@@ -17660,6 +17686,38 @@
             return false;
         }
         function d2CopyServerConfigToClip() { saveAs(new Blob([Q('d2ServerConfigPre').innerText], { type: 'application/octet-stream' }), 'config.json'); }
+        var d4ServerConfig = null;
+        function d4ConfigDateStamp() { var d = new Date(); return d.getFullYear() + ('0' + (d.getMonth() + 1)).slice(-2) + ('0' + d.getDate()).slice(-2); }
+        function d4DownloadSanitizedConfig() {
+            if ((d4ServerConfig == null) || (d4ServerConfig.sanitized == null)) return;
+            saveAs(new Blob([d4ServerConfig.sanitized], { type: 'text/plain;charset=utf-8' }), 'config.sanitized.' + d4ConfigDateStamp() + '.json');
+        }
+        function d4CopySanitizedConfig() {
+            if ((d4ServerConfig == null) || (d4ServerConfig.sanitized == null)) return;
+            var txt = d4ServerConfig.sanitized;
+            function done() { QH('d4ConfigStatus', "Sanitized config copied to clipboard."); }
+            if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(txt).then(done, function () { copyTextToClip(txt); done(); }); } else { copyTextToClip(txt); done(); }
+        }
+        function d4ShowConfigBackup() {
+            Q('d4ConfigBackupPass1').value = Q('d4ConfigBackupPass2').value = '';
+            QV('d4ConfigBackup', true);
+            d4ConfigBackupUpdate();
+            Q('d4ConfigBackupPass1').focus();
+        }
+        function d4HideConfigBackup() { Q('d4ConfigBackupPass1').value = Q('d4ConfigBackupPass2').value = ''; QV('d4ConfigBackup', false); }
+        function d4ConfigBackupUpdate(e) {
+            var p1 = Q('d4ConfigBackupPass1').value, p2 = Q('d4ConfigBackupPass2').value, ok = (p1.length >= 8) && (p1 == p2);
+            QE('d4ConfigBackupOk', ok);
+            QH('d4ConfigBackupHelp', (p1.length < 8) ? "Minimum 8 characters. The password is not stored; without it the backup cannot be opened." : ((p1 != p2) ? "Passwords do not match." : "Ready. Open the ZIP with 7-Zip, WinRAR or Keka using this password."));
+            if (ok && e && (e.key == 'Enter')) { d4DownloadConfigBackup(); }
+        }
+        function d4DownloadConfigBackup() {
+            var p1 = Q('d4ConfigBackupPass1').value;
+            if ((p1.length < 8) || (p1 != Q('d4ConfigBackupPass2').value)) return;
+            meshserver.send({ action: 'serverconfigbackup', password: p1 });
+            d4HideConfigBackup();
+            QH('d4ConfigStatus', "Preparing encrypted backup...");
+        }
 
         //
         // MY MESHS
