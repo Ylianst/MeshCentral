@@ -3406,6 +3406,64 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     }
                     break;
                 }
+            case 'pendingtask':
+                {
+                    // Queue an action for a device, delivered when the device agent next connects (issue #8102).
+                    // The live actions drop the command when the agent is offline; this queues it instead.
+                    if (parent.parent.pendingDeviceTasks == null) break;
+                    var ptasks = parent.parent.pendingDeviceTasks;
+                    var replyPendingTask = function (result, extra) {
+                        if (command.responseid != null) { var r = { action: 'pendingtask', responseid: command.responseid, result: result }; if (extra != null) { for (var k in extra) { r[k] = extra[k]; } } try { ws.send(JSON.stringify(r)); } catch (ex) { } }
+                    };
+                    if (command.taskaction == 'add') {
+                        if (common.validateArray(command.nodeids, 1) == false) break;
+                        if (command.nodeids.length != 1) { replyPendingTask('One device per queued task'); break; } // One device per queued task
+                        var pnodeid = command.nodeids[0];
+                        if (typeof pnodeid != 'string') break;
+                        if (pnodeid.indexOf('/') == -1) { pnodeid = 'node/' + domain.id + '/' + pnodeid; }
+                        if ((pnodeid.split('/').length != 3) || (pnodeid.split('/')[1] != domain.id)) { replyPendingTask('Invalid domain'); break; }
+                        parent.GetNodeWithRights(domain, user, pnodeid, function (node, rights, visible) {
+                            if (node == null) { replyPendingTask('Invalid nodeid'); return; }
+                            // The rights required are the rights of the live action being queued
+                            if (command.tasktype == 'uninstallagent') { if ((rights & MESHRIGHT_UNINSTALL) == 0) { replyPendingTask('Access denied'); return; } }
+                            else if (command.tasktype == 'runcommands') { if ((rights & 24) != 24) { replyPendingTask('Access denied'); return; } }
+                            else { replyPendingTask('Unsupported task type'); return; }
+                            var newtask = { nodeid: node._id, meshid: node.meshid, domain: domain.id, userid: user._id, username: user.name, tasktype: command.tasktype, cmds: command.cmds, type: command.type, runAsUser: command.runAsUser, expire: command.expire };
+                            ptasks.addTask(newtask, function (err, task) {
+                                if (err != null) { replyPendingTask(err); return; }
+                                replyPendingTask('OK', { taskid: task._id });
+                                // If the device happens to be connected already, deliver right away
+                                var agent = parent.wsagents[node._id];
+                                if ((agent != null) && (agent.authenticated == 2)) { ptasks.onAgentConnected(agent, node._id); }
+                            });
+                        });
+                    } else if (command.taskaction == 'list') {
+                        if (typeof command.nodeid != 'string') break;
+                        var lnodeid = command.nodeid;
+                        if (lnodeid.indexOf('/') == -1) { lnodeid = 'node/' + domain.id + '/' + lnodeid; }
+                        parent.GetNodeWithRights(domain, user, lnodeid, function (node, rights, visible) {
+                            if (node == null) { replyPendingTask('Invalid nodeid'); return; }
+                            ptasks.listTasksForNode(node._id, function (tasks) {
+                                var out = [];
+                                for (var ti in tasks) { var t = tasks[ti]; out.push({ taskid: t._id, tasktype: t.tasktype, state: t.state, userid: t.userid, username: t.username, created: t.created, completed: t.completed, cmds: (t.tasktype == 'runcommands') ? t.cmds : undefined, type: t.type }); }
+                                replyPendingTask('OK', { tasks: out });
+                            });
+                        });
+                    } else if (command.taskaction == 'cancel') {
+                        if (typeof command.taskid != 'string') break;
+                        ptasks.getTask(command.taskid, function (err, task) {
+                            if (err != null) { replyPendingTask(err); return; }
+                            if (task.domain != domain.id) { replyPendingTask('Invalid domain'); return; }
+                            parent.GetNodeWithRights(domain, user, task.nodeid, function (node, rights, visible) {
+                                if (node == null) { replyPendingTask('Invalid nodeid'); return; }
+                                var canCancel = (task.userid == user._id) || ((task.tasktype == 'uninstallagent') && ((rights & MESHRIGHT_UNINSTALL) != 0)) || ((task.tasktype == 'runcommands') && ((rights & 24) == 24));
+                                if (canCancel == false) { replyPendingTask('Access denied'); return; }
+                                ptasks.cancelTask(command.taskid, function (err2) { replyPendingTask(err2 == null ? 'OK' : err2); });
+                            });
+                        });
+                    }
+                    break;
+                }
             case 'uninstallagent':
                 {
                     if (common.validateArray(command.nodeids, 1) == false) break; // Check nodeid's
