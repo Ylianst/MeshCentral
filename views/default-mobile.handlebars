@@ -5887,7 +5887,6 @@
                 if (options == null) {
                     if (serverinfo.shellPolicy === 'user') {
                         termoptions.protocol = 8;
-                        delete termoptions.requireLogin;
                     } else if ((serverinfo.shellPolicy === 'admin') && (termoptions.protocol == 8)) {
                         termoptions.protocol = 1;
                     }

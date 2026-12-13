@@ -101,7 +101,7 @@
     <div id="termShellContextMenuLinux" class="contextMenu noselect" style="display:none;min-width:0px">
         <div class="cmtext" data-shell-mode="admin" onclick="cmtermaction(1,0,event)"><b>Root Shell</b></div>
         <div class="cmtext" data-shell-mode="user" onclick="cmtermaction(8,0,event)">User Shell</div>
-        <div class="cmtext" data-shell-mode="admin" onclick="cmtermaction(100,0,event)">Login Shell</div>
+        <div class="cmtext" data-shell-mode="login" onclick="cmtermaction(100,0,event)">Login Shell</div>
     </div>
     <div id="deskConnectContextMenu" class="contextMenu noselect" style="display:none;min-width:0px">
         <div class="cmtext" onclick="cmdeskaction(1,event)">Ask Consent + Bar</div>
@@ -6889,7 +6889,8 @@
                     var shellOptions = contextmenudiv.children;
                     var hasShellOption = false;
                     for (var i = 0; i < shellOptions.length; i++) {
-                        var allowed = !serverinfo.shellPolicy || (shellOptions[i].getAttribute('data-shell-mode') == serverinfo.shellPolicy);
+                        var shellMode = shellOptions[i].getAttribute('data-shell-mode');
+                        var allowed = !serverinfo.shellPolicy || (shellMode == serverinfo.shellPolicy) || (shellMode == 'login');
                         shellOptions[i].style.display = allowed ? '' : 'none';
                         if (allowed) { hasShellOption = true; }
                     }
@@ -7051,7 +7052,7 @@
             if (action < 100) {
                 connectTerminal(null, 1, { protocol: action, consent: consent });
             } else if (action == 100) {
-                connectTerminal(null, 1, { protocol: 1, requireLogin: true, consent: consent });
+                connectTerminal(null, 1, { protocol: (serverinfo.shellPolicy === 'user') ? 8 : 1, requireLogin: true, consent: consent });
             }
         }
 
@@ -11601,7 +11602,6 @@
                     if (options == null) {
                         if (serverinfo.shellPolicy === 'user') {
                             termoptions.protocol = 8;
-                            delete termoptions.requireLogin;
                         } else if ((serverinfo.shellPolicy === 'admin') && (termoptions.protocol == 8)) {
                             termoptions.protocol = 1;
                         }

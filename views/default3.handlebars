@@ -1379,7 +1379,7 @@
                                             <li class="ass" data-shell-mode="user"><a class="dropdown-item" onclick="cmtermaction(9,0,event)">User PowerShell</a></li>
                                             <li class="lin" data-shell-mode="admin"><a class="dropdown-item" onclick="cmtermaction(1,0,event)"><b>Root Shell</b></a></li>
                                             <li class="lin" data-shell-mode="user"><a class="dropdown-item" onclick="cmtermaction(8,0,event)">User Shell</a></li>
-                                            <li class="lin" data-shell-mode="admin"><a class="dropdown-item" onclick="cmtermaction(100,0,event)">Login Shell</a></li>
+                                            <li class="lin" data-shell-mode="login"><a class="dropdown-item" onclick="cmtermaction(100,0,event)">Login Shell</a></li>
                                         </ul>
                                     </div>
                                     <div class="btn-group dropdown-center me-1" id=connectbutton2sspan>
@@ -8025,7 +8025,8 @@
                     for (var i = 0; i < menu.children.length; i++) {
                         var item = menu.children[i];
                         var matchesDevice = displayClass ? item.classList.contains(displayClass) : !item.classList.contains('lin') && !item.classList.contains('ass');
-                        var allowed = matchesDevice && (!serverinfo.shellPolicy || (item.getAttribute('data-shell-mode') == serverinfo.shellPolicy));
+                        var shellMode = item.getAttribute('data-shell-mode');
+                        var allowed = matchesDevice && (!serverinfo.shellPolicy || (shellMode == serverinfo.shellPolicy) || (shellMode == 'login'));
                         item.style.display = allowed ? '' : 'none';
                         if (allowed) { hasShellOption = true; }
                     }
@@ -8189,7 +8190,7 @@
             if (action < 100) {
                 connectTerminal(null, 1, { protocol: action, consent: consent });
             } else if (action == 100) {
-                connectTerminal(null, 1, { protocol: 1, requireLogin: true, consent: consent });
+                connectTerminal(null, 1, { protocol: (serverinfo.shellPolicy === 'user') ? 8 : 1, requireLogin: true, consent: consent });
             }
         }
 
@@ -13501,7 +13502,6 @@
                     if (options == null) {
                         if (serverinfo.shellPolicy === 'user') {
                             termoptions.protocol = 8;
-                            delete termoptions.requireLogin;
                         } else if ((serverinfo.shellPolicy === 'admin') && (termoptions.protocol == 8)) {
                             termoptions.protocol = 1;
                         }

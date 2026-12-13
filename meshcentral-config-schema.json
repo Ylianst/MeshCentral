@@ -2711,7 +2711,7 @@
                 "type": "string",
                 "enum": ["any", "admin", "user"],
                 "default": "any",
-                "description": "Restricts MeshAgent terminal connections to service-context shells (admin) or signed-in user shells (user). Linux Login Shell uses the service-context terminal protocol."
+                "description": "Restricts MeshAgent terminal connections to service-context shells (admin) or signed-in user shells (user). Both policies allow Linux Login Shell, which uses Linux account credentials."
               },
               "launchCommand": {
                 "type": "object",
