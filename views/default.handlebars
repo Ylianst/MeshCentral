@@ -3116,8 +3116,8 @@
                         // Warn about any Node.js version incompatibility for the available update targets.
                         if ((features & 2048) != 0) {
                             var warn = '';
-                            if (!stableOk) { warn += "Stable version is not compatible with the running Node.js version" + ' (' + EscapeHtml(message.tags.hostNodeVersion) + ').'; }
-                            if (!latestOk) { if (warn != '') { warn += ' '; } warn += "Latest version is not compatible with the running Node.js version" + ' (' + EscapeHtml(message.tags.hostNodeVersion) + ').'; }
+                            if (!stableOk) { warn += format("Stable version requires Node.js {0} but the running Node.js version is {1}.", message.tags.stableEnginesNode, message.tags.hostNodeVersion); }
+                            if (!latestOk) { if (warn != '') { warn += ' '; } warn += format("Latest version requires Node.js {0} but the running Node.js version is {1}.", message.tags.latestEnginesNode, message.tags.hostNodeVersion); }
                             if (warn != '') { x += '<div style=color:red>' + warn + ' ' + "The current version is being kept." + '</div>'; }
                         }
                         if (((message.tags.current == message.tags.latest) && (message.tags.current == message.tags.stable)) || ((features & 2048) == 0)) {
