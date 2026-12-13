@@ -103,6 +103,15 @@ function readText(path)
     return (b == null ? null : b.toString().split('\0').join('').trim());
 }
 
+// The start of a file, for large /proc files where only the first record is needed
+function readHead(path, size)
+{
+    var fs = require('fs'), fd = null, b = Buffer.alloc(size), n = 0;
+    try { fd = fs.openSync(path, 'rb'); n = fs.readSync(fd, b); } catch (e) { }
+    if (fd != null) { try { fs.closeSync(fd); } catch (e) { } }
+    return (n > 0 ? b.slice(0, n).toString() : null);
+}
+
 function linux_isWSL()
 {
     return (/microsoft/i.test(readText('/proc/sys/kernel/osrelease') || ''));
@@ -550,6 +559,10 @@ function linux_identifiers()
 
 function linux_vmIdentifiers()
 {
+    // x86 guests see the hypervisor CPUID bit as the hypervisor flag, ARM has no such bit
+    var cpu = readHead('/proc/cpuinfo', 8192);
+    if (cpu != null && /^flags\s*:.*\bhypervisor\b/m.test(cpu)) { return ({ identifiers: {}, vm: true }); }
+
     var ret = { identifiers: {} };
     var dmi = '/sys/class/dmi/id/';
 
@@ -560,6 +573,7 @@ function linux_vmIdentifiers()
         ret.identifiers.board_vendor = readText(dmi + 'board_vendor');
         ret.identifiers.board_name = readText(dmi + 'board_name');
         ret.sys_vendor = readText(dmi + 'sys_vendor');
+        ret.product_name = readText(dmi + 'product_name');
     }
     else if (linux_isWSL())
     {
@@ -1197,6 +1211,18 @@ module.exports.isVM = function isVM()
             default:
                 break;
         }
+    }
+    if (!ret)
+    {
+        // More virtual machines, recognized by how one of their SMBIOS names starts
+        var names = ['Parallels', 'BHYVE', 'Bochs', 'KubeVirt', 'KVM', 'OpenStack', 'Google Compute Engine', 'Apple Virtualization'];
+        var fields = [id.sys_vendor, id.product_name, id.identifiers.bios_vendor, id.identifiers.board_vendor];
+        for (var f = 0; f < fields.length && !ret; ++f)
+        {
+            for (var n = 0; n < names.length && !ret; ++n) { ret = (fields[f] != null && fields[f].indexOf(names[n]) == 0); }
+        }
+        // An Amazon EC2 bare metal instance reports the same vendor, but its product name ends in .metal
+        if (id.sys_vendor == 'Amazon EC2' && !(id.product_name && id.product_name.slice(-6) == '.metal')) { ret = true; }
     }
 
     if (id.identifiers.bios_vendor == 'Microsoft' && id.identifiers.bios_version && id.identifiers.bios_version.slice(0,3) === 'WSL') { ret = true; }
