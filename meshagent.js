@@ -570,6 +570,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                 obj.agentInfo.agentId = common.ReadInt(msg, 6);
                 obj.agentInfo.agentVersion = common.ReadInt(msg, 10);
                 obj.agentInfo.platformType = common.ReadInt(msg, 14);
+                obj.agentInfo.platformTypeFromCore = (obj.agentInfo.platformType == 0);
                 if (obj.agentInfo.platformType > 8 || obj.agentInfo.platformType < 1) { obj.agentInfo.platformType = 1; }
                 if (msg.substring(50, 66) == '\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0') {
                     obj.meshid = Buffer.from(msg.substring(18, 50), 'binary').toString('hex'); // Older HEX MeshID
@@ -926,6 +927,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
         var agentName = obj.agentName ? obj.agentName : obj.agentInfo.computerName;
         var device = { type: 'node', mtype: mesh.mtype, _id: obj.dbNodeKey, icon: obj.agentInfo.platformType, meshid: obj.dbMeshKey, name: agentName, rname: obj.agentInfo.computerName, domain: domain.id, agent: { ver: obj.agentInfo.agentVersion, id: obj.agentInfo.agentId, caps: obj.agentInfo.capabilities }, host: null, firstconnect: obj.connectTime  };
         db.Set(device);
+        if (obj.agentInfo.platformTypeFromCore) { obj.iconFromCore = true; }
 
         // Event the new node
         if ((obj.agentInfo) && (obj.agentInfo.capabilities & 0x20)) {
@@ -1594,6 +1596,13 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                     obj.updateSessions();
                     break;
                 }
+                case 'platformtype': {
+                    // Used once, only for a device this connection created, so an icon a user picked is never replaced
+                    if (obj.iconFromCore !== true) break;
+                    delete obj.iconFromCore;
+                    if (command.vm === true) { ChangeAgentIcon(8); } else if (command.battery === true) { ChangeAgentIcon(2); }
+                    break;
+                }
                 case 'battery': {
                     // Device battery and power state
                     if (obj.sessions == null) { obj.sessions = {}; }
@@ -2122,8 +2131,31 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
         });
     }
 
+    // Set the device icon and event it
+    function ChangeAgentIcon(icon) {
+        if ((obj.agentInfo == null) || (obj.agentInfo.capabilities & 0x40)) return;
+        const mesh = parent.meshes[obj.dbMeshKey];
+        if (mesh == null) return;
+        if (obj.deviceChanging === true) { setTimeout(function () { ChangeAgentIcon(icon); }, 100); return; }
+        obj.deviceChanging = true;
+        db.Get(obj.dbNodeKey, function (err, nodes) {
+            if ((nodes != null) && (nodes.length == 1) && (nodes[0].icon != icon)) {
+                const device = nodes[0];
+                device.icon = icon;
+                if (device.conn != null) { delete device.conn; }
+                if (device.pwr != null) { delete device.pwr; }
+                if (device.agct != null) { delete device.agct; }
+                if (device.cict != null) { delete device.cict; }
+                db.Set(device);
+                var event = { etype: 'node', action: 'changenode', nodeid: obj.dbNodeKey, domain: domain.id, node: parent.CloneSafeNode(device), nolog: 1 };
+                if (db.changeStream) { event.noact = 1; } // If DB change stream is active, don't use this event to change the node. Another event will come.
+                parent.parent.DispatchEvent(parent.CreateMeshDispatchTargets(device.meshid, [obj.dbNodeKey]), obj, event);
+            }
+            delete obj.deviceChanging;
+        });
+    }
     // Change the current core information string and event it
-    function ChangeAgentLocationInfo(command) {
+	function ChangeAgentLocationInfo(command) {
         if ((obj.agentInfo == null) || (obj.agentInfo.capabilities & 0x40)) return;
         if ((command == null) || (command == null)) { return; } // Safety, should never happen.
 

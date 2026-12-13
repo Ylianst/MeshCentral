@@ -3238,6 +3238,15 @@ function CreateMeshCentralServer(config, args) {
             }
         }
 
+        // meshcmd uses computer-identifiers from the meshcore modules, so there is only one copy
+        var ciPaths = [obj.path.join(__dirname, 'agents', 'modules_meshcore', 'computer-identifiers.js')];
+        if (obj.args.minifycore !== false) { ciPaths.unshift(obj.path.join(__dirname, 'agents', 'modules_meshcore_min', 'computer-identifiers.min.js')); }
+        for (var i in ciPaths) {
+            if (obj.fs.existsSync(ciPaths[i]) == false) continue;
+            moduleAdditions.push('try { addModule("computer-identifiers", "', obj.escapeCodeString(obj.fs.readFileSync(ciPaths[i]).toString('binary')), '"); addedModules.push("computer-identifiers"); } catch (ex) { }\r\n');
+            break;
+        }
+
         // Set the new default meshcmd.js
         moduleAdditions.push(meshCmd);
         obj.defaultMeshCmd = moduleAdditions.join('');

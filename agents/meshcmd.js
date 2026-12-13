@@ -1355,7 +1355,7 @@ function configureAmt2(err, state) {
     console.log('Starting Intel AMT configuration...');
 
     // Add indication if the device is battery powered, this is used to show a mobile icon when adding the device
-    state.isBatteryPowered = (require('identifiers').isBatteryPowered && require('identifiers').isBatteryPowered());
+    try { state.isBatteryPowered = require('computer-identifiers').isBatteryPowered(); } catch (ex) { state.isBatteryPowered = false; }
 
     // Add Intel AMT credentials if provided
     if ((typeof settings.password == 'string') && (settings.password != '')) {

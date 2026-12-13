@@ -800,6 +800,15 @@ function diagnosticAgent_installCheck(install) {
     return (svc);
 }
 
+// An agent that sent platform type 0 leaves the device icon to this report
+require('MeshAgent').on('Connected', function (status) {
+    if (status == 0) { return; }
+    var vm = false, battery = false;
+    try { vm = require('computer-identifiers').isVM(); } catch (ex) { }
+    try { battery = require('computer-identifiers').isBatteryPowered(); } catch (ex) { }
+    this.SendCommand({ action: 'platformtype', vm: vm, battery: battery });
+});
+
 // Monitor the file 'batterystate.txt' in the agent's folder and sends battery update when this file is changed.
 if ((require('fs').existsSync(process.cwd() + 'batterystate.txt')) && (require('fs').watch != null)) {
     // Setup manual battery monitoring
