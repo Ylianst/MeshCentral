@@ -44,6 +44,7 @@ var MESHRIGHT_LIMITEVENTS = 8192;
 var MESHRIGHT_CHATNOTIFY = 16384;
 var MESHRIGHT_UNINSTALL = 32768;
 var MESHRIGHT_NODESKTOP = 65536;
+var MESHRIGHT_NOREGISTRY = 4194304;
 var MESHRIGHT_NOSOFTWARE = 8388608;
 var MESHRIGHT_ADMIN = 0xFFFFFFFF;
 
@@ -4035,7 +4036,7 @@ function onTunnelData(data)
                 //
 
                 // Check user access rights for registry
-                if ((this.httprequest.rights & MESHRIGHT_REMOTECONTROL) == 0) {
+                if (((this.httprequest.rights & MESHRIGHT_REMOTECONTROL) == 0) || ((this.httprequest.rights != 0xFFFFFFFF) && ((this.httprequest.rights & MESHRIGHT_NOREGISTRY) != 0))) {
                     // Disengage this tunnel, user does not have the rights to do this!!
                     this.httprequest.protocol = 999999;
                     this.httprequest.s.end();
