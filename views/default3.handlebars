@@ -13498,6 +13498,14 @@
                         if (serverinfo.linuxshell == 'user') { termoptions.protocol = 8; delete termoptions.requireLogin; }
                         if (serverinfo.linuxshell == 'login') { termoptions.protocol = 1; termoptions.requireLogin = true; }
                     }
+                    if (options == null) {
+                        if (serverinfo.shellPolicy === 'user') {
+                            termoptions.protocol = 8;
+                            delete termoptions.requireLogin;
+                        } else if ((serverinfo.shellPolicy === 'admin') && (termoptions.protocol == 8)) {
+                            termoptions.protocol = 1;
+                        }
+                    }
 
                     if (args.xterm !== 0) {
                         // Setup a mesh agent xterm terminal

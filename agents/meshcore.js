@@ -3793,6 +3793,15 @@ function onTunnelData(data)
                 // Remote Terminal
                 //
 
+                var terminalShellPolicy = this.httprequest.soptions && this.httprequest.soptions.terminalShellPolicy;
+                var isUserShell = (this.httprequest.protocol == 8) || (this.httprequest.protocol == 9);
+                if (((terminalShellPolicy === 'admin') && isUserShell) || ((terminalShellPolicy === 'user') && !isUserShell)) {
+                    this.httprequest.protocol = 999999;
+                    this.httprequest.s.end();
+                    sendConsoleText("Error: Terminal shell mode disabled by server policy.");
+                    return;
+                }
+
                 // Check user access rights for terminal
                 if (((this.httprequest.rights & MESHRIGHT_REMOTECONTROL) == 0) || ((this.httprequest.rights != 0xFFFFFFFF) && ((this.httprequest.rights & MESHRIGHT_NOTERMINAL) != 0)))
                 {

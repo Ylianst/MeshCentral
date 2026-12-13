@@ -189,6 +189,22 @@ function CreateMeshRelayEx(parent, ws, req, domain, user, cookie) {
     // If there is no authentication, drop this connection
     if ((obj.id != null) && (obj.id.startsWith('meshmessenger/') == false) && (obj.user == null) && (obj.ruserid == null) && (obj.nouser !== true) && (obj.rnouser !== true)) { try { ws.close(); parent.parent.debug('relay', 'Relay: Connection with no authentication (' + obj.req.clientIp + ')'); } catch (e) { console.log(e); } return; }
 
+    // Check if protocol is set in the cookie and if so replace req.query.p but only if its not already set or blank
+    if ((cookie != null) && (typeof cookie.p == 'number') && (obj.req.query.p === undefined || obj.req.query.p === "")) { obj.req.query.p = cookie.p; }
+
+    // Patch Messenger protocol to 200
+    if ((obj.id != null) && (obj.id.startsWith('meshmessenger/') == true)) { obj.req.query.p = 200; }
+
+    // This policy applies only to MeshAgent terminal sessions.
+    var shellPolicy = domain.terminal && domain.terminal.shellpolicy;
+    var protocol = obj.req.query.p;
+    if (((shellPolicy === 'admin') && ((protocol == 8) || (protocol == 9))) ||
+        ((shellPolicy === 'user') && ((protocol == 1) || (protocol == 6)))) {
+        parent.parent.debug('relay', 'Relay: Terminal mode denied by terminal.shellPolicy');
+        try { ws.close(); } catch (e) { }
+        return;
+    }
+
     // Relay session count (we may remove this in the future)
     obj.relaySessionCounted = true;
     parent.relaySessionCount++;
@@ -200,12 +216,6 @@ function CreateMeshRelayEx(parent, ws, req, domain, user, cookie) {
         if ((typeof sr == 'number') && (sr > 0) && (sr < 1000)) { obj.ws.slowRelay = sr; }
     }
     
-    // Check if protocol is set in the cookie and if so replace req.query.p but only if its not already set or blank
-    if ((cookie != null) && (typeof cookie.p == 'number') && (obj.req.query.p === undefined || obj.req.query.p === "")) { obj.req.query.p = cookie.p; }
-
-    // Patch Messenger protocol to 200
-    if ((obj.id != null) && (obj.id.startsWith('meshmessenger/') == true)) { obj.req.query.p = 200; }
-
     // Mesh Rights
     const MESHRIGHT_EDITMESH = 1;
     const MESHRIGHT_MANAGEUSERS = 2;

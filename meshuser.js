@@ -644,6 +644,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                 if (typeof parent.webCertificateExpire[domain.id] == 'number') { serverinfo.certExpire = parent.webCertificateExpire[domain.id]; }
             }
             if (typeof domain.terminal == 'object') { // Settings used for remote terminal feature
+                if ((domain.terminal.shellpolicy === 'admin') || (domain.terminal.shellpolicy === 'user')) { serverinfo.shellPolicy = domain.terminal.shellpolicy; }
                 if ((typeof domain.terminal.linuxshell == 'string') && (domain.terminal.linuxshell != 'any')) { serverinfo.linuxshell = domain.terminal.linuxshell; }
             }
             if (Array.isArray(domain.preconfiguredremoteinput)) { serverinfo.preConfiguredRemoteInput = domain.preconfiguredremoteinput; }
@@ -1084,6 +1085,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
 
                         // Add user consent messages
                         command.soptions = {};
+                        if (domain.terminal && ((domain.terminal.shellpolicy === 'admin') || (domain.terminal.shellpolicy === 'user'))) { command.soptions.terminalShellPolicy = domain.terminal.shellpolicy; }
                         if (typeof domain.consentmessages == 'object') {
                             if (typeof domain.consentmessages.title == 'string') { command.soptions.consentTitle = domain.consentmessages.title; }
                             if (typeof domain.consentmessages.desktop == 'string') { command.soptions.consentMsgDesktop = domain.consentmessages.desktop; }
