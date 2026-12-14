@@ -24,6 +24,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
     const fs = require('fs');
     const path = require('path');
     const common = parent.common;
+    const ipkvm = (parent.parent.ipKvmManager != null) ? require('./meshipkvm.js') : null; // IP-KVM devices (devices group model 3), only when enabled
     // Cross domain messages, for cross-domain administrators only.
     const allowedCrossDomainMessages = ['accountcreate', 'accountremove', 'accountchange', 'createusergroup', 'deleteusergroup', 'usergroupchange'];
 
@@ -858,6 +859,9 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                                 if (docs[i].intelamt.pass != null) { docs[i].intelamt.pass = 1; }
                                 if (docs[i].intelamt.mpspass != null) { docs[i].intelamt.mpspass = 1; }
                             }
+
+                            // Remove IP-KVM device password if present
+                            if ((docs[i].kvm != null) && (docs[i].kvm.pass != null)) { if (docs[i].kvm.pass != '') { docs[i].kvm.pass = 1; } else { delete docs[i].kvm.pass; } }
 
                             // If GeoLocation not enabled, remove any node location information
                             if (domain.geolocation != true) {
@@ -2255,7 +2259,8 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         else if ((domain.ipkvm == null) && (command.meshtype == 4)) { err = 'Invalid group type'; } // IP KVM device group type is not allowed unless enabled
                         else if ((command.parent != null) && (typeof command.parent !== 'string' || !parent.meshes[command.parent] || parent.meshes[command.parent].domain !== domain.id)) { err = 'Invalid parent group'; }
                         if ((err == null) && (command.meshtype == 4)) {
-                            if ((command.kvmmodel < 1) || (command.kvmmodel > 2)) { err = 'Invalid KVM model'; }
+                            if ((ipkvm != null) && (command.kvmmodel === ipkvm.KVM_MODEL_DEVICES)) { } // IP-KVM devices group, each device has its own connection settings
+                            else if ((command.kvmmodel < 1) || (command.kvmmodel > 2)) { err = 'Invalid KVM model'; }
                             else if (common.validateString(command.kvmhost, 1, 128) == false) { err = 'Invalid KVM hostname'; }
                             else if (common.validateString(command.kvmuser, 1, 128) == false) { err = 'Invalid KVM username'; }
                             else if (common.validateString(command.kvmpass, 1, 128) == false) { err = 'Invalid KVM password'; }
@@ -2286,7 +2291,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         if (typeof command.consent == 'number') { mesh.consent = command.consent; }
 
                         // Add KVM information if needed
-                        if (command.meshtype == 4) { mesh.kvm = { model: command.kvmmodel, host: command.kvmhost, user: command.kvmuser, pass: command.kvmpass }; }
+                        if (command.meshtype == 4) { mesh.kvm = ((ipkvm != null) && (command.kvmmodel === ipkvm.KVM_MODEL_DEVICES)) ? { model: ipkvm.KVM_MODEL_DEVICES } : { model: command.kvmmodel, host: command.kvmhost, user: command.kvmuser, pass: command.kvmpass }; }
 
                         // If this is device group that requires a relay device, store that now
                         if ((parent.args.lanonly != true) && ((command.meshtype == 3) || (command.meshtype == 4)) && (typeof command.relayid == 'string')) {
@@ -2796,6 +2801,174 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     });
                     break;
                 }
+            case 'addipkvmdevice':
+                {
+                    var err = null, kvmMesh = null, kvmSettings = null;
+                    // Perform input validation
+                    try {
+                        if (common.validateString(command.meshid, 8, 134) == false) { err = "Invalid device group id"; } // Check meshid
+                        else if (common.validateString(command.devicename, 1, 256) == false) { err = "Invalid devicename"; } // Check device name
+                        else if (ipkvm == null) { err = "IP-KVM support is not enabled"; }
+                        else {
+                            kvmSettings = ipkvm.parseIpKvmDeviceSettings(command, null);
+                            if (command.meshid.indexOf('/') == -1) { command.meshid = 'mesh/' + domain.id + '/' + command.meshid; }
+                            kvmMesh = parent.meshes[command.meshid];
+                            if (kvmSettings.err != null) { err = kvmSettings.err; }
+                            else if ((kvmMesh == null) || (kvmMesh.deleted != null)) { err = "Unknown device group"; }
+                            else if (ipkvm.isIpKvmDevicesGroup(kvmMesh) == false) { err = "IP-KVM devices group only allowed"; } // This operation is only allowed for IP-KVM devices groups
+                            else if ((parent.GetMeshRights(user, kvmMesh) & MESHRIGHT_MANAGECOMPUTERS) == 0) { err = "Permission denied"; }
+                            else if ((user.siteadmin != SITERIGHT_ADMIN) && ((user.siteadmin & SITERIGHT_NONEWDEVICES) != 0)) { err = "Permission denied"; } // This user can't add devices
+                            else if ((command.meshid.split('/').length != 3) || (command.meshid.split('/')[1] != domain.id)) { err = "Invalid domain"; } // Invalid domain, operation only valid for current domain
+                            else if (ipkvm.getIpKvmRelayError(kvmSettings.kvm.type, kvmMesh) != null) { err = ipkvm.getIpKvmRelayError(kvmSettings.kvm.type, kvmMesh); }
+                        }
+                    } catch (ex) { err = "Validation exception: " + ex; }
+                    // Handle any errors
+                    if (err != null) {
+                        if (command.responseid != null) { try { ws.send(JSON.stringify({ action: 'addipkvmdevice', responseid: command.responseid, result: err })); } catch (ex) { } }
+                        break;
+                    }
+
+                    const newKvm = kvmSettings.kvm, newKvmMesh = kvmMesh;
+                    const addIpKvmDevice = function () {
+                        // Create a new nodeid
+                        parent.crypto.randomBytes(48, function (err, buf) {
+                            // Create the new node
+                            const nodeid = 'node/' + domain.id + '/' + buf.toString('base64').replace(/\+/g, '@').replace(/\//g, '$');
+                            const device = { type: 'node', _id: nodeid, meshid: command.meshid, mtype: 4, icon: 1, name: command.devicename, domain: domain.id, kvmdesk: 1, kvm: newKvm };
+                            db.Set(device);
+
+                            // Event the new node
+                            parent.parent.DispatchEvent(parent.CreateMeshDispatchTargets(command.meshid, [nodeid]), obj, { etype: 'node', userid: user._id, username: user.name, action: 'addnode', node: parent.CloneSafeNode(device), msgid: 84, msgArgs: [command.devicename, newKvmMesh.name], msg: 'Added device ' + command.devicename + ' to device group ' + newKvmMesh.name, domain: domain.id });
+
+                            // Start managing the device
+                            if (parent.parent.ipKvmManager != null) { parent.parent.ipKvmManager.startDevice(device); }
+
+                            // Send response if required
+                            if (command.responseid != null) { try { ws.send(JSON.stringify({ action: 'addipkvmdevice', responseid: command.responseid, result: 'ok', nodeid: nodeid })); } catch (ex) { } }
+                        });
+                    };
+
+                    // Check if we already have too many devices for this domain
+                    if (domain.limits && (typeof domain.limits.maxdevices == 'number')) {
+                        db.isMaxType(domain.limits.maxdevices, 'node', domain.id, function (ismax, count) {
+                            if (ismax == true) {
+                                if (command.responseid != null) { try { ws.send(JSON.stringify({ action: 'addipkvmdevice', responseid: command.responseid, result: "Maximum number of devices reached" })); } catch (ex) { } }
+                            } else { addIpKvmDevice(); }
+                        });
+                    } else { addIpKvmDevice(); }
+                    break;
+                }
+            case 'changeipkvmdevice':
+                {
+                    var err = null;
+
+                    // Argument validation
+                    if (common.validateString(command.nodeid, 1, 1024) == false) { err = "Invalid nodeid"; } // Check nodeid
+                    else {
+                        if (command.nodeid.indexOf('/') == -1) { command.nodeid = 'node/' + domain.id + '/' + command.nodeid; }
+                        if ((command.nodeid.split('/').length != 3) || (command.nodeid.split('/')[1] != domain.id)) { err = "Invalid nodeid"; } // Invalid domain, operation only valid for current domain
+                    }
+
+                    // Handle any errors
+                    if (err != null) {
+                        if (command.responseid != null) { try { ws.send(JSON.stringify({ action: 'changeipkvmdevice', responseid: command.responseid, result: err })); } catch (ex) { } }
+                        break;
+                    }
+
+                    // Get the node and the rights for this node
+                    parent.GetNodeWithRights(domain, user, command.nodeid, function (node, rights, visible) {
+                        var err = null;
+                        const kvmMesh = (node != null) ? parent.meshes[node.meshid] : null;
+                        if ((node == null) || ((rights & MESHRIGHT_MANAGECOMPUTERS) == 0)) { err = "Access Denied"; }
+                        else if (ipkvm == null) { err = "IP-KVM support is not enabled"; }
+                        else if ((ipkvm.isIpKvmDeviceNode(node) == false) || (node.kvm == null) || (ipkvm.isIpKvmDevicesGroup(kvmMesh) == false)) { err = "Not an IP-KVM device"; }
+                        if (err != null) {
+                            if (command.responseid != null) { try { ws.send(JSON.stringify({ action: 'changeipkvmdevice', responseid: command.responseid, result: err })); } catch (ex) { } }
+                            return;
+                        }
+
+                        // Change the settings on the node as it is right now, only node.kvm (and kvmpower when the device changed) is written. The device manager restarts.
+                        parent.parent.ipKvmManager.changeDevice(node._id, kvmMesh, command, function (err, result) {
+                            if ((err == null) && (result.changed == true)) {
+                                const node = result.node, old = result.old;
+
+                                // Event the node change, without the password
+                                var change = 'IP-KVM connection';
+                                if (old.host != node.kvm.host) { change += ', host ' + old.host + ' to ' + node.kvm.host; }
+                                if ((old.certhash != null) && (node.kvm.certhash == null)) { change += ', certificate pin cleared'; }
+                                var event = { etype: 'node', userid: user._id, username: user.name, action: 'changenode', nodeid: node._id, domain: domain.id, node: parent.CloneSafeNode(node), msgid: 140, msgArgs: [node.name, kvmMesh.name, change], msg: 'Changed device ' + node.name + ' from group ' + kvmMesh.name + ': ' + change };
+                                if (user._id === req.session.userid && req.session.tokenUser != null && req.session.tokenName != null) {
+                                    event.tokenName = req.session.tokenName; event.tokenUser = req.session.tokenUser;
+                                }
+                                if (db.changeStream) { event.noact = 1; } // If DB change stream is active, don't use this event to change the node. Another event will come.
+                                parent.parent.DispatchEvent(parent.CreateNodeDispatchTargets(node.meshid, node._id, [user._id]), obj, event);
+                            }
+
+                            // Send response if required
+                            if (command.responseid != null) { try { ws.send(JSON.stringify({ action: 'changeipkvmdevice', responseid: command.responseid, result: (err != null) ? err : 'ok' })); } catch (ex) { } }
+                        });
+                    });
+                    break;
+                }
+            case 'ipkvmforgetcert':
+                {
+                    // Forget the pinned certificate of a IP-KVM device, the next connection pins the certificate the device has then
+                    var err = null;
+                    if (common.validateString(command.nodeid, 1, 1024) == false) { err = "Invalid nodeid"; }
+                    else {
+                        if (command.nodeid.indexOf('/') == -1) { command.nodeid = 'node/' + domain.id + '/' + command.nodeid; }
+                        if ((command.nodeid.split('/').length != 3) || (command.nodeid.split('/')[1] != domain.id)) { err = "Invalid nodeid"; } // Invalid domain, operation only valid for current domain
+                    }
+                    if (err != null) {
+                        if (command.responseid != null) { try { ws.send(JSON.stringify({ action: 'ipkvmforgetcert', responseid: command.responseid, result: err })); } catch (ex) { } }
+                        break;
+                    }
+
+                    parent.GetNodeWithRights(domain, user, command.nodeid, function (node, rights, visible) {
+                        var err = null;
+                        const kvmMesh = (node != null) ? parent.meshes[node.meshid] : null;
+                        if ((node == null) || ((rights & MESHRIGHT_MANAGECOMPUTERS) == 0)) { err = "Access Denied"; }
+                        else if (ipkvm == null) { err = "IP-KVM support is not enabled"; }
+                        else if ((ipkvm.isIpKvmDeviceNode(node) == false) || (node.kvm == null) || (ipkvm.isIpKvmDevicesGroup(kvmMesh) == false)) { err = "Not an IP-KVM device"; }
+                        if (err != null) {
+                            if (command.responseid != null) { try { ws.send(JSON.stringify({ action: 'ipkvmforgetcert', responseid: command.responseid, result: err })); } catch (ex) { } }
+                            return;
+                        }
+
+                        // The device manager restarts, the next connection pins the device certificate
+                        parent.parent.ipKvmManager.forgetDeviceCert(node._id, kvmMesh, function (err, result) {
+                            if (err == null) {
+                                const node = result.node;
+
+                                // Event the node change, the certificate fingerprint is not logged
+                                const change = result.hadPin ? 'IP-KVM certificate pin cleared' : 'IP-KVM certificate re-check requested';
+                                var event = { etype: 'node', userid: user._id, username: user.name, action: 'changenode', nodeid: node._id, domain: domain.id, node: parent.CloneSafeNode(node), msgid: 140, msgArgs: [node.name, kvmMesh.name, change], msg: 'Changed device ' + node.name + ' from group ' + kvmMesh.name + ': ' + change };
+                                if (user._id === req.session.userid && req.session.tokenUser != null && req.session.tokenName != null) {
+                                    event.tokenName = req.session.tokenName; event.tokenUser = req.session.tokenUser;
+                                }
+                                if (db.changeStream) { event.noact = 1; } // If DB change stream is active, don't use this event to change the node. Another event will come.
+                                parent.parent.DispatchEvent(parent.CreateNodeDispatchTargets(node.meshid, node._id, [user._id]), obj, event);
+                            }
+                            if (command.responseid != null) { try { ws.send(JSON.stringify({ action: 'ipkvmforgetcert', responseid: command.responseid, result: (err != null) ? err : 'ok' })); } catch (ex) { } }
+                        });
+                    });
+                    break;
+                }
+            case 'ipkvmstatus':
+                {
+                    // Status message of a IP-KVM device (why it is not reachable), for users with rights on the device
+                    if (common.validateString(command.nodeid, 1, 1024) == false) break;
+                    if (command.nodeid.indexOf('/') == -1) { command.nodeid = 'node/' + domain.id + '/' + command.nodeid; }
+                    if ((command.nodeid.split('/').length != 3) || (command.nodeid.split('/')[1] != domain.id)) break;
+                    parent.GetNodeWithRights(domain, user, command.nodeid, function (node, rights, visible) {
+                        if ((node == null) || (visible == false) || (rights == 0) || (ipkvm == null) || (ipkvm.isIpKvmDeviceNode(node) == false)) return;
+                        const status = parent.parent.ipKvmManager.getDeviceStatus(node._id, user); // Full site administrators get the device's error text, as with the events
+                        const r = { action: 'ipkvmstatus', nodeid: node._id, status: status ? status.message : null, code: status ? status.code : null };
+                        if ((status != null) && (status.presentedcert != null)) { r.presentedcert = status.presentedcert; } // Certificate the device presents now, with 'certchanged'
+                        try { ws.send(JSON.stringify(r)); } catch (ex) { }
+                    });
+                    break;
+                }
             case 'addamtdevice':
                 {
                     if (args.wanonly == true) return; // This is a WAN-only server, local Intel AMT computers can't be added
@@ -2923,6 +3096,14 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                                 return;
                             };
 
+                            // IP-KVM devices hold their own connection settings, they can't be moved. Checked inline, also when IP-KVM support is not enabled (anymore).
+                            const xtargetMesh = parent.meshes[command.meshid];
+                            if (((node.mtype == 4) && (node.kvmdesk == 1)) || ((xtargetMesh != null) && (xtargetMesh.kvm != null) && (xtargetMesh.kvm.model == 3))) {
+                                if (command.responseid != null) { try { ws.send(JSON.stringify({ action: 'changeDeviceMesh', responseid: command.responseid, result: 'IP-KVM devices can\'t be moved to another device group' })); } catch (ex) { } }
+                                changeDeviceShareMeshIdNodeCount--;
+                                return;
+                            }
+
                             // Make sure that we have rights on both source and destination mesh
                             const targetMeshRights = parent.GetMeshRights(user, command.meshid);
                             if (((rights & MESHRIGHT_EDITMESH) == 0) || ((targetMeshRights & MESHRIGHT_EDITMESH) == 0)) {
@@ -3032,6 +3213,9 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                                 removeDevicesDone();
                                 return;
                             }
+
+                            // Stop managing this IP-KVM device
+                            if ((ipkvm != null) && ipkvm.isIpKvmDeviceNode(node)) { parent.parent.ipKvmManager.removeDevice(node._id); }
 
                             // Delete this node including network interface information, events and timeline
                             db.Remove(node._id);                                 // Remove node with that id
@@ -3455,9 +3639,11 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
 
                                 // If this is a IP-KVM or Power Distribution Unit (PDU), dispatch an action event
                                 if (node.mtype == 4) {
+                                    if ((ipkvm != null) && ipkvm.isIpKvmDeviceNode(node) && (ipkvm.getIpKvmPowerAction(command.actiontype) == null)) return; // IP-KVM devices: only the supported power actions
                                     // Send out an event to perform turn off command on the port
                                     const targets = parent.CreateNodeDispatchTargets(node.meshid, node._id, ['devport-operation', 'server-users', user._id]);
                                     const event = { etype: 'node', userid: user._id, username: user.name, nodeid: node._id, action: 'turnoff', domain: domain.id, portid: node.portid, porttype: node.porttype, portnum: node.portnum, meshid: node.meshid, mtype: node.mtype, msgid: 133, msg: "Turn off." };
+                                    if ((ipkvm != null) && ipkvm.isIpKvmDeviceNode(node)) { event.actiontype = command.actiontype; } // IP-KVM devices: the power action
                                     if(user._id === req.session.userid && req.session.tokenUser != null && req.session.tokenName != null) {
                                         event.tokenName = req.session.tokenName; event.tokenUser = req.session.tokenUser;
                                     }
@@ -5867,7 +6053,14 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                 // Get the node and the rights for this node
                 parent.GetNodeWithRights(domain, xuser, command.nodeid, function (node, rights, visible) {
                     if ((rights != 0xFFFFFFFF) && (xuser._id != command.xuserid)) return;
-                    const desktopRelay = parent.desktoprelays[command.nodeid];
+                    var ipKvmViewers = null;
+                    if ((ipkvm != null) && ipkvm.isIpKvmDeviceNode(node)) {
+                        // IP-KVM device, the server is the desktop peer. Only the user itself or a user with full rights on the device can do this.
+                        if ((user._id != command.xuserid) && (parent.GetNodeRights(user, node.meshid, node._id) != MESHRIGHT_ADMIN)) return;
+                        ipKvmViewers = parent.parent.ipKvmManager.getDesktopViewers(command.nodeid, command.xuserid, command.guestname);
+                        if (ipKvmViewers.length == 0) return;
+                    }
+                    const desktopRelay = (ipKvmViewers != null) ? { viewers: ipKvmViewers } : parent.desktoprelays[command.nodeid];
                     if ((desktopRelay == null) || (desktopRelay === 1)) return; // If the desktopRelay is equal to 1, the relay is being constructed.
                     var viewersToClose = []; // Create a list of viewers to close. We don't want to close directly because it will change "desktopRelay.viewers" and we will not enumerate correctly. 
                     for (var i = 0; i < desktopRelay.viewers.length; i++) {

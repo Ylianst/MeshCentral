@@ -4557,6 +4557,7 @@ function mainStart() {
         var captcha = false;
         if (require('os').platform() == 'win32') { for (var i in config.domains) { domainCount++; if (config.domains[i].auth == 'sspi') { sspi = true; } else { allsspi = false; } } } else { allsspi = false; }
         if (domainCount == 0) { allsspi = false; }
+        var werift = false;
         for (var i in config.domains) {
             if (i.startsWith('_')) continue;
             if (((config.domains[i].smtp != null) && (config.domains[i].smtp.name != 'console')) || (config.domains[i].sendmail != null)) { nodemailer = true; }
@@ -4565,6 +4566,7 @@ function mainStart() {
             if (config.domains[i].auth == 'ldap') { ldap = true; }
             if (mstsc == false) { config.domains[i].mstsc = false; }
             if (config.domains[i].ssh == true) { ssh = true; }
+            if ((config.domains[i].ipkvm == true) && (config.domains[i].ipkvmjetkvm == true)) { werift = true; } // JetKVM IP-KVM devices
             if ((typeof config.domains[i].authstrategies == 'object')) {
                 passport.push('passport@0.7.0','connect-flash@0.1.1'); // Passport v0.6.0 requires a patch, see https://github.com/jaredhanson/passport/issues/904 and include connect-flash here to display errors
                 if ((typeof config.domains[i].authstrategies.twitter == 'object') && (typeof config.domains[i].authstrategies.twitter.clientid == 'string') && (typeof config.domains[i].authstrategies.twitter.clientsecret == 'string')) { passport.push('passport-twitter@1.0.4'); }
@@ -4586,6 +4588,7 @@ function mainStart() {
         if (require('os').platform() == 'win32') { modules.push('node-windows@0.1.14'); modules.push('loadavg-windows@1.1.1'); if (sspi == true) { modules.push('node-sspi@0.2.10'); } } // Add Windows modules
         if (ldap == true) { modules.push('ldapauth-fork@5.0.5'); }
         if (ssh == true) { modules.push('ssh2@1.17.0'); }
+        if (werift == true) { modules.push('werift@0.29.3'); } // JetKVM IP-KVM devices (WebRTC)
         if (passport != null) { passport = passport.filter((value, index, self) => self.indexOf(value) === index); modules.push(...passport); }
         if (captcha == true) { modules.push('svg-captcha@1.4.0'); }
 

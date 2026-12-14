@@ -1519,7 +1519,12 @@
           "ipkvm": {
             "type": "boolean",
             "default": false,
-            "description": "Set to true to enable IP KVM device support in this domain."
+            "description": "Set to true to enable IP KVM device support in this domain. This includes IP-KVM devices groups for kvmd (PiKVM, GL.iNet Comet, BliKVM) and JetKVM devices; their remote desktop requires HTTPS and a browser with WebCodecs H.264 support."
+          },
+          "ipKvmJetKvm": {
+            "type": "boolean",
+            "default": false,
+            "description": "Set to true, with ipkvm, to install the werift module at startup. Required for JetKVM IP-KVM devices. Docker images with PREINSTALL_LIBS do not include it, it is installed on the first start."
           },
           "minify": {
             "type": "boolean",

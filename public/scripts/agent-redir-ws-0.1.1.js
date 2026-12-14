@@ -103,6 +103,7 @@ var CreateAgentRedirect = function (meshserver, module, serverPublicNamePort, au
         if (controlMsg.ctrlChannel != '102938') { if (obj.m.ProcessData) { obj.m.ProcessData(msg); } else { console.log(msg); } return; }
         if ((typeof args != 'undefined') && args.redirtrace) { console.log('RedirRecv', controlMsg); }
         if (controlMsg.type == 'console') {
+            obj.consoleMessageCode = (typeof controlMsg.code == 'string') ? controlMsg.code : null; // IP-KVM status code
             obj.setConsoleMessage(controlMsg.msg, controlMsg.msgid, controlMsg.msgargs, controlMsg.timeout);
         } else if (controlMsg.type == 'metadata') {
             obj.metadata = controlMsg;
@@ -110,6 +111,10 @@ var CreateAgentRedirect = function (meshserver, module, serverPublicNamePort, au
         } else if ((controlMsg.type == 'rtt') && (typeof controlMsg.time == 'number')) {
             obj.latency.current = (new Date().getTime()) - controlMsg.time;
             if (obj.latency.callback != null) { obj.latency.callback(obj.latency.current); }
+        } else if (controlMsg.type == 'ipkvmvideo') {
+            // IP-KVM encoder settings: { params, schema, canEdit, error }
+            obj.ipKvmVideo = controlMsg;
+            if (obj.onIpKvmVideo) { obj.onIpKvmVideo(controlMsg); }
         } else if (obj.webrtc != null) {
             if (controlMsg.type == 'answer') {
                 obj.webrtc.setRemoteDescription(new RTCSessionDescription(controlMsg), function () { /*console.log('WebRTC remote ok');*/ }, obj.xxCloseWebRTC);

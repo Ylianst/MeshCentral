@@ -6490,6 +6490,15 @@
       ]
     },
     {
+      "en": "Add IP-KVM device",
+      "xloc": [
+        "default.handlebars->121->311",
+        "default.handlebars->121->564",
+        "default3.handlebars->123->308",
+        "default3.handlebars->123->565"
+      ]
+    },
+    {
       "bs": "Dodajte Intel&reg; AMT uređaj",
       "ca": "Afegeix un dispositiu Intel&reg; AMT",
       "cs": "Přidat Intel&reg; AMT zařízení",
@@ -7107,6 +7116,22 @@
         "default.handlebars->121->529",
         "default3.handlebars->123->2468",
         "default3.handlebars->123->527"
+      ]
+    },
+    {
+      "en": "Add an IP-KVM device to device group \\\"{0}\\\".",
+      "xloc": [
+        "default.handlebars->121->553",
+        "default3.handlebars->123->551"
+      ]
+    },
+    {
+      "en": "Add an IP-KVM device to this device group.",
+      "xloc": [
+        "default.handlebars->121->2539",
+        "default.handlebars->121->540",
+        "default3.handlebars->123->2555",
+        "default3.handlebars->123->538"
       ]
     },
     {
@@ -14637,6 +14662,13 @@
       ]
     },
     {
+      "en": "Change the address and credentials of this IP-KVM device",
+      "xloc": [
+        "default.handlebars->121->1090",
+        "default3.handlebars->123->1090"
+      ]
+    },
+    {
       "bs": "Promijenite agentski Java Script kodni modul",
       "ca": "Canvieu el mòdul de codi Java Script de l'agent",
       "cs": "Změnit modul Java Script kódu agenta",
@@ -18214,6 +18246,13 @@
       ]
     },
     {
+      "en": "Connect to the device to change its video settings.",
+      "xloc": [
+        "default.handlebars->121->1512",
+        "default3.handlebars->123->1523"
+      ]
+    },
+    {
       "bs": "Povežite se sa svojim kućnim ili uredskim uređajima s bilo kojeg mjesta u svijetu koristeći MeshCentral, web stranicu za daljinsko praćenje i upravljanje u realnom vremenu otvorenog koda. Morat ćete preuzeti i instalirati agent za upravljanje na svoje računare. Jednom instalirani, računari će se pojaviti u odjeljku \"Moji uređaji\" na ovoj web stranici i moći ćete ih pratiti i preuzeti kontrolu nad njima.",
       "ca": "Connecteu-vos als vostres dispositius domèstics o d'oficina des de qualsevol part del món mitjançant MeshCentral, el lloc web de gestió i control remot de codi obert en temps real. Haureu de descarregar i instal·lar un agent de gestió als vostres ordinadors. Un cop instal·lats, els ordinadors apareixeran a la secció \"Els meus dispositius\" d'aquest lloc web i podreu controlar-los i prendre'n el control.",
       "cs": "Připojujte se na svá domácí nebo firemní zařízení odkudkoliv z celého světa pomocí MeshCentral, open source nástroje pro dohledování a správu na dálku – to vše přes webové rozhraní. Na své počítače je třeba si nainstalovat agenta pro správu. Po jeho instalaci se počítače zobrazí v sekci „Moje zařízení“ tohoto webového rozhraní a budete je odsud moci dohledovat a ovládat.",
@@ -18393,6 +18432,13 @@
       "xloc": [
         "default.handlebars->container->column_l->p11->deskarea0->deskarea1->3->connectbutton1hspan",
         "default3.handlebars->container->column_l->p11->deskarea0->deskarea1->1->connectbutton1hspan"
+      ]
+    },
+    {
+      "en": "Connect using the IP-KVM device",
+      "xloc": [
+        "default.handlebars->121->1461",
+        "default3.handlebars->123->1472"
       ]
     },
     {
@@ -18839,6 +18885,13 @@
       "zh-cht": "連接已關閉。",
       "xloc": [
         "messenger.handlebars->remoteImage->3->5"
+      ]
+    },
+    {
+      "en": "Connection settings of IP-KVM device \\\"{0}\\\".",
+      "xloc": [
+        "default.handlebars->121->555",
+        "default3.handlebars->123->554"
       ]
     },
     {
@@ -20438,6 +20491,13 @@
         "default3.handlebars->123->1029",
         "default3.handlebars->123->1428",
         "default3.handlebars->123->2366"
+      ]
+    },
+    {
+      "en": "Credentials and the session are sent unencrypted. Enable HTTPS on the JetKVM instead if possible.",
+      "xloc": [
+        "default.handlebars->121->563",
+        "default3.handlebars->123->564"
       ]
     },
     {
@@ -24227,6 +24287,14 @@
       ]
     },
     {
+      "en": "Device certificate changed, connection refused",
+      "xloc": [
+        "default-mobile.handlebars->55->666",
+        "default.handlebars->121->3767",
+        "default3.handlebars->123->3767"
+      ]
+    },
+    {
       "bs": "Veze uređaja",
       "ca": "Connexions de dispositius",
       "cs": "Připojení zařízení",
@@ -25234,6 +25302,13 @@
       ]
     },
     {
+      "en": "Device now presents:",
+      "xloc": [
+        "default.handlebars->121->956",
+        "default3.handlebars->123->958"
+      ]
+    },
+    {
       "bs": "Zapisi o prelasku napajanja uređaja",
       "ca": "Registres de transició de potència del dispositiu",
       "en": "Device power transition records",
@@ -25396,6 +25471,13 @@
         "default3.handlebars->123->2503",
         "default3.handlebars->123->3071",
         "default3.handlebars->123->3115"
+      ]
+    },
+    {
+      "en": "Devices are added to this group one by one, each with its own address and credentials.",
+      "xloc": [
+        "default.handlebars->121->2407",
+        "default3.handlebars->123->2423"
       ]
     },
     {
@@ -28792,6 +28874,17 @@
       ]
     },
     {
+      "en": "Edit connection",
+      "xloc": [
+        "default.handlebars->121->1089",
+        "default.handlebars->121->312",
+        "default.handlebars->121->565",
+        "default3.handlebars->123->1089",
+        "default3.handlebars->123->309",
+        "default3.handlebars->123->566"
+      ]
+    },
+    {
       "bs": "Uredite postavke udaljene radne površine",
       "ca": "Editeu la configuració de l'escriptori remot",
       "cs": "Upravit nastavení vzdálené plochy",
@@ -29544,6 +29637,14 @@
       "xloc": [
         "default.handlebars->container->dialog->dialogBody->dialog7->d7rdpkvm->5->d7rdpflags->13",
         "default3.handlebars->container->xxAddAgentModal->xxAddAgentModalConf->1->xxAddAgentBody->dialog7->d7rdpkvm->5->d7rdpflags->13->3"
+      ]
+    },
+    {
+      "en": "Enable HTTPS on the JetKVM, it only answers plain HTTP",
+      "xloc": [
+        "default-mobile.handlebars->55->660",
+        "default.handlebars->121->3761",
+        "default3.handlebars->123->3761"
       ]
     },
     {
@@ -33690,6 +33791,24 @@
       ]
     },
     {
+      "en": "Forget certificate",
+      "xloc": [
+        "default.handlebars->121->313",
+        "default.handlebars->121->571",
+        "default.handlebars->121->955",
+        "default3.handlebars->123->310",
+        "default3.handlebars->123->573",
+        "default3.handlebars->123->957"
+      ]
+    },
+    {
+      "en": "Forget the stored certificate of IP-KVM device \\\"{0}\\\"?",
+      "xloc": [
+        "default.handlebars->121->569",
+        "default3.handlebars->123->571"
+      ]
+    },
+    {
       "bs": "Zaboravili ste lozinku?",
       "ca": "Has oblidat la contrasenya?",
       "cs": "Zapomenuté heslo?",
@@ -34559,6 +34678,16 @@
       "xloc": [
         "default.handlebars->container->column_l->p13->p13toolbar->1->4->1->1->p13sizedropdown",
         "default3.handlebars->container->column_l->p13->p13toolbar->1->4->1->1->p13sizedropdown"
+      ]
+    },
+    {
+      "en": "GL.iNet Comet / PiKVM / BliKVM",
+      "xloc": [
+        "default-mobile.handlebars->55->494",
+        "default.handlebars->121->551",
+        "default.handlebars->121->945",
+        "default3.handlebars->123->549",
+        "default3.handlebars->123->947"
       ]
     },
     {
@@ -36838,6 +36967,13 @@
       ]
     },
     {
+      "en": "Hard power off",
+      "xloc": [
+        "default.handlebars->121->1340",
+        "default3.handlebars->123->1359"
+      ]
+    },
+    {
       "bs": "Hardverski OTP",
       "ca": "Maquinari OTP",
       "cs": "OTP hardwaru",
@@ -37655,6 +37791,13 @@
       ]
     },
     {
+      "en": "Host",
+      "xloc": [
+        "default.handlebars->121->557",
+        "default3.handlebars->123->556"
+      ]
+    },
+    {
       "bs": "Ime hosta",
       "ca": "Nom d'amfitrió",
       "cs": "Název stroje",
@@ -37730,6 +37873,13 @@
       "xloc": [
         "default.handlebars->121->2410",
         "default3.handlebars->123->2424"
+      ]
+    },
+    {
+      "en": "Hostname or IP, optional :port",
+      "xloc": [
+        "default.handlebars->121->558",
+        "default3.handlebars->123->557"
       ]
     },
     {
@@ -38034,6 +38184,53 @@
       ]
     },
     {
+      "en": "IP-KVM Certificate",
+      "xloc": [
+        "default.handlebars->121->957",
+        "default3.handlebars->123->959"
+      ]
+    },
+    {
+      "en": "IP-KVM Host",
+      "xloc": [
+        "default-mobile.handlebars->55->495",
+        "default.handlebars->121->946",
+        "default3.handlebars->123->948"
+      ]
+    },
+    {
+      "en": "IP-KVM Status",
+      "xloc": [
+        "default-mobile.handlebars->55->496",
+        "default.handlebars->121->949",
+        "default.handlebars->121->951",
+        "default3.handlebars->123->951",
+        "default3.handlebars->123->953"
+      ]
+    },
+    {
+      "en": "IP-KVM Type",
+      "xloc": [
+        "default-mobile.handlebars->55->492",
+        "default.handlebars->121->943",
+        "default3.handlebars->123->945"
+      ]
+    },
+    {
+      "en": "IP-KVM Username",
+      "xloc": [
+        "default.handlebars->121->948",
+        "default3.handlebars->123->950"
+      ]
+    },
+    {
+      "en": "IP-KVM connected",
+      "xloc": [
+        "default.handlebars->121->1140",
+        "default3.handlebars->123->1140"
+      ]
+    },
+    {
       "bs": "IP-KVM uređaj",
       "ca": "Dispositiu IP-KVM",
       "cs": "IP-KVM zařízení",
@@ -38065,6 +38262,41 @@
       ]
     },
     {
+      "en": "IP-KVM device is connected and ready for use.",
+      "xloc": [
+        "default.handlebars->121->447",
+        "default.handlebars->121->787",
+        "default3.handlebars->123->445",
+        "default3.handlebars->123->789"
+      ]
+    },
+    {
+      "en": "IP-KVM device is not connected",
+      "xloc": [
+        "default-mobile.handlebars->55->651",
+        "default.handlebars->121->1483",
+        "default3.handlebars->123->1494",
+        "sharing-mobile.handlebars->55->16",
+        "sharing.handlebars->49->13",
+        "sharing.handlebars->49->41"
+      ]
+    },
+    {
+      "en": "IP-KVM device is not connected: {0}",
+      "xloc": [
+        "default-mobile.handlebars->55->648",
+        "default.handlebars->121->1480",
+        "default3.handlebars->123->1491"
+      ]
+    },
+    {
+      "en": "IP-KVM device is not reachable.",
+      "xloc": [
+        "default.handlebars->121->800",
+        "default3.handlebars->123->802"
+      ]
+    },
+    {
       "bs": "IP-KVM uređaj se prenosi preko agenta",
       "ca": "Dispositiu IP-KVM retransmès a través de l'agent",
       "cs": "IP-KVM zařízení přenášené přes agenta",
@@ -38093,6 +38325,41 @@
         "default-mobile.handlebars->55->1023",
         "default.handlebars->121->2396",
         "default3.handlebars->123->2410"
+      ]
+    },
+    {
+      "en": "IP-KVM devices",
+      "xloc": [
+        "default.handlebars->121->2472",
+        "default3.handlebars->123->2490"
+      ]
+    },
+    {
+      "en": "IP-KVM devices (GL.iNet Comet, PiKVM, BliKVM, JetKVM)",
+      "xloc": [
+        "default.handlebars->121->2403",
+        "default3.handlebars->123->2419"
+      ]
+    },
+    {
+      "en": "IP-KVM devices can't be moved to another device group.",
+      "xloc": [
+        "default.handlebars->121->1403",
+        "default3.handlebars->123->1418"
+      ]
+    },
+    {
+      "en": "IP-KVM devices in the selection will not be moved.",
+      "xloc": [
+        "default.handlebars->121->1406",
+        "default3.handlebars->123->1421"
+      ]
+    },
+    {
+      "en": "IP-KVM devices relayed thru agent",
+      "xloc": [
+        "default.handlebars->121->2473",
+        "default3.handlebars->123->2491"
       ]
     },
     {
@@ -38185,6 +38452,17 @@
       "xloc": [
         "default.handlebars->121->759",
         "default3.handlebars->123->757"
+      ]
+    },
+    {
+      "en": "IP-KVM session closed by the server",
+      "xloc": [
+        "default-mobile.handlebars->55->650",
+        "default.handlebars->121->1482",
+        "default3.handlebars->123->1493",
+        "sharing-mobile.handlebars->55->18",
+        "sharing.handlebars->49->15",
+        "sharing.handlebars->49->43"
       ]
     },
     {
@@ -38705,6 +38983,13 @@
       "en": "If the app does not open, copy the pairing string into Manual Entry in MeshAgent, or scan this QR code from another device.",
       "xloc": [
         "agentinvite.handlebars->container->column_l->5->iostab->9"
+      ]
+    },
+    {
+      "en": "If the device was reset or its certificate was replaced, use \\\"Forget certificate\\\".",
+      "xloc": [
+        "default.handlebars->121->950",
+        "default3.handlebars->123->952"
       ]
     },
     {
@@ -43063,6 +43348,32 @@
       ]
     },
     {
+      "en": "JetKVM",
+      "xloc": [
+        "default-mobile.handlebars->55->493",
+        "default.handlebars->121->552",
+        "default.handlebars->121->944",
+        "default3.handlebars->123->550",
+        "default3.handlebars->123->946"
+      ]
+    },
+    {
+      "en": "JetKVM is not set up yet, finish its setup first",
+      "xloc": [
+        "default-mobile.handlebars->55->667",
+        "default.handlebars->121->3768",
+        "default3.handlebars->123->3768"
+      ]
+    },
+    {
+      "en": "JetKVM support is not installed on the server",
+      "xloc": [
+        "default-mobile.handlebars->55->662",
+        "default.handlebars->121->3763",
+        "default3.handlebars->123->3763"
+      ]
+    },
+    {
       "ca": "Uneix-te a aquest servidor de Discord per rebre notificacions.",
       "de": "Treten Sie dem Discordserver bei um Benachrichtigungen zu erhalten.",
       "en": "Join this Discord server to receive notifications.",
@@ -46950,6 +47261,13 @@
       ]
     },
     {
+      "en": "Loading video settings...",
+      "xloc": [
+        "default.handlebars->121->1510",
+        "default3.handlebars->123->1521"
+      ]
+    },
+    {
       "bs": "Učitavanje...",
       "ca": "Carregant...",
       "cs": "Načítání…",
@@ -48058,6 +48376,22 @@
       "xloc": [
         "message.handlebars->9->13",
         "message2.handlebars->13->13"
+      ]
+    },
+    {
+      "en": "Login failed, check the password",
+      "xloc": [
+        "default-mobile.handlebars->55->656",
+        "default.handlebars->121->3757",
+        "default3.handlebars->123->3757"
+      ]
+    },
+    {
+      "en": "Login failed, check the username and password",
+      "xloc": [
+        "default-mobile.handlebars->55->657",
+        "default.handlebars->121->3758",
+        "default3.handlebars->123->3758"
       ]
     },
     {
@@ -56363,6 +56697,25 @@
       ]
     },
     {
+      "en": "No video frames from the KVM, check its video mode",
+      "xloc": [
+        "default-mobile.handlebars->55->665",
+        "default.handlebars->121->3766",
+        "default3.handlebars->123->3766"
+      ]
+    },
+    {
+      "en": "No video signal",
+      "xloc": [
+        "default-mobile.handlebars->55->647",
+        "default.handlebars->121->1479",
+        "default3.handlebars->123->1490",
+        "sharing-mobile.handlebars->55->15",
+        "sharing.handlebars->49->12",
+        "sharing.handlebars->49->40"
+      ]
+    },
+    {
       "en": "Node ID",
       "it": "ID del nodo",
       "xloc": [
@@ -56949,6 +57302,22 @@
       ]
     },
     {
+      "en": "Not reachable",
+      "xloc": [
+        "default-mobile.handlebars->55->654",
+        "default.handlebars->121->3755",
+        "default3.handlebars->123->3755"
+      ]
+    },
+    {
+      "en": "Not reachable, connection refused",
+      "xloc": [
+        "default-mobile.handlebars->55->655",
+        "default.handlebars->121->3756",
+        "default3.handlebars->123->3756"
+      ]
+    },
+    {
       "bs": "Nije postavljeno",
       "ca": "No configurat",
       "cs": "Nenastaveno",
@@ -56978,6 +57347,20 @@
         "default.handlebars->121->3161",
         "default3.handlebars->123->3162",
         "default3.handlebars->123->3163"
+      ]
+    },
+    {
+      "en": "Not trusted yet",
+      "xloc": [
+        "default.handlebars->121->953",
+        "default3.handlebars->123->955"
+      ]
+    },
+    {
+      "en": "Not used (plain HTTP)",
+      "xloc": [
+        "default.handlebars->121->952",
+        "default3.handlebars->123->954"
       ]
     },
     {
@@ -61450,6 +61833,13 @@
       "xloc": [
         "default.handlebars->121->783",
         "default3.handlebars->123->781"
+      ]
+    },
+    {
+      "en": "Power on",
+      "xloc": [
+        "default.handlebars->121->1338",
+        "default3.handlebars->123->1357"
       ]
     },
     {
@@ -66715,6 +67105,13 @@
       "xloc": [
         "default.handlebars->121->871",
         "default3.handlebars->123->869"
+      ]
+    },
+    {
+      "en": "Remove password",
+      "xloc": [
+        "default.handlebars->121->561",
+        "default3.handlebars->123->562"
       ]
     },
     {
@@ -73808,6 +74205,14 @@
       ]
     },
     {
+      "en": "Session taken over by another JetKVM client",
+      "xloc": [
+        "default-mobile.handlebars->55->661",
+        "default.handlebars->121->3762",
+        "default3.handlebars->123->3762"
+      ]
+    },
+    {
       "bs": "Vrijeme sesije",
       "ca": "Temps de sessió",
       "cs": "Čas spojení",
@@ -80876,6 +81281,20 @@
       ]
     },
     {
+      "en": "The next connection will trust whatever certificate the device presents",
+      "xloc": [
+        "default.handlebars->121->954",
+        "default3.handlebars->123->956"
+      ]
+    },
+    {
+      "en": "The next connection will trust whatever certificate the device presents. Only do this if the device was reset or its certificate was replaced.",
+      "xloc": [
+        "default.handlebars->121->570",
+        "default3.handlebars->123->572"
+      ]
+    },
+    {
       "bs": "Trenutno nema obavještenja",
       "ca": "Actualment no hi ha notificacions",
       "cs": "V tuto chvíli zde nejsou žádná upozornění",
@@ -80965,6 +81384,13 @@
       "xloc": [
         "default.handlebars->container->column_l->p5->p5filetable->p5PublicShare->0",
         "default3.handlebars->container->column_l->p5->p5filetable->p5PublicShare->1"
+      ]
+    },
+    {
+      "en": "These settings apply to everyone viewing this KVM.",
+      "xloc": [
+        "default.handlebars->121->1514",
+        "default3.handlebars->123->1525"
       ]
     },
     {
@@ -81118,6 +81544,40 @@
       "xloc": [
         "default.handlebars->121->2876",
         "default3.handlebars->123->2882"
+      ]
+    },
+    {
+      "en": "This device has no adjustable video settings.",
+      "xloc": [
+        "default.handlebars->121->1513",
+        "default3.handlebars->123->1524"
+      ]
+    },
+    {
+      "en": "This device is not a GL.iNet Comet, PiKVM or BliKVM",
+      "xloc": [
+        "default-mobile.handlebars->55->664",
+        "default.handlebars->121->3765",
+        "default3.handlebars->123->3765"
+      ]
+    },
+    {
+      "en": "This device is not a JetKVM",
+      "xloc": [
+        "default-mobile.handlebars->55->663",
+        "default.handlebars->121->3764",
+        "default3.handlebars->123->3764"
+      ]
+    },
+    {
+      "en": "This device requires a browser with H.264 (WebCodecs) support",
+      "xloc": [
+        "default-mobile.handlebars->55->646",
+        "default.handlebars->121->1478",
+        "default3.handlebars->123->1489",
+        "sharing-mobile.handlebars->55->14",
+        "sharing.handlebars->49->11",
+        "sharing.handlebars->49->39"
       ]
     },
     {
@@ -82999,6 +83459,14 @@
       ]
     },
     {
+      "en": "Too many login attempts, try again later",
+      "xloc": [
+        "default-mobile.handlebars->55->658",
+        "default.handlebars->121->3759",
+        "default3.handlebars->123->3759"
+      ]
+    },
+    {
       "bs": "Alati",
       "ca": "Eines",
       "cs": "Nástroje",
@@ -83654,6 +84122,14 @@
       "xloc": [
         "default.handlebars->121->83",
         "default3.handlebars->123->81"
+      ]
+    },
+    {
+      "en": "Two-step login is enabled on the KVM, disable it to connect",
+      "xloc": [
+        "default-mobile.handlebars->55->659",
+        "default.handlebars->121->3760",
+        "default3.handlebars->123->3760"
       ]
     },
     {
@@ -84560,6 +85036,13 @@
       "xloc": [
         "default.handlebars->121->112",
         "default3.handlebars->123->110"
+      ]
+    },
+    {
+      "en": "Unchanged",
+      "xloc": [
+        "default.handlebars->121->567",
+        "default3.handlebars->123->569"
       ]
     },
     {
@@ -86528,6 +87011,13 @@
         "default.handlebars->121->1423",
         "default3.handlebars->123->1430",
         "mstsc.handlebars->main->1->3->1->dropdowndomain->1->d3coreMode->1"
+      ]
+    },
+    {
+      "en": "Use plain HTTP (insecure)",
+      "xloc": [
+        "default.handlebars->121->562",
+        "default3.handlebars->123->563"
       ]
     },
     {
@@ -89227,6 +89717,13 @@
       ]
     },
     {
+      "en": "View only, you can't change these settings.",
+      "xloc": [
+        "default.handlebars->121->1515",
+        "default3.handlebars->123->1526"
+      ]
+    },
+    {
       "bs": "Pogledajte prethodne prijave",
       "ca": "Veure els inicis de sessió anteriors",
       "cs": "Zobrazit předchozí přihlášení",
@@ -89467,6 +89964,25 @@
       "zh-cht": "正在等待其他用戶...",
       "xloc": [
         "messenger.handlebars->remoteImage->3->14"
+      ]
+    },
+    {
+      "en": "Waiting for the IP-KVM device",
+      "xloc": [
+        "default-mobile.handlebars->55->652",
+        "default.handlebars->121->1484",
+        "default3.handlebars->123->1495",
+        "sharing-mobile.handlebars->55->17",
+        "sharing.handlebars->49->14",
+        "sharing.handlebars->49->42"
+      ]
+    },
+    {
+      "en": "Waiting for the IP-KVM device: {0}",
+      "xloc": [
+        "default-mobile.handlebars->55->649",
+        "default.handlebars->121->1481",
+        "default3.handlebars->123->1492"
       ]
     },
     {
@@ -90468,6 +90984,13 @@
       "xloc": [
         "default.handlebars->121->3197",
         "default3.handlebars->123->3199"
+      ]
+    },
+    {
+      "en": "Will be removed",
+      "xloc": [
+        "default.handlebars->121->566",
+        "default3.handlebars->123->568"
       ]
     },
     {
@@ -94191,6 +94714,13 @@
       "zh-cht": "其他",
       "xloc": [
         "player.handlebars->31->8"
+      ]
+    },
+    {
+      "en": "plain HTTP",
+      "xloc": [
+        "default.handlebars->121->947",
+        "default3.handlebars->123->949"
       ]
     },
     {
