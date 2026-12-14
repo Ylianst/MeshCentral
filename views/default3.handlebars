@@ -3214,6 +3214,7 @@
         function onStateChanged(server, state, prevState, errorCode) {
             if (state == 0) {
                 // Control web socket disconnected
+                xferStopAll(); // Logged out or the session ended
                 setDialogMode(0); // Close any dialog boxes if present
                 go(0); // Go to disconnection panel
 
@@ -3444,7 +3445,7 @@
                     terminal.Stop();
                     terminal = null;
                 }
-                p13stopAllFiles(); // Disconnect files, with the ones kept in the background for transfers
+                xferStopAll(); // Drop the file transfers and disconnect files, with the ones kept in the background for transfers
                 if (serverinfo.logoutonidlesessiontimeout) {
                     if (urlargs.key) { window.location.href = 'logout?key=' + urlargs.key; }
 					else { window.location.href = 'logout'; }
@@ -15058,6 +15059,17 @@
             var i = xferBgConns.indexOf(conn); if (i >= 0) { xferBgConns.splice(i, 1); }
         }
 
+        // The agent takes one upload and one download at a time on a connection. When the File Commander uses it, the transfer x waits its turn.
+        function p13whenFree(conn, kind, x, f) {
+            if (x.finished) return;
+            if ((typeof fileCommander != 'undefined') && (fileCommander != null) && fileCommander.transferring && (conn === files) && fileCommander.transferring(kind)) {
+                if (!x.t.waiting) { x.t.waiting = true; xferUpdate(true); }
+                setTimeout(function () { p13whenFree(conn, kind, x, f); }, 250);
+                return;
+            }
+            f();
+        }
+
         // Stop all files connections, including the ones in the background
         function p13stopAllFiles() {
             if (files != null) { p13connTransfersEnd(files, 3); files.Stop(); files = null; }
@@ -15077,7 +15089,7 @@
             dn.t = xferAdd({ name: dn.file, total: z, dir: 'down', device: (filesNode ? filesNode.name : null), cancel: function () { p13downloadCancel(dn); } });
             if (conn.xferDownloads == null) { conn.xferDownloads = []; }
             conn.xferDownloads.push(dn);
-            if (conn.xferDownloads.length == 1) { p13downloadStart(dn); } else { dn.t.waiting = true; xferUpdate(true); }
+            if (conn.xferDownloads.length == 1) { p13whenFree(conn, 'down', dn, function () { p13downloadStart(dn); }); } else { dn.t.waiting = true; xferUpdate(true); }
         }
 
         function p13downloadStart(dn) { dn.t.waiting = false; dn.t.start = Date.now(); dn.conn.sendText({ action: 'download', sub: 'start', id: dn.id, path: dn.path }); xferUpdate(true); }
@@ -15089,7 +15101,7 @@
             var list = dn.conn.xferDownloads || [], i = list.indexOf(dn);
             if (i >= 0) { list.splice(i, 1); }
             xferEnd(dn.t, state);
-            if ((i == 0) && (list.length > 0)) { p13downloadStart(list[0]); } // Start the next download of this device
+            if ((i == 0) && (list.length > 0)) { var next = list[0]; p13whenFree(dn.conn, 'down', next, function () { p13downloadStart(next); }); } // Start the next download of this device
             p13connCheckIdle(dn.conn);
         }
 
@@ -15249,7 +15261,7 @@
             up.t = xferAdd({ name: (names.length == 1) ? names[0] : format("{0} files", names.length), title: names.join(', '), total: total, dir: 'up', device: (filesNode ? filesNode.name : null), cancel: function () { p13uploadCancel(up); } });
             if (conn.xferUploads == null) { conn.xferUploads = []; }
             conn.xferUploads.push(up);
-            if (conn.xferUploads.length == 1) { p13uploadNextFile(up); } else { up.t.waiting = true; xferUpdate(true); } // One upload at a time on a connection, the others wait
+            if (conn.xferUploads.length == 1) { p13whenFree(conn, 'up', up, function () { p13uploadNextFile(up); }); } else { up.t.waiting = true; xferUpdate(true); } // One upload at a time on a connection, the others wait
         }
 
         // Perform SHA-384 hashing
@@ -15313,7 +15325,7 @@
             if (i >= 0) { list.splice(i, 1); }
             xferEnd(up.t, state);
             if (up.conn === files) { p13folderup(9999); } // Refresh the files of this device if the user is looking at it
-            if ((i == 0) && (list.length > 0)) { p13uploadNextFile(list[0]); } // Start the next upload to this device
+            if ((i == 0) && (list.length > 0)) { var next = list[0]; p13whenFree(up.conn, 'up', next, function () { p13uploadNextFile(next); }); } // Start the next upload to this device
             p13connCheckIdle(up.conn);
         }
 
@@ -19473,6 +19485,21 @@
             tray.style.display = 'block';
         }
 
+        // Drop every file transfer, running or waiting: the user logs out or the session times out.
+        // Cancelled first, so leaving the page does not ask to keep them.
+        function xferStopAll() {
+            if ((typeof fileCommander != 'undefined') && (fileCommander != null) && fileCommander.stopAll) { fileCommander.stopAll(); }
+            var list = xferList.slice(); for (var i in list) { var t = list[i]; if ((t.state == 0) && (t.cancel != null)) { var f = t.cancel; t.cancel = null; try { f(); } catch (ex) { } } if (t.state == 0) { xferEnd(t, 3); } }
+            if (typeof p13stopAllFiles == 'function') { p13stopAllFiles(); }
+        }
+        // A click on a logout link drops the transfers first
+        document.addEventListener('click', function (e) {
+            var a = (e.target && e.target.closest) ? e.target.closest('a[href]') : null;
+            if (a == null) return;
+            var href = a.getAttribute('href');
+            if (/(^|\/)logout(\?|$)/.test(href) || ((typeof logoutControls == 'object') && logoutControls && (logoutControls.logoutUrl != null) && (href == logoutControls.logoutUrl))) { xferStopAll(); }
+        }, true);
+
         // Warn before leaving the page while transfers are still running, leaving would stop them
         window.addEventListener('beforeunload', function (e) { if (xferActive() > 0) { e.preventDefault(); e.returnValue = ''; } });
 
@@ -22022,6 +22049,7 @@
                 case 'account': go(2); break;
                 case 'logout':
                     if (logoutControls && logoutControls.logoutUrl) {
+                        xferStopAll();
                         window.location.href = logoutControls.logoutUrl;
                     }
                     break;

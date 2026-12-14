@@ -1587,6 +1587,7 @@
         function onStateChanged(server, state, prevState, errorCode) {
             if (state == 0) {
                 // Control web socket disconnected
+                xferStopAll(); // Logged out or the session ended
                 setDialogMode(0); // Close any dialog boxes if present
                 go(0); // Go to disconnection panel
                 deleteAllNotifications(); // Close and clear notifications if present
@@ -1668,6 +1669,7 @@
         function checkIdleSessionTimeout() {
             var delta = (Date.now() - sessionActivity);
             if (delta > serverinfo.timeout) {
+                xferStopAll(); // Drop the file transfers
                 if (desktop != null) { // Disconnect remote desktop
                     desktop.Stop();
                     desktopNode = desktop = null;
@@ -3234,6 +3236,21 @@
             tray.innerHTML = x;
             tray.style.display = 'block';
         }
+
+        // Drop every file transfer, running or waiting: the user logs out or the session times out.
+        // Cancelled first, so leaving the page does not ask to keep them.
+        function xferStopAll() {
+            if ((typeof fileCommander != 'undefined') && (fileCommander != null) && fileCommander.stopAll) { fileCommander.stopAll(); }
+            var list = xferList.slice(); for (var i in list) { var t = list[i]; if ((t.state == 0) && (t.cancel != null)) { var f = t.cancel; t.cancel = null; try { f(); } catch (ex) { } } if (t.state == 0) { xferEnd(t, 3); } }
+            if (typeof p13stopAllFiles == 'function') { p13stopAllFiles(); }
+        }
+        // A click on a logout link drops the transfers first
+        document.addEventListener('click', function (e) {
+            var a = (e.target && e.target.closest) ? e.target.closest('a[href]') : null;
+            if (a == null) return;
+            var href = a.getAttribute('href');
+            if (/(^|\/)logout(\?|$)/.test(href) || ((typeof logoutControls == 'object') && logoutControls && (logoutControls.logoutUrl != null) && (href == logoutControls.logoutUrl))) { xferStopAll(); }
+        }, true);
 
         // Warn before leaving the page while transfers are still running, leaving would stop them
         window.addEventListener('beforeunload', function (e) { if (xferActive() > 0) { e.preventDefault(); e.returnValue = ''; } });
