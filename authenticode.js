@@ -1354,6 +1354,17 @@ function createAuthenticodeHandler(path) {
         return hash.digest();
     }
 
+    obj.getHashOfOverlay = function (algo) {
+        var start = 0;
+        for (var name in obj.header.sections) {
+            const section = obj.header.sections[name];
+            start = Math.max(start, section.rawAddr + section.rawSize);
+        }
+        const hash = crypto.createHash(algo);
+        runHash(hash, start, obj.header.sigpos > 0 ? obj.header.sigpos : obj.filesize);
+        return hash.digest();
+    }
+
     // Hash the file from start to end loading 64k chunks
     function runHash(hash, start, end) {
         var ptr = start;
@@ -1456,7 +1467,7 @@ function createAuthenticodeHandler(path) {
         xp7.contentInfo.value.push(forge.asn1.create(forge.asn1.Class.CONTEXT_SPECIFIC, 0, true, [content]));
         xp7.content = {}; // We set .contentInfo and have .content empty to bypass node-forge limitation on the type of content it can sign.
         xp7.addCertificate(cert.cert);
-        if (cert.extraCerts) { for (var i = 0; i < cert.extraCerts.length; i++) { xp7.addCertificate(cert.extraCerts[0]); } } // Add any extra certificates that form the cert chain
+        if (cert.extraCerts) { for (var i = 0; i < cert.extraCerts.length; i++) { xp7.addCertificate(cert.extraCerts[i]); } } // Add any extra certificates that form the cert chain
 
         // Build authenticated attributes
         var authenticatedAttributes = [
@@ -1883,7 +1894,7 @@ function createAuthenticodeHandler(path) {
             xp7.contentInfo.value.push(forge.asn1.create(forge.asn1.Class.CONTEXT_SPECIFIC, 0, true, [content]));
             xp7.content = {}; // We set .contentInfo and have .content empty to bypass node-forge limitation on the type of content it can sign.
             xp7.addCertificate(cert.cert);
-            if (cert.extraCerts) { for (var i = 0; i < cert.extraCerts.length; i++) { xp7.addCertificate(cert.extraCerts[0]); } } // Add any extra certificates that form the cert chain
+            if (cert.extraCerts) { for (var i = 0; i < cert.extraCerts.length; i++) { xp7.addCertificate(cert.extraCerts[i]); } } // Add any extra certificates that form the cert chain
 
             // Build authenticated attributes
             var authenticatedAttributes = [

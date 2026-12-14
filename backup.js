@@ -73,7 +73,7 @@ module.exports.moveExtractedFolders = async function (destPath, destinations) {
 
 // restore zipfile
 // First check archive on illegal paths (updirs and absolute paths), then extract
-module.exports.zipExtract = async function (zipPath, destPath, removePath = '', password = "") {
+module.exports.zipExtract = async function (zipPath, destPath, removePath = '', password = "", keepExecutable = false) {
     try {
         const { ZipReader, Uint8ArrayReader } = require("@zip.js/zip.js");
         const { createWriteStream } = require("fs");
@@ -101,11 +101,11 @@ module.exports.zipExtract = async function (zipPath, destPath, removePath = '', 
 
             // reject any parent-dir token outright (split on both separators; segment match, not substring)
             if (name.split(/[/\\]/).includes('..')) {
-                throw new Error('Aborting, nothing restored. Illegal path (parent traversal) in zip, entry: ' + entry.filename);
+                throw new Error('Aborting, nothing extracted. Illegal path (parent traversal) in zip, entry: ' + entry.filename);
             }
             // reject absolute paths (posix root, or Windows drive / UNC)
             if (path.isAbsolute(name) || /^[a-zA-Z]:/.test(name) || name.startsWith('\\')) {
-                throw new Error('Aborting, nothing restored. Illegal absolute path in zip, entry: ' + entry.filename);
+                throw new Error('Aborting, nothing extracted. Illegal absolute path in zip, entry: ' + entry.filename);
             }
 
             // backstop: resolved target must stay inside destPath
@@ -126,7 +126,7 @@ module.exports.zipExtract = async function (zipPath, destPath, removePath = '', 
                 const { writable, readable } = new TransformStream();
                 await Promise.all([
                     entry.getData(writable, { password }),
-                    pipeline(Readable.fromWeb(readable), createWriteStream(fullPath)),
+                    pipeline(Readable.fromWeb(readable), createWriteStream(fullPath, keepExecutable ? { mode: entry.executable ? 0o755 : 0o644 } : undefined)),
                 ]);
             }
         }
@@ -135,6 +135,6 @@ module.exports.zipExtract = async function (zipPath, destPath, removePath = '', 
         return { res: true, mes: 'Extraction successful' };
     } catch (e) {
         // console.error(e.message);
-        return { res: false, mes: e.message };
+        return { res: false, mes: e.message || String((e.cause && e.cause.message) || e) }; // zip.js throws corrupt data as a TypeError with no message, the zlib error is its cause
     }
 }

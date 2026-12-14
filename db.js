@@ -1716,7 +1716,13 @@ module.exports.CreateDB = function (parent, func) {
                 args.push(type); q += '(type = $' + args.length + ') AND ';
                 args.push(domain); q += '(domain = $' + args.length + ') AND ';
                 q += (extrasids == null) ? ('(extra IN (' + dbMergeSqlArray(meshes) + '))') : ('((extra IN (' + dbMergeSqlArray(meshes) + ')) OR (id IN (' + dbMergeSqlArray(extrasids) + ')))');
-                if (nameFilter != null) { for (const w of dbNameFilterWords(nameFilter)) { args.push(dbNameFilterLike(w)); q += ' AND (LOWER(json_extract(doc, \'$.name\')) LIKE $' + args.length + ' ESCAPE \'\\\')'; } }
+                if (nameFilter != null) { // Every word must be in the name, or (if real names are searched) every word in the real name
+                    // Placeholders are numbered in the order they appear in the query: all the name words first, then the real name words
+                    const matchRealName = dbMatchRealName(domain), words = dbNameFilterWords(nameFilter), nameParts = [], realParts = [];
+                    for (const w of words) { args.push(dbNameFilterLike(w)); nameParts.push('LOWER(json_extract(doc, \'$.name\')) LIKE $' + args.length + ' ESCAPE \'\\\''); }
+                    if (matchRealName) { for (const w of words) { args.push(dbNameFilterLike(w)); realParts.push('LOWER(json_extract(doc, \'$.rname\')) LIKE $' + args.length + ' ESCAPE \'\\\''); } }
+                    q += ' AND ((' + nameParts.join(' AND ') + ')' + (matchRealName ? (' OR (' + realParts.join(' AND ') + ')') : '') + ')';
+                }
                 args.push(limit); q += ' ORDER BY LOWER(json_extract(doc, \'$.name\')) LIMIT $' + args.length;
                 args.push(skip); q += ' OFFSET $' + args.length;
                 sqlDbQuery(q, args, function (err, docs) {
@@ -1732,7 +1738,13 @@ module.exports.CreateDB = function (parent, func) {
                 args.push(type); q += '(type = $' + args.length + ') AND ';
                 args.push(domain); q += '(domain = $' + args.length + ') AND ';
                 q += (extrasids == null) ? ('(extra IN (' + dbMergeSqlArray(meshes) + '))') : ('((extra IN (' + dbMergeSqlArray(meshes) + ')) OR (id IN (' + dbMergeSqlArray(extrasids) + ')))');
-                if (nameFilter != null) { for (const w of dbNameFilterWords(nameFilter)) { args.push(dbNameFilterLike(w)); q += ' AND (LOWER(json_extract(doc, \'$.name\')) LIKE $' + args.length + ' ESCAPE \'\\\')'; } }
+                if (nameFilter != null) { // Every word must be in the name, or (if real names are searched) every word in the real name
+                    // Placeholders are numbered in the order they appear in the query: all the name words first, then the real name words
+                    const matchRealName = dbMatchRealName(domain), words = dbNameFilterWords(nameFilter), nameParts = [], realParts = [];
+                    for (const w of words) { args.push(dbNameFilterLike(w)); nameParts.push('LOWER(json_extract(doc, \'$.name\')) LIKE $' + args.length + ' ESCAPE \'\\\''); }
+                    if (matchRealName) { for (const w of words) { args.push(dbNameFilterLike(w)); realParts.push('LOWER(json_extract(doc, \'$.rname\')) LIKE $' + args.length + ' ESCAPE \'\\\''); } }
+                    q += ' AND ((' + nameParts.join(' AND ') + ')' + (matchRealName ? (' OR (' + realParts.join(' AND ') + ')') : '') + ')';
+                }
                 sqlDbQuery(q, args, function (err, docs) { func(err, (err == null) ? docs[0]['COUNT(doc)'] : null); });
             };
             obj.GetAllTypeNodeFiltered = function (nodes, domain, type, id, func) {
@@ -1867,12 +1879,12 @@ module.exports.CreateDB = function (parent, func) {
                     }
                     query = query + ") ORDER BY time DESC";
                 } else {
-                    query = query + 'JOIN eventids ON id = fkid WHERE (domain = $1 AND userid = $2 AND (target IN (' + dbMergeSqlArray(ids) + '))';
+                    query = query + 'WHERE (domain = $1 AND (userid = $2 OR id IN (SELECT fkid FROM eventids WHERE target IN (' + dbMergeSqlArray(ids) + ')))';
                     if (filter != null) {
                         query = query + " AND action = $3";
                         dataarray.push(filter);
                     }
-                    query = query + ") GROUP BY id ORDER BY time DESC";
+                    query = query + ") ORDER BY time DESC";
                 }
                 sqlDbQuery(query, dataarray, func);
             };
@@ -1888,12 +1900,12 @@ module.exports.CreateDB = function (parent, func) {
                         query = query + ") ORDER BY time DESC LIMIT $3";
                     }
                 } else {
-                    query = query + "JOIN eventids ON id = fkid WHERE (domain = $1 AND userid = $2 AND (target IN (" + dbMergeSqlArray(ids) + "))";
+                    query = query + "WHERE (domain = $1 AND (userid = $2 OR id IN (SELECT fkid FROM eventids WHERE target IN (" + dbMergeSqlArray(ids) + ")))";
                     if (filter != null) {
-                        query = query + " AND action = $3) GROUP BY id ORDER BY time DESC LIMIT $4";
+                        query = query + " AND action = $3) ORDER BY time DESC LIMIT $4";
                         dataarray.push(filter);
                     } else {
-                        query = query + ") GROUP BY id ORDER BY time DESC LIMIT $3";
+                        query = query + ") ORDER BY time DESC LIMIT $3";
                     }
                 }
                 dataarray.push(limit);
@@ -1940,7 +1952,7 @@ module.exports.CreateDB = function (parent, func) {
             obj.getAllPower = function (func) { sqlDbQuery('SELECT doc FROM power', null, func); };
             obj.storePowerEvent = function (event, multiServer, func) { obj.dbCounters.powerSet++; if (multiServer != null) { event.server = multiServer.serverid; } sqlDbQuery('INSERT INTO power VALUES (NULL, $1, $2, $3)', [event.time, event.nodeid ? event.nodeid : null, JSON.stringify(event)], func); };
             obj.getPowerTimeline = function (nodeid, func) { sqlDbQuery('SELECT doc FROM power WHERE ((nodeid = $1) OR (nodeid = \'*\')) ORDER BY time ASC', [nodeid], func); };
-            obj.removeAllPowerEvents = function () { sqlDbQuery('DELETE FROM power', null, function (err, docs) { }); };
+            obj.removeAllPowerEvents = function (func) { sqlDbQuery('DELETE FROM power', null, function (err, docs) { if (func) { func(err); } }); };
             obj.removeAllPowerEventsForNode = function (nodeid) { if (nodeid == null) return; sqlDbQuery('DELETE FROM power WHERE nodeid = $1', [nodeid], function (err, docs) { }); };
 
             // Database actions on the SMBIOS collection
@@ -1976,8 +1988,8 @@ module.exports.CreateDB = function (parent, func) {
                 obj.deletePlugin = function (id, func) { sqlDbQuery('DELETE FROM plugin WHERE id = $1', [id], func); }; // Delete plugin
                 obj.setPluginStatus = function (id, status, func) { sqlDbQuery('UPDATE plugin SET doc=JSON_SET(doc,"$.status",$1) WHERE id=$2', [status,id], func); };
                 obj.updatePlugin = function (id, args, func) { delete args._id; sqlDbQuery('UPDATE plugin SET doc=json_patch(doc,$1) WHERE id=$2', [JSON.stringify(args),id], func); };
-                obj.getPluginPermissions = function (pluginName, func) { sqlDbQuery('SELECT doc FROM pluginpermissions WHERE id = $1', ['pluginpermission//' + pluginName], function(err, docs) { if (docs && docs.length > 0) { func(null, [docs[0].doc]); } else { func(null, []); } }); };
-                obj.setPluginPermissions = function (pluginName, data, func) { delete data._id; sqlDbQuery('INSERT INTO pluginpermissions VALUES ($1, $2) ON DUPLICATE KEY UPDATE doc = $2', ['pluginpermission//' + pluginName, JSON.stringify(data)], func); };
+                obj.getPluginPermissions = function (pluginName, func) { sqlDbQuery('SELECT doc FROM pluginpermissions WHERE id = $1', ['pluginpermission//' + pluginName], function(err, docs) { if (docs && docs.length > 0) { func(null, [docs[0]]); } else { func(null, []); } }); };
+                obj.setPluginPermissions = function (pluginName, data, func) { delete data._id; sqlDbQuery('INSERT INTO pluginpermissions VALUES ($1, $2) ON CONFLICT (id) DO UPDATE SET doc = $2', ['pluginpermission//' + pluginName, JSON.stringify(data)], func); };
             }
         } else if (obj.databaseType == DB_ACEBASE) {
             // Database actions on the main collection. AceBase: https://github.com/appy-one/acebase
@@ -2014,19 +2026,31 @@ module.exports.CreateDB = function (parent, func) {
             obj.GetAllTypeNoTypeFieldMeshFiltered = function (meshes, extrasids, domain, type, id, skip, limit, filter, func) {
                 if (typeof filter == 'function') { func = filter; filter = null; } // Backwards compatible: filter is optional
                 if (meshes.length == 0) { func(null, []); return; }
-                const nameFilter = dbNameFilter(filter);
-                var query = obj.file.query('meshcentral').sort('name', true).skip(skip).take(limit).filter('type', '==', type).filter('domain', '==', domain);
+                const nameFilter = dbNameFilter(filter), matchRealName = dbMatchRealName(domain);
+                var query = obj.file.query('meshcentral').sort('name', true).filter('type', '==', type).filter('domain', '==', domain);
                 if (id) { query = query.filter('_id', '==', id); }
-                if (nameFilter != null) { for (const w of dbNameFilterWords(nameFilter)) { query = query.filter('name', 'like', '*' + w + '*'); } }
-                if (extrasids == null) {
-                    query = query.filter('meshid', 'in', meshes);
+                if ((extrasids == null) && ((nameFilter == null) || !matchRealName)) {
+                    query = query.skip(skip).take(limit).filter('meshid', 'in', meshes);
+                    if (nameFilter != null) { for (const w of dbNameFilterWords(nameFilter)) { query = query.filter('name', 'like', '*' + w + '*'); } }
                     query.get(function (snapshots) { const docs = []; for (var i in snapshots) { docs.push(snapshots[i].val()); } func(null, performTypedRecordDecrypt(docs)); });
                 } else {
+                    if (extrasids == null) { query = query.filter('meshid', 'in', meshes); }
                     // TODO: This is a slow query as we did not find a filter-or-filter, so we query everything and filter manualy.
                     query.get(function (snapshots) {
                         const docs = [];
-                        for (var i in snapshots) { const x = snapshots[i].val(); if ((extrasids.indexOf(x._id) >= 0) || (meshes.indexOf(x.meshid) >= 0)) { docs.push(x); } }
-                        func(null, performTypedRecordDecrypt(docs));
+                        for (var i in snapshots) {
+                            const x = snapshots[i].val();
+                            if ((extrasids != null) && (extrasids.indexOf(x._id) < 0) && (meshes.indexOf(x.meshid) < 0)) { continue; }
+                            if (nameFilter != null) {
+                                const n = (typeof x.name == 'string') ? x.name.toLowerCase() : '';
+                                const rn = (matchRealName && (typeof x.rname == 'string')) ? x.rname.toLowerCase() : '';
+                                const words = dbNameFilterWords(nameFilter);
+                                if (!dbNameMatchesWords(n, words) && (!matchRealName || !dbNameMatchesWords(rn, words))) { continue; }
+                            }
+                            docs.push(x);
+                        }
+                        const paged = (limit > 0) ? docs.slice(skip, skip + limit) : docs.slice(skip);
+                        func(null, performTypedRecordDecrypt(paged));
                     });
                 }
             };
@@ -2254,10 +2278,10 @@ module.exports.CreateDB = function (parent, func) {
 
             // Plugin operations
             if (obj.pluginsActive) {
-                obj.addPlugin = function (plugin, func) { plugin.type = 'plugin'; obj.file.ref('plugin').child(encodeURIComponent(plugin._id)).set(plugin).then(function (ref) { if (func) { func(); } }) }; // Add a plugin
+                obj.addPlugin = function (plugin, func) { plugin.type = 'plugin'; plugin._id = require('crypto').randomBytes(16).toString('hex'); obj.file.ref('plugin').child(encodeURIComponent(plugin._id)).set(JSON.parse(JSON.stringify(plugin))).then(function (ref) { if (func) { func(); } }) }; // Add a plugin, AceBase refuses undefined values such as a missing versionHistoryUrl
                 obj.getPlugins = function (func) { 
                     obj.file.ref('plugin').get({ exclude: ['type'] }, function (snapshot) {
-                        const val = snapshot.val();
+                        const val = snapshot.val() || {};
                         const docs = Object.keys(val).map(function(key) { return val[key]; }).sort(function(a, b) { return a.name < b.name ? -1 : 1 }); 
                         func(null, docs); 
                     });
@@ -2265,9 +2289,9 @@ module.exports.CreateDB = function (parent, func) {
                 obj.getPlugin = function (id, func) { obj.file.query('plugin').filter('_id', '==', id).get(function (snapshots) { const docs = []; for (var i in snapshots) { docs.push(snapshots[i].val()); } func(null, docs); }); }; // Get plugin
                 obj.deletePlugin = function (id, func) { obj.file.ref('plugin').child(encodeURIComponent(id)).remove().then(function () { if (func) { func(); } }); }; // Delete plugin
                 obj.setPluginStatus = function (id, status, func) { obj.file.ref('plugin').child(encodeURIComponent(id)).update({ status: status }).then(function (ref) { if (func) { func(); } }) };
-                obj.updatePlugin = function (id, args, func) { delete args._id; obj.file.ref('plugin').child(encodeURIComponent(id)).set(args).then(function (ref) { if (func) { func(); } }) };
-                obj.getPluginPermissions = function (pluginName, func) { obj.file.ref('pluginpermissions').child('pluginpermission//' + pluginName).get(function(snapshot) { if (snapshot.exists()) { func(null, [snapshot.val()]); } else { func(null, []); } }); };
-                obj.setPluginPermissions = function (pluginName, data, func) { delete data._id; obj.file.ref('pluginpermissions').child('pluginpermission//' + pluginName).set(data, func); };
+                obj.updatePlugin = function (id, args, func) { delete args._id; obj.file.ref('plugin').child(encodeURIComponent(id)).update(args).then(function (ref) { if (func) { func(); } }) };
+                obj.getPluginPermissions = function (pluginName, func) { obj.file.ref('pluginpermissions').child(encodeURIComponent('pluginpermission//' + pluginName)).get(function(snapshot) { if (snapshot.exists()) { func(null, [JSON.parse(snapshot.val().doc)]); } else { func(null, []); } }); };
+                obj.setPluginPermissions = function (pluginName, data, func) { delete data._id; obj.file.ref('pluginpermissions').child(encodeURIComponent('pluginpermission//' + pluginName)).set({ doc: JSON.stringify(data) }, func); }; // Kept as JSON, the override keys are device group and device ids and AceBase keys can't contain '/'
             }
         } else if (obj.databaseType == DB_POSTGRESQL) {
             // Database actions on the main collection (Postgres)
@@ -2302,7 +2326,14 @@ module.exports.CreateDB = function (parent, func) {
                 args.push(domain); q += '(domain = $' + args.length + ') AND ';
                 args.push(meshes); q += '((extra = ANY ($' + args.length + '))';
                 if ((extrasids != null) || (id && (id != ''))) { args.push((extrasids == null) ? [] : extrasids); q += ' OR (id = ANY ($' + args.length + ')))'; } else { q += ')'; }
-                if (nameFilter != null) { for (const w of dbNameFilterWords(nameFilter)) { args.push(dbNameFilterLike(w)); q += ' AND (LOWER(doc->>\'name\') LIKE $' + args.length + ')'; } }
+                if (nameFilter != null) { // Every word must be in the name, or (if real names are searched) every word in the real name
+                    const matchRealName = dbMatchRealName(domain), nameParts = [], realParts = [];
+                    for (const w of dbNameFilterWords(nameFilter)) {
+                        args.push(dbNameFilterLike(w)); nameParts.push('LOWER(doc->>\'name\') LIKE $' + args.length);
+                        if (matchRealName) { realParts.push('LOWER(doc->>\'rname\') LIKE $' + args.length); }
+                    }
+                    q += ' AND ((' + nameParts.join(' AND ') + ')' + (matchRealName ? (' OR (' + realParts.join(' AND ') + ')') : '') + ')';
+                }
                 args.push(limit); q += ' ORDER BY LOWER(doc->>\'name\') LIMIT $' + args.length;
                 args.push(skip); q += ' OFFSET $' + args.length;
                 sqlDbQuery(q, args, function (err, docs) { if (err == null) { for (var i in docs) { delete docs[i].type } } func(err, performTypedRecordDecrypt(docs)); });
@@ -2316,7 +2347,14 @@ module.exports.CreateDB = function (parent, func) {
                 args.push(domain); q += '(domain = $' + args.length + ') AND ';
                 args.push(meshes); q += '((extra = ANY ($' + args.length + '))';
                 if ((extrasids != null) || (id && (id != ''))) { args.push((extrasids == null) ? [] : extrasids); q += ' OR (id = ANY ($' + args.length + ')))'; } else { q += ')'; }
-                if (nameFilter != null) { for (const w of dbNameFilterWords(nameFilter)) { args.push(dbNameFilterLike(w)); q += ' AND (LOWER(doc->>\'name\') LIKE $' + args.length + ')'; } }
+                if (nameFilter != null) { // Every word must be in the name, or (if real names are searched) every word in the real name
+                    const matchRealName = dbMatchRealName(domain), nameParts = [], realParts = [];
+                    for (const w of dbNameFilterWords(nameFilter)) {
+                        args.push(dbNameFilterLike(w)); nameParts.push('LOWER(doc->>\'name\') LIKE $' + args.length);
+                        if (matchRealName) { realParts.push('LOWER(doc->>\'rname\') LIKE $' + args.length); }
+                    }
+                    q += ' AND ((' + nameParts.join(' AND ') + ')' + (matchRealName ? (' OR (' + realParts.join(' AND ') + ')') : '') + ')';
+                }
                 sqlDbQuery(q, args, function (err, docs) { func(err, docs); });
             };
             obj.GetAllTypeNodeFiltered = function (nodes, domain, type, id, func) {
@@ -2341,7 +2379,7 @@ module.exports.CreateDB = function (parent, func) {
             obj.dispose = function () { for (var x in obj) { if (obj[x].close) { obj[x].close(); } delete obj[x]; } };
             obj.getLocalAmtNodes = function (func) { sqlDbQuery('SELECT doc FROM main WHERE (type = \'node\') AND (extraex IS NULL)', null, function (err, docs) { var r = []; if (err == null) { for (var i in docs) { if (docs[i].host != null && docs[i].intelamt != null) { r.push(docs[i]); } } } func(err, r); }); };
             obj.getAmtUuidMeshNode = function (domainid, mtype, uuid, func) { sqlDbQuery('SELECT doc FROM main WHERE domain = $1 AND extraex = $2', [domainid, 'uuid/' + uuid], func); };
-            obj.isMaxType = function (max, type, domainid, func) { if (max == null) { func(false); } else { sqlDbExec('SELECT COUNT(id) FROM main WHERE domain = $1 AND type = $2', [domainid, type], function (err, response) { func((response['COUNT(id)'] == null) || (response['COUNT(id)'] > max), response['COUNT(id)']) }); } }
+            obj.isMaxType = function (max, type, domainid, func) { if (max == null) { func(false); } else { sqlDbQuery('SELECT COUNT(id) FROM main WHERE domain = $1 AND type = $2', [domainid, type], function (err, count) { func((err != null) || (typeof count != 'number') || (count > max), count); }); } }
 
             // Database actions on the events collection
             obj.GetAllEvents = function (func) { sqlDbQuery('SELECT doc FROM events', null, func); };
@@ -2417,13 +2455,13 @@ module.exports.CreateDB = function (parent, func) {
                     query = query + ") ORDER BY time DESC";
                 } else {
                     if (ids.length == 0) { ids = ''; } // MySQL can't handle a query with IN() on an empty array, we have to use an empty string instead.
-                    query = query + "JOIN eventids ON id = fkid WHERE (domain = $1 AND userid = $2 AND (target = ANY ($3))";
+                    query = query + "WHERE (domain = $1 AND (userid = $2 OR id IN (SELECT fkid FROM eventids WHERE target = ANY ($3)))";
                     dataarray.push(ids);
                     if (filter != null) {
                         query = query + " AND action = $4";
                         dataarray.push(filter);
                     }
-                    query = query + ") GROUP BY id ORDER BY time DESC";
+                    query = query + ") ORDER BY time DESC";
                 }
                 sqlDbQuery(query, dataarray, func);
             };
@@ -2440,13 +2478,13 @@ module.exports.CreateDB = function (parent, func) {
                     }
                 } else {
                     if (ids.length == 0) { ids = ''; } // MySQL can't handle a query with IN() on an empty array, we have to use an empty string instead.
-                    query = query + "JOIN eventids ON id = fkid WHERE (domain = $1 AND userid = $2 AND (target = ANY ($3))";
+                    query = query + "WHERE (domain = $1 AND (userid = $2 OR id IN (SELECT fkid FROM eventids WHERE target = ANY ($3)))";
                     dataarray.push(ids);
                     if (filter != null) {
-                        query = query + " AND action = $4) GROUP BY id ORDER BY time DESC LIMIT $5";
+                        query = query + " AND action = $4) ORDER BY time DESC LIMIT $5";
                         dataarray.push(filter);
                     } else {
-                        query = query + ") GROUP BY id ORDER BY time DESC LIMIT $4";
+                        query = query + ") ORDER BY time DESC LIMIT $4";
                     }
                 }
                 dataarray.push(limit);
@@ -2493,7 +2531,7 @@ module.exports.CreateDB = function (parent, func) {
             obj.getAllPower = function (func) { sqlDbQuery('SELECT doc FROM power', null, func); };
             obj.storePowerEvent = function (event, multiServer, func) { obj.dbCounters.powerSet++; if (multiServer != null) { event.server = multiServer.serverid; } sqlDbQuery('INSERT INTO power VALUES (DEFAULT, $1, $2, $3)', [event.time, event.nodeid ? event.nodeid : null, event], func); };
             obj.getPowerTimeline = function (nodeid, func) { sqlDbQuery('SELECT doc FROM power WHERE ((nodeid = $1) OR (nodeid = \'*\')) ORDER BY time ASC', [nodeid], func); };
-            obj.removeAllPowerEvents = function () { sqlDbQuery('DELETE FROM power', null, function (err, docs) { }); };
+            obj.removeAllPowerEvents = function (func) { sqlDbQuery('DELETE FROM power', null, function (err, docs) { if (func) { func(err); } }); };
             obj.removeAllPowerEventsForNode = function (nodeid) { if (nodeid == null) return; sqlDbQuery('DELETE FROM power WHERE nodeid = $1', [nodeid], function (err, docs) { }); };
 
             // Database actions on the SMBIOS collection
@@ -2529,7 +2567,7 @@ module.exports.CreateDB = function (parent, func) {
                 obj.deletePlugin = function (id, func) { sqlDbQuery('DELETE FROM plugin WHERE id = $1', [id], func); }; // Delete plugin
                 obj.setPluginStatus = function (id, status, func) { sqlDbQuery("UPDATE plugin SET doc= jsonb_set(doc::jsonb,'{status}',$1) WHERE id=$2", [status,id], func); };
                 obj.updatePlugin = function (id, args, func) { delete args._id; sqlDbQuery('UPDATE plugin SET doc= doc::jsonb || ($1) WHERE id=$2', [args,id], func); };
-                obj.getPluginPermissions = function (pluginName, func) { sqlDbQuery('SELECT doc FROM pluginpermissions WHERE id = $1', ['pluginpermission//' + pluginName], function(err, docs) { if (docs && docs.length > 0 && docs[0].doc) { func(null, [typeof docs[0].doc === 'string' ? JSON.parse(docs[0].doc) : docs[0].doc]); } else { func(null, []); } }); };
+                obj.getPluginPermissions = function (pluginName, func) { sqlDbQuery('SELECT doc FROM pluginpermissions WHERE id = $1', ['pluginpermission//' + pluginName], function(err, docs) { if (docs && docs.length > 0) { func(null, [docs[0]]); } else { func(null, []); } }); };
                 obj.setPluginPermissions = function (pluginName, data, func) { delete data._id; sqlDbQuery('INSERT INTO pluginpermissions VALUES ($1, $2) ON CONFLICT (id) DO UPDATE SET doc = $2', ['pluginpermission//' + pluginName, JSON.stringify(data)], func); };
             }
         } else if ((obj.databaseType == DB_MARIADB) || (obj.databaseType == DB_MYSQL)) {
@@ -2564,7 +2602,16 @@ module.exports.CreateDB = function (parent, func) {
                 var q = 'SELECT doc FROM main WHERE ';
                 if (id && (id != '')) { args.push(id); q += 'id = ? AND '; }
                 args.push(type, domain, meshes, extrasids); q += 'type = ? AND domain = ? AND (extra IN (?) OR id IN (?))';
-                if (nameFilter != null) { for (const w of dbNameFilterWords(nameFilter)) { args.push(dbNameFilterLike(w)); q += ' AND LOWER(JSON_UNQUOTE(JSON_EXTRACT(doc, \'$.name\'))) LIKE ?'; } }
+                if (nameFilter != null) { // Every word must be in the name, or (if real names are searched) every word in the real name
+                    const matchRealName = dbMatchRealName(domain), nameParts = [], realParts = [], realArgs = [];
+                    for (const w of dbNameFilterWords(nameFilter)) {
+                        const like = dbNameFilterLike(w);
+                        args.push(like); nameParts.push('LOWER(JSON_UNQUOTE(JSON_EXTRACT(doc, \'$.name\'))) LIKE ?');
+                        if (matchRealName) { realArgs.push(like); realParts.push('LOWER(JSON_UNQUOTE(JSON_EXTRACT(doc, \'$.rname\'))) LIKE ?'); }
+                    }
+                    for (const a of realArgs) { args.push(a); } // The ? placeholders are filled in order: the name words, then the real name words
+                    q += ' AND ((' + nameParts.join(' AND ') + ')' + (matchRealName ? (' OR (' + realParts.join(' AND ') + ')') : '') + ')';
+                }
                 args.push(limit, skip); q += ' ORDER BY LOWER(JSON_UNQUOTE(JSON_EXTRACT(doc, \'$.name\'))) LIMIT ? OFFSET ?';
                 sqlDbQuery(q, args, function (err, docs) { if (err == null) { for (var i in docs) { delete docs[i].type } } func(err, performTypedRecordDecrypt(docs)); });
             };
@@ -2576,7 +2623,16 @@ module.exports.CreateDB = function (parent, func) {
                 var q = 'SELECT COUNT(doc) FROM main WHERE ';
                 if (id && (id != '')) { args.push(id); q += 'id = ? AND '; }
                 args.push(type, domain, meshes, extrasids); q += 'type = ? AND domain = ? AND (extra IN (?) OR id IN (?))';
-                if (nameFilter != null) { for (const w of dbNameFilterWords(nameFilter)) { args.push(dbNameFilterLike(w)); q += ' AND LOWER(JSON_UNQUOTE(JSON_EXTRACT(doc, \'$.name\'))) LIKE ?'; } }
+                if (nameFilter != null) { // Every word must be in the name, or (if real names are searched) every word in the real name
+                    const matchRealName = dbMatchRealName(domain), nameParts = [], realParts = [], realArgs = [];
+                    for (const w of dbNameFilterWords(nameFilter)) {
+                        const like = dbNameFilterLike(w);
+                        args.push(like); nameParts.push('LOWER(JSON_UNQUOTE(JSON_EXTRACT(doc, \'$.name\'))) LIKE ?');
+                        if (matchRealName) { realArgs.push(like); realParts.push('LOWER(JSON_UNQUOTE(JSON_EXTRACT(doc, \'$.rname\'))) LIKE ?'); }
+                    }
+                    for (const a of realArgs) { args.push(a); } // The ? placeholders are filled in order: the name words, then the real name words
+                    q += ' AND ((' + nameParts.join(' AND ') + ')' + (matchRealName ? (' OR (' + realParts.join(' AND ') + ')') : '') + ')';
+                }
                 sqlDbQuery(q, args, function (err, docs) { func(err, docs); });
             };
             obj.GetAllTypeNodeFiltered = function (nodes, domain, type, id, func) {
@@ -2627,13 +2683,13 @@ module.exports.CreateDB = function (parent, func) {
                     query = query + ") ORDER BY time DESC";
                 } else {
                     if (ids.length == 0) { ids = ''; } // MySQL can't handle a query with IN() on an empty array, we have to use an empty string instead.
-                    query = query + "JOIN eventids ON id = fkid WHERE (domain = ? AND target IN (?)";
+                    query = query + "WHERE (domain = ? AND id IN (SELECT fkid FROM eventids WHERE target IN (?))";
                     dataarray.push(ids);
                     if (filter != null) {
                         query = query + " AND action = ?";
                         dataarray.push(filter);
                     }
-                    query = query + ") GROUP BY id ORDER BY time DESC";
+                    query = query + ") ORDER BY time DESC";
                 }
                 sqlDbQuery(query, dataarray, func);
             };
@@ -2649,13 +2705,13 @@ module.exports.CreateDB = function (parent, func) {
                     query = query + ") ORDER BY time DESC LIMIT ?";
                 } else {
                     if (ids.length == 0) { ids = ''; } // MySQL can't handle a query with IN() on an empty array, we have to use an empty string instead.
-                    query = query + "JOIN eventids ON id = fkid WHERE (domain = ? AND target IN (?)";
+                    query = query + "WHERE (domain = ? AND id IN (SELECT fkid FROM eventids WHERE target IN (?))";
                     dataarray.push(ids);
                     if (filter != null) {
                         query = query + " AND action = ?";
                         dataarray.push(filter);
                     }
-                    query = query + ") GROUP BY id ORDER BY time DESC LIMIT ?";
+                    query = query + ") ORDER BY time DESC LIMIT ?";
                 }
                 dataarray.push(limit);
                 sqlDbQuery(query, dataarray, func);
@@ -2672,13 +2728,13 @@ module.exports.CreateDB = function (parent, func) {
                     query = query + ") ORDER BY time DESC";
                 } else {
                     if (ids.length == 0) { ids = ''; } // MySQL can't handle a query with IN() on an empty array, we have to use an empty string instead.
-                    query = query + "JOIN eventids ON id = fkid WHERE (domain = ? AND userid = ? AND target IN (?)";
+                    query = query + "WHERE (domain = ? AND (userid = ? OR id IN (SELECT fkid FROM eventids WHERE target IN (?)))";
                     dataarray.push(ids);
                     if (filter != null) {
                         query = query + " AND action = ?";
                         dataarray.push(filter);
                     }
-                    query = query + ") GROUP BY id ORDER BY time DESC";
+                    query = query + ") ORDER BY time DESC";
                 }
                 sqlDbQuery(query, dataarray, func);
             };
@@ -2694,13 +2750,13 @@ module.exports.CreateDB = function (parent, func) {
                     query = query + ") ORDER BY time DESC LIMIT ?";
                 } else {
                     if (ids.length == 0) { ids = ''; } // MySQL can't handle a query with IN() on an empty array, we have to use an empty string instead.
-                    query = query + "JOIN eventids ON id = fkid WHERE (domain = ? AND userid = ? AND target IN (?)";
+                    query = query + "WHERE (domain = ? AND (userid = ? OR id IN (SELECT fkid FROM eventids WHERE target IN (?)))";
                     dataarray.push(ids);
                     if (filter != null) {
                         query = query + " AND action = ?";
                         dataarray.push(filter);
                     }
-                    query = query + ") GROUP BY id ORDER BY time DESC LIMIT ?";
+                    query = query + ") ORDER BY time DESC LIMIT ?";
                 }
                 dataarray.push(limit);
                 sqlDbQuery(query, dataarray, func);
@@ -2710,7 +2766,7 @@ module.exports.CreateDB = function (parent, func) {
                     sqlDbQuery('SELECT doc FROM events WHERE ((domain = ?) AND (time BETWEEN ? AND ?)) ORDER BY time', [domain, start, end], func);
                 } else {
                     if (ids.length == 0) { ids = ''; } // MySQL can't handle a query with IN() on an empty array, we have to use an empty string instead.
-                    sqlDbQuery('SELECT doc FROM events JOIN eventids ON id = fkid WHERE ((domain = ?) AND (target IN (?)) AND (time BETWEEN ? AND ?)) GROUP BY id ORDER BY time', [domain, ids, start, end], func);
+                    sqlDbQuery('SELECT doc FROM events WHERE ((domain = ?) AND (id IN (SELECT fkid FROM eventids WHERE target IN (?))) AND (time BETWEEN ? AND ?)) ORDER BY time', [domain, ids, start, end], func);
                 }
             };
             //obj.GetUserLoginEvents = function (domain, userid, func) { } // TODO
@@ -2747,7 +2803,7 @@ module.exports.CreateDB = function (parent, func) {
             obj.getAllPower = function (func) { sqlDbQuery('SELECT doc FROM power', null, func); };
             obj.storePowerEvent = function (event, multiServer, func) { obj.dbCounters.powerSet++; if (multiServer != null) { event.server = multiServer.serverid; } sqlDbQuery('INSERT INTO power VALUE (?, ?, ?, ?)', [null, event.time, event.nodeid ? event.nodeid : null, JSON.stringify(event)], func); };
             obj.getPowerTimeline = function (nodeid, func) { sqlDbQuery('SELECT doc FROM power WHERE ((nodeid = ?) OR (nodeid = "*")) ORDER BY time ASC', [nodeid], func); };
-            obj.removeAllPowerEvents = function () { sqlDbQuery('DELETE FROM power', null, function (err, docs) { }); };
+            obj.removeAllPowerEvents = function (func) { sqlDbQuery('DELETE FROM power', null, function (err, docs) { if (func) { func(err); } }); };
             obj.removeAllPowerEventsForNode = function (nodeid) { if (nodeid == null) return; sqlDbQuery('DELETE FROM power WHERE nodeid = ?', [nodeid], function (err, docs) { }); };
 
             // Database actions on the SMBIOS collection
@@ -2781,8 +2837,10 @@ module.exports.CreateDB = function (parent, func) {
                 obj.getPlugins = function (func) { sqlDbQuery('SELECT JSON_INSERT(doc, "$._id", id) as doc FROM plugin', null, func); }; // Get all plugins
                 obj.getPlugin = function (id, func) { sqlDbQuery('SELECT JSON_INSERT(doc, "$._id", id) as doc FROM plugin WHERE id = ?', [id], func); }; // Get plugin
                 obj.deletePlugin = function (id, func) { sqlDbQuery('DELETE FROM plugin WHERE id = ?', [id], func); }; // Delete plugin
-                obj.setPluginStatus = function (id, status, func) { sqlDbQuery('UPDATE meshcentral.plugin SET doc=JSON_SET(doc,"$.status",?) WHERE id=?', [status,id], func); };
-                obj.updatePlugin = function (id, args, func) { delete args._id; sqlDbQuery('UPDATE meshcentral.plugin SET doc=JSON_MERGE_PATCH(doc,?) WHERE id=?', [JSON.stringify(args),id], func); };
+                obj.setPluginStatus = function (id, status, func) { sqlDbQuery('UPDATE plugin SET doc=JSON_SET(doc,"$.status",?) WHERE id=?', [status,id], func); };
+                obj.updatePlugin = function (id, args, func) { delete args._id; sqlDbQuery('UPDATE plugin SET doc=JSON_MERGE_PATCH(doc,?) WHERE id=?', [JSON.stringify(args),id], func); };
+                obj.getPluginPermissions = function (pluginName, func) { sqlDbQuery('SELECT doc FROM pluginpermissions WHERE id = ?', ['pluginpermission//' + pluginName], function(err, docs) { if (docs && docs.length > 0) { func(null, [docs[0]]); } else { func(null, []); } }); };
+                obj.setPluginPermissions = function (pluginName, data, func) { delete data._id; sqlDbQuery('REPLACE INTO pluginpermissions VALUE (?, ?)', ['pluginpermission//' + pluginName, JSON.stringify(data)], func); };
             }
         } else if (obj.databaseType == DB_MONGODB) {
             // Database actions on the main collection (MongoDB)
@@ -2868,7 +2926,7 @@ module.exports.CreateDB = function (parent, func) {
                 const nameFilter = dbNameFilter(filter);
                 const x = (extrasids == null) ? { type: type, domain: domain, meshid: { $in: meshes } } : { type: type, domain: domain, $or: [ { meshid: { $in: meshes } }, { _id: { $in: extrasids } } ] };
                 if (id) { x._id = id; }
-                if (nameFilter != null) { x.name = { $regex: dbNameFilterRegExp(nameFilter) }; }
+                dbApplyNameFilter(x, nameFilter, domain);
                 var f = obj.file.find(x, { type: 0 }).collation({ locale: 'en', strength: 2 }).sort({ name: 1 });
                 if (skip > 0) f = f.skip(skip); // Skip records
                 if (limit > 0) f = f.limit(limit); // Limit records
@@ -2879,7 +2937,7 @@ module.exports.CreateDB = function (parent, func) {
                 const nameFilter = dbNameFilter(filter);
                 const x = (extrasids == null) ? { type: type, domain: domain, meshid: { $in: meshes } } : { type: type, domain: domain, $or: [{ meshid: { $in: meshes } }, { _id: { $in: extrasids } }] };
                 if (id) { x._id = id; }
-                if (nameFilter != null) { x.name = { $regex: dbNameFilterRegExp(nameFilter) }; }
+                dbApplyNameFilter(x, nameFilter, domain);
                 var f = obj.file.find(x, { type: 0 });
                 if (f.countDocuments) {
                     f.countDocuments(function (err, count) { func(err, count); });
@@ -3032,7 +3090,7 @@ module.exports.CreateDB = function (parent, func) {
             }
 
             obj.getPowerTimeline = function (nodeid, func) { obj.powerfile.find({ nodeid: { $in: ['*', nodeid] } }).project({ _id: 0, nodeid: 0, s: 0 }).sort({ time: 1 }).toArray(func); };
-            obj.removeAllPowerEvents = function () { obj.powerfile.deleteMany({}, { multi: true }); };
+            obj.removeAllPowerEvents = function (func) { obj.powerfile.deleteMany({}, { multi: true }, func); };
             obj.removeAllPowerEventsForNode = function (nodeid) { if (nodeid == null) return; obj.powerfile.deleteMany({ nodeid: nodeid }, { multi: true }); };
 
             // Database actions on the SMBIOS collection
@@ -3127,7 +3185,7 @@ module.exports.CreateDB = function (parent, func) {
                 const nameFilter = dbNameFilter(filter);
                 const x = (extrasids == null) ? { type: type, domain: domain, meshid: { $in: meshes } } : { type: type, domain: domain, $or: [{ meshid: { $in: meshes } }, { _id: { $in: extrasids } }] };
                 if (id) { x._id = id; }
-                if (nameFilter != null) { x.name = { $regex: dbNameFilterRegExp(nameFilter) }; }
+                dbApplyNameFilter(x, nameFilter, domain);
                 obj.file.count(x, function (err, count) { func(err, count); });
             };
             obj.GetAllTypeNoTypeFieldMeshFiltered = function (meshes, extrasids, domain, type, id, skip, limit, filter, func) {
@@ -3135,7 +3193,7 @@ module.exports.CreateDB = function (parent, func) {
                 const nameFilter = dbNameFilter(filter);
                 const x = (extrasids == null) ? { type: type, domain: domain, meshid: { $in: meshes } } : { type: type, domain: domain, $or: [{ meshid: { $in: meshes } }, { _id: { $in: extrasids } }] };
                 if (id) { x._id = id; }
-                if (nameFilter != null) { x.name = { $regex: dbNameFilterRegExp(nameFilter) }; }
+                dbApplyNameFilter(x, nameFilter, domain);
                 obj.file.find(x).sort({ name: 1 }).skip(skip).limit(limit).exec(function (err, docs) { func(err, performTypedRecordDecrypt(docs)); });
             };
             obj.GetAllTypeNodeFiltered = function (nodes, domain, type, id, func) {
@@ -3240,7 +3298,7 @@ module.exports.CreateDB = function (parent, func) {
             obj.getAllPower = function (func) { obj.powerfile.find({}, func); };
             obj.storePowerEvent = function (event, multiServer, func) { if (multiServer != null) { event.server = multiServer.serverid; } obj.powerfile.insert(event, func); };
             obj.getPowerTimeline = function (nodeid, func) { if (obj.databaseType == DB_NEDB) { obj.powerfile.find({ nodeid: { $in: ['*', nodeid] } }, { _id: 0, nodeid: 0, s: 0 }).sort({ time: 1 }).exec(func); } else { obj.powerfile.find({ nodeid: { $in: ['*', nodeid] } }, { _id: 0, nodeid: 0, s: 0 }).sort({ time: 1 }, func); } };
-            obj.removeAllPowerEvents = function () { obj.powerfile.remove({}, { multi: true }); };
+            obj.removeAllPowerEvents = function (func) { obj.powerfile.remove({}, { multi: true }, func); };
             obj.removeAllPowerEventsForNode = function (nodeid) { if (nodeid == null) return; obj.powerfile.remove({ nodeid: nodeid }, { multi: true }); };
 
             // Database actions on the SMBIOS collection
@@ -3685,6 +3743,17 @@ module.exports.CreateDB = function (parent, func) {
         try {
             if (obj.performingBackup) { return 'Backup already in progress.' };
             if (parent.config.settings.autobackup.backupintervalhours == -1) { return 'Backup disabled.' };
+
+            // At least <minFreeSpaceMb> free, otherwise warning and no backup
+            let freeMb = null;
+            try { const diskStat = fs.statfsSync(parent.backuppath); freeMb = diskStat.bavail * diskStat.bsize / 1048576; } catch (ex) { parent.debug('backup', 'Unable to check free disk space: ' + ex.message); }
+            if ((freeMb != null) && (freeMb < parent.config.settings.autobackup.minfreespacemb)) {
+                const mesg = 'Backup skipped, only ' + freeMb.toFixed(2) + 'Mb free on ' + parent.backuppath + ', at least ' + parent.config.settings.autobackup.minfreespacemb + 'Mb needed.';
+                console.error(mesg);
+                if (func) { func(mesg); } else { parent.addServerWarning(mesg, true); }
+                return mesg;
+            }
+
             obj.performingBackup = true;
             let backupPath = parent.backuppath;
             let dataPath = parent.datapath;
@@ -3767,9 +3836,9 @@ module.exports.CreateDB = function (parent, func) {
 		const { Readable, Writable } = require('node:stream');
 		const { finished } = require('node:stream/promises');
 
-		let ZipWriter = null;
+		let ZipWriter = null, ZipReader = null, BlobReader = null;
 		try {
-			ZipWriter = require('@zip.js/zip.js').ZipWriter;
+			({ ZipWriter, ZipReader, BlobReader } = require('@zip.js/zip.js'));
 		} catch (ex) {
 			obj.backupStatus |= BACKUPFAIL_ZIPMODULE;
 			if (func) { func('@zip.js/zip.js module failed, aborting'); }
@@ -3831,8 +3900,21 @@ module.exports.CreateDB = function (parent, func) {
 			return false;
 		}
 
+		// Filesystem errors go into options.failed so one unreadable entry does not abort the backup.
+		// An output stream error still throws, because every later entry would fail the same way.
 		async function addDirectoryTree(zipWriter, sourceDir, archiveRoot, options) {
 			options = options || {};
+			const failed = options.failed || [];
+			// Every failure is logged, the list for the warning is capped at 20 because a longer one means something is completely wrong
+			const fail = function (mesg) { console.error('Backup cannot read ' + mesg); if (failed.length < 20) { failed.push(mesg); } };
+
+			// fs.glob returns no entries for a missing cwd instead of throwing, so check the root first
+			let rootStat;
+			// A folder that does not exist yet, like meshcentral-recordings before the first recording, has nothing to back up
+			try { rootStat = await fs.promises.stat(sourceDir); }
+			catch (ex) { if (ex.code == 'ENOENT') { parent.debug('backup', 'Skipping missing folder ' + sourceDir); } else { fail(sourceDir + ': ' + ex.message); } return; }
+			if (!rootStat.isDirectory()) { fail(sourceDir + ': not a directory'); return; }
+
 			// Compiled once per tree, reused for every entry.
 			const ignoreFiles = (options.ignoreFiles || []).map(normalizeGlob);
 			const skipFolders = (options.skipFolders || []).map(normalizeGlob);
@@ -3841,7 +3923,6 @@ module.exports.CreateDB = function (parent, func) {
 			// path), so it only skips directories during traversal; the loop below filters individual entries.
 			const exclude = (name) => isUnderSkippedFolder(zipName(path.join(archiveRoot, String(name))), skipFolders);
 
-			const rootStat = await fs.promises.stat(sourceDir);
 			const rootZipName = zipName(archiveRoot);
 			if (!isUnderSkippedFolder(rootZipName, skipFolders) && !matchesGlob(rootZipName, ignoreFiles)) {
 				await zipWriter.add(rootZipName.endsWith('/') ? rootZipName : rootZipName + '/', undefined, {
@@ -3858,17 +3939,27 @@ module.exports.CreateDB = function (parent, func) {
 				if (isUnderSkippedFolder(currentZipName, skipFolders)) continue;
 
 				const fullFsPath = path.join(sourceDir, file);
-				const stat = await fs.promises.stat(fullFsPath);
+				let stat;
+				try { stat = await fs.promises.stat(fullFsPath); } catch (ex) { fail(fullFsPath + ': ' + ex.message); continue; }
 
 				if (stat.isDirectory()) {
+					// fs.glob silently skips the contents of a folder it cannot read, so open each one here
+					try { await (await fs.promises.opendir(fullFsPath)).close(); } catch (ex) { fail(fullFsPath + ': ' + ex.message); }
 					await zipWriter.add(currentZipName.endsWith('/') ? currentZipName : currentZipName + '/', undefined, {
 						directory: true,
 						lastModDate: stat.mtime
 					});
 				} else if (stat.isFile()) {
-					await zipWriter.add(currentZipName, Readable.toWeb(fs.createReadStream(fullFsPath)), {
-						lastModDate: stat.mtime
-					});
+					// zip.js drops an entry whose read stream fails, at open or part-way, and later entries still work
+					try {
+						await zipWriter.add(currentZipName, Readable.toWeb(fs.createReadStream(fullFsPath)), {
+							lastModDate: stat.mtime
+						});
+					} catch (ex) {
+						// The output 'error' handler has already set BACKUPFAIL_ZIPCREATE when the rejection comes from the zip file itself
+						if ((obj.backupStatus & BACKUPFAIL_ZIPCREATE) != 0) { throw ex; }
+						fail(fullFsPath + ': ' + ex.message);
+					}
 				}
 			}
 		}
@@ -3886,24 +3977,39 @@ module.exports.CreateDB = function (parent, func) {
 			obj.backupStatus = 0x0;
 		}
 
+		// Quick test: reads the central directory and fully reads only the database dump.
+		// This catches a truncated or half-written zip and a damaged dump, but not a damaged byte in another entry.
+		async function testBackupFile() {
+			try {
+				const zipReader = new ZipReader(new BlobReader(await fs.openAsBlob(obj.newAutoBackupFile)), { password: (zipPassword != null) ? zipPassword : undefined });
+				const entries = await zipReader.getEntries();
+				if (obj.newDBDumpFile != null) {
+					const dumpName = path.basename(obj.newDBDumpFile);
+					const dumpEntry = entries.find(function (entry) { return entry.filename == dumpName; });
+					if (dumpEntry == null) { throw new Error('database dump ' + dumpName + ' is missing'); }
+					await dumpEntry.getData(new WritableStream(), { checkSignature: true });
+				}
+				return true;
+			} catch (ex) {
+				const mesg = 'Backup file test failed: ' + obj.newAutoBackupFile + ', ' + ex.message;
+				console.error(mesg);
+				if (func) { func(mesg); } else { parent.addServerWarning(mesg, true); }
+				return false;
+			}
+		}
+
 		async function failZip(mesg) {
 			if (func) { func(mesg); }
 			else { parent.addServerWarning(mesg, true); }
-
-			if (fs.existsSync(obj.newAutoBackupFile)) {
-				fs.unlink(obj.newAutoBackupFile, function (err) {
-					if (err) { console.error('Failed to clean up backupfile: ' + err.message); }
-				});
-			}
 
 			await cleanupAfterZip();
 		}
 
 		(async function () {
 			if (obj.backupStatus != 0) {
-				console.error('Backup failed (' + obj.backupStatus.toString(2).slice(-8) + ')');
-				if (func) { func('Backup failed (' + obj.backupStatus.toString(2).slice(-8) + ')'); }
-				else { parent.addServerWarning('Backup failed (' + obj.backupStatus.toString(2).slice(-8) + ')', true); }
+				console.error('Backup failed (0x' + obj.backupStatus.toString(16).padStart(4, '0') + ')');
+				if (func) { func('Backup failed (0x' + obj.backupStatus.toString(16).padStart(4, '0') + ')'); }
+				else { parent.addServerWarning('Backup failed (0x' + obj.backupStatus.toString(16).padStart(4, '0') + ')', true); }
 
 				if (fs.existsSync(obj.newDBDumpFile)) {
 					fs.unlink(obj.newDBDumpFile, function (err) {
@@ -3917,7 +4023,7 @@ module.exports.CreateDB = function (parent, func) {
 			}
 
 			if (ZipWriter == null) {
-				await failZip('Zipbackup failed (' + obj.backupStatus.toString(2).slice(-8) + '), deleting incomplete backup: ' + obj.newAutoBackupFile);
+				await failZip('Zipbackup failed (0x' + obj.backupStatus.toString(16).padStart(4, '0') + '), no backup file created');
 				return;
 			}
 
@@ -3957,10 +4063,12 @@ module.exports.CreateDB = function (parent, func) {
 
 				const treeOptions = {
 					ignoreFiles: globIgnoreFiles,
-					skipFolders: parent.config.settings.autobackup.backupskipfoldersglob || []
+					skipFolders: parent.config.settings.autobackup.backupskipfoldersglob || [],
+					failed: []
 				};
 
 				await addDirectoryTree(zipWriter, path.join(datapathParentPath, datapathFoldername), datapathFoldername, treeOptions);
+				if (treeOptions.failed.length > 0) { throw new Error('Data folder not fully readable: ' + treeOptions.failed.join(', ')); }
 
 				if (parent.config.settings.autobackup.backupwebfolders) {
 					if (parent.webViewsOverridePath) {
@@ -3979,6 +4087,13 @@ module.exports.CreateDB = function (parent, func) {
 					await addDirectoryTree(zipWriter, parent.recordpath, 'meshcentral-recordings', treeOptions);
 				}
 
+				// Unreadable items outside the data folder are reported but the rest of the backup is kept
+				if (treeOptions.failed.length > 0) {
+					const mesg = 'Auto-backup could not read ' + ((treeOptions.failed.length < 20) ? treeOptions.failed.length : 'at least 20') + ' item(s), these are missing from ' + obj.newAutoBackupFile + ': ' + treeOptions.failed.join(', ');
+					console.error(mesg);
+					if (func) { func(mesg); } else { parent.addServerWarning(mesg, true); }
+				}
+
 				if (obj.newDBDumpFile != null) {
 					const dumpStat = await fs.promises.stat(obj.newDBDumpFile);
 					await zipWriter.add(path.basename(obj.newDBDumpFile), Readable.toWeb(fs.createReadStream(obj.newDBDumpFile)), {
@@ -3989,9 +4104,10 @@ module.exports.CreateDB = function (parent, func) {
 				await zipWriter.close();
 				await finished(output);
 
-				if (obj.backupStatus == 0) {
+				// Older backups are only removed after a backup that succeeded in every way
+				if ((await testBackupFile()) && (obj.backupStatus == 0)) {
 					const sizeMb = ((output.bytesWritten || fs.statSync(obj.newAutoBackupFile).size) / 1048576).toFixed(2);
-					const mesg = 'Auto-backup completed: ' + obj.newAutoBackupFile + ', backup-size: ' + sizeMb + 'Mb';
+					const mesg = 'Auto-backup completed and tested: ' + obj.newAutoBackupFile + ', backup-size: ' + sizeMb + 'Mb';
 					console.log(mesg);
 					if (func) { func(mesg); }
 
@@ -3999,7 +4115,7 @@ module.exports.CreateDB = function (parent, func) {
 					obj.removeExpiredBackupfiles(func);
 					await cleanupAfterZip();
 				} else {
-					await failZip('Zipbackup failed (' + obj.backupStatus.toString(2).slice(-8) + '), deleting incomplete backup: ' + obj.newAutoBackupFile);
+					await failZip('Zipbackup failed, backup kept: ' + obj.newAutoBackupFile);
 				}
 			} catch (err) {
 				if ((obj.backupStatus & BACKUPFAIL_ZIPCREATE) == 0) {
@@ -4010,7 +4126,7 @@ module.exports.CreateDB = function (parent, func) {
 
 				abortController.abort();
 				output.destroy();
-				await failZip('Zipbackup failed (' + obj.backupStatus.toString(2).slice(-8) + '), deleting incomplete backup: ' + obj.newAutoBackupFile);
+				await failZip('Zipbackup failed (0x' + obj.backupStatus.toString(16).padStart(4, '0') + '), incomplete backup kept: ' + obj.newAutoBackupFile);
 			}
 		})();
 	};
@@ -4027,6 +4143,8 @@ module.exports.CreateDB = function (parent, func) {
                     let checked = 0;
                     let removed = 0;
                     for await (const name of fs.promises.glob(fileName + '*.zip', { cwd: parent.backuppath })) {
+                        // With keepLastDaysBackup 0 the cutoff is now, which is later than the new backup's minute-precision name
+                        if (name == path.basename(obj.newAutoBackupFile)) { continue; }
                         parent.debug('backup', "checking file: ", path.join(parent.backuppath, name));
                         var timex = name.substring(fileName.length, name.length - 4).split('-');
                         if (timex.length == 5) {
@@ -4472,6 +4590,18 @@ module.exports.CreateDB = function (parent, func) {
     // Device name filters are split into words on spaces and symbols, a name matches when it contains all the words in any order.
     function dbNameFilterWords(filter) { const words = filter.split(/[\s!-\/:-@\[-`{-~¡-¿×÷‐-‧‰-⁞　-〿！-／：-＠]+/).filter(function (w) { return w != ''; }); return (words.length == 0) ? [filter] : words; }
     function dbNameFilterRegExp(filter) { return new RegExp('^' + dbNameFilterWords(filter).map(function (w) { return '(?=.*' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')'; }).join(''), 'is'); }
+    function dbMatchRealName(domain) {
+        return !((parent.config != null) && (parent.config.domains != null) && (parent.config.domains[domain] != null) && (parent.config.domains[domain].devicesearchbarserverandclientname === false));
+    }
+    function dbApplyNameFilter(x, nameFilter, domain) {
+        if (nameFilter == null) return;
+        const rx = dbNameFilterRegExp(nameFilter);
+        if (!dbMatchRealName(domain)) { x.name = { $regex: rx }; return; }
+        const nameOr = [{ name: { $regex: rx } }, { rname: { $regex: rx } }];
+        if (x.$or) { x.$and = [{ $or: x.$or }, { $or: nameOr }]; delete x.$or; } else { x.$or = nameOr; }
+    }
+    // True when the lowercase string contains every word
+    function dbNameMatchesWords(s, words) { for (const w of words) { if (s.indexOf(w) < 0) return false; } return true; }
 
     return obj;
 };
