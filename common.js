@@ -186,6 +186,18 @@ module.exports.aceEscapeFieldNames = function (docx) { var doc = Object.assign({
 module.exports.aceUnEscapeFieldNames = function (doc) { for (var k in aceEscFields) { if (typeof doc[aceEscFields[k]] == 'object') { for (var j in doc[aceEscFields[k]]) { var ue = decodeURIComponent(j); if (ue !== j) { doc[aceEscFields[k]][ue] = doc[aceEscFields[k]][j]; delete doc[aceEscFields[k]][j]; } } } } return doc; };
 module.exports.aceUnEscapeAllFieldNames = function (docs) { for (var i in docs) { docs[i] = module.exports.aceUnEscapeFieldNames(docs[i]); } return docs; };
 
+// Escape keys at any depth for aceBase, events carry objects keyed by user, group and device ids in many places
+module.exports.aceEscapeKeys = function (x) {
+    if ((x == null) || (typeof x != 'object') || (x instanceof Date) || Buffer.isBuffer(x)) return x;
+    if (Array.isArray(x)) return x.map(module.exports.aceEscapeKeys);
+    var r = {}; for (var i in x) { r[encodeURIComponent(i)] = module.exports.aceEscapeKeys(x[i]); } return r;
+};
+module.exports.aceUnEscapeKeys = function (x) {
+    if ((x == null) || (typeof x != 'object') || (x instanceof Date) || Buffer.isBuffer(x)) return x;
+    if (Array.isArray(x)) return x.map(module.exports.aceUnEscapeKeys);
+    var r = {}; for (var i in x) { var k = i; try { k = decodeURIComponent(i); } catch (ex) { } r[k] = module.exports.aceUnEscapeKeys(x[i]); } return r;
+};
+
 // Validation methods
 module.exports.validateString = function (str, minlen, maxlen) { return ((str != null) && (typeof str == 'string') && ((minlen == null) || (str.length >= minlen)) && ((maxlen == null) || (str.length <= maxlen))); };
 module.exports.validateInt = function (int, minval, maxval) { return ((int != null) && (typeof int == 'number') && ((minval == null) || (int >= minval)) && ((maxval == null) || (int <= maxval))); };
