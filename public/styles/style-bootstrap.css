@@ -6229,6 +6229,14 @@ body.is-mobile .mobile-submenu-arrow i {
 
 
 /* Custom left bar links */
+#LeftMenuCustomLinks {
+    padding-bottom: 56px; /* The footer is fixed over the bottom of the left bar, keep the last links above it */
+}
+
+.nofooter #LeftMenuCustomLinks {
+    padding-bottom: 8px;
+}
+
 .lbcustomsep3 {
     height: 1px;
     margin: 10px 10px;

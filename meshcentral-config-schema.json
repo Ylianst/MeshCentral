@@ -1780,7 +1780,7 @@
           },
           "leftBarLinks": {
             "type": "object",
-            "description": "Custom links shown in the left bar of the web site. Clicking a link opens the site in a frame of the web page, and the frame stays loaded when another view is selected.",
+            "description": "Custom links shown in the left bar of the web site. Clicking a link opens the site in a frame of the web page, and the frame stays loaded when another view is selected. Full server administrators can also add links for all users from the + button of the left bar, these are kept in the database.",
             "properties": {
               "links": {
                 "type": "array",

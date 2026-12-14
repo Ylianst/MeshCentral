@@ -173,6 +173,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
     obj.oidcLogoutUrls = {};                    // UserID --> OIDC end session URL from the last login
     obj.meshes = {};                            // MeshID --> Mesh (also called device group)
     obj.userGroups = {};                        // UGrpID --> User Group
+    obj.leftBarSharedLinks = {};                // DomainID --> Left bar links a server administrator shared with all users of the domain
     obj.useNodeDefaultTLSCiphers = args.usenodedefaulttlsciphers; // Use TLS ciphers provided by node
     obj.tlsCiphers = args.tlsciphers;           // List of TLS ciphers to use
     obj.userAllowedIp = args.userallowedip;     // List of allowed IP addresses for users
@@ -10448,9 +10449,10 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                     if ((typeof url != 'string') || (url.toLowerCase().startsWith('https://') == false)) return;
                     try { var o = new URL(url).origin; if (list.indexOf(o) == -1) { list.push(o); } } catch (ex) { }
                 }
-                if (Array.isArray(lbl.links)) {
-                    for (var i in lbl.links) {
-                        var l = lbl.links[i];
+                var allLinks = (Array.isArray(lbl.links) ? lbl.links : []).concat(obj.leftBarSharedLinks[domain.id] || []);
+                if (allLinks.length > 0) {
+                    for (var i in allLinks) {
+                        var l = allLinks[i];
                         if ((l == null) || (typeof l != 'object')) continue;
                         addOrigin(frames, l.url);
                         addOrigin(imgs, l.url); // The site favicon is used when no icon is set
@@ -10466,6 +10468,45 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         }
         domain._leftBarLinksCsp = r;
         return r;
+    }
+
+    // Check left bar links a server administrator shares with all users, return a clean copy or null if they are not valid.
+    obj.filterLeftBarSharedLinks = function (links) {
+        if ((Array.isArray(links) == false) || (links.length > 200)) return null;
+        const isUrl = function (u) { return (typeof u == 'string') && (u.length <= 2048) && (/^https?:\/\/[^\s]+$/i.test(u) || ((u[0] == '/') && (u[1] != '/'))); }
+        const isIcon = function (u) { return (typeof u == 'string') && ((u.startsWith('data:image/') && (u.length <= 60000)) || ((u.length <= 2048) && (/^https:\/\/[^\s]+$/i.test(u) || ((u[0] == '/') && (u[1] != '/'))))); }
+        var out = [], ids = {};
+        for (var i in links) {
+            var l = links[i];
+            if ((l == null) || (typeof l != 'object')) return null;
+            if ((typeof l.id != 'string') || (/^s[a-z0-9]{1,15}$/.test(l.id) == false) || (ids[l.id] != null)) return null;
+            if ((typeof l.name != 'string') || (l.name.length == 0) || (l.name.length > 64) || (isUrl(l.url) == false)) return null;
+            var link = { id: l.id, name: l.name, url: l.url };
+            if (l.icon != null) { if (isIcon(l.icon) == false) return null; link.icon = l.icon; }
+            if (l.newTab === true) { link.newTab = true; }
+            ids[l.id] = true;
+            out.push(link);
+        }
+        if (JSON.stringify(out).length > 1000000) return null;
+        return out;
+    }
+
+    // Change the left bar links shared with all users of a domain
+    obj.setLeftBarSharedLinks = function (domain, links) {
+        obj.leftBarSharedLinks[domain.id] = links;
+        domain._leftBarLinksCsp = null; // The Content-Security-Policy allows the sites of these links
+        obj.db.Set({ _id: 'leftbarlinks/' + domain.id, type: 'leftbarlinks', domain: domain.id, value: links });
+    }
+
+    // Load the shared left bar links of each domain that uses left bar links
+    for (var i in parent.config.domains) {
+        const d = parent.config.domains[i];
+        if ((d == null) || (d.leftbarlinks == null) || (typeof d.leftbarlinks != 'object')) continue;
+        obj.db.Get('leftbarlinks/' + i, function (err, docs) {
+            if ((err != null) || (docs == null) || (docs.length != 1)) return;
+            var links = obj.filterLeftBarSharedLinks(docs[0].value);
+            if (links != null) { obj.leftBarSharedLinks[d.id] = links; d._leftBarLinksCsp = null; }
+        });
     }
 
     // Return the correct render page given mobile, minify and override path.

@@ -597,7 +597,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
             }
             if (typeof domain.devicemeshrouterlinks == 'object') { serverinfo.devicemeshrouterlinks = domain.devicemeshrouterlinks; }
             if ((domain.leftbarlinks != null) && (typeof domain.leftbarlinks == 'object')) { // Custom links shown in the left bar, they open the site in a frame of the web page
-                var leftBarLinks = { links: [], user: (domain.leftbarlinks.userlinks === true) };
+                var leftBarLinks = { links: [], shared: (parent.leftBarSharedLinks[domain.id] || []), user: (domain.leftbarlinks.userlinks === true), admin: (user.siteadmin == SITERIGHT_ADMIN) };
                 if (Array.isArray(domain.leftbarlinks.links)) {
                     for (var i in domain.leftbarlinks.links) {
                         var l = domain.leftbarlinks.links[i];
@@ -4396,6 +4396,16 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                 command.domain = domain.id;
                 db.Set({ _id: 'ws' + user._id, state: command.state });
                 parent.parent.DispatchEvent([user._id], obj, { action: 'userWebState', nolog: 1, domain: domain.id, state: command.state });
+                break;
+            }
+            case 'leftBarLinks': {
+                // A server administrator changes the left bar links shown to all users of the domain
+                if ((domain.leftbarlinks == null) || (typeof domain.leftbarlinks != 'object')) break;
+                if (user.siteadmin != SITERIGHT_ADMIN) break;
+                var links = parent.filterLeftBarSharedLinks(command.links);
+                if (links == null) break;
+                parent.setLeftBarSharedLinks(domain, links);
+                parent.parent.DispatchEvent(['server-allusers'], obj, { action: 'leftBarLinks', nolog: 1, domain: domain.id, shared: links });
                 break;
             }
             case 'getNotes':
