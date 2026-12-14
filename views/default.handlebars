@@ -20736,7 +20736,7 @@
                 frame.setAttribute('title', link.name);
                 frame.setAttribute('referrerpolicy', 'no-referrer');
                 frame.setAttribute('allow', 'clipboard-read; clipboard-write; fullscreen');
-                frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads');
+                frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads allow-storage-access-by-user-activation');
                 frame.src = link.url;
                 Q('p61').appendChild(frame);
             }
