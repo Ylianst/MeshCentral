@@ -4395,6 +4395,7 @@
                             // A server administrator changed the left bar links of all users
                             if ((serverinfo != null) && (serverinfo.leftBarLinks != null) && (message.event.domain == serverinfo.domain) && Array.isArray(message.event.shared)) {
                                 serverinfo.leftBarLinks.shared = message.event.shared;
+                                if (typeof message.event.userOrder == 'boolean') { serverinfo.leftBarLinks.userOrder = message.event.userOrder; }
                                 updateLeftBarLinks();
                             }
                             break;
@@ -4412,6 +4413,7 @@
                                     var oldNightMode = localStorage.getItem('nightMode');
                                     var oldFooterBar = localStorage.getItem('footerBar');
                                     var oldLeftBarLinks = localStorage.getItem('leftBarLinks');
+                                    var oldLeftBarLinksOrder = localStorage.getItem('leftBarLinksOrder');
 
                                     var webstate = JSON.parse(message.event.state);
                                     for (var i in webstate) { localStorage.setItem(i, webstate[i]); }
@@ -4425,7 +4427,7 @@
                                     if ((webstate.sort != null) && (webstate.sort != oldSort)) { document.getElementById('sortselect').selectedIndex = sort = parseInt(webstate.sort); mainUpdate(6); }
                                     if ((webstate.loctag != null) && (webstate.loctag != oldLoctag)) { if (webstate.loctag != null) { args.locale = webstate.loctag; } else { delete args.locale; } mainUpdate(0xFFFFFFFF); }
                                     if ((webstate.nightMode != null) && (webstate.nightMode != oldNightMode)) { putstore('nightMode', webstate.nightMode); setNightMode(); }
-                                    if ((webstate.leftBarLinks != null) && (webstate.leftBarLinks != oldLeftBarLinks)) { updateLeftBarLinks(); }
+                                    if (((webstate.leftBarLinks != null) && (webstate.leftBarLinks != oldLeftBarLinks)) || ((webstate.leftBarLinksOrder != null) && (webstate.leftBarLinksOrder != oldLeftBarLinksOrder))) { updateLeftBarLinks(); }
                                     if ((webstate.footerBar != null) && (webstate.footerBar != oldFooterBar)) { footerBar = (webstate.footerBar == '1'); QS('container')['grid-template-rows'] = null; QS('container')['-ms-grid-rows'] = null; adjustPanels(); }
                                     if ((webstate.stars != null) && (webstate.stars != JSON.stringify(stars))) {
                                         stars = JSON.parse(webstate.stars);
@@ -23410,6 +23412,57 @@
         function leftBarLinksAdmin() { return (serverinfo != null) && (serverinfo.leftBarLinks != null) && (serverinfo.leftBarLinks.admin === true); }
         function leftBarLinksCanEdit() { return leftBarLinksUserAllowed() || leftBarLinksAdmin(); }
 
+        // Each user can drag the links in their left bar. Links set by administrators stay first and in place, unless an administrator lets users reorder them.
+        function leftBarLinksCanOrderAll() { return leftBarLinksAdmin() || ((serverinfo != null) && (serverinfo.leftBarLinks != null) && (serverinfo.leftBarLinks.userOrder === true)); }
+        function isLeftBarLinkMovable(l) { return leftBarLinksCanOrderAll() || ((l.admin !== true) && (l.shared !== true)); }
+        function getLeftBarLinksOrder() { var o = null; try { o = JSON.parse(getstore('leftBarLinksOrder', '[]')); } catch (ex) { } return Array.isArray(o) ? o : []; }
+
+        // Sort links in the order the user dragged them to, links not in that order (new links) go after the others
+        function sortLeftBarLinks(links, order) {
+            var r = links.map(function (l, i) { var k = order.indexOf(l.id); return { l: l, k: (k >= 0) ? k : (100000 + i) }; });
+            r.sort(function (a, b) { return a.k - b.k; });
+            return r.map(function (e) { return e.l; });
+        }
+
+        var leftBarLinkDragId = null;
+        function leftBarLinkDragStart(e, id) {
+            leftBarLinkDragId = id;
+            e.dataTransfer.effectAllowed = 'move';
+            try { e.dataTransfer.setData('text/plain', id); } catch (ex) { }
+            var x = Q('LeftMenuLink_' + id); if (x) { x.classList.add('lbdragging'); }
+        }
+        function leftBarLinkDragClear() { var e = document.querySelectorAll('.lbdropbefore,.lbdropafter'); for (var i = 0; i < e.length; i++) { e[i].classList.remove('lbdropbefore', 'lbdropafter'); } }
+        function leftBarLinkDragEnd() {
+            leftBarLinkDragClear();
+            var x = (leftBarLinkDragId != null) ? Q('LeftMenuLink_' + leftBarLinkDragId) : null; if (x) { x.classList.remove('lbdragging'); }
+            leftBarLinkDragId = null;
+        }
+        function leftBarLinkDropAfter(e, el) { var r = el.getBoundingClientRect(); return (e.clientY > (r.top + (r.height / 2))); }
+        function leftBarLinkDragOver(e, id) {
+            if ((leftBarLinkDragId == null) || (leftBarLinkDragId == id)) return;
+            var target = getLeftBarLink(id);
+            if ((target == null) || !isLeftBarLinkMovable(target)) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'move';
+            var el = Q('LeftMenuLink_' + id);
+            leftBarLinkDragClear();
+            el.classList.add(leftBarLinkDropAfter(e, el) ? 'lbdropafter' : 'lbdropbefore');
+        }
+        function leftBarLinkDrop(e, id) {
+            e.preventDefault();
+            var dragId = leftBarLinkDragId, el = Q('LeftMenuLink_' + id);
+            leftBarLinkDragEnd();
+            if ((dragId == null) || (dragId == id) || (el == null)) return;
+            var after = leftBarLinkDropAfter(e, el);
+            var fixed = [], ids = [];
+            for (var i in leftBarLinks) { if (isLeftBarLinkMovable(leftBarLinks[i])) { ids.push(leftBarLinks[i].id); } else { fixed.push(leftBarLinks[i].id); } }
+            if ((ids.indexOf(dragId) < 0) || (ids.indexOf(id) < 0)) return;
+            ids.splice(ids.indexOf(dragId), 1);
+            ids.splice(ids.indexOf(id) + (after ? 1 : 0), 0, dragId);
+            putstore('leftBarLinksOrder', JSON.stringify(fixed.concat(ids))); // Saved to the user account, it only changes this user's left bar
+            updateLeftBarLinks();
+        }
+
         // Links a server administrator shared with all users, they are kept in the server database
         function getSharedLeftBarLinks() {
             var r = [], links = ((serverinfo != null) && (serverinfo.leftBarLinks != null)) ? serverinfo.leftBarLinks.shared : null;
@@ -23457,6 +23510,13 @@
             links = links.concat(getSharedLeftBarLinks());
             if (leftBarLinksUserAllowed()) { links = links.concat(getUserLeftBarLinks()); }
 
+            // Apply the order the user dragged the links to
+            var order = getLeftBarLinksOrder();
+            if (order.length > 0) {
+                if (leftBarLinksCanOrderAll()) { links = sortLeftBarLinks(links, order); }
+                else { links = links.filter(function (l) { return !isLeftBarLinkMovable(l); }).concat(sortLeftBarLinks(links.filter(isLeftBarLinkMovable), order)); }
+            }
+
             // Remove the frames of links that are gone or that now go to another site
             var frames = Q('p61').children;
             for (var i = frames.length - 1; i >= 0; i--) {
@@ -23470,7 +23530,7 @@
             if ((links.length > 0) || leftBarLinksCanEdit()) { x += '<div class=lbcustomsep3></div>'; }
             for (var i in links) {
                 var l = links[i];
-                x += '<div id="LeftMenuLink_' + l.id + '" tabindex=0 class="nav-link text-center text-white lbcustom3" title="' + EscapeHtml(l.name) + (l.newTab ? (' - ' + "Opens in a new tab") : '') + '" onmouseup="goLeftBarLink(\'' + l.id + '\',event)" onkeypress="if (event.key==\'Enter\') { goLeftBarLink(\'' + l.id + '\'); }"' + (leftBarLinksCanEdit() ? ' oncontextmenu="showLeftBarLinksDialog(); return false;"' : '') + '>';
+                x += '<div id="LeftMenuLink_' + l.id + '" tabindex=0 class="nav-link text-center text-white lbcustom3" title="' + EscapeHtml(l.name) + (l.newTab ? (' - ' + "Opens in a new tab") : '') + '" onmouseup="goLeftBarLink(\'' + l.id + '\',event)" onkeypress="if (event.key==\'Enter\') { goLeftBarLink(\'' + l.id + '\'); }"' + (isLeftBarLinkMovable(l) ? (' draggable=true ondragstart="leftBarLinkDragStart(event,\'' + l.id + '\')" ondragend="leftBarLinkDragEnd()"') : '') + ' ondragover="leftBarLinkDragOver(event,\'' + l.id + '\')" ondrop="leftBarLinkDrop(event,\'' + l.id + '\')"' + (leftBarLinksCanEdit() ? ' oncontextmenu="showLeftBarLinksDialog(); return false;"' : '') + '>';
                 x += '<div class=lbcustomicon3wrap>' + getLeftBarLinkIconHtml(l, 'lbcustomicon3') + '</div>' + (l.newTab ? '<div class=lbcustomnewtab3>&#x2197;</div>' : '') + '<div class=lbcustomname3>' + EscapeHtml(l.name) + '</div></div>';
             }
             if (leftBarLinksCanEdit()) { x += '<div id=LeftMenuLinksAdd tabindex=0 class="nav-link text-center text-white lbcustomadd3" title="' + "Add or change links" + '" onclick=showLeftBarLinksDialog() onkeypress="if (event.key==\'Enter\') { showLeftBarLinksDialog(); }"><i class="fa-solid fa-plus"></i></div>'; }
@@ -23532,7 +23592,9 @@
             if (leftBarLinksAdmin()) { x += addHtmlValue("All users", '<div class=form-check><input type=checkbox class=form-check-input id=d2lblshared /><label class=form-check-label for=d2lblshared>' + "Show this link to all users" + '</label></div>', ['col-3', 'col-9']); }
             x += addHtmlValue("Preview", '<div id=d2lblpreview class=lbcustompreview3></div>', ['col-3', 'col-9']);
             x += '<div class="d-flex justify-content-end gap-1"><input id=d2lblclear type=button class="btn btn-sm btn-secondary" value="' + "Cancel edit" + '" onclick=leftBarLinkDlgClear() /><input id=d2lbladd type=button class="btn btn-sm btn-primary" value="' + "Add link" + '" onclick=leftBarLinkDlgAdd() /></div>';
-            x += '<div id=d2lblerror class="text-danger small"></div><div class="form-text">' + "Click a link in the list to change it. Changes are saved when you click OK. Sites that do not work in a frame can be set to always open in a new browser tab." + '</div></div>';
+            if (leftBarLinksAdmin()) { x += '<div class="form-check mt-2"><input type=checkbox class=form-check-input id=d2lbluserorder' + ((serverinfo.leftBarLinks.userOrder === true) ? ' checked' : '') + ' /><label class=form-check-label for=d2lbluserorder>' + "Let users reorder the links of all users in their own left bar" + '</label></div>'; }
+            if (getLeftBarLinksOrder().length > 0) { x += '<div class=mt-1><a href=# onclick="putstore(\'leftBarLinksOrder\', null); updateLeftBarLinks(); this.remove(); return false;">' + "Reset the order of my left bar" + '</a></div>'; }
+            x += '<div id=d2lblerror class="text-danger small"></div><div class="form-text">' + "Click a link in the list to change it. Drag the links in the left bar to reorder them. Changes are saved when you click OK. Sites that do not work in a frame can be set to always open in a new browser tab." + '</div></div>';
             setModalContent('xxAddAgent', "Left Bar Links", x, 'large');
             showModal('xxAddAgentModal', 'idx_dlgOkButton', function () { return showLeftBarLinksDialogEx(); });
             leftBarLinkDlgClear();
@@ -23555,7 +23617,12 @@
             if (leftBarLinksAdmin()) {
                 var current = [], cur = getSharedLeftBarLinks();
                 for (var i in cur) { var c = { id: cur[i].id, name: cur[i].name, url: cur[i].url }; if (cur[i].icon != null) { c.icon = cur[i].icon; } if (cur[i].newTab) { c.newTab = true; } current.push(c); }
-                if (JSON.stringify(current) != s2) { meshserver.send({ action: 'leftBarLinks', links: shared }); serverinfo.leftBarLinks.shared = shared; }
+                var userOrder = (Q('d2lbluserorder') != null) && Q('d2lbluserorder').checked;
+                if ((JSON.stringify(current) != s2) || (userOrder != (serverinfo.leftBarLinks.userOrder === true))) {
+                    meshserver.send({ action: 'leftBarLinks', links: shared, userOrder: userOrder });
+                    serverinfo.leftBarLinks.shared = shared;
+                    serverinfo.leftBarLinks.userOrder = userOrder;
+                }
             }
             leftBarLinksEdit = null;
             updateLeftBarLinks();
@@ -23565,8 +23632,8 @@
             var x = '';
             for (var i = 0; i < leftBarLinksEdit.length; i++) {
                 var l = leftBarLinksEdit[i], buttons = '<i class="fa-solid fa-trash-can" style="float:right;cursor:pointer;padding:4px;margin-left:6px" title="' + "Remove" + '" onclick="leftBarLinkDlgRemove(' + i + ',event)"></i>';
-                if ((i != (leftBarLinksEdit.length - 1)) && (leftBarLinksEdit[i + 1].shared == l.shared)) { buttons += '<i class="fa-solid fa-arrow-down" style="float:right;cursor:pointer;padding:4px" title="' + "Move down" + '" onclick="leftBarLinkDlgMove(' + i + ',1,event)"></i>'; }
-                if ((i != 0) && (leftBarLinksEdit[i - 1].shared == l.shared)) { buttons += '<i class="fa-solid fa-arrow-up" style="float:right;cursor:pointer;padding:4px" title="' + "Move up" + '" onclick="leftBarLinkDlgMove(' + i + ',-1,event)"></i>'; }
+                if (l.shared && (i != (leftBarLinksEdit.length - 1)) && leftBarLinksEdit[i + 1].shared) { buttons += '<i class="fa-solid fa-arrow-down" style="float:right;cursor:pointer;padding:4px" title="' + "Move down" + '" onclick="leftBarLinkDlgMove(' + i + ',1,event)"></i>'; }
+                if (l.shared && (i != 0) && leftBarLinksEdit[i - 1].shared) { buttons += '<i class="fa-solid fa-arrow-up" style="float:right;cursor:pointer;padding:4px" title="' + "Move up" + '" onclick="leftBarLinkDlgMove(' + i + ',-1,event)"></i>'; }
                 x += '<div class="lbcustomrow3' + ((i == leftBarLinkEditIndex) ? ' lbcustomrowsel3' : '') + '" title="' + "Click to change" + '" onclick=leftBarLinkDlgSelect(' + i + ')>' + getLeftBarLinkIconHtml(l, 'lbcustomrowicon3') + buttons + '<div><b>' + EscapeHtml(l.name) + '</b>' + (l.shared ? (' <span style=font-size:x-small>(' + "all users" + ')</span>') : '') + (l.newTab ? (' <span style=font-size:x-small>(' + "new tab" + ')</span>') : '') + '</div><div style=font-size:x-small;overflow:hidden;text-overflow:ellipsis;white-space:nowrap>' + EscapeHtml(l.url) + '</div></div>';
             }
             if (x == '') { x = '<i>' + "No links, add a name and a URL below." + '</i>'; }
@@ -25024,7 +25091,7 @@
                         var k = localStorage.key(i);
                         if (k[0] != '_') {
                             s[k] = localStorage.getItem(k);
-                            if ((k != 'desktopsettings') && (k != 'stars') && (k != 'deskKeyShortcuts') && (k != 'deskStrings') && (k != 'cmdopt') && (k != 'leftBarLinks') && (typeof s[k] == 'string') && (s[k].length > 64)) { delete s[k]; }
+                            if ((k != 'desktopsettings') && (k != 'stars') && (k != 'deskKeyShortcuts') && (k != 'deskStrings') && (k != 'cmdopt') && (k != 'leftBarLinks') && (k != 'leftBarLinksOrder') && (typeof s[k] == 'string') && (s[k].length > 64)) { delete s[k]; }
                         }
                     }
                 } catch (ex) { }

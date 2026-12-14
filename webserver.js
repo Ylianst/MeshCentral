@@ -174,6 +174,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
     obj.meshes = {};                            // MeshID --> Mesh (also called device group)
     obj.userGroups = {};                        // UGrpID --> User Group
     obj.leftBarSharedLinks = {};                // DomainID --> Left bar links a server administrator shared with all users of the domain
+    obj.leftBarUserOrder = {};                  // DomainID --> true when users may reorder all left bar links, including the administrator links
     obj.useNodeDefaultTLSCiphers = args.usenodedefaulttlsciphers; // Use TLS ciphers provided by node
     obj.tlsCiphers = args.tlsciphers;           // List of TLS ciphers to use
     obj.userAllowedIp = args.userallowedip;     // List of allowed IP addresses for users
@@ -10432,6 +10433,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         if ((typeof state.deskStrings == 'string') && (state.deskStrings.length < 10000)) { out.deskStrings = state.deskStrings; }
         if ((typeof state.runopt == 'string') && (state.runopt.length < 30000)) { out.runopt = state.runopt; }
         if ((typeof state.leftBarLinks == 'string') && (state.leftBarLinks.length < 60000)) { out.leftBarLinks = state.leftBarLinks; }
+        if ((typeof state.leftBarLinksOrder == 'string') && (state.leftBarLinksOrder.length < 10000)) { out.leftBarLinksOrder = state.leftBarLinksOrder; }
         return JSON.stringify(out);
     }
 
@@ -10492,10 +10494,11 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
     }
 
     // Change the left bar links shared with all users of a domain
-    obj.setLeftBarSharedLinks = function (domain, links) {
+    obj.setLeftBarSharedLinks = function (domain, links, userOrder) {
         obj.leftBarSharedLinks[domain.id] = links;
+        obj.leftBarUserOrder[domain.id] = (userOrder === true);
         domain._leftBarLinksCsp = null; // The Content-Security-Policy allows the sites of these links
-        obj.db.Set({ _id: 'leftbarlinks/' + domain.id, type: 'leftbarlinks', domain: domain.id, value: links });
+        obj.db.Set({ _id: 'leftbarlinks/' + domain.id, type: 'leftbarlinks', domain: domain.id, value: links, userorder: (userOrder === true) });
     }
 
     // Load the shared left bar links of each domain that uses left bar links
@@ -10506,6 +10509,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             if ((err != null) || (docs == null) || (docs.length != 1)) return;
             var links = obj.filterLeftBarSharedLinks(docs[0].value);
             if (links != null) { obj.leftBarSharedLinks[d.id] = links; d._leftBarLinksCsp = null; }
+            obj.leftBarUserOrder[d.id] = (docs[0].userorder === true);
         });
     }
 

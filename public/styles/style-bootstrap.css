@@ -6382,3 +6382,16 @@ body.is-mobile .mobile-submenu-arrow i {
     top: 0;
     left: 0;
 }
+
+/* Dragging left bar links to reorder them */
+.lbdragging {
+    opacity: 0.4;
+}
+
+.lbdropbefore {
+    box-shadow: 0 -3px 0 0 #ffc107;
+}
+
+.lbdropafter {
+    box-shadow: 0 3px 0 0 #ffc107;
+}
