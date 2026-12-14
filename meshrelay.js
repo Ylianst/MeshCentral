@@ -189,6 +189,22 @@ function CreateMeshRelayEx(parent, ws, req, domain, user, cookie) {
     // If there is no authentication, drop this connection
     if ((obj.id != null) && (obj.id.startsWith('meshmessenger/') == false) && (obj.user == null) && (obj.ruserid == null) && (obj.nouser !== true) && (obj.rnouser !== true)) { try { ws.close(); parent.parent.debug('relay', 'Relay: Connection with no authentication (' + obj.req.clientIp + ')'); } catch (e) { console.log(e); } return; }
 
+    // Check if protocol is set in the cookie and if so replace req.query.p but only if its not already set or blank
+    if ((cookie != null) && (typeof cookie.p == 'number') && (obj.req.query.p === undefined || obj.req.query.p === "")) { obj.req.query.p = cookie.p; }
+
+    // Patch Messenger protocol to 200
+    if ((obj.id != null) && (obj.id.startsWith('meshmessenger/') == true)) { obj.req.query.p = 200; }
+
+    // This policy applies only to MeshAgent terminal sessions.
+    var shellPolicy = domain.terminal && domain.terminal.shellpolicy;
+    var protocol = obj.req.query.p;
+    if (((shellPolicy === 'admin') && ((protocol == 8) || (protocol == 9))) ||
+        ((shellPolicy === 'user') && ((protocol == 1) || (protocol == 6)))) {
+        parent.parent.debug('relay', 'Relay: Terminal mode denied by terminal.shellPolicy');
+        try { ws.close(); } catch (e) { }
+        return;
+    }
+
     // Relay session count (we may remove this in the future)
     obj.relaySessionCounted = true;
     parent.relaySessionCount++;
@@ -200,12 +216,6 @@ function CreateMeshRelayEx(parent, ws, req, domain, user, cookie) {
         if ((typeof sr == 'number') && (sr > 0) && (sr < 1000)) { obj.ws.slowRelay = sr; }
     }
     
-    // Check if protocol is set in the cookie and if so replace req.query.p but only if its not already set or blank
-    if ((cookie != null) && (typeof cookie.p == 'number') && (obj.req.query.p === undefined || obj.req.query.p === "")) { obj.req.query.p = cookie.p; }
-
-    // Patch Messenger protocol to 200
-    if ((obj.id != null) && (obj.id.startsWith('meshmessenger/') == true)) { obj.req.query.p = 200; }
-
     // Mesh Rights
     const MESHRIGHT_EDITMESH = 1;
     const MESHRIGHT_MANAGEUSERS = 2;
@@ -328,6 +338,23 @@ function CreateMeshRelayEx(parent, ws, req, domain, user, cookie) {
     function sendPong() {
         try { obj.ws.send('{"ctrlChannel":"102938","type":"pong"}'); } catch (ex) { }
         try { if (obj.peer != null) { obj.peer.ws.send('{"ctrlChannel":"102938","type":"pong"}'); } } catch (ex) { }
+    }
+
+    const iosDesktopHoldSeconds = [domain.iosdesktopholdseconds, parent.parent.config.settings.iosdesktopholdseconds]
+        .find(seconds => Number.isInteger(seconds) && seconds >= 15 && seconds <= 300) ?? 60;
+    const iosDesktopHoldMs = iosDesktopHoldSeconds * 1000;
+    var waitingForIosDesktop = false;
+
+    function setIosDesktopHold(node) {
+        if (node.agent?.id !== 46 || req.query.p != 2 || req.query.browser != 1) return;
+        waitingForIosDesktop = true;
+        const relay = parent.wsrelays[obj.id];
+        if (relay && relay.peer1 === obj && relay.state === 1 && relay.timeout) {
+            clearTimeout(relay.timeout);
+            relay.timeout = setTimeout(closeBothSides, iosDesktopHoldMs);
+            // Keep reading so the browser's WebSocket close frame can cancel the pending request.
+            ws._socket.resume();
+        }
     }
 
     function performRelay() {
@@ -653,7 +680,8 @@ function CreateMeshRelayEx(parent, ws, req, domain, user, cookie) {
                 } else {
                     ws._socket.pause(); // Hold traffic until the other connection
                     parent.parent.debug('relay', 'Relay holding: ' + obj.id + ' (' + obj.req.clientIp + ') ' + (obj.authenticated ? 'Authenticated' : ''));
-                    parent.wsrelays[obj.id] = { peer1: obj, state: 1, timeout: setTimeout(closeBothSides, 15000) };
+                    parent.wsrelays[obj.id] = { peer1: obj, state: 1, timeout: setTimeout(closeBothSides, waitingForIosDesktop ? iosDesktopHoldMs : 15000) };
+                    if (waitingForIosDesktop) { ws._socket.resume(); }
                 }
 
                 // Check if a peer server has this connection
@@ -675,10 +703,13 @@ function CreateMeshRelayEx(parent, ws, req, domain, user, cookie) {
     ws.flushSink = function () { try { ws._socket.resume(); } catch (ex) { console.log(ex); } };
 
     // When data is received from the mesh relay web socket
-    ws.on('message', function (data) {
+    ws.on('message', function (data, isBinary) {
+        if (isBinary === false) { data = data.toString(); } // ws 8 delivers text frames as buffers.
         // Perform traffic accounting
         parent.trafficStats.relayIn[this._socket.p] += (this._socket.bytesRead - this._socket.bytesReadEx);
         parent.trafficStats.relayOut[this._socket.p] += (this._socket.bytesWritten - this._socket.bytesWrittenEx);
+        this._socket.bytesReadEx = this._socket.bytesRead;
+        this._socket.bytesWrittenEx = this._socket.bytesWritten;
 
         if (this.peer != null) {
             //if (typeof data == 'string') { console.log('Relay: ' + data); } else { console.log('Relay:' + data.length + ' byte(s)'); }
@@ -751,6 +782,8 @@ function CreateMeshRelayEx(parent, ws, req, domain, user, cookie) {
         // Perform traffic accounting
         parent.trafficStats.relayIn[this._socket.p] += (this._socket.bytesRead - this._socket.bytesReadEx);
         parent.trafficStats.relayOut[this._socket.p] += (this._socket.bytesWritten - this._socket.bytesWrittenEx);
+        this._socket.bytesReadEx = this._socket.bytesRead;
+        this._socket.bytesWrittenEx = this._socket.bytesWritten;
 
         if (obj.relaySessionCounted) { parent.relaySessionCount--; delete obj.relaySessionCounted; }
         closeBothSides();
@@ -822,6 +855,10 @@ function CreateMeshRelayEx(parent, ws, req, domain, user, cookie) {
                     if (peer.pingtimer != null) { clearInterval(peer.pingtimer); delete peer.pingtimer; }
                     if (peer.pongtimer != null) { clearInterval(peer.pongtimer); delete peer.pongtimer; }
                 } else {
+                    if (relayinfo.timeout) { clearTimeout(relayinfo.timeout); }
+                    if (waitingForIosDesktop && relayinfo.peer1 === obj && user != null) {
+                        obj.sendAgentMessage({ action: 'msg', type: 'desktopRequestClosed', nodeid: obj.nodeid, relayid: obj.id }, user._id, domain.id);
+                    }
                     parent.parent.debug('relay', 'Relay disconnect: ' + obj.id + ' (' + obj.req.clientIp + ')');
                 }
 
@@ -910,7 +947,7 @@ function CreateMeshRelayEx(parent, ws, req, domain, user, cookie) {
                 const rcookieData = {};
                 if (user != null) { rcookieData.ruserid = user._id; } else if (obj.nouser === true) { rcookieData.nouser = 1; }
                 const rcookie = parent.parent.encodeCookie(rcookieData, parent.parent.loginCookieEncryptionKey);
-                if (obj.id == null) { obj.id = parent.crypto.randomBytes(9).toString('base64').replace(/\+/g, '@').replace(/\//g, '$'); } // If there is no connection id, generate one.
+                if (obj.id == null) { obj.id = parent.crypto.randomBytes(9).toString('base64').replace(/\+/g, '@').replace(/\//g, '$'); obj.req.query.id = obj.id; } // If there is no connection id, generate one (also keep it in the query so peer relays forward it).
                 const command = { nodeid: cookie.nodeid, action: 'msg', type: 'tunnel', value: '*/' + xdomain + 'meshrelay.ashx?' + (obj.req.query.p != null ? ('p=' + obj.req.query.p + '&') : '') + 'id=' + obj.id + '&rauth=' + rcookie, tcpport: cookie.tcpport, tcpaddr: cookie.tcpaddr, soptions: {} };
                 if (user) { command.userid = user._id; }
                 if (typeof domain.terminaluservariable == 'string') { command.soptions.terminalUserVariable = domain.terminaluservariable; }
@@ -944,6 +981,8 @@ function CreateMeshRelayEx(parent, ws, req, domain, user, cookie) {
             return obj;
         } else if ((obj.req.query.nodeid != null) && ((obj.req.query.tcpport != null) || (obj.req.query.udpport != null))) {
             // We have routing instructions in the URL arguments, but first, check user access for this node.
+            // Device share guest sessions are limited to the shared device and protocol, they can't request TCP/UDP routing.
+            if (parent.isDeviceShareGuestCookie(cookie)) { console.log('ERR: Access denied (1)'); try { obj.close(); } catch (ex) { } return obj; }
             parent.db.Get(obj.req.query.nodeid, function (err, docs) {
                 if (docs.length == 0) { console.log('ERR: Node not found'); try { obj.close(); } catch (e) { } return; } // Disconnect websocket
                 const node = docs[0];
@@ -958,7 +997,7 @@ function CreateMeshRelayEx(parent, ws, req, domain, user, cookie) {
                 obj.meshid = node.meshid;
 
                 // Send connection request to agent
-                if (obj.id == null) { obj.id = parent.crypto.randomBytes(9).toString('base64').replace(/\+/g, '@').replace(/\//g, '$'); } // If there is no connection id, generate one.
+                if (obj.id == null) { obj.id = parent.crypto.randomBytes(9).toString('base64').replace(/\+/g, '@').replace(/\//g, '$'); obj.req.query.id = obj.id; } // If there is no connection id, generate one (also keep it in the query so peer relays forward it).
                 const rcookie = parent.parent.encodeCookie({ ruserid: user._id }, parent.parent.loginCookieEncryptionKey);
                 if (obj.req.query.tcpport != null) {
                     const command = { nodeid: obj.req.query.nodeid, action: 'msg', type: 'tunnel', userid: user._id, value: '*/' + xdomain + 'meshrelay.ashx?' + (obj.req.query.p != null ? ('p=' + obj.req.query.p + '&') : '') + 'id=' + obj.id + '&rauth=' + rcookie, tcpport: obj.req.query.tcpport, tcpaddr: ((obj.req.query.tcpaddr == null) ? '127.0.0.1' : obj.req.query.tcpaddr), soptions: {} };
@@ -1031,14 +1070,16 @@ function CreateMeshRelayEx(parent, ws, req, domain, user, cookie) {
                 // Set nodeid and meshid
                 obj.nodeid = node._id;
                 obj.meshid = node.meshid;
+                setIosDesktopHold(node);
 
                 // Send connection request to agent
-                if (obj.id == null) { obj.id = parent.crypto.randomBytes(9).toString('base64').replace(/\+/g, '@').replace(/\//g, '$'); } // If there is no connection id, generate one.
+                if (obj.id == null) { obj.id = parent.crypto.randomBytes(9).toString('base64').replace(/\+/g, '@').replace(/\//g, '$'); obj.req.query.id = obj.id; } // If there is no connection id, generate one (also keep it in the query so peer relays forward it).
                 const rcookieData = { nodeid: node._id };
                 if (user != null) { rcookieData.ruserid = user._id; } else if (obj.nouser === true) { rcookieData.nouser = 1; }
                 const rcookie = parent.parent.encodeCookie(rcookieData, parent.parent.loginCookieEncryptionKey);
                 const command = { nodeid: node._id, action: 'msg', type: 'tunnel', value: '*/' + xdomain + 'meshrelay.ashx?p=' + obj.req.query.p + '&id=' + obj.id + '&rauth=' + rcookie + '&nodeid=' + node._id, soptions: {}, rights: cookie.r, guestuserid: user._id, guestname: cookie.gn, consent: cookie.cf, remoteaddr: cleanRemoteAddr(obj.req.clientIp) };
                 obj.guestname = cookie.gn;
+                if (cookie.vo == 1) { command.desktopviewonly = true; }
 
                 // Limit what this relay connection can do
                 if (typeof cookie.p == 'number') {
@@ -1096,6 +1137,7 @@ function CreateMeshRelayEx(parent, ws, req, domain, user, cookie) {
                     // Set nodeid and meshid
                     obj.nodeid = node._id;
                     obj.meshid = node.meshid;
+                    setIosDesktopHold(node);
                 });
             }
         }

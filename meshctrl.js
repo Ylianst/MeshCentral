@@ -3234,6 +3234,7 @@ function displayDeviceInfo(sysinfo, lastconnect, network, nodes) {
             if (ident.board_version) { output["Version"] = ident.board_version; }
             if (ident.product_uuid) { output["Identifier"] = ident.product_uuid; }
             if (ident.cpu_name) { output["CPU"] = ident.cpu_name; }
+            if (ident.cpu_sockets) { output["CPU Sockets"] = ident.cpu_sockets; }
             if (ident.gpu_name) { for (var i in ident.gpu_name) { output["GPU" + (parseInt(i) + 1)] = ident.gpu_name[i]; } }
             if (outputCount > 0) { info["Motherboard"] = output; }
             output = {}, outputCount = 0;
