@@ -23564,9 +23564,9 @@
         function leftBarLinkDlgList() {
             var x = '';
             for (var i = 0; i < leftBarLinksEdit.length; i++) {
-                var l = leftBarLinksEdit[i], buttons = '<img width=10 height=10 style=float:right;cursor:pointer;padding:2px;margin-left:8px src="images/trash.png" title="' + "Remove" + '" onclick="leftBarLinkDlgRemove(' + i + ',event)">';
-                if ((i != (leftBarLinksEdit.length - 1)) && (leftBarLinksEdit[i + 1].shared == l.shared)) { buttons += '<img width=8 height=8 style=float:right;cursor:pointer;padding:3px src="images/c2.png" title="' + "Move down" + '" onclick="leftBarLinkDlgMove(' + i + ',1,event)">'; }
-                if ((i != 0) && (leftBarLinksEdit[i - 1].shared == l.shared)) { buttons += '<img width=8 height=8 style=float:right;cursor:pointer;padding:3px src="images/c3.png" title="' + "Move up" + '" onclick="leftBarLinkDlgMove(' + i + ',-1,event)">'; }
+                var l = leftBarLinksEdit[i], buttons = '<i class="fa-solid fa-trash-can" style="float:right;cursor:pointer;padding:4px;margin-left:6px" title="' + "Remove" + '" onclick="leftBarLinkDlgRemove(' + i + ',event)"></i>';
+                if ((i != (leftBarLinksEdit.length - 1)) && (leftBarLinksEdit[i + 1].shared == l.shared)) { buttons += '<i class="fa-solid fa-arrow-down" style="float:right;cursor:pointer;padding:4px" title="' + "Move down" + '" onclick="leftBarLinkDlgMove(' + i + ',1,event)"></i>'; }
+                if ((i != 0) && (leftBarLinksEdit[i - 1].shared == l.shared)) { buttons += '<i class="fa-solid fa-arrow-up" style="float:right;cursor:pointer;padding:4px" title="' + "Move up" + '" onclick="leftBarLinkDlgMove(' + i + ',-1,event)"></i>'; }
                 x += '<div class="lbcustomrow3' + ((i == leftBarLinkEditIndex) ? ' lbcustomrowsel3' : '') + '" title="' + "Click to change" + '" onclick=leftBarLinkDlgSelect(' + i + ')>' + getLeftBarLinkIconHtml(l, 'lbcustomrowicon3') + buttons + '<div><b>' + EscapeHtml(l.name) + '</b>' + (l.shared ? (' <span style=font-size:x-small>(' + "all users" + ')</span>') : '') + (l.newTab ? (' <span style=font-size:x-small>(' + "new tab" + ')</span>') : '') + '</div><div style=font-size:x-small;overflow:hidden;text-overflow:ellipsis;white-space:nowrap>' + EscapeHtml(l.url) + '</div></div>';
             }
             if (x == '') { x = '<i>' + "No links, add a name and a URL below." + '</i>'; }
