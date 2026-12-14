@@ -645,6 +645,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                 if (typeof parent.webCertificateExpire[domain.id] == 'number') { serverinfo.certExpire = parent.webCertificateExpire[domain.id]; }
             }
             if (typeof domain.terminal == 'object') { // Settings used for remote terminal feature
+                if ((domain.terminal.shellpolicy === 'admin') || (domain.terminal.shellpolicy === 'user')) { serverinfo.shellPolicy = domain.terminal.shellpolicy; }
                 if ((typeof domain.terminal.linuxshell == 'string') && (domain.terminal.linuxshell != 'any')) { serverinfo.linuxshell = domain.terminal.linuxshell; }
             }
             if (Array.isArray(domain.preconfiguredremoteinput)) { serverinfo.preConfiguredRemoteInput = domain.preconfiguredremoteinput; }
@@ -1103,6 +1104,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         else if (url.searchParams.get('p') == '4') { requiredNonRights = MESHRIGHT_NOREGISTRY; }
                         else if ((url.searchParams.get('p') == '5') || (url.searchParams.get('p') == '10')) { requiredNonRights = MESHRIGHT_NOFILES; }
                         else if (url.searchParams.get('p') == '6') { requiredNonRights = MESHRIGHT_NOSOFTWARE; }
+                        else if (isNaN(parseInt(url.searchParams.get('p')))) { requiredNonRights = (MESHRIGHT_NOTERMINAL | MESHRIGHT_NODESKTOP | MESHRIGHT_NOREGISTRY | MESHRIGHT_NOFILES | MESHRIGHT_NOSOFTWARE); } // No protocol in the URL, only route if the user has none of these limitations
 
                         // If we are using the desktop multiplexor, remove the VIEWONLY limitation. The multiplexor will take care of enforcing that limitation when needed.
                         if (((parent.parent.config.settings.desktopmultiplex === true) || (domain.desktopmultiplex === true)) && (url.searchParams.get('p') == '2')) { routingOptions = { removeViewOnlyLimitation: true }; }
@@ -1116,6 +1118,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
 
                         // Add user consent messages
                         command.soptions = {};
+                        if (domain.terminal && ((domain.terminal.shellpolicy === 'admin') || (domain.terminal.shellpolicy === 'user'))) { command.soptions.terminalShellPolicy = domain.terminal.shellpolicy; }
                         if (typeof domain.consentmessages == 'object') {
                             if (typeof domain.consentmessages.title == 'string') { command.soptions.consentTitle = domain.consentmessages.title; }
                             if (typeof domain.consentmessages.desktop == 'string') { command.soptions.consentMsgDesktop = domain.consentmessages.desktop; }
@@ -2413,7 +2416,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     if (err != null) { if (command.responseid != null) { try { ws.send(JSON.stringify({ action: 'deletemesh', responseid: command.responseid, result: err })); } catch (ex) { } } return; }
 
                     // Fire the removal event first, because after this, the event will not route
-                    var event = { etype: 'mesh', userid: user._id, username: user.name, mtype: mesh.mtype, meshid: command.meshid, name: command.meshname, action: 'deletemesh', msgid: 77, msgArgs: [command.meshname], msg: 'Device group deleted: ' + command.meshname, domain: domain.id };
+                    var event = { etype: 'mesh', userid: user._id, username: user.name, mtype: mesh.mtype, meshid: command.meshid, name: mesh.name, action: 'deletemesh', msgid: 77, msgArgs: [mesh.name], msg: 'Device group deleted: ' + mesh.name, domain: domain.id };
                     if(user._id === req.session.userid && req.session.tokenUser != null && req.session.tokenName != null) {
                         event.tokenName = req.session.tokenName; event.tokenUser = req.session.tokenUser;
                     }
