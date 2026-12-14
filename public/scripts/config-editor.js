@@ -569,10 +569,21 @@ var ConfigEditor = (function () {
         return (t.length > 120) ? (t.substring(0, 117) + '...') : t;
     }
 
+    // Names of the settings inside a value that can be an object or something else (like autoTags), so a search
+    // finds them. Plain groups are searched setting by setting instead.
+    function nestedNames(s, depth) {
+        if (depth > 4 || (depth == 0 && isGroup(s))) return '';
+        var out = [];
+        var add = function (x) { x = resolve(x); for (var k in (x.properties || {})) { out.push(k); out.push(nestedNames(resolve(x.properties[k]), depth + 1)); } if (x.items) { out.push(nestedNames(resolve(x.items), depth + 1)); } };
+        add(s);
+        (s.oneOf || s.anyOf || []).forEach(add);
+        return out.join(' ');
+    }
+
     function matchesFilter(name, s, path, ctx) {
         if (ctx.onlySet && !hasAt(config, path) && !hasAt(original, path)) return false;
         if (!ctx.filter) return true;
-        var hay = (name + ' ' + (s.description || '') + ' ' + pathText(path)).toLowerCase();
+        var hay = (name + ' ' + (s.description || '') + ' ' + pathText(path) + ' ' + nestedNames(s, 0)).toLowerCase();
         return hay.indexOf(ctx.filter) >= 0;
     }
 
