@@ -816,7 +816,6 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                 return;
             } else {
                 device = nodes[0];
-                obj.name = device.name;
 
                 // This device exists, meshid given by the device must be ignored, use the server side one.
                 if ((device.meshid != null) && (device.meshid != obj.dbMeshKey)) {
@@ -943,6 +942,8 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
     }
 
     function completeAgentConnection3(device, mesh) {
+        obj.name = device.name; // Used to name the device in disconnect notifications
+
         // Check if this agent is already connected
         const dupAgent = parent.wsagents[obj.dbNodeKey];
         parent.wsagents[obj.dbNodeKey] = obj;
@@ -1247,7 +1248,9 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
             // Verify the RSA signature. This is the fast way, without using forge.
             const verify = parent.crypto.createVerify('SHA384');
             verify.end(Buffer.from(obj.agentSeenCerthash + obj.nonce + obj.agentnonce, 'binary')); // Test using the private key hash
-            if (verify.verify(obj.unauth.nodeCertPem, Buffer.from(msg, 'binary')) !== true) {
+            var rsaVerified = false;
+            try { rsaVerified = verify.verify(obj.unauth.nodeCertPem, Buffer.from(msg, 'binary')); } catch (ex) { } // A certificate that can't be parsed here counts as a failed signature
+            if (rsaVerified !== true) {
                 parent.agentStats.invalidRsaSignatureCount++;
                 parent.setAgentIssue(obj, "invalidRsaSignature");
                 return false;
@@ -1310,6 +1313,8 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                 case 'software':
                     {
                         // Todo - save software into database for offline access but send to web clients for now
+                        // This is a reply to a request from a user session, send it only to that session.
+                        if (typeof command.sessionid != 'string') break;
                         parent.routeAgentCommand(command, obj.domain.id, obj.dbNodeKey, obj.dbMeshKey);
                         break;
                     }
@@ -1606,9 +1611,9 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                     if ((parent.lastCoreDumpRequest != null) && ((Date.now() - parent.lastCoreDumpRequest) < 60000)) break;
 
                     // Indicates if the agent has a coredump available
-                    if ((command.exists === true) && (typeof command.agenthashhex == 'string') && (command.agenthashhex.length == 96)) {
-                        // Check if we already have this exact dump file
-                        const coreDumpFile = parent.path.join(parent.parent.datapath, '..', 'meshcentral-coredumps', obj.agentInfo.agentId + '-' + command.agenthashhex + '-' + obj.nodeid + '.dmp');
+                    if ((command.exists === true) && (typeof command.agenthashhex == 'string') && (/^[0-9a-fA-F]{96}$/.test(command.agenthashhex))) {
+                        // Check if we already have this dump file. RequestCoreDump() saves it under the first 16 characters of the agent hash.
+                        const coreDumpFile = parent.path.join(parent.parent.datapath, '..', 'meshcentral-coredumps', obj.agentInfo.agentId + '-' + command.agenthashhex.substring(0, 16) + '-' + obj.nodeid + '.dmp');
                         parent.fs.stat(coreDumpFile, function (err, stats) {
                             if (stats != null) return;
                             obj.coreDumpPresent = true;
@@ -2053,7 +2058,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                 }
 
                 // Check if anything changes
-                if (command.name && (typeof command.name == 'string') && (command.name != device.name)) { change = 1; log = 1; device.name = command.name; changes.push('name'); }
+                if (command.name && (typeof command.name == 'string') && (command.name != device.name)) { change = 1; log = 1; device.name = obj.name = command.name; changes.push('name'); }
                 if ((command.caps != null) && (device.agent.core != command.value)) { if ((command.value == null) && (device.agent.core != null)) { delete device.agent.core; } else { device.agent.core = command.value; } change = 1; } // Don't save this as an event to the db.
                 if ((command.caps != null) && ((device.agent.caps & 0xFFFFFFE7) != (command.caps & 0xFFFFFFE7))) { device.agent.caps = ((device.agent.caps & 24) + (command.caps & 0xFFFFFFE7)); change = 1; } // Allow Javascript on the agent to change all capabilities except console and javascript support, Don't save this as an event to the db.
                 if ((command.osdesc != null) && (typeof command.osdesc == 'string') && (device.osdesc != command.osdesc)) { device.osdesc = command.osdesc; change = 1; changes.push('os desc'); } // Don't save this as an event to the db.
