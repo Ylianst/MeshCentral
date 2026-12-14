@@ -2707,6 +2707,12 @@
                 "default": "any",
                 "description": "Indicates the default linux terminal thats used when the user clicks the terminal connect button and disables the right mouse button on the terminal connect button when this is set."
               },
+              "shellPolicy": {
+                "type": "string",
+                "enum": ["any", "admin", "user"],
+                "default": "any",
+                "description": "Restricts MeshAgent terminal connections to service-context shells (admin) or signed-in user shells (user). Both policies allow Linux Login Shell, which uses Linux account credentials."
+              },
               "launchCommand": {
                 "type": "object",
                 "description": "Indicate what string the agent must write to the shell after starting a terminal session",

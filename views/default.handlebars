@@ -85,23 +85,23 @@
         <div class="cmtext" onclick="cmconnectfilesaction()">Ask Consent</div>
     </div>
     <div id="termShellContextMenu" class="contextMenu noselect" style="display:none;min-width:0px">
-        <div class="cmtext" onclick="cmtermaction(1,0,event)"><b>Admin Shell</b></div>
-        <div class="cmtext" onclick="cmtermaction(6,0,event)">Admin PowerShell</div>
-        <div class="cmtext" onclick="cmtermaction(8,0,event)">User Shell</div>
-        <div class="cmtext" onclick="cmtermaction(9,0,event)">User PowerShell</div>
-        <div class="cmtext" onclick="cmtermaction(1,0x10,event)">Ask Admin Shell</div>
-        <div class="cmtext" onclick="cmtermaction(6,0x10,event)">Ask Admin PowerShell</div>
-        <div class="cmtext" onclick="cmtermaction(8,0x10,event)">Ask User Shell</div>
-        <div class="cmtext" onclick="cmtermaction(9,0x10,event)">Ask User PowerShell</div>
+        <div class="cmtext" data-shell-mode="admin" onclick="cmtermaction(1,0,event)"><b>Admin Shell</b></div>
+        <div class="cmtext" data-shell-mode="admin" onclick="cmtermaction(6,0,event)">Admin PowerShell</div>
+        <div class="cmtext" data-shell-mode="user" onclick="cmtermaction(8,0,event)">User Shell</div>
+        <div class="cmtext" data-shell-mode="user" onclick="cmtermaction(9,0,event)">User PowerShell</div>
+        <div class="cmtext" data-shell-mode="admin" onclick="cmtermaction(1,0x10,event)">Ask Admin Shell</div>
+        <div class="cmtext" data-shell-mode="admin" onclick="cmtermaction(6,0x10,event)">Ask Admin PowerShell</div>
+        <div class="cmtext" data-shell-mode="user" onclick="cmtermaction(8,0x10,event)">Ask User Shell</div>
+        <div class="cmtext" data-shell-mode="user" onclick="cmtermaction(9,0x10,event)">Ask User PowerShell</div>
     </div>
     <div id="termShellContextMenu2" class="contextMenu noselect" style="display:none;min-width:0px">
-        <div class="cmtext" onclick="cmtermaction(8,0,event)"><b>User Shell</b></div>
-        <div class="cmtext" onclick="cmtermaction(9,0,event)">User PowerShell</div>
+        <div class="cmtext" data-shell-mode="user" onclick="cmtermaction(8,0,event)"><b>User Shell</b></div>
+        <div class="cmtext" data-shell-mode="user" onclick="cmtermaction(9,0,event)">User PowerShell</div>
     </div>
     <div id="termShellContextMenuLinux" class="contextMenu noselect" style="display:none;min-width:0px">
-        <div class="cmtext" onclick="cmtermaction(1,0,event)"><b>Root Shell</b></div>
-        <div class="cmtext" onclick="cmtermaction(8,0,event)">User Shell</div>
-        <div class="cmtext" onclick="cmtermaction(100,0,event)">Login Shell</div>
+        <div class="cmtext" data-shell-mode="admin" onclick="cmtermaction(1,0,event)"><b>Root Shell</b></div>
+        <div class="cmtext" data-shell-mode="user" onclick="cmtermaction(8,0,event)">User Shell</div>
+        <div class="cmtext" data-shell-mode="login" onclick="cmtermaction(100,0,event)">Login Shell</div>
     </div>
     <div id="deskConnectContextMenu" class="contextMenu noselect" style="display:none;min-width:0px">
         <div class="cmtext" onclick="cmdeskaction(1,event)">Ask Consent + Bar</div>
@@ -6886,7 +6886,15 @@
                     var contextmenudiv = document.getElementById('termShellContextMenu'); // Windows options (Power Shell)
                     if (currentNode.agent.id > 4 && !isWindowsNode(currentNode)) { contextmenudiv = document.getElementById('termShellContextMenuLinux'); } // Non-Windows options
                     if (currentNode.agent.id == 34) { contextmenudiv = document.getElementById('termShellContextMenu2'); } // Windows MeshCentral Assistant
-                    showContextMenuDiv(contextmenudiv, event.pageX, event.pageY);
+                    var shellOptions = contextmenudiv.children;
+                    var hasShellOption = false;
+                    for (var i = 0; i < shellOptions.length; i++) {
+                        var shellMode = shellOptions[i].getAttribute('data-shell-mode');
+                        var allowed = !serverinfo.shellPolicy || (shellMode == serverinfo.shellPolicy) || (shellMode == 'login');
+                        shellOptions[i].style.display = allowed ? '' : 'none';
+                        if (allowed) { hasShellOption = true; }
+                    }
+                    if (hasShellOption) { showContextMenuDiv(contextmenudiv, event.pageX, event.pageY); }
                     break;
                 }
                 case 'deskConnectButton': {
@@ -7044,7 +7052,7 @@
             if (action < 100) {
                 connectTerminal(null, 1, { protocol: action, consent: consent });
             } else if (action == 100) {
-                connectTerminal(null, 1, { protocol: 1, requireLogin: true, consent: consent });
+                connectTerminal(null, 1, { protocol: (serverinfo.shellPolicy === 'user') ? 8 : 1, requireLogin: true, consent: consent });
             }
         }
 
@@ -11590,6 +11598,13 @@
                         if (serverinfo.linuxshell == 'root') { termoptions.protocol = 1; delete termoptions.requireLogin; }
                         if (serverinfo.linuxshell == 'user') { termoptions.protocol = 8; delete termoptions.requireLogin; }
                         if (serverinfo.linuxshell == 'login') { termoptions.protocol = 1; termoptions.requireLogin = true; }
+                    }
+                    if (options == null) {
+                        if (serverinfo.shellPolicy === 'user') {
+                            termoptions.protocol = 8;
+                        } else if ((serverinfo.shellPolicy === 'admin') && (termoptions.protocol == 8)) {
+                            termoptions.protocol = 1;
+                        }
                     }
 
                     if (args.xterm !== 0) {

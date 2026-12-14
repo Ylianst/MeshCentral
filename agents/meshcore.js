@@ -3203,8 +3203,16 @@ function terminal_promise_consent_resolved()
                 if (this.httprequest.xoptions.rows) { env.LINES = ('' + this.httprequest.xoptions.rows); }
                 if (this.httprequest.xoptions.cols) { env.COLUMNS = ('' + this.httprequest.xoptions.cols); }
             }
-            var options = { type: childProcess.SpawnTypes.TERM, uid: (this.httprequest.protocol == 8) ? require('user-sessions').consoleUid() : null, env: env };
-            if (this.httprequest.xoptions && this.httprequest.xoptions.requireLogin)
+            var requireLogin = this.httprequest.xoptions && this.httprequest.xoptions.requireLogin;
+            var userShellPolicy = this.httprequest.soptions && (this.httprequest.soptions.terminalShellPolicy === 'user');
+            // Under the user policy, Linux Login Shell authenticates through login without a console session.
+            var linuxLogin = (process.platform == 'linux') && (requireLogin === true) && userShellPolicy;
+            var uid = ((this.httprequest.protocol == 8) && !linuxLogin) ? require('user-sessions').consoleUid() : null;
+            if (userShellPolicy && (this.httprequest.protocol == 8) && !linuxLogin && !(uid > 0)) {
+                throw new Error('No non-root console user found for User Shell');
+            }
+            var options = { type: childProcess.SpawnTypes.TERM, uid: uid, env: env };
+            if (requireLogin)
             {
                 if (!require('fs').existsSync(login)) { throw ('Unable to spawn login process'); }
                 this.httprequest.connectionPromise._res(childProcess.execFile(login, ['login'], options)); // Start login shell
@@ -3792,6 +3800,15 @@ function onTunnelData(data)
                 //
                 // Remote Terminal
                 //
+
+                var terminalShellPolicy = this.httprequest.soptions && this.httprequest.soptions.terminalShellPolicy;
+                var isUserShell = (this.httprequest.protocol == 8) || (this.httprequest.protocol == 9);
+                if (((terminalShellPolicy === 'admin') && isUserShell) || ((terminalShellPolicy === 'user') && !isUserShell)) {
+                    this.httprequest.protocol = 999999;
+                    this.httprequest.s.end();
+                    sendConsoleText("Error: Terminal shell mode disabled by server policy.");
+                    return;
+                }
 
                 // Check user access rights for terminal
                 if (((this.httprequest.rights & MESHRIGHT_REMOTECONTROL) == 0) || ((this.httprequest.rights != 0xFFFFFFFF) && ((this.httprequest.rights & MESHRIGHT_NOTERMINAL) != 0)))
