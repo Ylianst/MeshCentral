@@ -3217,6 +3217,7 @@
         function onStateChanged(server, state, prevState, errorCode) {
             if (state == 0) {
                 // Control web socket disconnected
+                stopAllTransfers(); // Logged out or the session ended
                 setDialogMode(0); // Close any dialog boxes if present
                 go(0); // Go to disconnection panel
 
@@ -3434,9 +3435,18 @@
         }
 
         function setSessionActivity() { sessionActivity = Date.now(); QH('idleTimeoutNotify', ''); }
+        // Drop every file transfer, running or waiting: the user logs out or the session times out
+        function stopAllTransfers() { if (fileCommander != null) { fileCommander.stopAll(); } }
+        // A click on any logout link drops the transfers first
+        document.addEventListener('click', function (e) {
+            var a = (e.target && e.target.closest) ? e.target.closest('a[href]') : null;
+            if (a && /(^|\/)logout(\?|$)/.test(a.getAttribute('href'))) { stopAllTransfers(); }
+        }, true);
+
         function checkIdleSessionTimeout() {
             var delta = (Date.now() - sessionActivity);
             if (delta > serverinfo.timeout) {
+                stopAllTransfers();
                 if (desktop != null) { // Disconnect remote desktop
                     desktop.Stop();
                     webRtcDesktopReset();
@@ -14301,6 +14311,14 @@
                     return filetree;
                 },
                 serverSend: function (x) { meshserver.send(x); },
+                // The agent takes one upload and one download at a time: the commander waits while the Files tab uses the connection
+                slotBusy: function (kind) {
+                    if (files == null) return false;
+                    if (kind == 'up') { return (uploadFile != null) || ((files.xferUploads != null) && (files.xferUploads.length > 0)); }
+                    return (gdownloadFile != null) || ((files.xferDownloads != null) && (files.xferDownloads.length > 0));
+                },
+                // The transfers tray at the bottom right, when this page has one
+                xfer: (typeof xferAdd == 'function') ? { add: xferAdd, progress: xferProgress, end: xferEnd, update: xferUpdate } : null,
                 deviceConfig: function () { return (filesNode != null) ? filesNode.filecommander : null; }, // This device's own locations, set below
                 canEditDevice: function () { return (filesNode != null) && ((GetNodeRights(filesNode) & 4) != 0); }, // MESHRIGHT_MANAGECOMPUTERS, as the server checks
                 saveDeviceConfig: function (settings) {
@@ -14955,7 +14973,8 @@
             if (xxdialogMode || !files) return;
             gdownloadFile = { path: decodeURIComponent(x), file: decodeURIComponent(y), size: z, tsize: 0, chunks: [], data: '', state: 0, id: Math.random(), tag: tag }
             //console.log('p13downloadFileCancel', gdownloadFile);
-            files.sendText({ action: 'download', sub: 'start', id: gdownloadFile.id, path: gdownloadFile.path });
+            var d = gdownloadFile;
+            p13whenFree('down', function () { if ((gdownloadFile === d) && (files != null)) { files.sendText({ action: 'download', sub: 'start', id: d.id, path: d.path }); } });
             setModalContent('xxAddAgent', "Download File", '<div>' + EscapeHtml(gdownloadFile.file) + '</div><br /><progress id=d2progressBar style=width:100% value=0 max=' + z + ' />');
             showModal('xxAddAgentModal', 'idx_dlgOkButton', () => p13downloadFileCancel());
         }
@@ -15133,6 +15152,12 @@
             }
         }
 
+        // The agent takes one upload and one download at a time: wait while the File Commander uses the connection
+        function p13whenFree(kind, f) {
+            if ((fileCommander != null) && fileCommander.transferring(kind)) { setTimeout(function () { p13whenFree(kind, f); }, 250); return; }
+            f();
+        }
+
         function p13uploadFileContinue(b, files) {
             uploadFile = {};
             uploadFile.xpath = p13filetreelocation.join('/');
@@ -15141,7 +15166,8 @@
             setModalContent('xxAddAgent', "Upload File", '<div id=p13dfileName>' + "Connecting..." + '</div><br /><progress id=d2progressBar style="display:block;width:100%;margin-bottom:5px" value=0 max=0></progress><div id=d2progressLabel style="text-align:center;margin-top:5px">0%</div>');
             showModal('xxAddAgentModal', 'idx_dlgCancelButton', () => p13uploadFileCancel(10));
             document.getElementById('idx_dlgOkButton').style.display = 'none'; // hide OK button
-            p13uploadNextFile();
+            var u = uploadFile;
+            p13whenFree('up', function () { if (uploadFile === u) { p13uploadNextFile(); } });
             if (b == 3) return false; // if overwritten, dont close the dialog
         }
 
@@ -21782,6 +21808,7 @@
                 case 'account': go(2); break;
                 case 'logout':
                     if (logoutControls && logoutControls.logoutUrl) {
+                        stopAllTransfers();
                         window.location.href = logoutControls.logoutUrl;
                     }
                     break;

@@ -307,10 +307,28 @@ var FileCommander = (function () {
             return { name: f.n, kind: (f.t == 1) ? 'drive' : ((f.t == 2) ? 'dir' : 'file'), size: (f.t == 3) ? (f.s || 0) : ((f.t == 1) ? f.s : null), free: f.f, dt: f.dt, date: d };
         }
 
-        function rUpload(dirPath, name, blob, onProgress) {
+        // The agent takes one upload and one download at a time on a connection. A transfer waits for its turn, behind ours and behind
+        // the transfers of the Files tab on the same connection (host.slotBusy), instead of being refused.
+        // owner: the job the transfer belongs to, so cancelling the job cancels it; undefined means the running job, null none.
+        function slotBusy(kind) { return ((kind == 'up') ? (upload != null) : (download != null)) || !!(host.slotBusy && host.slotBusy(kind)); }
+        function waitSlot(kind, owner) {
+            var gen = connGen;
+            return new Promise(function (resolve, reject) {
+                (function check() {
+                    if (gen != connGen) { reject(new Error('Not connected')); return; }
+                    if (owner && owner.canceled) { reject(cancelError()); return; }
+                    if (!slotBusy(kind)) { resolve(); return; }
+                    setTimeout(check, 250);
+                })();
+            });
+        }
+
+        async function rUpload(dirPath, name, blob, onProgress, owner) {
+            if (owner === undefined) { owner = job; }
+            await waitSlot('up', owner);
             return new Promise(function (resolve, reject) {
                 if (!connected()) { reject(new Error('Not connected')); return; }
-                upload = { reqid: nextId('u'), blob: blob, size: blob.size, ptr: 0, inflight: 0, reading: false, doneSent: false, resolve: resolve, reject: reject, onProgress: onProgress };
+                upload = { owner: owner, reqid: nextId('u'), blob: blob, size: blob.size, ptr: 0, inflight: 0, reading: false, doneSent: false, resolve: resolve, reject: reject, onProgress: onProgress };
                 host.send({ action: 'upload', reqid: upload.reqid, path: dirPath, name: name, size: blob.size });
             });
         }
@@ -365,10 +383,12 @@ var FileCommander = (function () {
         }
 
         // sink: { write(Uint8Array) -> Promise, close() -> Promise, abort() }
-        function rDownload(path, size, sink, onProgress) {
+        async function rDownload(path, size, sink, onProgress, owner) {
+            if (owner === undefined) { owner = job; }
+            await waitSlot('down', owner);
             return new Promise(function (resolve, reject) {
                 if (!connected()) { reject(new Error('Not connected')); return; }
-                download = { id: nextId('d'), state: 0, got: 0, size: size, sink: sink, chain: Promise.resolve(), resolve: resolve, reject: reject, onProgress: onProgress };
+                download = { owner: owner, id: nextId('d'), state: 0, got: 0, size: size, sink: sink, chain: Promise.resolve(), resolve: resolve, reject: reject, onProgress: onProgress };
                 host.send({ action: 'download', sub: 'start', id: download.id, path: path });
             });
         }
@@ -1633,14 +1653,10 @@ var FileCommander = (function () {
         // Commands
         //
 
-        function busyCheck() {
-            if (job || upload || download) { alertBox('File Commander', 'Wait for the current transfer to finish.'); return true; }
-            return false;
-        }
 
         async function mkdirCmd() {
             var p = activePane();
-            if (!canWrite(p) || busyCheck()) return;
+            if (!canWrite(p)) return;
             var r = await modal('New Folder', 'Folder name', [['Create', 'ok', true], ['Cancel', null]], { value: 'New Folder' });
             if ((r.value != 'ok') || !validName(r.text)) { if (r.value == 'ok') { flash(p, 'Invalid name'); } return; }
             try {
@@ -1654,7 +1670,7 @@ var FileCommander = (function () {
 
         async function mkfileCmd() {
             var p = activePane();
-            if (!canWrite(p) || busyCheck()) return;
+            if (!canWrite(p)) return;
             var r = await modal('New File', 'File name', [['Create', 'ok', true], ['Cancel', null]], { value: 'New File.txt', selectStem: true });
             if ((r.value != 'ok') || !validName(r.text)) { if (r.value == 'ok') { flash(p, 'Invalid name'); } return; }
             try {
@@ -1668,7 +1684,7 @@ var FileCommander = (function () {
 
         async function renameCmd() {
             var p = activePane(), sel = selectedRows(p);
-            if ((sel.length != 1) || !isEntry(sel[0]) || !canWrite(p) || busyCheck()) return;
+            if ((sel.length != 1) || !isEntry(sel[0]) || !canWrite(p)) return;
             var item = sel[0];
             var r = await modal('Rename', 'New name for ' + esc(item.name), [['Rename', 'ok', true], ['Cancel', null]], { value: item.name, selectStem: (item.kind == 'file') });
             if ((r.value != 'ok') || (r.text == item.name)) return;
@@ -1687,7 +1703,7 @@ var FileCommander = (function () {
             var p = activePane();
             if (localRoot(p)) { removePlaces(p, selectedRows(p)); return; }
             var sel = selectedRows(p).filter(isEntry);
-            if ((sel.length == 0) || !canWrite(p) || busyCheck()) return;
+            if ((sel.length == 0) || !canWrite(p)) return;
             var dirs = sel.filter(function (x) { return x.kind == 'dir'; }).length;
             var msg = (sel.length == 1) ? ('Delete <b>' + esc(sel[0].name) + '</b>' + (dirs ? ' and everything in it' : '') + '?') : ('Delete ' + sel.length + ' items' + (dirs ? ', including ' + dirs + ' folder' + (dirs > 1 ? 's' : '') + ' and everything in them' : '') + '?');
             msg += '<div class=fc-where>' + esc(paneLabel(p)) + '</div>';
@@ -1705,7 +1721,7 @@ var FileCommander = (function () {
 
         async function zipCmd() {
             var p = activePane(), sel = selectedRows(p);
-            if ((p.type != 'remote') || (sel.length == 0) || busyCheck()) return;
+            if ((p.type != 'remote') || (sel.length == 0)) return;
             var def = ((sel.length == 1) ? sel[0].name.replace(/\.[^.]*$/, '') : (p.segs[p.segs.length - 1] || 'archive').replace(':', '')) + '.zip';
             var r = await modal('Zip', 'Archive name', [['Zip', 'ok', true], ['Cancel', null]], { value: def, selectStem: true });
             if ((r.value != 'ok') || !validName(r.text)) return;
@@ -1715,7 +1731,7 @@ var FileCommander = (function () {
 
         async function unzipCmd() {
             var p = activePane(), sel = selectedRows(p);
-            if ((p.type != 'remote') || (sel.length != 1) || busyCheck()) return;
+            if ((p.type != 'remote') || (sel.length != 1)) return;
             var sep = host.isWindows() ? '\\' : '/';
             var base = rDisplay(p.segs); if (!base.endsWith(sep)) { base += sep; }
             var r = await modal('Unzip', 'Extract to folder', [['Unzip', 'ok', true], ['Cancel', null]], { value: base + sel[0].name.replace(/\.zip$/i, '') + sep });
@@ -1735,7 +1751,7 @@ var FileCommander = (function () {
                 var url = host.downloadUrl ? host.downloadUrl(joinRemote(segs, row.name), row.name) : null;
                 if (url) { host.downloadFile(url, row.name); } else { tunnel.push(row); }
             });
-            if ((tunnel.length == 0) || busyCheck()) return;
+            if ((tunnel.length == 0)) return;
             // No direct link (SFTP or a local device), pull the files through the tunnel
             runJob('Downloading', async function (j) {
                 for (var i = 0; i < tunnel.length; i++) {
@@ -1747,12 +1763,12 @@ var FileCommander = (function () {
                     if (typeof saveAs == 'function') { saveAs(new Blob(chunks), row.name); }
                     j.files++; j.bytes += row.size || 0;
                 }
-            });
+            }, null, { dir: 'down', device: host.nodeName(), remote: true });
         }
 
         async function uploadPickCmd() {
             var p = activePane();
-            if (((p.type != 'remote') && (p.type != 'server')) || !canWrite(p) || busyCheck()) return;
+            if (((p.type != 'remote') && (p.type != 'server')) || !canWrite(p)) return;
             var inp = document.createElement('input');
             inp.type = 'file'; inp.multiple = true;
             inp.onchange = function () { if (inp.files.length > 0) { startCopy(Array.prototype.map.call(inp.files, fileSource), destInfo(p, null), false, 'Upload', null, p); } };
@@ -1761,7 +1777,7 @@ var FileCommander = (function () {
 
         async function editCmd() {
             var p = activePane(), sel = selectedRows(p);
-            if ((sel.length != 1) || (sel[0].kind != 'file') || busyCheck()) return;
+            if ((sel.length != 1) || (sel[0].kind != 'file')) return;
             var row = sel[0];
             if ((row.size || 0) > maxEditSize) { alertBox('Edit', 'Only files smaller than ' + sizeStr(maxEditSize) + ' can be edited.'); return; }
             // Where the file came from. It is saved there, and only while that connection lasts, whatever the pane shows by then.
@@ -1771,7 +1787,7 @@ var FileCommander = (function () {
                 if (from.type == 'remote') {
                     var sink = memorySink();
                     flash(p, 'Loading ' + row.name + '...', true);
-                    await rDownload(joinRemote(from.segs, row.name), row.size, sink);
+                    await rDownload(joinRemote(from.segs, row.name), row.size, sink, null, null); // Not part of a transfer job, waits for its turn
                     bytes = new Uint8Array(await sink.blob().arrayBuffer());
                 } else if (from.type == 'server') {
                     bytes = new Uint8Array(await (await sDownload(from.ssegs.concat([row.name]))).arrayBuffer());
@@ -1798,7 +1814,7 @@ var FileCommander = (function () {
             if (r.value != 'save') return;
             var blob = new Blob([new TextEncoder().encode(out)]);
             try {
-                if (from.type == 'remote') { await rUpload(rPath(from.segs), row.name, blob); }
+                if (from.type == 'remote') { await rUpload(rPath(from.segs), row.name, blob, null, null); }
                 else if (from.type == 'server') { await sUpload(from.ssegs, row.name, blob); await serverRefreshTree(); }
                 else { var w = await row.handle.createWritable(); await w.write(blob); await w.close(); }
                 flash(p, 'Saved ' + row.name, true);
@@ -1976,7 +1992,7 @@ var FileCommander = (function () {
         // p can be a pane, or where a copy came from (clipCopy); quiet skips the confirmation, as a paste needs none
         async function transfer(p, rows, o, dstRow, move, quiet) {
             rows = rows.filter(isEntry);
-            if ((rows.length == 0) || busyCheck() || !connected() && ((p.type == 'remote') || (o.type == 'remote'))) return;
+            if ((rows.length == 0) || !connected() && ((p.type == 'remote') || (o.type == 'remote'))) return;
             if (move && !canRemoveFrom(p)) { alertBox('Move', 'This folder is read only, its files can be copied but not moved.'); return; }
             var t = destInfo(o, dstRow), verb = move ? 'Move' : 'Copy';
             if (t.toBrowser) {
@@ -2012,7 +2028,7 @@ var FileCommander = (function () {
 
         async function dropFromDesktop(p, dt, row) {
             var t = destInfo(p, row);
-            if (t.toBrowser || busyCheck()) return;
+            if (t.toBrowser) return;
             var sources = [], items = dt.items ? Array.prototype.slice.call(dt.items) : [];
             var handles = items.filter(function (it) { return it.kind == 'file'; });
             if ((handles.length > 0) && (typeof handles[0].getAsFileSystemHandle == 'function')) {
@@ -2038,6 +2054,11 @@ var FileCommander = (function () {
                 if (!target.toBrowser) { refresh(destPane); }
                 if (srcPane && move && (srcPane !== destPane)) { srcPane.marked = {}; refresh(srcPane); }
                 if (srcPane === destPane) { srcPane.marked = {}; }
+            }, {
+                dir: ((destPane.type == 'remote') || (destPane.type == 'server')) ? 'up' : 'down',
+                device: ((destPane.type == 'remote') || sources.some(function (x) { return x.remote; })) ? host.nodeName() : null,
+                server: (destPane.type == 'server') || sources.some(function (x) { return x.server; }),
+                remote: (destPane.type == 'remote') || sources.some(function (x) { return x.remote; })
             });
         }
 
@@ -2078,23 +2099,46 @@ var FileCommander = (function () {
             }
         }
 
-        function runJob(title, fn, after) {
-            job = { title: title, files: 0, bytes: 0, skipped: 0, errors: [], current: null, curBytes: 0, curSize: 0, canceled: false };
-            var j = job;
+        // Transfers queue: one job runs, the others wait their turn. meta: { dir: 'up' or 'down', device, server, remote } for the
+        // transfers tray of the page (host.xfer) and for what a disconnect of the device stops.
+        var jobQueue = [];
+        function runJob(title, fn, after, meta) {
+            var j = { title: title, fn: fn, after: after, meta: meta || {}, files: 0, bytes: 0, skipped: 0, errors: [], current: null, curBytes: 0, curSize: 0, canceled: false };
+            if (host.xfer) { j.t = host.xfer.add({ name: title, title: title, total: 0, dir: j.meta.dir || 'up', device: j.meta.device || null, server: !!j.meta.server, cancel: function () { cancelJob(j); } }); }
+            if (job == null) { startJob(j); return; }
+            j.queued = true;
+            if (j.t) { j.t.waiting = true; host.xfer.update(); }
+            jobQueue.push(j);
             renderJob();
-            fn(j).then(function () { return null; }, function (ex) { return ex; }).then(function (ex) {
+        }
+
+        function startJob(j) {
+            job = j; j.queued = false;
+            renderJob();
+            j.fn(j).then(function () { return null; }, function (ex) { return ex; }).then(function (ex) {
                 job = null;
+                var canceled = !!(ex && ex.canceled) || j.canceled;
                 if (ex && !ex.canceled) { j.errors.push(ex.message); }
-                renderJob(j, ex && ex.canceled);
-                if (after) { after(); }
+                if (j.t) { host.xfer.end(j.t, canceled ? 3 : ((j.errors.length > 0) ? 2 : 1)); }
+                renderJob(j, canceled);
+                if (j.after) { j.after(); }
                 renderButtons();
+                while (jobQueue.length > 0) { var n = jobQueue.shift(); if (!n.canceled) { startJob(n); break; } } // The next one in the queue
             });
         }
 
         function cancelJob(j) {
             if ((j == null) || j.canceled) return;
             j.canceled = true;
-            uploadCancel(); downloadCancel(); serverCancel(); pushCancel();
+            if (j.queued) { // Not started: just leaves the queue
+                var i = jobQueue.indexOf(j); if (i >= 0) { jobQueue.splice(i, 1); }
+                if (j.t) { host.xfer.end(j.t, 3); }
+                renderJob();
+                return;
+            }
+            if (upload && (upload.owner === j)) { uploadCancel(); }
+            if (download && (download.owner === j)) { downloadCancel(); }
+            serverCancel(); pushCancel();
             var b = obj.jobEl.querySelector('.fc-cancel');
             if (b) { b.disabled = true; b.textContent = 'Canceling...'; }
         }
@@ -2109,12 +2153,15 @@ var FileCommander = (function () {
                 // Built once per job and then only updated, so the Cancel button stays clickable while progress changes
                 if (el.fcJob !== j) {
                     el.fcJob = j;
-                    el.innerHTML = '<div class=fc-job-text></div><progress max=100 value=0></progress><button class="fc-btn fc-cancel" title="Cancel the transfer (Esc)">Cancel</button>';
+                    el.innerHTML = '<div class=fc-job-text></div><progress max=100 value=0></progress><button class="fc-btn fc-cancel" title="Cancel this transfer (Esc)">Cancel</button><button class="fc-btn fc-cancel-all" title="Cancel this transfer and the ones waiting">Cancel all</button>';
                     el.querySelector('.fc-cancel').onclick = function () { cancelJob(j); };
+                    el.querySelector('.fc-cancel-all').onclick = function () { jobQueue.slice().forEach(cancelJob); cancelJob(j); };
                 }
-                var pct = (j.curSize > 0) ? Math.min(100, Math.floor(j.curBytes * 100 / j.curSize)) : 0;
-                el.firstChild.innerHTML = esc(j.title) + ' <b>' + esc(j.current || '') + '</b> ' + (j.curSize > 0 ? pct + '% of ' + sizeStr(j.curSize) : '') + ' &mdash; ' + j.files + ' done' + (j.skipped ? ', ' + j.skipped + ' skipped' : '') + (j.errors.length ? ', ' + j.errors.length + ' failed' : '');
+                var pct = (j.curSize > 0) ? Math.min(100, Math.floor(j.curBytes * 100 / j.curSize)) : 0, waiting = jobQueue.filter(function (q) { return !q.canceled; }).length;
+                el.firstChild.innerHTML = esc(j.title) + ' <b>' + esc(j.current || '') + '</b> ' + (j.curSize > 0 ? pct + '% of ' + sizeStr(j.curSize) : '') + ' &mdash; ' + j.files + ' done' + (j.skipped ? ', ' + j.skipped + ' skipped' : '') + (j.errors.length ? ', ' + j.errors.length + ' failed' : '') + (waiting ? ' &mdash; ' + waiting + ' more waiting' : '');
                 el.querySelector('progress').value = pct;
+                el.querySelector('.fc-cancel-all').style.display = waiting ? '' : 'none';
+                if (j.t) { j.t.name = j.current || j.title; j.t.title = j.title; j.t.detail = j.files + ' done'; j.t.total = j.curSize; host.xfer.progress(j.t, j.curBytes); }
             } else {
                 el.fcJob = null;
                 var s = (canceled ? 'Canceled' : 'Done') + ': ' + j.files + ' file' + (j.files == 1 ? '' : 's') + ' (' + sizeStr(j.bytes) + ')' + (j.skipped ? ', ' + j.skipped + ' skipped' : '') + (j.errors.length ? ', ' + j.errors.length + ' failed' : '');
@@ -2222,7 +2269,8 @@ var FileCommander = (function () {
             for (var k in pending) { clearTimeout(pending[k].timer); pending[k].reject(new Error('Disconnected')); }
             pending = {};
             remoteEnv = null; envPromise = null; homeExtrasAsked = false;
-            if (job) { job.canceled = true; }
+            jobQueue.slice().forEach(function (q) { if (q.meta.remote) { cancelJob(q); } }); // Transfers waiting on the device won't happen
+            if (job && job.meta.remote) { job.canceled = true; if (job.t) { job.t.detail = 'Device disconnected'; } }
             uploadCancel(); downloadCancel();
             panes.forEach(function (p) { if (p.type == 'remote') { p.loadSeq++; p.loading = false; p.items = []; p.rows = []; p.marked = {}; p.message = 'Not connected. Use the Connect button above.'; renderPane(p); } });
             closeMenu();
@@ -2244,7 +2292,15 @@ var FileCommander = (function () {
         };
 
         obj.toggle = function () { obj.setActive(!obj.active); };
-        obj.isBusy = function () { return (job != null) || (upload != null) || (download != null); };
+        obj.isBusy = function () { return (job != null) || (jobQueue.length > 0) || (upload != null) || (download != null); };
+        // Whether the commander holds the upload ('up') or download ('down') slot of the device connection, for the Files tab to wait its turn
+        obj.transferring = function (kind) { return (kind == 'up') ? (upload != null) : (download != null); };
+        // Drop every transfer, running or waiting: the user logs out or the session times out
+        obj.stopAll = function () {
+            jobQueue.slice().forEach(cancelJob);
+            if (job) { cancelJob(job); }
+            uploadCancel(); downloadCancel(); serverCancel(); pushCancel();
+        };
 
         // Keep the commander filling the space down to the bottom of the window
         // Themes such as Stylish UI clip the page column and pin a footer over the bottom of the window.
