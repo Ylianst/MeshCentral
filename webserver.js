@@ -7621,7 +7621,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         // Setup all sharing domains and check if auth strategies need setup
         var setupSSO = false
         for (var i in parent.config.domains) {
-            if ((parent.config.domains[i].dns == null) && (parent.config.domains[i].share != null)) { obj.app.use(parent.config.domains[i].url, obj.express.static(parent.config.domains[i].share)); }
+            if ((parent.config.domains[i].dns == null) && (parent.config.domains[i].share != null)) { obj.app.use(parent.config.domains[i].url, obj.common.serveStatic(obj.express, parent.config.domains[i].share)); }
             if (typeof parent.config.domains[i].authstrategies == 'object') { setupSSO = true };
         }
 
@@ -8221,7 +8221,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
 
                 // Setup any .well-known folders
                 var p = obj.parent.path.join(obj.parent.datapath, '.well-known' + ((parent.config.domains[i].id == '') ? '' : ('-' + parent.config.domains[i].id)));
-                if (obj.parent.fs.existsSync(p)) { obj.app.use(url + '.well-known', obj.express.static(p)); }
+                if (obj.parent.fs.existsSync(p)) { obj.app.use(url + '.well-known', obj.common.serveStatic(obj.express, p)); }
 
                 // Setup the alternative agent-only port
                 if (obj.agentapp) {
@@ -8457,7 +8457,12 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
 
                     obj.fs.stat(themeFilePath, function (err, stats) {
                         if (err || !stats.isFile()) return next();
-                        res.sendFile(themeFilePath);
+                        // folder::$BITMAP stats as a file on Windows but cannot be opened: treat that as a missing file (see common.serveStatic),
+                        // and handle everything else as express does without a callback.
+                        res.sendFile(themeFilePath, function (err) {
+                            if ((err == null) || (err.code == 'ECONNABORTED') || (err.syscall == 'write')) return;
+                            next(((err.syscall != null) && !res.headersSent) ? null : err);
+                        });
                     });
                 } else {
                     next();
@@ -8508,15 +8513,15 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 obj.app.use(url, function(req, res, next){
                     var domain = getDomain(req);
                     if (domain.webpublicpath != null) { // Use domain public path
-                        obj.express.static(domain.webpublicpath)(req, res, next);
+                        obj.common.serveStatic(obj.express, domain.webpublicpath)(req, res, next);
                     } else if (obj.parent.webPublicOverridePath != null) { // Use override path
-                        obj.express.static(obj.parent.webPublicOverridePath)(req, res, next);
+                        obj.common.serveStatic(obj.express, obj.parent.webPublicOverridePath)(req, res, next);
                     } else { // carry on and use default public path
                         next();
                     }
                 });
                 // Indicates to ExpressJS that the default public folder should be used to serve static files.
-                obj.app.use(url, obj.express.static(obj.parent.webPublicPath));
+                obj.app.use(url, obj.common.serveStatic(obj.express, obj.parent.webPublicPath));
 
                 // Start regular disconnection list flush every 2 minutes.
                 obj.wsagentsDisconnectionsTimer = setInterval(function () { obj.wsagentsDisconnections = {}; }, 120000);

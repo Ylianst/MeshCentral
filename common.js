@@ -36,6 +36,13 @@ module.exports.IsFilenameValid = (function () { var x1 = /^[^\\/:\*\?"<>\|]+$/, 
 module.exports.makeFilename = function (v) { return v.split('\\').join('').split('/').join('').split(':').join('').split('*').join('').split('?').join('').split('"').join('').split('<').join('').split('>').join('').split('|').join('').split(' ').join('').split('\'').join(''); }
 module.exports.joinPath = function (base, path_) { return path.isAbsolute(path_) ? path_ : path.join(base, path_); }
 
+// express.static answers a path the file system refuses with a 500 that is logged and, unless NODE_ENV is production, shows the full
+// path. Any client can send such paths to a Windows server (NTFS attribute names like folder::$DATA fail with EPERM): treat them as missing files.
+module.exports.serveStatic = function (express, folder) {
+    const serve = express.static(folder);
+    return function (req, res, next) { serve(req, res, function (err) { next(((err != null) && (err.syscall != null) && !res.headersSent) ? null : err); }); };
+};
+
 // Move an element from one position in an array to a new position
 module.exports.ArrayElementMove = function(arr, from, to) { arr.splice(to, 0, arr.splice(from, 1)[0]); };
 
