@@ -14293,7 +14293,7 @@
 						x += '<td style="text-align:center;padding:6px 8px;border:1px solid #c3e6cb">' + scopeBadge + '</td>';
 						x += '<td style="text-align:center;padding:6px 8px;border:1px solid #c3e6cb">';					
 						if (hasUninstall && (userRights == 0xFFFFFFFF || ((userRights & 8) && !(userRights & 16777216)))) {
-							x += '<input type="button" value="' + "Remove" + '" style="padding:2px 8px;cursor:pointer" onclick="uninstallStoreApp(\'' + encodeURIComponent(app.name) + '\')" />';
+							x += '<input type="button" value="' + "Remove" + '" style="padding:2px 8px;cursor:pointer" onclick="uninstallStoreApp(\'' + encodeURIComponentEx(app.name) + '\')" />';
 						} else {
 							x += '<span style="color:#999">-</span>';
 						}
