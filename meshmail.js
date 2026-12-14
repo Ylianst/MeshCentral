@@ -767,6 +767,9 @@ module.exports.CreateMeshMail = function (parent, domain) {
         connections.sort(sortCollator.compare);
         disconnections.sort(sortCollator.compare);
 
+        // Clean up, even if this mail can't be sent, so later notifications start a new timer
+        delete obj.deviceNotifications[userid];
+
         // Get the user and domain
         const user = parent.webserver.users[userid];
         if ((user == null) || (user.email == null) || (user.emailVerified !== true)) return;
@@ -775,9 +778,6 @@ module.exports.CreateMeshMail = function (parent, domain) {
 
         // Send the email
         obj.sendDeviceNotifyMail(domain, user.name, user.email, connections, disconnections, user.llang, null);
-
-        // Clean up
-        delete obj.deviceNotifications[userid];
     }
 
     return obj;
