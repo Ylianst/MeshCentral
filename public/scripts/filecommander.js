@@ -1763,7 +1763,7 @@ var FileCommander = (function () {
                     if (typeof saveAs == 'function') { saveAs(new Blob(chunks), row.name); }
                     j.files++; j.bytes += row.size || 0;
                 }
-            }, null, { dir: 'down', device: host.nodeName(), remote: true });
+            }, null, { name: (tunnel.length == 1) ? tunnel[0].name : (tunnel.length + ' items'), dir: 'down', device: host.nodeName(), remote: true });
         }
 
         async function uploadPickCmd() {
@@ -2054,12 +2054,16 @@ var FileCommander = (function () {
                 if (!target.toBrowser) { refresh(destPane); }
                 if (srcPane && move && (srcPane !== destPane)) { srcPane.marked = {}; refresh(srcPane); }
                 if (srcPane === destPane) { srcPane.marked = {}; }
-            }, {
-                dir: ((destPane.type == 'remote') || (destPane.type == 'server')) ? 'up' : 'down',
-                device: ((destPane.type == 'remote') || sources.some(function (x) { return x.remote; })) ? host.nodeName() : null,
-                server: (destPane.type == 'server') || sources.some(function (x) { return x.server; }),
-                remote: (destPane.type == 'remote') || sources.some(function (x) { return x.remote; })
-            });
+            }, (function () {
+                var toDevice = (destPane.type == 'remote'), fromDevice = sources.some(function (x) { return x.remote; });
+                return {
+                    name: (sources.length == 1) ? sources[0].name : (sources.length + ' items'),
+                    dir: (toDevice || (!fromDevice && (destPane.type == 'server'))) ? 'up' : 'down', // To the device or the server files, else from them
+                    device: (toDevice || fromDevice) ? host.nodeName() : null,
+                    server: (destPane.type == 'server'),
+                    remote: toDevice || fromDevice
+                };
+            })());
         }
 
         async function copyInto(j, sources, dest, move) {
@@ -2104,7 +2108,7 @@ var FileCommander = (function () {
         var jobQueue = [];
         function runJob(title, fn, after, meta) {
             var j = { title: title, fn: fn, after: after, meta: meta || {}, files: 0, bytes: 0, skipped: 0, errors: [], current: null, curBytes: 0, curSize: 0, canceled: false };
-            if (host.xfer) { j.t = host.xfer.add({ name: title, title: title, total: 0, dir: j.meta.dir || 'up', device: j.meta.device || null, server: !!j.meta.server, cancel: function () { cancelJob(j); } }); }
+            if (host.xfer) { j.t = host.xfer.add({ name: j.meta.name || title, title: title, total: 0, dir: j.meta.dir || 'up', device: j.meta.device || null, server: !!j.meta.server, cancel: function () { cancelJob(j); } }); }
             if (job == null) { startJob(j); return; }
             j.queued = true;
             if (j.t) { j.t.waiting = true; host.xfer.update(); }
