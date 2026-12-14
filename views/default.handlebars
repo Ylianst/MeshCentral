@@ -191,6 +191,7 @@
             <div id=LeftMenuMyServer tabindex=0 class="lbbutton" style="display:none" title="My Server" onmouseup=go(6,event) onkeypress="if (event.key=='Enter') { go(6); }">
                 <div class="lbtg lb6"></div>
             </div>
+            <div id=LeftMenuCustomLinks></div>
         </div>
         <div id=topbar class=noselect>
             <div>
@@ -304,6 +305,7 @@
             </div>
         </div>
         <div id="column_l">
+            <div id=p61 style="display:none"></div>
             <div id=p0 style="display:none">
                 <div id=p0message><span id=p0span>Server disconnected</span>, <href onclick=reload() style=cursor:pointer><u>click to reconnect</u></href>.</div>
             </div>
@@ -2685,6 +2687,7 @@
                 }
                 case 'serverinfo': {
                     serverinfo = message.serverinfo;
+                    updateLeftBarLinks();
                     if (serverinfo.timeout) { setInterval(checkIdleSessionTimeout, 10000); checkIdleSessionTimeout(); }
                     if (debugmode == 1) { console.log('Server time: ', printDateTime(new Date(serverinfo.serverTime))); }
                     setupServiceWorker();
@@ -3486,6 +3489,7 @@
                                     var oldLoctag = localStorage.getItem('loctag');
                                     var oldNightMode = localStorage.getItem('nightMode');
                                     var oldFooterBar = localStorage.getItem('footerBar');
+                                    var oldLeftBarLinks = localStorage.getItem('leftBarLinks');
 
                                     var webstate = JSON.parse(message.event.state);
                                     for (var i in webstate) { localStorage.setItem(i, webstate[i]); }
@@ -3497,6 +3501,7 @@
                                     if ((webstate.sort != null) && (webstate.sort != oldSort)) { document.getElementById('sortselect').selectedIndex = sort = parseInt(webstate.sort); mainUpdate(6); }
                                     if ((webstate.loctag != null) && (webstate.loctag != oldLoctag)) { if (webstate.loctag != null) { args.locale = webstate.loctag; } else { delete args.locale; } mainUpdate(0xFFFFFFFF); }
                                     if ((webstate.nightMode != null) && (webstate.nightMode != oldNightMode)) { putstore('nightMode', webstate.nightMode); setNightMode(); }
+                                    if ((webstate.leftBarLinks != null) && (webstate.leftBarLinks != oldLeftBarLinks)) { updateLeftBarLinks(); }
                                     if ((webstate.footerBar != null) && (webstate.footerBar != oldFooterBar)) { footerBar = (webstate.footerBar == '1'); QS('container')['grid-template-rows'] = null; QS('container')['-ms-grid-rows'] = null; adjustPanels(); }
                                     if ((webstate.stars != null) && (webstate.stars != JSON.stringify(stars))) {
                                         stars = JSON.parse(webstate.stars);
@@ -20631,6 +20636,244 @@
 
         // Display a dialog box
         // Parameters: Dialog Mode (0 = none), Dialog Title, Buttons (1 = OK, 2 = Cancel, 3 = OK & Cancel), Call back function(0 = Cancel, 1 = OK), Dialog Content (Mode 2 only)
+        //
+        // CUSTOM LEFT BAR LINKS
+        //
+        // Links set by the administrator ("leftBarLinks" in the domain configuration) and, when allowed, links each user adds.
+        // A link opens its site in a frame of the web page. Each frame is kept once loaded, so going back to a link shows the site as it was left.
+
+        var leftBarLinks = [];           // All links shown in the left bar: { id, name, url, icon, admin }
+        var currentLeftBarLink = null;   // Identifier of the link shown in view 61
+        var leftBarLinksEdit = null;     // Copy of the user links while the "Left Bar Links" dialog is open
+        var leftBarLinkEditIndex = -1;   // Index of the user link being changed in the dialog, -1 when adding
+        var leftBarLinkDlgIcon = null;   // Icon picked from a file in the dialog, as a data URL
+
+        function isLeftBarLinkUrl(url) { return (typeof url == 'string') && ((/^https?:\/\/[^\s]+$/i.test(url)) || ((url[0] == '/') && (url[1] != '/'))); }
+        function isLeftBarLinkIcon(icon) { return (typeof icon == 'string') && (icon.startsWith('data:image/') || /^https:\/\/[^\s]+$/i.test(icon) || ((icon[0] == '/') && (icon[1] != '/'))); }
+        function leftBarLinksUserAllowed() { return (serverinfo != null) && (serverinfo.leftBarLinks != null) && (serverinfo.leftBarLinks.user === true); }
+
+        function getUserLeftBarLinks() {
+            var r = [], links = null;
+            try { links = JSON.parse(getstore('leftBarLinks', '[]')); } catch (ex) { }
+            if (!Array.isArray(links)) return r;
+            for (var i in links) {
+                var l = links[i];
+                if ((l == null) || (typeof l.id != 'string') || (/^[a-zA-Z0-9]{1,16}$/.test(l.id) == false) || (typeof l.name != 'string') || (isLeftBarLinkUrl(l.url) == false)) continue;
+                r.push({ id: l.id, name: l.name, url: l.url, icon: (isLeftBarLinkIcon(l.icon) ? l.icon : null) });
+            }
+            return r;
+        }
+
+        function getLeftBarLink(id) { for (var i in leftBarLinks) { if (leftBarLinks[i].id == id) return leftBarLinks[i]; } return null; }
+
+        // The icon of a link: its own icon, else the favicon of its site, else the first letter of its name.
+        function getLeftBarLinkIconHtml(link, cssClass) {
+            var x = '<div class="lbcustomletter ' + cssClass + '">' + EscapeHtml((link.name.trim().charAt(0) || '?').toUpperCase()) + '</div>';
+            var icon = link.icon;
+            if ((icon == null) && /^https:\/\//i.test(link.url)) { try { icon = new URL(link.url).origin + '/favicon.ico'; } catch (ex) { } }
+            if (icon != null) { x += '<img class="' + cssClass + '" src="' + EscapeHtml(icon) + '" alt="" onload="if (this.previousSibling) { this.previousSibling.style.visibility = \'hidden\'; }" onerror="this.remove()" />'; }
+            return x;
+        }
+
+        function updateLeftBarLinks() {
+            var links = [], config = (serverinfo != null) ? serverinfo.leftBarLinks : null;
+            if ((config != null) && Array.isArray(config.links)) {
+                for (var i in config.links) {
+                    var l = config.links[i];
+                    if ((l == null) || (typeof l.name != 'string') || (isLeftBarLinkUrl(l.url) == false)) continue;
+                    links.push({ id: 'a' + i, name: l.name, url: l.url, icon: (isLeftBarLinkIcon(l.icon) ? l.icon : null), admin: true });
+                }
+            }
+            if (leftBarLinksUserAllowed()) { links = links.concat(getUserLeftBarLinks()); }
+
+            // Remove the frames of links that are gone or that now go to another site
+            var frames = Q('p61').children;
+            for (var i = frames.length - 1; i >= 0; i--) {
+                var f = frames[i], link = null;
+                for (var j in links) { if (('LeftBarLinkFrame_' + links[j].id) == f.id) { link = links[j]; } }
+                if ((link == null) || (link.url != f.getAttribute('data-url'))) { f.remove(); }
+            }
+            leftBarLinks = links;
+
+            var x = '';
+            if ((links.length > 0) || leftBarLinksUserAllowed()) { x += '<div class=lbcustomsep></div>'; }
+            for (var i in links) {
+                var l = links[i];
+                x += '<div id="LeftMenuLink_' + l.id + '" tabindex=0 class="lbbutton lbcustom" title="' + EscapeHtml(l.name) + '" onmouseup="goLeftBarLink(\'' + l.id + '\',event)" onkeypress="if (event.key==\'Enter\') { goLeftBarLink(\'' + l.id + '\'); }"' + (leftBarLinksUserAllowed() ? ' oncontextmenu="showLeftBarLinksDialog(); return false;"' : '') + '>';
+                x += getLeftBarLinkIconHtml(l, 'lbcustomicon') + '<div class=lbcustomname>' + EscapeHtml(l.name) + '</div></div>';
+            }
+            if (leftBarLinksUserAllowed()) { x += '<div id=LeftMenuLinksAdd tabindex=0 class="lbbutton lbcustomadd" title="' + "Add or change links" + '" onclick=showLeftBarLinksDialog() onkeypress="if (event.key==\'Enter\') { showLeftBarLinksDialog(); }">+</div>'; }
+            QH('LeftMenuCustomLinks', x);
+
+            // If the link being shown is gone, go back to "My Devices"
+            if ((currentLeftBarLink != null) && (getLeftBarLink(currentLeftBarLink) == null)) { currentLeftBarLink = null; if (xxcurrentView == 61) { go(1); } }
+            updateLeftBarLinksSelection(xxcurrentView);
+        }
+
+        function updateLeftBarLinksSelection(view) {
+            for (var i in leftBarLinks) {
+                var e = Q('LeftMenuLink_' + leftBarLinks[i].id);
+                if (e != null) { e.classList.toggle('lbbuttonsel2', (view == 61) && (leftBarLinks[i].id == currentLeftBarLink)); }
+            }
+        }
+
+        function goLeftBarLink(id, event) {
+            if (event && ((event.which == 3) || (event.button == 2))) return; // Right click opens the links dialog
+            var link = getLeftBarLink(id);
+            if (link == null) return;
+
+            // Shift-click or middle-click opens the site in a new browser tab
+            if (event && ((event.shiftKey == true) || (event.which == 2) || (event.button == 1))) { safeNewWindow(link.url, '_blank'); return; }
+            if (xxdialogMode) return;
+
+            // Load the frame the first time the link is opened, after that the frame is kept
+            var frame = Q('LeftBarLinkFrame_' + id);
+            if (frame == null) {
+                frame = document.createElement('iframe');
+                frame.id = 'LeftBarLinkFrame_' + id;
+                frame.className = 'lbcustomframe';
+                frame.setAttribute('data-url', link.url);
+                frame.setAttribute('title', link.name);
+                frame.setAttribute('referrerpolicy', 'no-referrer');
+                frame.setAttribute('allow', 'clipboard-read; clipboard-write; fullscreen');
+                frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads');
+                frame.src = link.url;
+                Q('p61').appendChild(frame);
+            }
+            var frames = Q('p61').children;
+            for (var i = 0; i < frames.length; i++) { frames[i].style.display = (frames[i] == frame) ? 'block' : 'none'; }
+
+            currentLeftBarLink = id;
+            if (xxcurrentView == 61) { updateLeftBarLinksSelection(61); } else { go(61); }
+        }
+
+        // Dialog to add, change, order and remove the links of the user
+        function showLeftBarLinksDialog() {
+            if (xxdialogMode || !leftBarLinksUserAllowed()) return;
+            leftBarLinksEdit = getUserLeftBarLinks();
+            var x = '<div id=d2lbllist style="width:100%;height:180px;padding:4px;overflow-y:auto;border:1px solid gray;box-sizing:border-box"></div><div style=width:100%;padding-top:5px>';
+            x += addHtmlValue("Name", '<input type=text id=d2lblname style=width:230px maxlength=64 autocomplete=off onkeyup=leftBarLinkDlgUpdate() onchange=leftBarLinkDlgUpdate() />');
+            x += addHtmlValue("URL", '<input type=text id=d2lblurl style=width:230px maxlength=2048 autocomplete=off placeholder="https://" onkeyup=leftBarLinkDlgUpdate() onchange=leftBarLinkDlgUpdate() />');
+            x += addHtmlValue("Icon URL", '<input type=text id=d2lblicon style=width:230px maxlength=2048 autocomplete=off placeholder="' + "Optional, site icon by default" + '" onkeyup=leftBarLinkDlgIconUrl() onchange=leftBarLinkDlgIconUrl() />');
+            x += addHtmlValue("Icon file", '<input type=file id=d2lblfile accept="image/*" style=width:230px onchange=leftBarLinkDlgIconFile(this) />');
+            x += addHtmlValue("Preview", '<div id=d2lblpreview class=lbcustompreview></div>');
+            x += '<div style=height:26px><input id=d2lbladd type=button value="' + "Add" + '" onclick=leftBarLinkDlgAdd() style=float:right /><input id=d2lblclear type=button value="' + "New" + '" onclick=leftBarLinkDlgClear() style=float:right;margin-right:4px /></div>';
+            x += '<div style=font-size:x-small;padding-top:4px>' + "Sites that refuse to be framed can still be opened in a new browser tab with shift-click. Links are saved to your account." + '</div></div>';
+            setDialogMode(2, "Left Bar Links", 3, showLeftBarLinksDialogEx, x);
+            leftBarLinkDlgClear();
+            leftBarLinkDlgList();
+        }
+
+        function showLeftBarLinksDialogEx() {
+            var s = JSON.stringify(leftBarLinksEdit);
+            if (s.length >= 60000) { setDialogMode(2, "Left Bar Links", 1, null, "These links take too much space to be saved, remove some links or use smaller icons."); return; }
+            putstore('leftBarLinks', (leftBarLinksEdit.length == 0) ? null : s);
+            leftBarLinksEdit = null;
+            updateLeftBarLinks();
+        }
+
+        function leftBarLinkDlgList() {
+            var x = '';
+            for (var i = 0; i < leftBarLinksEdit.length; i++) {
+                var l = leftBarLinksEdit[i], buttons = '<img width=10 height=10 style=float:right;cursor:pointer;padding:2px;margin-left:8px src="images/trash.png" title="' + "Remove" + '" onclick="leftBarLinkDlgRemove(' + i + ',event)">';
+                if (i != (leftBarLinksEdit.length - 1)) { buttons += '<img width=8 height=8 style=float:right;cursor:pointer;padding:3px src="images/c2.png" title="' + "Move down" + '" onclick="leftBarLinkDlgMove(' + i + ',1,event)">'; }
+                if (i != 0) { buttons += '<img width=8 height=8 style=float:right;cursor:pointer;padding:3px src="images/c3.png" title="' + "Move up" + '" onclick="leftBarLinkDlgMove(' + i + ',-1,event)">'; }
+                x += '<div class="lbcustomrow' + ((i == leftBarLinkEditIndex) ? ' lbcustomrowsel' : '') + '" title="' + "Click to change" + '" onclick=leftBarLinkDlgSelect(' + i + ')>' + getLeftBarLinkIconHtml(l, 'lbcustomrowicon') + buttons + '<div><b>' + EscapeHtml(l.name) + '</b></div><div style=font-size:x-small;overflow:hidden;text-overflow:ellipsis;white-space:nowrap>' + EscapeHtml(l.url) + '</div></div>';
+            }
+            if (x == '') { x = '<i>' + "No links, add a name and a URL below." + '</i>'; }
+            QH('d2lbllist', x);
+        }
+
+        function leftBarLinkDlgSelect(i) {
+            var l = leftBarLinksEdit[i];
+            if (l == null) return;
+            leftBarLinkEditIndex = i;
+            Q('d2lblname').value = l.name;
+            Q('d2lblurl').value = l.url;
+            leftBarLinkDlgIcon = ((l.icon != null) && l.icon.startsWith('data:')) ? l.icon : null;
+            Q('d2lblicon').value = ((l.icon != null) && (leftBarLinkDlgIcon == null)) ? l.icon : '';
+            Q('d2lblfile').value = '';
+            Q('d2lbladd').value = "Update";
+            leftBarLinkDlgList();
+            leftBarLinkDlgUpdate();
+        }
+
+        function leftBarLinkDlgClear() {
+            leftBarLinkEditIndex = -1;
+            leftBarLinkDlgIcon = null;
+            Q('d2lblname').value = Q('d2lblurl').value = Q('d2lblicon').value = Q('d2lblfile').value = '';
+            Q('d2lbladd').value = "Add";
+            leftBarLinkDlgList();
+            leftBarLinkDlgUpdate();
+        }
+
+        function leftBarLinkDlgGetIcon() {
+            if (leftBarLinkDlgIcon != null) return leftBarLinkDlgIcon;
+            var icon = Q('d2lblicon').value.trim();
+            return isLeftBarLinkIcon(icon) ? icon : null;
+        }
+
+        function leftBarLinkDlgUpdate() {
+            var name = Q('d2lblname').value.trim(), url = Q('d2lblurl').value.trim(), icon = Q('d2lblicon').value.trim();
+            var ok = (name.length > 0) && isLeftBarLinkUrl(url) && ((leftBarLinkDlgIcon != null) || (icon == '') || isLeftBarLinkIcon(icon));
+            QE('d2lbladd', ok);
+            QH('d2lblpreview', ((name.length > 0) || (url.length > 0)) ? getLeftBarLinkIconHtml({ name: name, url: url, icon: leftBarLinkDlgGetIcon() }, 'lbcustomrowicon') : '');
+        }
+
+        function leftBarLinkDlgIconUrl() { if (Q('d2lblicon').value.trim() != '') { leftBarLinkDlgIcon = null; Q('d2lblfile').value = ''; } leftBarLinkDlgUpdate(); }
+
+        // Read an icon picked from a file and make it a small image, so many links fit in the saved settings
+        function leftBarLinkDlgIconFile(input) {
+            if ((input.files == null) || (input.files.length == 0)) return;
+            var reader = new FileReader();
+            reader.onload = function (e) {
+                var img = new Image();
+                img.onload = function () {
+                    var size = 64, c = document.createElement('canvas');
+                    c.width = c.height = size;
+                    var scale = Math.min(size / (img.width || size), size / (img.height || size)), w = (img.width || size) * scale, h = (img.height || size) * scale;
+                    c.getContext('2d').drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
+                    var data = c.toDataURL('image/webp', 0.9);
+                    if (data.startsWith('data:image/webp') == false) { data = c.toDataURL('image/png'); }
+                    leftBarLinkDlgIcon = data;
+                    Q('d2lblicon').value = '';
+                    leftBarLinkDlgUpdate();
+                }
+                img.onerror = function () { Q('d2lblfile').value = ''; }
+                img.src = e.target.result;
+            }
+            reader.readAsDataURL(input.files[0]);
+        }
+
+        function leftBarLinkDlgAdd() {
+            var name = Q('d2lblname').value.trim(), url = Q('d2lblurl').value.trim();
+            if ((name.length == 0) || (isLeftBarLinkUrl(url) == false)) return;
+            var link = { name: name, url: url, icon: leftBarLinkDlgGetIcon() };
+            if ((leftBarLinkEditIndex >= 0) && (leftBarLinksEdit[leftBarLinkEditIndex] != null)) {
+                link.id = leftBarLinksEdit[leftBarLinkEditIndex].id;
+                leftBarLinksEdit[leftBarLinkEditIndex] = link;
+            } else {
+                do { link.id = 'u' + Math.random().toString(36).substring(2, 12); } while (getLeftBarLink(link.id) != null);
+                leftBarLinksEdit.push(link);
+            }
+            if (link.icon == null) { delete link.icon; }
+            leftBarLinkDlgClear();
+        }
+
+        function leftBarLinkDlgRemove(i, event) {
+            if (event) { event.stopPropagation(); }
+            leftBarLinksEdit.splice(i, 1);
+            leftBarLinkDlgClear();
+        }
+
+        function leftBarLinkDlgMove(i, d, event) {
+            if (event) { event.stopPropagation(); }
+            var j = i + d;
+            if ((j < 0) || (j >= leftBarLinksEdit.length)) return;
+            var t = leftBarLinksEdit[i]; leftBarLinksEdit[i] = leftBarLinksEdit[j]; leftBarLinksEdit[j] = t;
+            leftBarLinkDlgClear();
+        }
+
         function setDialogMode(x, y, b, f, c, tag) {
             setSessionActivity();
             QV('uiMenu', false);
@@ -20718,11 +20961,14 @@
                 return;
             }
 
+            // View 61 shows the selected custom left bar link, it needs a link.
+            if ((x == 61) && (currentLeftBarLink == null)) { x = 1; }
+
             // If we are going to the same place, do nothing.
             if (xxcurrentView == x) return;
 
             // Set the goback stack, if going to top-level view, clear the stack.
-            if ((xxcurrentView < 0) || (x < 9)) { goBackStack = []; } else {
+            if ((xxcurrentView < 0) || (x < 9) || (x == 61)) { goBackStack = []; } else {
                 // Do not push into the back stack if we are changing tabs at the same level.
                 if ((xxcurrentView == 50) || (getTabGroup(xxcurrentView) != getTabGroup(x))) { goBackStack.push(xxcurrentView); }
             }
@@ -20737,7 +20983,7 @@
             if (xxcurrentView == 17) deviceDetailsStatsClear();
 
             // Edit this line when adding a new screen
-            for (var i = 0; i < 61; i++) { QV('p' + i, i == x); }
+            for (var i = 0; i < 62; i++) { QV('p' + i, i == x); }
             xxcurrentView = x;
 
             // Get out of fullscreen if needed
@@ -20754,6 +21000,7 @@
                     if (currentUser != null) { urlviewmode = '?viewmode=' + xxcurrentView + '&gotouser=' + ((serverinfo.crossDomain)?currentUser._id:currentUser._id.split('/')[2]); }
                 } else if ((xxcurrentView >= 51) && (xxcurrentView <= 51)) { // User Group Link
                     if ((currentUserGroup != null) && (currentUserGroup._id != null)) { urlviewmode = '?viewmode=' + xxcurrentView + '&gotougrp=' + ((serverinfo.crossDomain)?currentUserGroup._id:currentUserGroup._id.split('/')[2]); }
+                } else if (xxcurrentView == 61) { // Custom left bar link, not kept in the URL
                 } else if (xxcurrentView > 1) { urlviewmode = '?viewmode=' + xxcurrentView; }
                 for (var i in urlargs) { urlviewmode += (((urlviewmode == '')?'?':'&') + i + '=' + urlargs[i]); }
                 try { window.history.replaceState({}, document.title, window.location.pathname + urlviewmode); } catch (ex) { }
@@ -20772,6 +21019,7 @@
                 QC(leftBarItems[i]).remove('lbbuttonsel');
                 QC(leftBarItems[i]).remove('lbbuttonsel2');
             }
+            updateLeftBarLinksSelection(x);
 
             // Define class for Menu(s) as fully or semi active.
             var mainMenuActiveClass = (x < 9 ? 'fullselect' : 'semiselect');
@@ -20808,14 +21056,14 @@
             QV('ServerPlugins', pluginHandler != null);
 
             // column_l max-height
-            if (webPageStackMenu && (x >= 9)) { QC('column_l').add('room4submenu'); } else { QC('column_l').remove('room4submenu'); }
+            if (webPageStackMenu && (x >= 9) && (x != 61)) { QC('column_l').add('room4submenu'); } else { QC('column_l').remove('room4submenu'); }
 
             // If we are going to panel 0 in "full screen mode", hide the left bar.
             QV('topbar', x != 0);
             if ((x == 0) && (webPageFullScreen)) { QC('body').add('arg_hide'); }
 
             QV('MainSubMenuSpan', (x >= 9) && (x < 20));
-            QV('UserDummyMenuSpan', (x == 51) || ((x < 10) && (x != 6) && webPageFullScreen));
+            QV('UserDummyMenuSpan', (x == 51) || (x == 61) || ((x < 10) && (x != 6) && webPageFullScreen));
             QV('MeshSubMenuSpan', (x >= 20) && (x < 30));
             QV('UserSubMenuSpan', (x >= 30) && (x < 40));
             QV('ServerSubMenuSpan', x == 6 || x == 115 || x == 40 || x == 41 || x == 42 || x == 43);
@@ -21880,7 +22128,7 @@
                         var k = localStorage.key(i);
                         if (k[0] != '_') {
                             s[k] = localStorage.getItem(k);
-                            if ((k != 'desktopsettings') && (k != 'stars') && (k != 'deskKeyShortcuts') && (k != 'deskStrings') && (k != 'cmdopt') && (typeof s[k] == 'string') && (s[k].length > 64)) { delete s[k]; }
+                            if ((k != 'desktopsettings') && (k != 'stars') && (k != 'deskKeyShortcuts') && (k != 'deskStrings') && (k != 'cmdopt') && (k != 'leftBarLinks') && (typeof s[k] == 'string') && (s[k].length > 64)) { delete s[k]; }
                         }
                     }
                 } catch (ex) {}

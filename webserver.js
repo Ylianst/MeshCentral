@@ -7529,8 +7529,11 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 duoSrc = domain.duo2factor.apihostname;
             }
 
+            // Custom left bar links load in a frame of the web page, allow their sites and icons
+            const leftBarLinksSrc = getLeftBarLinksCspSources(domain);
+
             // Finish setup security headers
-            var cspBase = "default-src 'none'; font-src 'self' fonts.gstatic.com data:; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' " + extraScriptSrc + "; connect-src 'self'" + geourl + selfurl + "; img-src 'self' blob: data:" + geourl + extraImgSrc + " data:; style-src 'self' 'unsafe-inline' fonts.googleapis.com; frame-src 'self' blob: mcrouter:" + extraFrameSrc + "; media-src 'self'; form-action 'self' " + duoSrc + "; manifest-src 'self'";
+            var cspBase = "default-src 'none'; font-src 'self' fonts.gstatic.com data:; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' " + extraScriptSrc + "; connect-src 'self'" + geourl + selfurl + "; img-src 'self' blob: data:" + geourl + extraImgSrc + leftBarLinksSrc.img + " data:; style-src 'self' 'unsafe-inline' fonts.googleapis.com; frame-src 'self' blob: mcrouter:" + extraFrameSrc + leftBarLinksSrc.frame + "; media-src 'self'; form-action 'self' " + duoSrc + "; manifest-src 'self'";
             if (hasAllowedFramingOrigins) {
                 var frameAncestors = "'self'" + (framingOrigins.length > 0 ? ' ' + framingOrigins.join(' ') : '');
                 cspBase += "; frame-ancestors " + frameAncestors;
@@ -10427,7 +10430,42 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         if ((typeof state.deskKeyShortcuts == 'string') && (state.deskKeyShortcuts.length < 2048)) { out.deskKeyShortcuts = state.deskKeyShortcuts; }
         if ((typeof state.deskStrings == 'string') && (state.deskStrings.length < 10000)) { out.deskStrings = state.deskStrings; }
         if ((typeof state.runopt == 'string') && (state.runopt.length < 30000)) { out.runopt = state.runopt; }
+        if ((typeof state.leftBarLinks == 'string') && (state.leftBarLinks.length < 60000)) { out.leftBarLinks = state.leftBarLinks; }
         return JSON.stringify(out);
+    }
+
+    // Return the extra Content-Security-Policy sources needed by the custom left bar links of a domain.
+    // Administrator links add their own origins. When users may add their own links ("userLinks": true), any HTTPS site is allowed.
+    function getLeftBarLinksCspSources(domain) {
+        if (domain._leftBarLinksCsp != null) return domain._leftBarLinksCsp;
+        var r = { frame: '', img: '' }, lbl = domain.leftbarlinks;
+        if ((lbl != null) && (typeof lbl == 'object')) {
+            if (lbl.userlinks === true) {
+                r.frame = r.img = ' https:';
+            } else {
+                var frames = [], imgs = [];
+                const addOrigin = function (list, url) {
+                    if ((typeof url != 'string') || (url.toLowerCase().startsWith('https://') == false)) return;
+                    try { var o = new URL(url).origin; if (list.indexOf(o) == -1) { list.push(o); } } catch (ex) { }
+                }
+                if (Array.isArray(lbl.links)) {
+                    for (var i in lbl.links) {
+                        var l = lbl.links[i];
+                        if ((l == null) || (typeof l != 'object')) continue;
+                        addOrigin(frames, l.url);
+                        addOrigin(imgs, l.url); // The site favicon is used when no icon is set
+                        addOrigin(imgs, l.icon);
+                    }
+                }
+                var extra = lbl.framesrc;
+                if (typeof extra == 'string') { extra = extra.split(/[,\s]+/); }
+                if (Array.isArray(extra)) { for (var i in extra) { if ((typeof extra[i] == 'string') && /^https:\/\/[a-z0-9\.\-\*:]+$/i.test(extra[i]) && (frames.indexOf(extra[i]) == -1)) { frames.push(extra[i]); } } }
+                if (frames.length > 0) { r.frame = ' ' + frames.join(' '); }
+                if (imgs.length > 0) { r.img = ' ' + imgs.join(' '); }
+            }
+        }
+        domain._leftBarLinksCsp = r;
+        return r;
     }
 
     // Return the correct render page given mobile, minify and override path.

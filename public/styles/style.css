@@ -196,7 +196,13 @@ body {
     background: #113962;
     background: linear-gradient(to bottom, #104893 0%, #113962 100%);
     color: white;
-    overflow-y: hidden;
+    overflow-x: hidden;
+    overflow-y: auto;
+    scrollbar-width: none;
+    display: none;
+}
+
+#page_leftbar::-webkit-scrollbar {
     display: none;
 }
 
@@ -2021,6 +2027,139 @@ a {
     width: 82px;
     border-radius: 5px 0px 0px 5px;
     opacity: 1;
+}
+
+/* Custom left bar links */
+.lbcustomsep {
+    height: 1px;
+    margin: 14px 12px 6px 12px;
+    background-color: rgba(255, 255, 255, 0.4);
+}
+
+.lbcustom {
+    overflow: hidden;
+}
+
+.lbcustomicon, .lbcustomrowicon {
+    position: absolute;
+    object-fit: contain;
+    pointer-events: none;
+}
+
+.lbcustomicon {
+    top: 8px;
+    left: 17px;
+    width: 40px;
+    height: 40px;
+}
+
+.lbcustomletter {
+    background-color: #104893;
+    color: white;
+    border-radius: 50%;
+    text-align: center;
+    font-weight: bold;
+}
+
+.lbcustomicon.lbcustomletter {
+    line-height: 40px;
+    font-size: 22px;
+}
+
+.lbcustomname {
+    position: absolute;
+    left: 3px;
+    right: 3px;
+    bottom: 5px;
+    font-size: 10px;
+    line-height: 12px;
+    text-align: center;
+    color: black;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    pointer-events: none;
+}
+
+.lbbuttonsel2 .lbcustomname {
+    right: 11px;
+}
+
+.lbbuttonsel2 .lbcustomicon {
+    left: 17px;
+}
+
+.night .lbcustomname {
+    color: white;
+}
+
+.lbcustomadd {
+    height: 40px;
+    line-height: 38px;
+    text-align: center;
+    font-size: 30px;
+    color: #104893;
+    margin-bottom: 8px;
+}
+
+.night .lbcustomadd {
+    color: white;
+}
+
+#p61 {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+}
+
+.lbcustomframe {
+    width: 100%;
+    height: 100%;
+    border: none;
+    display: none;
+    background-color: white;
+}
+
+.lbcustomrow {
+    position: relative;
+    width: 100%;
+    min-height: 40px;
+    background-color: #AAA;
+    border-radius: 4px;
+    margin-bottom: 4px;
+    padding: 4px 4px 4px 44px;
+    text-align: left;
+    box-sizing: border-box;
+    cursor: pointer;
+}
+
+.lbcustomrowsel {
+    outline: 2px solid #104893;
+}
+
+.lbcustomrowicon {
+    top: 4px;
+    left: 4px;
+    width: 32px;
+    height: 32px;
+}
+
+.lbcustomrowicon.lbcustomletter {
+    line-height: 32px;
+    font-size: 18px;
+}
+
+.lbcustompreview {
+    position: relative;
+    width: 32px;
+    height: 32px;
+}
+
+.lbcustompreview .lbcustomrowicon {
+    top: 0;
+    left: 0;
 }
 
 /*groups all buttons repeated code into one block*/

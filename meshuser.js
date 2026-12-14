@@ -596,6 +596,20 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                 if (matchingDomains.length > 0) { serverinfo.amtAcmFqdn = matchingDomains; }
             }
             if (typeof domain.devicemeshrouterlinks == 'object') { serverinfo.devicemeshrouterlinks = domain.devicemeshrouterlinks; }
+            if ((domain.leftbarlinks != null) && (typeof domain.leftbarlinks == 'object')) { // Custom links shown in the left bar, they open the site in a frame of the web page
+                var leftBarLinks = { links: [], user: (domain.leftbarlinks.userlinks === true) };
+                if (Array.isArray(domain.leftbarlinks.links)) {
+                    for (var i in domain.leftbarlinks.links) {
+                        var l = domain.leftbarlinks.links[i];
+                        if ((l == null) || (typeof l != 'object') || (typeof l.name != 'string') || (typeof l.url != 'string')) continue;
+                        if ((/^https?:\/\//i.test(l.url) == false) && ((l.url[0] != '/') || (l.url[1] == '/'))) continue; // Only web sites and paths on this server
+                        var link = { name: l.name, url: l.url };
+                        if (typeof l.icon == 'string') { link.icon = l.icon; }
+                        leftBarLinks.links.push(link);
+                    }
+                }
+                serverinfo.leftBarLinks = leftBarLinks;
+            }
             if ((typeof domain.altmessenging == 'object') && (typeof domain.altmessenging.name == 'string') && (typeof domain.altmessenging.url == 'string')) { serverinfo.altmessenging = [{ name: domain.altmessenging.name, url: domain.altmessenging.url, localurl: domain.altmessenging.localurl, type: domain.altmessenging.type }]; }
             if (Array.isArray(domain.altmessenging)) { serverinfo.altmessenging = []; for (var i in domain.altmessenging) { if ((typeof domain.altmessenging[i] == 'object') && (typeof domain.altmessenging[i].name == 'string') && (typeof domain.altmessenging[i].url == 'string')) { serverinfo.altmessenging.push({ name: domain.altmessenging[i].name, url: domain.altmessenging[i].url, type: domain.altmessenging[i].type }); } } }
             serverinfo.https = true;
@@ -4375,7 +4389,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                 }
             case 'userWebState': {
                 if ((user.siteadmin != 0xFFFFFFFF) && ((user.siteadmin & 1024) != 0)) return; // If this account is settings locked, return here.
-                if (common.validateString(command.state, 1, 30000) == false) break; // Check state size, no more than 30k
+                if (common.validateString(command.state, 1, 120000) == false) break; // Check state size, no more than 120k
                 command.state = parent.filterUserWebState(command.state); // Filter the state to remove anything bad
                 if ((command.state == null) || (typeof command.state !== 'string')) break; // If state did not validate correctly, quit here.
                 command.domain = domain.id;
