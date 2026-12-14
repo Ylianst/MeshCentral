@@ -605,6 +605,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         if ((/^https?:\/\//i.test(l.url) == false) && ((l.url[0] != '/') || (l.url[1] == '/'))) continue; // Only web sites and paths on this server
                         var link = { name: l.name, url: l.url };
                         if (typeof l.icon == 'string') { link.icon = l.icon; }
+                        if (l.newtab === true) { link.newTab = true; } // Always open this link in a new browser tab, for sites that do not work in a frame
                         leftBarLinks.links.push(link);
                     }
                 }

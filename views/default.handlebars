@@ -20642,7 +20642,7 @@
         // Links set by the administrator ("leftBarLinks" in the domain configuration) and, when allowed, links each user adds.
         // A link opens its site in a frame of the web page. Each frame is kept once loaded, so going back to a link shows the site as it was left.
 
-        var leftBarLinks = [];           // All links shown in the left bar: { id, name, url, icon, admin }
+        var leftBarLinks = [];           // All links shown in the left bar: { id, name, url, icon, newTab, admin }
         var currentLeftBarLink = null;   // Identifier of the link shown in view 61
         var leftBarLinksEdit = null;     // Copy of the user links while the "Left Bar Links" dialog is open
         var leftBarLinkEditIndex = -1;   // Index of the user link being changed in the dialog, -1 when adding
@@ -20659,7 +20659,7 @@
             for (var i in links) {
                 var l = links[i];
                 if ((l == null) || (typeof l.id != 'string') || (/^[a-zA-Z0-9]{1,16}$/.test(l.id) == false) || (typeof l.name != 'string') || (isLeftBarLinkUrl(l.url) == false)) continue;
-                r.push({ id: l.id, name: l.name, url: l.url, icon: (isLeftBarLinkIcon(l.icon) ? l.icon : null) });
+                r.push({ id: l.id, name: l.name, url: l.url, icon: (isLeftBarLinkIcon(l.icon) ? l.icon : null), newTab: (l.newTab === true) });
             }
             return r;
         }
@@ -20681,7 +20681,7 @@
                 for (var i in config.links) {
                     var l = config.links[i];
                     if ((l == null) || (typeof l.name != 'string') || (isLeftBarLinkUrl(l.url) == false)) continue;
-                    links.push({ id: 'a' + i, name: l.name, url: l.url, icon: (isLeftBarLinkIcon(l.icon) ? l.icon : null), admin: true });
+                    links.push({ id: 'a' + i, name: l.name, url: l.url, icon: (isLeftBarLinkIcon(l.icon) ? l.icon : null), newTab: (l.newTab === true), admin: true });
                 }
             }
             if (leftBarLinksUserAllowed()) { links = links.concat(getUserLeftBarLinks()); }
@@ -20691,7 +20691,7 @@
             for (var i = frames.length - 1; i >= 0; i--) {
                 var f = frames[i], link = null;
                 for (var j in links) { if (('LeftBarLinkFrame_' + links[j].id) == f.id) { link = links[j]; } }
-                if ((link == null) || (link.url != f.getAttribute('data-url'))) { f.remove(); }
+                if ((link == null) || link.newTab || (link.url != f.getAttribute('data-url'))) { f.remove(); }
             }
             leftBarLinks = links;
 
@@ -20699,8 +20699,8 @@
             if ((links.length > 0) || leftBarLinksUserAllowed()) { x += '<div class=lbcustomsep></div>'; }
             for (var i in links) {
                 var l = links[i];
-                x += '<div id="LeftMenuLink_' + l.id + '" tabindex=0 class="lbbutton lbcustom" title="' + EscapeHtml(l.name) + '" onmouseup="goLeftBarLink(\'' + l.id + '\',event)" onkeypress="if (event.key==\'Enter\') { goLeftBarLink(\'' + l.id + '\'); }"' + (leftBarLinksUserAllowed() ? ' oncontextmenu="showLeftBarLinksDialog(); return false;"' : '') + '>';
-                x += getLeftBarLinkIconHtml(l, 'lbcustomicon') + '<div class=lbcustomname>' + EscapeHtml(l.name) + '</div></div>';
+                x += '<div id="LeftMenuLink_' + l.id + '" tabindex=0 class="lbbutton lbcustom" title="' + EscapeHtml(l.name) + (l.newTab ? (' - ' + "Opens in a new tab") : '') + '" onmouseup="goLeftBarLink(\'' + l.id + '\',event)" onkeypress="if (event.key==\'Enter\') { goLeftBarLink(\'' + l.id + '\'); }"' + (leftBarLinksUserAllowed() ? ' oncontextmenu="showLeftBarLinksDialog(); return false;"' : '') + '>';
+                x += getLeftBarLinkIconHtml(l, 'lbcustomicon') + (l.newTab ? '<div class=lbcustomnewtab>&#x2197;</div>' : '') + '<div class=lbcustomname>' + EscapeHtml(l.name) + '</div></div>';
             }
             if (leftBarLinksUserAllowed()) { x += '<div id=LeftMenuLinksAdd tabindex=0 class="lbbutton lbcustomadd" title="' + "Add or change links" + '" onclick=showLeftBarLinksDialog() onkeypress="if (event.key==\'Enter\') { showLeftBarLinksDialog(); }">+</div>'; }
             QH('LeftMenuCustomLinks', x);
@@ -20722,8 +20722,8 @@
             var link = getLeftBarLink(id);
             if (link == null) return;
 
-            // Shift-click or middle-click opens the site in a new browser tab
-            if (event && ((event.shiftKey == true) || (event.which == 2) || (event.button == 1))) { safeNewWindow(link.url, '_blank'); return; }
+            // Links set to open in a new tab, shift-click and middle-click open the site in a new browser tab
+            if (link.newTab || (event && ((event.shiftKey == true) || (event.which == 2) || (event.button == 1)))) { safeNewWindow(link.url, '_blank'); return; }
             if (xxdialogMode) return;
 
             // Load the frame the first time the link is opened, after that the frame is kept
@@ -20756,9 +20756,10 @@
             x += addHtmlValue("URL", '<input type=text id=d2lblurl style=width:230px maxlength=2048 autocomplete=off placeholder="https://" onkeyup=leftBarLinkDlgUpdate() onchange=leftBarLinkDlgUpdate() />');
             x += addHtmlValue("Icon URL", '<input type=text id=d2lblicon style=width:230px maxlength=2048 autocomplete=off placeholder="' + "Optional, site icon by default" + '" onkeyup=leftBarLinkDlgIconUrl() onchange=leftBarLinkDlgIconUrl() />');
             x += addHtmlValue("Icon file", '<input type=file id=d2lblfile accept="image/*" style=width:230px onchange=leftBarLinkDlgIconFile(this) />');
+            x += addHtmlValue("New tab", '<label><input type=checkbox id=d2lblnewtab /> ' + "Always open in a new browser tab" + '</label>');
             x += addHtmlValue("Preview", '<div id=d2lblpreview class=lbcustompreview></div>');
             x += '<div style=height:26px><input id=d2lbladd type=button value="' + "Add" + '" onclick=leftBarLinkDlgAdd() style=float:right /><input id=d2lblclear type=button value="' + "New" + '" onclick=leftBarLinkDlgClear() style=float:right;margin-right:4px /></div>';
-            x += '<div style=font-size:x-small;padding-top:4px>' + "Sites that refuse to be framed can still be opened in a new browser tab with shift-click. Links are saved to your account." + '</div></div>';
+            x += '<div style=font-size:x-small;padding-top:4px>' + "Sites that do not work in a frame can be set to always open in a new tab, or opened in one with shift-click. Links are saved to your account." + '</div></div>';
             setDialogMode(2, "Left Bar Links", 3, showLeftBarLinksDialogEx, x);
             leftBarLinkDlgClear();
             leftBarLinkDlgList();
@@ -20778,7 +20779,7 @@
                 var l = leftBarLinksEdit[i], buttons = '<img width=10 height=10 style=float:right;cursor:pointer;padding:2px;margin-left:8px src="images/trash.png" title="' + "Remove" + '" onclick="leftBarLinkDlgRemove(' + i + ',event)">';
                 if (i != (leftBarLinksEdit.length - 1)) { buttons += '<img width=8 height=8 style=float:right;cursor:pointer;padding:3px src="images/c2.png" title="' + "Move down" + '" onclick="leftBarLinkDlgMove(' + i + ',1,event)">'; }
                 if (i != 0) { buttons += '<img width=8 height=8 style=float:right;cursor:pointer;padding:3px src="images/c3.png" title="' + "Move up" + '" onclick="leftBarLinkDlgMove(' + i + ',-1,event)">'; }
-                x += '<div class="lbcustomrow' + ((i == leftBarLinkEditIndex) ? ' lbcustomrowsel' : '') + '" title="' + "Click to change" + '" onclick=leftBarLinkDlgSelect(' + i + ')>' + getLeftBarLinkIconHtml(l, 'lbcustomrowicon') + buttons + '<div><b>' + EscapeHtml(l.name) + '</b></div><div style=font-size:x-small;overflow:hidden;text-overflow:ellipsis;white-space:nowrap>' + EscapeHtml(l.url) + '</div></div>';
+                x += '<div class="lbcustomrow' + ((i == leftBarLinkEditIndex) ? ' lbcustomrowsel' : '') + '" title="' + "Click to change" + '" onclick=leftBarLinkDlgSelect(' + i + ')>' + getLeftBarLinkIconHtml(l, 'lbcustomrowicon') + buttons + '<div><b>' + EscapeHtml(l.name) + '</b>' + (l.newTab ? (' <span style=font-size:x-small>(' + "new tab" + ')</span>') : '') + '</div><div style=font-size:x-small;overflow:hidden;text-overflow:ellipsis;white-space:nowrap>' + EscapeHtml(l.url) + '</div></div>';
             }
             if (x == '') { x = '<i>' + "No links, add a name and a URL below." + '</i>'; }
             QH('d2lbllist', x);
@@ -20793,6 +20794,7 @@
             leftBarLinkDlgIcon = ((l.icon != null) && l.icon.startsWith('data:')) ? l.icon : null;
             Q('d2lblicon').value = ((l.icon != null) && (leftBarLinkDlgIcon == null)) ? l.icon : '';
             Q('d2lblfile').value = '';
+            Q('d2lblnewtab').checked = (l.newTab === true);
             Q('d2lbladd').value = "Update";
             leftBarLinkDlgList();
             leftBarLinkDlgUpdate();
@@ -20802,6 +20804,7 @@
             leftBarLinkEditIndex = -1;
             leftBarLinkDlgIcon = null;
             Q('d2lblname').value = Q('d2lblurl').value = Q('d2lblicon').value = Q('d2lblfile').value = '';
+            Q('d2lblnewtab').checked = false;
             Q('d2lbladd').value = "Add";
             leftBarLinkDlgList();
             leftBarLinkDlgUpdate();
@@ -20848,7 +20851,7 @@
         function leftBarLinkDlgAdd() {
             var name = Q('d2lblname').value.trim(), url = Q('d2lblurl').value.trim();
             if ((name.length == 0) || (isLeftBarLinkUrl(url) == false)) return;
-            var link = { name: name, url: url, icon: leftBarLinkDlgGetIcon() };
+            var link = { name: name, url: url, icon: leftBarLinkDlgGetIcon(), newTab: Q('d2lblnewtab').checked };
             if ((leftBarLinkEditIndex >= 0) && (leftBarLinksEdit[leftBarLinkEditIndex] != null)) {
                 link.id = leftBarLinksEdit[leftBarLinkEditIndex].id;
                 leftBarLinksEdit[leftBarLinkEditIndex] = link;
@@ -20857,6 +20860,7 @@
                 leftBarLinksEdit.push(link);
             }
             if (link.icon == null) { delete link.icon; }
+            if (link.newTab != true) { delete link.newTab; }
             leftBarLinkDlgClear();
         }
 

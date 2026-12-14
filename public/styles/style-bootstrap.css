@@ -364,8 +364,13 @@ body {
     background: #113962;
     background: linear-gradient(to bottom, #104893 0%, #113962 100%);
     color: white;
-    overflow-y: hidden;
+    overflow-y: auto;
     overflow-x: hidden;
+    scrollbar-width: none;
+    display: none;
+}
+
+#page_leftbar::-webkit-scrollbar {
     display: none;
 }
 
@@ -6220,4 +6225,152 @@ body.is-mobile .mobile-submenu-arrow i {
     display: flex;
     align-items: center;
     justify-content: center;
+}
+
+
+/* Custom left bar links */
+.lbcustomsep3 {
+    height: 1px;
+    margin: 10px 10px;
+    background-color: rgba(255, 255, 255, 0.4);
+}
+
+.lbcustom3 {
+    position: relative;
+    cursor: pointer;
+    padding: 6px 2px 4px 2px !important;
+    font-size: 10px !important;
+    line-height: 12px;
+}
+
+.lbcustomicon3wrap {
+    position: relative;
+    width: 32px;
+    height: 32px;
+    margin: 0 auto;
+    transition: transform 0.2s ease;
+}
+
+.lbcustom3:hover .lbcustomicon3wrap {
+    transform: scale(1.15);
+}
+
+.lbcustomicon3, .lbcustomrowicon3 {
+    position: absolute;
+    top: 0;
+    left: 0;
+    object-fit: contain;
+    pointer-events: none;
+}
+
+.lbcustomicon3 {
+    width: 32px;
+    height: 32px;
+}
+
+.lbcustomletter3 {
+    border-radius: 50%;
+    background-color: rgba(255, 255, 255, 0.85);
+    color: #113962;
+    font-weight: bold;
+    text-align: center;
+}
+
+.lbcustomicon3.lbcustomletter3 {
+    line-height: 32px;
+    font-size: 18px;
+}
+
+.lbbuttonsel2 .lbcustomletter3 {
+    background-color: #113962;
+    color: white;
+}
+
+.lbcustomname3 {
+    margin-top: 3px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    pointer-events: none;
+}
+
+.lbcustomnewtab3 {
+    position: absolute;
+    top: 2px;
+    right: 6px;
+    font-size: 11px;
+    line-height: 11px;
+    pointer-events: none;
+}
+
+.lbcustomadd3 {
+    cursor: pointer;
+    font-size: x-large !important;
+    opacity: 0.7;
+}
+
+.lbcustomadd3:hover {
+    opacity: 1;
+}
+
+#p61 {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+}
+
+.lbcustomframe3 {
+    width: 100%;
+    height: 100%;
+    border: none;
+    display: none;
+    background-color: white;
+}
+
+.lbcustomrow3 {
+    position: relative;
+    width: 100%;
+    min-height: 40px;
+    background-color: #e9ecef;
+    border-radius: 4px;
+    margin-bottom: 4px;
+    padding: 4px 4px 4px 44px;
+    text-align: left;
+    box-sizing: border-box;
+    cursor: pointer;
+}
+
+.night .lbcustomrow3 {
+    background-color: #343a40;
+}
+
+.lbcustomrowsel3 {
+    outline: 2px solid #104893;
+}
+
+.lbcustomrowicon3 {
+    top: 4px;
+    left: 4px;
+    width: 32px;
+    height: 32px;
+}
+
+.lbcustomrowicon3.lbcustomletter3 {
+    line-height: 32px;
+    font-size: 18px;
+    background-color: #113962;
+    color: white;
+}
+
+.lbcustompreview3 {
+    position: relative;
+    width: 32px;
+    height: 32px;
+}
+
+.lbcustompreview3 .lbcustomrowicon3 {
+    top: 0;
+    left: 0;
 }

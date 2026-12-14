@@ -249,7 +249,7 @@
         "userLinks": true,
         "links": [
           { "name": "Wiki", "url": "https://wiki.example.com", "icon": "https://wiki.example.com/logo.png" },
-          { "name": "Tickets", "url": "https://tickets.example.com" }
+          { "name": "Tickets", "url": "https://tickets.example.com", "newTab": true }
         ]
       },
       "_altMessenging": [

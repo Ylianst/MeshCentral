@@ -1791,7 +1791,8 @@
                   "properties": {
                     "name": { "type": "string", "description": "Name shown under the icon and as the tooltip." },
                     "url": { "type": "string", "description": "Web site to open, an http(s) URL or a path on this server. The site must allow being framed." },
-                    "icon": { "type": "string", "description": "Optional icon, an https URL, a path on this server or a data URL. By default the site favicon is used." }
+                    "icon": { "type": "string", "description": "Optional icon, an https URL, a path on this server or a data URL. By default the site favicon is used." },
+                    "newTab": { "type": "boolean", "default": false, "description": "When true, clicking the link opens the site in a new browser tab instead of a frame. Use it for sites that do not work in a frame." }
                   }
                 }
               },

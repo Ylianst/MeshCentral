@@ -2081,6 +2081,20 @@ a {
     pointer-events: none;
 }
 
+.lbcustomnewtab {
+    position: absolute;
+    top: 2px;
+    right: 5px;
+    font-size: 13px;
+    line-height: 13px;
+    color: #104893;
+    pointer-events: none;
+}
+
+.night .lbcustomnewtab {
+    color: white;
+}
+
 .lbbuttonsel2 .lbcustomname {
     right: 11px;
 }
