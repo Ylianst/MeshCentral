@@ -278,11 +278,20 @@ function dispatchWrite(data, sid)
     return (module.exports(data));      // On Linux it picks Wayland or X11 and refuses without either (ERR_NEED_XCLIP)
 }
 
+// GNOME has no data-control. Without wl-clipboard to report that, Mutter's Xwayland key file tells it, so xclip is enough there
+function lin_noDataControl(uid)
+{
+    if (_failures.noDataControl[uid]) { return (true); }
+    if (require('clipboard').wlclipboard) { return (false); }
+    var xinfo = cachedXInfo(uid);
+    return ((xinfo != null) && (typeof xinfo.xauthority == 'string') && (xinfo.xauthority.indexOf('/.mutter-Xwaylandauth') >= 0));
+}
+
 // Wayland, unless it has no data-control and Xwayland is there, then X11 reads the synced CLIPBOARD without focus (GNOME)
 function lin_use_wayland(uid)
 {
     if (lin_wayland_socket(uid) == null) { return (false); }
-    if (!_failures.noDataControl[uid]) { return (true); }
+    if (!lin_noDataControl(uid)) { return (true); }
     var xUnusable = (_failures.xUnusable[uid] > (Date.now() - WATCH_RETRY_MAX_MS));     // Tried again after the longest wait of a failed watcher
     return (!(require('clipboard').xclip && !xUnusable && (cachedXInfo(uid) != null)));
 }
@@ -622,7 +631,7 @@ function watchOnExit(w)
     // Only wl-paste's own complaint means no data-control, any other early end is retried after the normal wait
     if ((w.key.substring(0, 3) == 'wl:') && !w.ready && (typeof w.err == 'string') && (w.err.indexOf('data-control') >= 0)) { _failures.noDataControl[w.uid] = true; }
     // e:XOpenDisplay means the Xwayland display this user was sent to doesn't open. Any other early death keeps the helper and xclip on it
-    if ((w.key.substring(0, 4) == 'x11:') && w.noDisplay && _failures.noDataControl[w.uid]) { _failures.xUnusable[w.uid] = Date.now(); }
+    if ((w.key.substring(0, 4) == 'x11:') && w.noDisplay && lin_noDataControl(w.uid)) { _failures.xUnusable[w.uid] = Date.now(); }
     watchStop(w);
 }
 
@@ -677,7 +686,7 @@ function watchGetOrStart(key, start)
         catch (e)
         {
             if (_watcher != null && _watcher.key == key) { watchStop(_watcher); }
-            watchMarkFailed(key);
+            if (e !== ERR_NEED_WLCLIP) { watchMarkFailed(key); }    // A missing tool has its own retry in cachedToolPath()
             w = null;
         }
     }
@@ -990,13 +999,14 @@ function lin_findTools(names)
     return (ret);
 }
 
-// A found path is kept until the tool can't run (forgetToolIfGone), a miss for LOOKUP_TTL_MS
+// A found path is kept until the tool can't run (forgetToolIfGone), a miss for TOOL_MISS_TTL_MS, so a tool installed later is found without a restart
+var TOOL_MISS_TTL_MS = 10000;
 var _toolPaths = { x11: { value: null, at: 0 }, wl: { value: null, at: 0 }, kde: { value: null, at: 0 } };
 
 function cachedToolPath(entry, lookup)
 {
     if (entry.value != null) { return (entry.value); }
-    if ((entry.at != 0) && ((Date.now() - entry.at) < LOOKUP_TTL_MS)) { return (null); }
+    if ((entry.at != 0) && ((Date.now() - entry.at) < TOOL_MISS_TTL_MS)) { return (null); }
     entry.at = Date.now();
     entry.value = lookup();
     return (entry.value);
@@ -1144,7 +1154,7 @@ function lin_readtext()
     if (lin_use_wayland(uid))
     {
         // Refused without data-control and Xwayland, an automatic read would steal focus every second
-        if (_failures.noDataControl[uid]) { return (rejectedPromise(require('clipboard').xclip ? ERR_NO_DATACONTROL_X11 : ERR_NO_DATACONTROL_XCLIP)); }
+        if (lin_noDataControl(uid)) { return (rejectedPromise(require('clipboard').xclip ? ERR_NO_DATACONTROL_X11 : ERR_NO_DATACONTROL_XCLIP)); }
         return (watchedRead('wl:' + uid, function () { return (watchStartWayland(uid)); }, function () { return (lin_helper_readtext('wl')); }));
     }
 
@@ -1197,7 +1207,7 @@ function lin_copytext(txt)
     if ((uid != null) && lin_use_wayland(uid))
     {
         // Refused like the reads, without data-control wl-copy waits for focus until the timeout kills it
-        if (_failures.noDataControl[uid]) { return (rejectedPromise(require('clipboard').xclip ? ERR_NO_DATACONTROL_X11 : ERR_NO_DATACONTROL_XCLIP)); }
+        if (lin_noDataControl(uid)) { return (rejectedPromise(require('clipboard').xclip ? ERR_NO_DATACONTROL_X11 : ERR_NO_DATACONTROL_XCLIP)); }
         var wl = require('clipboard').wlclipboard;
         if (!wl) { return (rejectedPromise(ERR_NEED_WLCLIP)); }
         return (lin_toolCopy('wl-copy', [wl.copy], uid, lin_wayland_env(uid), _toolPaths.wl, txt));
