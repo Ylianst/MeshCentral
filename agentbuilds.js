@@ -77,25 +77,26 @@ const httpsDownloads = (function () {
                 let timer, connecting;
                 const request = transport.get(url, { headers, agent: proxy ? undefined : false, createConnection: proxy ? tunnel : undefined, defaultPort: 443, signal: options.signal, lookup: function (host, settings, callback) {
                     lookup(host, { all: true, verbatim: true }, (err, addresses) => {
-                        if (err || !addresses || !addresses.length) return callback(new Error('Unable to resolve the download host.'));
-                        if (addresses.some(x => !publicAddress(x.address))) return callback(new Error('Downloads from private or reserved addresses are not allowed.'));
+                        if (err || !addresses || !addresses.length) return callback(new Error('Unable to resolve ' + host + '.'));
+                        const reserved = addresses.find(x => !publicAddress(x.address));
+                        if (reserved) return callback(new Error('Downloads from private or reserved addresses are not allowed: ' + host + ' resolves to ' + reserved.address + '.'));
                         // Return the checked addresses to the socket so a second lookup cannot change the destination. All
                         // of them, so a host without IPv4 still reaches a DNS64 address after the IPv4 one fails.
                         callback(null, settings.all ? addresses : addresses[0].address, addresses[0].family);
                     });
                 } }, res => { clearTimeout(timer); clearTimeout(connecting); resolve(res); });
-                timer = setTimeout(() => request.destroy(new Error('Download timed out.')), 20000);
+                timer = setTimeout(() => request.destroy(new Error('Download from ' + hostname + ' timed out.')), 20000);
                 // A firewall that drops packets leaves the connection pending rather than refusing it, so connecting
                 // gets less time than a slow response.
-                connecting = setTimeout(() => request.destroy(new Error('Connection timed out.')), 10000);
+                connecting = setTimeout(() => request.destroy(new Error('Connection to ' + hostname + ' timed out.')), 10000);
                 request.once('socket', socket => socket.once('secureConnect', () => clearTimeout(connecting)));
-                request.setTimeout(20000, () => request.destroy(new Error('Download timed out.')));
+                request.setTimeout(20000, () => request.destroy(new Error('Download from ' + hostname + ' timed out.')));
                 request.on('error', err => {
                     clearTimeout(timer); clearTimeout(connecting);
                     if (err.name === 'AbortError') return reject(Object.assign(new Error('Download cancelled or timed out.'), { name: 'AbortError' }));
                     // Nothing came back, so other downloads from this host will fail the same way.
                     const code = /^[A-Z0-9_]+$/.test(err.code) ? ' (' + err.code + ')' : '';
-                    reject(Object.assign(new Error(/private or reserved|resolve the download|timed out|proxy/.test(err.message) ? err.message : 'Unable to download from this host' + code + '.'), { unreachable: true }));
+                    reject(Object.assign(new Error(/private or reserved|Unable to resolve|timed out|proxy/.test(err.message) ? err.message : 'Unable to download from ' + hostname + code + '.'), { unreachable: true }));
                 });
             });
             if ([301, 302, 303, 307, 308].includes(res.statusCode)) {
@@ -631,7 +632,10 @@ function CreateAgentDefaults(parent, options = {}) {
             // Files that landed after start() froze the paths are switched in by the server, not by a restart.
             if (activePaths && changed()) notify();
             retry();
-        })().finally(() => { busy = null; });
+        })().finally(() => {
+            busy = null;
+            if (typeof parent.setAgentDefaultsWarnings === 'function') { try { parent.setAgentDefaultsWarnings(errors.slice()); } catch (ex) { } }
+        });
         return busy;
     }
     function info(name) {
