@@ -332,7 +332,7 @@ function resolveConsoleUid()
     _seat0Active = key;
     if (_lookups.uid != null && (((now - _lookups.uidAt) < LOOKUP_TTL_MS) || isUidStillActive(_lookups.uid))) { return (_lookups.uid); }
     // seat0's user wins, on systemd 257 consoleUid() can pick another user's manager session.
-    // A greeter or another system user on seat0 is nobody.
+    // A greeter is nobody.
     if (seat.isGreeter()) { throw ('Nobody is logged in'); }
     var id = (a != null) ? a.uid : require('user-sessions').consoleUid();     // Can throw, the callers already handle that
     _lookups.uid = id;

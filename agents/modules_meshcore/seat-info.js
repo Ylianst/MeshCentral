@@ -52,8 +52,9 @@ function active()
 // true when logind runs here, so a null from active() means nobody is at seat0
 function hasLogind() { return ((process.platform == 'linux') && require('fs').existsSync(SEAT0_PATH)); }
 
-// true while a display manager's login screen is the active session, the uid check covers a session file that cannot be read
-function isGreeter() { var a = active(); return ((a != null) && ((a.class == 'greeter') || (a.uid < 1000))); }
+// true while a display manager's login screen is the active session. The uid only decides when the session file cannot be read,
+// root and system accounts can have a desktop of their own.
+function isGreeter() { var a = active(); return ((a != null) && ((a.class == 'greeter') || ((a.class == null) && (a.uid < 1000)))); }
 
 // Makes the agent's user-sessions.consoleUid() answer from seat0, for callers the server cannot change (agentcore.c at the KVM start, message-box, toaster).
 // The agent's own version parses loginctl list-sessions and names a logged-out user while that session is closing.
