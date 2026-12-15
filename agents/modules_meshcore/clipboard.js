@@ -771,9 +771,10 @@ function watchStartX11(uid, xinfo, key)
     if (!mi.Location_X11LIB || !mi.Location_X11FIXES) { throw ('libX11 or libXfixes not found'); }
     var js = X11_WATCH_JS.split('$LIBX').join(JSON.stringify(mi.Location_X11LIB)).split('$LIBF').join(JSON.stringify(mi.Location_X11FIXES));
     var env = withPath(xinfo.exportEnv());
+    env.MESHCLIP_AGENT = process.execPath;     // In the environment, because CodeQL flags a path in the arguments of sh -c
 
     var w = watchCreate(key, uid);
-    watchAttach(w, require('child_process').execFile(SHELL_PATH, ['sh', '-c', SH_CLOSE_FDS + 'exec "$0" -b64exec "$1"', process.execPath, Buffer.from(js).toString('base64')], { uid: uid, env: env }));
+    watchAttach(w, require('child_process').execFile(SHELL_PATH, ['sh', '-c', SH_CLOSE_FDS + 'exec "$MESHCLIP_AGENT" -b64exec "$0"', Buffer.from(js).toString('base64')], { uid: uid, env: env }));
     w.child.stdout.on('data', function (c)
     {
         var w = this.watch;
