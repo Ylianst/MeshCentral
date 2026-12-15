@@ -36,6 +36,13 @@ module.exports.IsFilenameValid = (function () { var x1 = /^[^\\/:\*\?"<>\|]+$/, 
 module.exports.makeFilename = function (v) { return v.split('\\').join('').split('/').join('').split(':').join('').split('*').join('').split('?').join('').split('"').join('').split('<').join('').split('>').join('').split('|').join('').split(' ').join('').split('\'').join(''); }
 module.exports.joinPath = function (base, path_) { return path.isAbsolute(path_) ? path_ : path.join(base, path_); }
 
+// express.static answers a path the file system refuses with a 500 that is logged and, unless NODE_ENV is production, shows the full
+// path. Any client can send such paths to a Windows server (NTFS attribute names like folder::$DATA fail with EPERM): treat them as missing files.
+module.exports.serveStatic = function (express, folder) {
+    const serve = express.static(folder);
+    return function (req, res, next) { serve(req, res, function (err) { next(((err != null) && (err.syscall != null) && !res.headersSent) ? null : err); }); };
+};
+
 // Move an element from one position in an array to a new position
 module.exports.ArrayElementMove = function(arr, from, to) { arr.splice(to, 0, arr.splice(from, 1)[0]); };
 
@@ -185,6 +192,18 @@ var aceEscFields = ['links', 'ssh', 'rdp', 'notify'];
 module.exports.aceEscapeFieldNames = function (docx) { var doc = Object.assign({}, docx); for (var k in aceEscFields) { if (typeof doc[aceEscFields[k]] == 'object') { doc[aceEscFields[k]] = Object.assign({}, doc[aceEscFields[k]]); for (var i in doc[aceEscFields[k]]) { var ue = encodeURIComponent(i); if (ue !== i) { doc[aceEscFields[k]][ue] = doc[aceEscFields[k]][i]; delete doc[aceEscFields[k]][i]; } } } } return doc; };
 module.exports.aceUnEscapeFieldNames = function (doc) { for (var k in aceEscFields) { if (typeof doc[aceEscFields[k]] == 'object') { for (var j in doc[aceEscFields[k]]) { var ue = decodeURIComponent(j); if (ue !== j) { doc[aceEscFields[k]][ue] = doc[aceEscFields[k]][j]; delete doc[aceEscFields[k]][j]; } } } } return doc; };
 module.exports.aceUnEscapeAllFieldNames = function (docs) { for (var i in docs) { docs[i] = module.exports.aceUnEscapeFieldNames(docs[i]); } return docs; };
+
+// Escape keys at any depth for aceBase, events carry objects keyed by user, group and device ids in many places
+module.exports.aceEscapeKeys = function (x) {
+    if ((x == null) || (typeof x != 'object') || (x instanceof Date) || Buffer.isBuffer(x)) return x;
+    if (Array.isArray(x)) return x.map(module.exports.aceEscapeKeys);
+    var r = {}; for (var i in x) { r[encodeURIComponent(i)] = module.exports.aceEscapeKeys(x[i]); } return r;
+};
+module.exports.aceUnEscapeKeys = function (x) {
+    if ((x == null) || (typeof x != 'object') || (x instanceof Date) || Buffer.isBuffer(x)) return x;
+    if (Array.isArray(x)) return x.map(module.exports.aceUnEscapeKeys);
+    var r = {}; for (var i in x) { var k = i; try { k = decodeURIComponent(i); } catch (ex) { } r[k] = module.exports.aceUnEscapeKeys(x[i]); } return r;
+};
 
 // Validation methods
 module.exports.validateString = function (str, minlen, maxlen) { return ((str != null) && (typeof str == 'string') && ((minlen == null) || (str.length >= minlen)) && ((maxlen == null) || (str.length <= maxlen))); };

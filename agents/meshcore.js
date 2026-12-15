@@ -44,6 +44,7 @@ var MESHRIGHT_LIMITEVENTS = 8192;
 var MESHRIGHT_CHATNOTIFY = 16384;
 var MESHRIGHT_UNINSTALL = 32768;
 var MESHRIGHT_NODESKTOP = 65536;
+var MESHRIGHT_NOREGISTRY = 4194304;
 var MESHRIGHT_NOSOFTWARE = 8388608;
 var MESHRIGHT_ADMIN = 0xFFFFFFFF;
 
@@ -2044,14 +2045,14 @@ function handleServerCommand(data) {
                     if (options.uid == null) break;
                     if (((require('user-sessions').minUid != null) && (options.uid < require('user-sessions').minUid()))) break; // This command can only run as user.
                 }
-                var replydata = "";
+                var replydata = "", stdoutText = runCommandsTextDecoder(), stderrText = runCommandsTextDecoder();
                 if (process.platform == 'win32') {
                     if (data.type == 1) {
                         // Windows command shell
                         mesh.cmdchild = require('child_process').execFile(process.env['windir'] + '\\system32\\cmd.exe', ['cmd'], options);
                         mesh.cmdchild.descriptorMetadata = 'UserCommandsShell';
-                        mesh.cmdchild.stdout.on('data', function (c) { replydata += c.toString(); sendConsoleText(c.toString()); });
-                        mesh.cmdchild.stderr.on('data', function (c) { replydata += c.toString(); sendConsoleText(c.toString()); });
+                        mesh.cmdchild.stdout.on('data', function (c) { var t = stdoutText(c); replydata += t; sendConsoleText(t); });
+                        mesh.cmdchild.stderr.on('data', function (c) { var t = stderrText(c); replydata += t; sendConsoleText(t); });
                         mesh.cmdchild.stdin.write(data.cmds + '\r\nexit\r\n');
                         mesh.cmdchild.on('exit', function () {
                             if (data.reply) {
@@ -2065,8 +2066,8 @@ function handleServerCommand(data) {
                         // Windows Powershell
                         mesh.cmdchild = require('child_process').execFile(process.env['windir'] + '\\System32\\WindowsPowerShell\\v1.0\\powershell.exe', ['powershell', '-noprofile', '-nologo', '-command', '-'], options);
                         mesh.cmdchild.descriptorMetadata = 'UserCommandsPowerShell';
-                        mesh.cmdchild.stdout.on('data', function (c) { replydata += c.toString(); sendConsoleText(c.toString()); });
-                        mesh.cmdchild.stderr.on('data', function (c) { replydata += c.toString(); sendConsoleText(c.toString()); });
+                        mesh.cmdchild.stdout.on('data', function (c) { var t = stdoutText(c); replydata += t; sendConsoleText(t); });
+                        mesh.cmdchild.stderr.on('data', function (c) { var t = stderrText(c); replydata += t; sendConsoleText(t); });
                         mesh.cmdchild.stdin.write(data.cmds + '\r\nexit\r\n');
                         mesh.cmdchild.on('exit', function () {
                             if (data.reply) {
@@ -2081,8 +2082,8 @@ function handleServerCommand(data) {
                     // Linux shell
                     mesh.cmdchild = require('child_process').execFile('/bin/sh', ['sh'], options);
                     mesh.cmdchild.descriptorMetadata = 'UserCommandsShell';
-                    mesh.cmdchild.stdout.on('data', function (c) { replydata += c.toString(); sendConsoleText(c.toString()); });
-                    mesh.cmdchild.stderr.on('data', function (c) { replydata += c.toString(); sendConsoleText(c.toString()); });
+                    mesh.cmdchild.stdout.on('data', function (c) { var t = stdoutText(c); replydata += t; sendConsoleText(t); });
+                    mesh.cmdchild.stderr.on('data', function (c) { var t = stderrText(c); replydata += t; sendConsoleText(t); });
                     mesh.cmdchild.stdin.write(data.cmds.split('\r').join('') + '\nexit\n');
                     mesh.cmdchild.on('exit', function () {
                         if (data.reply) {
@@ -2968,6 +2969,21 @@ function terminal_promise_consent_rejected(e)
     } else { } // no websocket, maybe log some messages somewhere?
 }
 function promise_init(res, rej) { this._res = res; this._rej = rej; }
+// Returns a function that turns a stream's reads into text without splitting a UTF-8 character between two reads. The agent's
+// Buffer.toString() makes a read that starts with byte 0x80-0x82 or 0xFF a Symbol, which throws when appended to the output and
+// loses that read. The rest of an incomplete character is kept as a copy, since the agent reuses a read's buffer after 'data'.
+function runCommandsTextDecoder() {
+    var tail = null;
+    return function (c) {
+        if (tail != null) { c = Buffer.concat([tail, c]); tail = null; }
+        var end = c.length, i = end - 1, start = 0;
+        while ((i >= 0) && (i > end - 4) && ((c[i] & 0xC0) == 0x80)) { i--; }
+        if ((i >= 0) && (i > end - 4) && (c[i] >= 0xC0) && ((end - i) < ((c[i] >= 0xF0) ? 4 : ((c[i] >= 0xE0) ? 3 : 2)))) { tail = Buffer.concat([c.slice(i, end)]); end = i; }
+        while ((start < end) && (((c[start] >= 0x80) && (c[start] <= 0x82)) || (c[start] == 0xFF))) { start++; } // Not UTF-8, such as an OEM code page
+        var text = (start < end) ? c.slice(start, end).toString() : null;
+        return ((start > 0) ? '\ufffd' : '') + ((text != null) ? text : '');
+    };
+}
 // Returns the Windows session to run user commands in (console user first, then any active user), or null if nobody is logged in.
 function getRunCommandsWindowsSession() {
     try { return require('win-userdispatch').findSession({}); } catch (ex) { sendConsoleText("Run commands: no user session found, " + ex); return null; }
@@ -2980,7 +2996,7 @@ function run(type, cmds) {\n\
     if (type == 2) { child = cp.execFile(process.env['windir'] + '\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe', ['powershell', '-noprofile', '-nologo', '-command', '-']); }\n\
     else { child = cp.execFile(process.env['windir'] + '\\\\system32\\\\cmd.exe', ['cmd']); }\n\
     child.stderr.on('data', function (c) { try { global.ipcClient.write(c); } catch (ex) { } });\n\
-    child.on('exit', function () { setTimeout(function () { process.exit(); }, 1000); });\n\
+    child.on('exit', function () { var exitTimer = setTimeout(function () { process.exit(); }, 1000); });\n\
     child.stdin.write(cmds + '\\r\\nexit\\r\\n');\n\
     return { out: child.stdout, in: child.stdin, child: child };\n\
 }\n\
@@ -2992,16 +3008,17 @@ module.exports = { run: run };";
 var userTerminalWrapperModule = "function report(msg) { try { global.ipcClient.write('\\r\\n[User terminal] ' + msg + '\\r\\n'); } catch (ex) { } }\n\
 var origLog = console.log;\n\
 console.log = function () { var a = []; for (var i = 0; i < arguments.length; ++i) { a.push(String(arguments[i])); } report(a.join(' ')); try { origLog.apply(console, arguments); } catch (ex) { } };\n\
+var exitTimer = null;\n\
 function start(mod, method, cols, rows) {\n\
     try { return require(mod)[method](cols, rows); }\n\
-    catch (ex) { report('Failed to start: ' + ex); setTimeout(function () { process.exit(); }, 3000); throw ex; }\n\
+    catch (ex) { report('Failed to start: ' + ex); exitTimer = setTimeout(function () { process.exit(); }, 3000); throw ex; }\n\
 }\n\
 module.exports = { start: start };";
 
 // Run commands on Windows as the user logged into the given session. win-userdispatch starts a child agent with the user's
 // own token and no window, the child runs the shell and streams the output back to us.
 function runCommandsAsWindowsUser(data, session) {
-    var replydata = '', done = false, timer = null, dispatcher = null;
+    var replydata = '', done = false, timer = null, dispatcher = null, outputText = runCommandsTextDecoder();
     var finish = function (err) {
         if (done) return;
         done = true;
@@ -3030,7 +3047,7 @@ function runCommandsAsWindowsUser(data, session) {
     dispatcher.on('connection', function (s) {
         if (timer != null) { clearTimeout(timer); timer = null; }
         dispatcher._runSocket = s;
-        s.on('data', function (c) { replydata += c.toString(); if (!data.reply) { sendConsoleText(c.toString()); } });
+        s.on('data', function (c) { var t = outputText(c); replydata += t; if (!data.reply) { sendConsoleText(t); } });
         s.on('end', function () { finish(); });
         s.on('close', function () { finish(); });
         s.on('error', function () { finish(); });
@@ -3187,8 +3204,16 @@ function terminal_promise_consent_resolved()
                 if (this.httprequest.xoptions.rows) { env.LINES = ('' + this.httprequest.xoptions.rows); }
                 if (this.httprequest.xoptions.cols) { env.COLUMNS = ('' + this.httprequest.xoptions.cols); }
             }
-            var options = { type: childProcess.SpawnTypes.TERM, uid: (this.httprequest.protocol == 8) ? require('user-sessions').consoleUid() : null, env: env };
-            if (this.httprequest.xoptions && this.httprequest.xoptions.requireLogin)
+            var requireLogin = this.httprequest.xoptions && this.httprequest.xoptions.requireLogin;
+            var userShellPolicy = this.httprequest.soptions && (this.httprequest.soptions.terminalShellPolicy === 'user');
+            // Under the user policy, Linux Login Shell authenticates through login without a console session.
+            var linuxLogin = (process.platform == 'linux') && (requireLogin === true) && userShellPolicy;
+            var uid = ((this.httprequest.protocol == 8) && !linuxLogin) ? require('user-sessions').consoleUid() : null;
+            if (userShellPolicy && (this.httprequest.protocol == 8) && !linuxLogin && !(uid > 0)) {
+                throw new Error('No non-root console user found for User Shell');
+            }
+            var options = { type: childProcess.SpawnTypes.TERM, uid: uid, env: env };
+            if (requireLogin)
             {
                 if (!require('fs').existsSync(login)) { throw ('Unable to spawn login process'); }
                 this.httprequest.connectionPromise._res(childProcess.execFile(login, ['login'], options)); // Start login shell
@@ -3777,6 +3802,15 @@ function onTunnelData(data)
                 // Remote Terminal
                 //
 
+                var terminalShellPolicy = this.httprequest.soptions && this.httprequest.soptions.terminalShellPolicy;
+                var isUserShell = (this.httprequest.protocol == 8) || (this.httprequest.protocol == 9);
+                if (((terminalShellPolicy === 'admin') && isUserShell) || ((terminalShellPolicy === 'user') && !isUserShell)) {
+                    this.httprequest.protocol = 999999;
+                    this.httprequest.s.end();
+                    sendConsoleText("Error: Terminal shell mode disabled by server policy.");
+                    return;
+                }
+
                 // Check user access rights for terminal
                 if (((this.httprequest.rights & MESHRIGHT_REMOTECONTROL) == 0) || ((this.httprequest.rights != 0xFFFFFFFF) && ((this.httprequest.rights & MESHRIGHT_NOTERMINAL) != 0)))
                 {
@@ -4019,7 +4053,7 @@ function onTunnelData(data)
                 //
 
                 // Check user access rights for registry
-                if ((this.httprequest.rights & MESHRIGHT_REMOTECONTROL) == 0) {
+                if (((this.httprequest.rights & MESHRIGHT_REMOTECONTROL) == 0) || ((this.httprequest.rights != 0xFFFFFFFF) && ((this.httprequest.rights & MESHRIGHT_NOREGISTRY) != 0))) {
                     // Disengage this tunnel, user does not have the rights to do this!!
                     this.httprequest.protocol = 999999;
                     this.httprequest.s.end();

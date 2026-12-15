@@ -2585,6 +2585,15 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             // The MeshId is specified in the query string, use that
             var mesh = obj.meshes['mesh/' + domain.id + '/' + req.query.m.toLowerCase()];
             if (mesh == null) { res.sendStatus(404); return; }
+
+            // Restrict agent invite links to users who can manage the device group
+            var sessionUser = (req.session && typeof req.session.userid == 'string') ? obj.users[req.session.userid] : null;
+            if ((sessionUser == null) || (obj.IsMeshViewable(sessionUser, mesh) == false) ||
+                ((obj.GetMeshRights(sessionUser, mesh) & (MESHRIGHT_EDITMESH | MESHRIGHT_MANAGECOMPUTERS)) == 0)) {
+                res.sendStatus(403);
+                return;
+            }
+
             var installflags = 0;
             if (req.query.f) { installflags = parseInt(req.query.f); }
             if (typeof installflags != 'number') { installflags = 0; }
@@ -2648,6 +2657,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         if (req.body.authcookie) {
             // If a authentication cookie is provided, decode it here
             var loginCookie = obj.parent.decodeCookie(req.body.authcookie, obj.parent.loginCookieEncryptionKey, 60); // 60 minute timeout
+            if ((loginCookie != null) && isDeviceShareGuestCookie(loginCookie)) { loginCookie = null; } // Device share guest cookies are for relay sessions only.
             if ((loginCookie != null) && (domain.id == loginCookie.domainid)) { user = obj.users[loginCookie.userid]; }
         } else {
             // Check if the user is logged and we have all required parameters
@@ -3377,7 +3387,8 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 if (dbGetFunc.req.session.currentNode) {
                     currentNode = dbGetFunc.req.session.currentNode;
                     delete dbGetFunc.req.session.currentNode;
-                } else if (dbGetFunc.req.query.node) {
+                } else if ((typeof dbGetFunc.req.query.node == 'string') && (/^[A-Za-z0-9@$]{1,256}$/.test(dbGetFunc.req.query.node))) {
+					// only accept the characters a node identifier can contain, this value is rendered into the page script
                     currentNode = 'node/' + domain.id + '/' + dbGetFunc.req.query.node;
                 }
                 var logoutcontrols = {};
@@ -3613,7 +3624,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         if (domain.clipboardset == false) { features2 += 0x00001000; } // Disable clipboard set
         if ((typeof domain.desktop == 'object') && (domain.desktop.viewonly == true)) { features2 += 0x00002000; } // Indicates remote desktop is viewonly
         if (domain.mailserver != null) { features2 += 0x00004000; } // Indicates email server is active
-        if (domain.devicesearchbarserverandclientname) { features2 += 0x00008000; } // Search bar will find both server name and client name
+        if (domain.devicesearchbarserverandclientname !== false) { features2 += 0x00008000; } // Search bar will find both server name and client name
         if (domain.ipkvm) { features2 += 0x00010000; } // Indicates support for IP KVM device groups
         if ((domain.passwordrequirements) && (domain.passwordrequirements.otp2factor == false)) { features2 += 0x00020000; } // Indicates support for OTP 2FA is disabled
         if ((typeof domain.passwordrequirements == 'object') && (domain.passwordrequirements.backupcode2factor === false)) { features2 += 0x00040000; } // Indicates 2FA backup codes are disabled
@@ -4662,6 +4673,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                     // Include cf so these cookies match the device-share guest shape used elsewhere.
                     const authCookieData = { userid: c.uid, domainid: domain.id, nid: c.nid, ip: req.clientIp, p: c.p, gn: c.gn, cf: (typeof c.cf == 'number') ? c.cf : 0, r: 8, expire: c.expire, pid: c.pid, port: c.port };
                     if ((authCookieData.userid == null) && (authCookieData.pid.startsWith('AS:node/'))) { authCookieData.nouser = 1; }
+                    if (c.k != null) { authCookieData.k = c.k; }
                     const authCookie = obj.parent.encodeCookie(authCookieData, obj.parent.loginCookieEncryptionKey);
 
                     // Redirect to a URL
@@ -4860,6 +4872,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             if ((fields != null) && (fields.auth != null) && (fields.auth.length == 1) && (typeof fields.auth[0] == 'string')) {
                 var loginCookie = obj.parent.decodeCookie(fields.auth[0], obj.parent.loginCookieEncryptionKey, 60); // 60 minute timeout
                 if ((loginCookie != null) && (checkAuthCookie(loginCookie, req) == false)) { loginCookie = null; } // Check cookie IP and session binding.
+                if ((loginCookie != null) && isDeviceShareGuestCookie(loginCookie)) { loginCookie = null; } // Device share guest cookies are for relay sessions only.
                 if ((loginCookie != null) && (domain.id == loginCookie.domainid)) { authUserid = loginCookie.userid; } // Use cookie authentication
             }
             if (authUserid == null) { res.sendStatus(401); return; }
@@ -4906,6 +4919,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             if ((fields != null) && (fields.auth != null) && (fields.auth.length == 1) && (typeof fields.auth[0] == 'string')) {
                 var loginCookie = obj.parent.decodeCookie(fields.auth[0], obj.parent.loginCookieEncryptionKey, 60); // 60 minute timeout
                 if ((loginCookie != null) && (checkAuthCookie(loginCookie, req) == false)) { loginCookie = null; } // Check cookie IP and session binding.
+                if ((loginCookie != null) && isDeviceShareGuestCookie(loginCookie)) { loginCookie = null; } // Device share guest cookies are for relay sessions only.
                 if ((loginCookie != null) && (domain.id == loginCookie.domainid)) { authUserid = loginCookie.userid; } // Use cookie authentication
             }
             if (authUserid == null) { res.sendStatus(401); return; }
@@ -5242,6 +5256,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             if ((fields != null) && (fields.auth != null) && (fields.auth.length == 1) && (typeof fields.auth[0] == 'string')) {
                 var loginCookie = obj.parent.decodeCookie(fields.auth[0], obj.parent.loginCookieEncryptionKey, 60); // 60 minute timeout
                 if ((loginCookie != null) && (checkAuthCookie(loginCookie, req) == false)) { loginCookie = null; } // Check cookie IP and session binding.
+                if ((loginCookie != null) && isDeviceShareGuestCookie(loginCookie)) { loginCookie = null; } // Device share guest cookies are for relay sessions only.
                 if ((loginCookie != null) && (domain.id == loginCookie.domainid)) { authUserid = loginCookie.userid; } // Use cookie authentication
             }
             if (authUserid == null) { res.sendStatus(401); return; }
@@ -5355,6 +5370,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             if ((fields != null) && (fields.auth != null) && (fields.auth.length == 1) && (typeof fields.auth[0] == 'string')) {
                 var loginCookie = obj.parent.decodeCookie(fields.auth[0], obj.parent.loginCookieEncryptionKey, 60); // 60 minute timeout
                 if ((loginCookie != null) && (checkAuthCookie(loginCookie, req) == false)) { loginCookie = null; } // Check cookie IP and session binding.
+                if ((loginCookie != null) && isDeviceShareGuestCookie(loginCookie)) { loginCookie = null; } // Device share guest cookies are for relay sessions only.
                 if ((loginCookie != null) && (domain.id == loginCookie.domainid)) { authUserid = loginCookie.userid; } // Use cookie authentication
             }
             if (authUserid == null) { res.sendStatus(401); return; }
@@ -6377,6 +6393,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             if ((fields != null) && (fields.auth != null) && (fields.auth.length == 1) && (typeof fields.auth[0] == 'string')) {
                 var loginCookie = obj.parent.decodeCookie(fields.auth[0], obj.parent.loginCookieEncryptionKey, 60); // 60 minute timeout
                 if ((loginCookie != null) && (checkAuthCookie(loginCookie, req) == false)) { loginCookie = null; } // Check cookie IP and session binding.
+                if ((loginCookie != null) && isDeviceShareGuestCookie(loginCookie)) { loginCookie = null; } // Device share guest cookies are for relay sessions only.
                 if ((loginCookie != null) && (domain.id == loginCookie.domainid)) { authUserid = loginCookie.userid; } // Use cookie authentication
             }
             if (authUserid == null) { res.sendStatus(401); return; }
@@ -6469,7 +6486,8 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 if (argentInfo.mtime != null) { res.setHeader('Last-Modified', argentInfo.mtime.toUTCString()); }
                 if (req.query.zip == 1) { if (argentInfo.zdata != null) { setContentDispositionHeader(res, 'application/octet-stream', meshagentFilename + '.zip', null, 'meshagent.zip'); res.send(argentInfo.zdata); } else { try { res.sendStatus(404); } catch (ex) { } } return; } // Send compressed agent
                 setContentDispositionHeader(res, 'application/octet-stream', meshagentFilename, null, 'meshagent');
-                if (argentInfo.data == null) { res.sendFile(argentInfo.path); } else { res.send(argentInfo.data); }
+                // The copy in memory can carry a random msh in its certificate table, raw=1 asks for the file as signed
+                if ((argentInfo.data == null) || (req.query.raw == 1)) { res.sendFile(argentInfo.path); } else { res.send(argentInfo.data); }
                 return;
             } else {
                 // Check if the meshid is a time limited, encrypted cookie
@@ -7131,6 +7149,55 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         res.send(meshsettings);
     };
 
+    // SHA-384 of an agent file as raw=1 serves it, computed again when the file changes
+    function getAgentFileHash(agentInfo) {
+        if ((agentInfo == null) || (agentInfo.path == null)) return '';
+        try {
+            const stats = obj.fs.statSync(agentInfo.path), tag = agentInfo.path + '/' + stats.size + '/' + stats.mtimeMs;
+            if (agentInfo.rawHashTag != tag) { agentInfo.rawHash = obj.crypto.createHash('sha384').update(obj.fs.readFileSync(agentInfo.path)).digest('hex'); agentInfo.rawHashTag = tag; }
+            return agentInfo.rawHash;
+        } catch (ex) { return ''; }
+    }
+
+    // Handle a request for the Windows install script of a device group, made to be run with "irm <url> | iex"
+    obj.handleMeshInstallScriptRequest = function (req, res) {
+        const domain = getDomain(req);
+        if (domain == null) { return; }
+        if ((domain.loginkey != null) && (domain.loginkey.indexOf(req.query.key) == -1)) { res.sendStatus(404); return; } // Check 3FA URL key
+
+        // getMshFromRequest() replaces an invitation cookie in req.query.id with the group id, the script needs the value as given
+        const meshId = req.query.id;
+        if ((typeof meshId != 'string') || (getMshFromRequest(req, res, domain) == null)) { res.sendStatus(401); return; }
+
+        // Every value goes into a single-quoted PowerShell string, so none of them may hold a quote
+        const urlValue = function (v) { return encodeURIComponent(v).split('\'').join('%27'); };
+        var xdomain = (domain.dns == null) ? domain.id : '';
+        if (xdomain != '') xdomain += '/';
+        const httpsPort = ((obj.args.aliasport == null) ? obj.args.port : obj.args.aliasport); // Use HTTPS alias port is specified
+        const server = 'https://' + obj.getWebServerName(domain, req) + ((httpsPort != 443) ? (':' + httpsPort) : '') + '/' + xdomain;
+        if (/^[A-Za-z0-9.:\/\[\]_-]+$/.test(server) == false) { res.sendStatus(500); return; }
+
+        var settingsQuery = 'id=' + urlValue(meshId);
+        if ((typeof req.query.tag == 'string') && (obj.common.isAlphaNumeric(req.query.tag) == true)) { settingsQuery += '&tag=' + req.query.tag; }
+        if ((req.query.installflags != null) && (req.query.installflags != 0) && (parseInt(req.query.installflags) == req.query.installflags)) { settingsQuery += '&installflags=' + parseInt(req.query.installflags); }
+        const keyQuery = (typeof req.query.key == 'string') ? ('&key=' + urlValue(req.query.key)) : '';
+        const action = (['install', 'connect', 'uninstall'].indexOf(req.query.action) >= 0) ? req.query.action : '';
+        const prompt = (req.query.prompt == 1) ? '1' : '';
+
+        var script = null;
+        try { script = obj.fs.readFileSync(obj.path.join(__dirname, 'agents', 'meshinstall-windows.ps1'), 'utf8'); } catch (ex) { }
+        if (script == null) { res.sendStatus(404); return; }
+        script = script.split('{{SERVER}}').join(server).split('{{SETTINGSQUERY}}').join(settingsQuery).split('{{KEYQUERY}}').join(keyQuery).split('{{ACTION}}').join(action).split('{{PROMPT}}').join(prompt);
+        const archs = [3, 4, 43];
+        for (var i in archs) {
+            const agentInfo = (domain.meshAgentBinaries && domain.meshAgentBinaries[archs[i]]) ? domain.meshAgentBinaries[archs[i]] : obj.parent.meshAgentBinaries[archs[i]];
+            script = script.split('{{HASH' + archs[i] + '}}').join(getAgentFileHash(agentInfo));
+        }
+
+        res.set({ 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.send(script);
+    };
+
     // Handle a request for power events
     obj.handleDevicePowerEvents = function (req, res) {
         const domain = checkUserIpAddress(req, res);
@@ -7492,8 +7559,11 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             const domain = req.xdomain = getDomain(req);
             parent.debug('webrequest', '(' + req.clientIp + ') ' + req.url);
 
-            // Skip the rest if this is an agent connection
-            if ((req.url.indexOf('/meshrelay.ashx/.websocket') >= 0) || (req.url.indexOf('/agent.ashx/.websocket') >= 0) || (req.url.indexOf('/localrelay.ashx/.websocket') >= 0)) { next(); return; }
+            // Check the session if bound to the external IP address. This is done before the agent connection check below, so it also applies to WebSocket relays.
+            if ((req.session != null) && (req.session.ip != null) && (req.clientIp != null) && !checkCookieIp(req.session.ip, req.clientIp)) { req.session = {}; }
+
+            // Skip the rest if this is an agent connection. Only the path is checked, not the query string.
+            if (req.path.endsWith('/meshrelay.ashx/.websocket') || req.path.endsWith('/agent.ashx/.websocket') || req.path.endsWith('/localrelay.ashx/.websocket')) { next(); return; }
 
             // Setup security headers
             const geourl = (domain.geolocation ? ' *.openstreetmap.org' : '');
@@ -7549,9 +7619,6 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 for (var i in domain.httpheaders) { if (domain.httpheaders[i] === null) { delete headers[i]; } else { headers[i] = domain.httpheaders[i]; } }
             }
             res.set(headers);
-
-            // Check the session if bound to the external IP address
-            if ((req.session.ip != null) && (req.clientIp != null) && !checkCookieIp(req.session.ip, req.clientIp)) { req.session = {}; }
 
             // Extend the session time by forcing a change to the session every minute.
             if (req.session.userid != null) { req.session.t = Math.floor(Date.now() / 60e3); } else { delete req.session.t; }
@@ -7619,7 +7686,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         // Setup all sharing domains and check if auth strategies need setup
         var setupSSO = false
         for (var i in parent.config.domains) {
-            if ((parent.config.domains[i].dns == null) && (parent.config.domains[i].share != null)) { obj.app.use(parent.config.domains[i].url, obj.express.static(parent.config.domains[i].share)); }
+            if ((parent.config.domains[i].dns == null) && (parent.config.domains[i].share != null)) { obj.app.use(parent.config.domains[i].url, obj.common.serveStatic(obj.express, parent.config.domains[i].share)); }
             if (typeof parent.config.domains[i].authstrategies == 'object') { setupSSO = true };
         }
 
@@ -7684,6 +7751,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 obj.app.get(url + 'messenger.png', handleMessengerImageRequest);
                 obj.app.get(url + 'meshosxagent', obj.handleMeshOsxAgentRequest);
                 obj.app.get(url + 'meshsettings', obj.handleMeshSettingsRequest);
+                obj.app.get(url + 'meshinstall.ps1', obj.handleMeshInstallScriptRequest);
                 obj.app.get(url + 'devicepowerevents.ashx', obj.handleDevicePowerEvents);
                 obj.app.get(url + 'downloadfile.ashx', handleDownloadFile);
                 obj.app.get(url + 'commander.ashx', handleMeshCommander);
@@ -7716,12 +7784,6 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                             return;
                         }
                         PerformWSSessionAuth(ws, req, true, function (ws1, req1, domain, user, cookie, authData) {
-                            // Device share guest cookies are for relay sessions only, not control.ashx
-                            if (isDeviceShareGuestCookie(cookie)) {
-                                try { ws.send(JSON.stringify({ action: 'close', cause: 'noauth', msg: 'noauth' })); } catch (ex) { }
-                                try { ws.close(); } catch (ex) { }
-                                return;
-                            }
                             if (user == null) { // User is not authenticated, perform inner server authentication
                                 if (req.headers['x-meshauth'] === '*') {
                                     PerformWSSessionInnerAuth(ws, req, domain, function (ws1, req1, domain, user) { obj.meshUserHandler.CreateMeshUser(obj, obj.db, ws1, req1, obj.args, domain, user, authData); }); // User is authenticated
@@ -7758,7 +7820,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                         } else {
                             obj.meshRelayHandler.CreateMeshRelay(obj, ws1, req1, domain, user, cookie); // Normal relay 1-to-1
                         }
-                    });
+                    }, true);
                 });
                 if (obj.args.wanonly != true) { // If the server is not in WAN mode, allow server relayed connections.
                     obj.app.ws(url + 'localrelay.ashx', function (ws, req) {
@@ -8224,7 +8286,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
 
                 // Setup any .well-known folders
                 var p = obj.parent.path.join(obj.parent.datapath, '.well-known' + ((parent.config.domains[i].id == '') ? '' : ('-' + parent.config.domains[i].id)));
-                if (obj.parent.fs.existsSync(p)) { obj.app.use(url + '.well-known', obj.express.static(p)); }
+                if (obj.parent.fs.existsSync(p)) { obj.app.use(url + '.well-known', obj.common.serveStatic(obj.express, p)); }
 
                 // Setup the alternative agent-only port
                 if (obj.agentapp) {
@@ -8244,7 +8306,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                             } else {
                                 obj.meshRelayHandler.CreateMeshRelay(obj, ws1, req1, domain, user, cookie); // Normal relay 1-to-1
                             }
-                        });
+                        }, true);
                     });
 
                     // Allows agents to transfer files
@@ -8306,6 +8368,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                             if ((req.session.userid == null) || (req.session.x == null) || (req.query.n == null) || (req.query.p == null) || (parent.webserver.destroyedSessions[webSessionId] != null) || ((req.query.appid != 1) && (req.query.appid != 2))) { res.redirect('/'); return; }
                             if ((domain == null) || obj.force2factorPending(domain, obj.users[userid], req)) { res.redirect('/'); return; } // 2FA setup is still required for this account
                         } else if (urlCookie.r == 8) {
+                            if ((urlCookie.p != 8) && (urlCookie.p != 16)) { res.sendStatus(404); return; }
                             // This is a guest user, figure out what our web relay will be.
                             userid = urlCookie.userid;
                             domainid = userid.split('/')[1];
@@ -8366,7 +8429,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                         }
 
                         // Check that the user has rights to access this device
-                        parent.webserver.GetNodeWithRights(domain, userid, nodeid, function (node, rights, visible) {
+                        getWebRelayNodeWithRights(domain, userid, nodeid, publicid, urlCookie.k, function (node, rights, visible) {
                             // If there is no remote control or relay rights, reject this web relay
                             if ((rights & 0x00200008) == 0) { res.sendStatus(404); return; } // MESHRIGHT_REMOTECONTROL or MESHRIGHT_RELAY
 
@@ -8459,26 +8522,71 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
 
                     obj.fs.stat(themeFilePath, function (err, stats) {
                         if (err || !stats.isFile()) return next();
-                        res.sendFile(themeFilePath);
+                        // folder::$BITMAP stats as a file on Windows but cannot be opened: treat that as a missing file (see common.serveStatic),
+                        // and handle everything else as express does without a callback.
+                        res.sendFile(themeFilePath, function (err) {
+                            if ((err == null) || (err.code == 'ECONNABORTED') || (err.syscall == 'write')) return;
+                            next(((err.syscall != null) && !res.headersSent) ? null : err);
+                        });
                     });
                 } else {
                     next();
                 }
             });
 
+                // Minified file fallback. When "minify" is enabled, templates request
+                // "<file>-min.js" (or third-party "<file>.min.js"). If that minified file
+                // was never generated, fall back to the normal "<file>.js" version instead
+                // of returning a 404. Only affects minified JS/CSS requests.
+                obj.app.use(url, function (req, res, next) {
+                    if ((req.method !== 'GET') && (req.method !== 'HEAD')) { return next(); }
+                    var requestPath = (typeof req.path === 'string') ? req.path : '';
+                    var minMatch = requestPath.match(/[-.]min(\.js|\.css)$/i);
+                    if (minMatch == null) { return next(); } // Not a minified file, carry on.
+
+                    // Public directories that may serve this request, in priority order.
+                    var domain = getDomain(req);
+                    var candidates = [];
+                    if ((domain != null) && (domain.webpublicpath != null)) { candidates.push(domain.webpublicpath); }
+                    if (obj.parent.webPublicOverridePath != null) { candidates.push(obj.parent.webPublicOverridePath); }
+                    if (obj.parent.webPublicPath != null) { candidates.push(obj.parent.webPublicPath); }
+
+                    // If the requested minified file exists somewhere, serve it as-is.
+                    for (var i = 0; i < candidates.length; i++) {
+                        if (obj.fs.existsSync(obj.path.join(candidates[i], requestPath))) { return next(); }
+                    }
+
+                    // Otherwise, rewrite the request to the non-minified version if it exists.
+                    var fallbackPath = requestPath.replace(/[-.]min(\.js|\.css)$/i, '$1');
+                    var query = '';
+                    var urlPath = req.url;
+                    var qIndex = urlPath.indexOf('?');
+                    if (qIndex >= 0) { query = urlPath.substring(qIndex); urlPath = urlPath.substring(0, qIndex); }
+                    var newUrlPath = urlPath.replace(/[-.]min(\.js|\.css)$/i, '$1');
+                    for (var j = 0; j < candidates.length; j++) {
+                        if (obj.fs.existsSync(obj.path.join(candidates[j], fallbackPath))) {
+                            req.url = newUrlPath + query;
+                            return next();
+                        }
+                    }
+
+                    // Nothing available, let normal 404 handling proceed.
+                    return next();
+                });
+
                 // Indicates to ExpressJS that the override public folder should be used to serve static files.
                 obj.app.use(url, function(req, res, next){
                     var domain = getDomain(req);
                     if (domain.webpublicpath != null) { // Use domain public path
-                        obj.express.static(domain.webpublicpath)(req, res, next);
+                        obj.common.serveStatic(obj.express, domain.webpublicpath)(req, res, next);
                     } else if (obj.parent.webPublicOverridePath != null) { // Use override path
-                        obj.express.static(obj.parent.webPublicOverridePath)(req, res, next);
+                        obj.common.serveStatic(obj.express, obj.parent.webPublicOverridePath)(req, res, next);
                     } else { // carry on and use default public path
                         next();
                     }
                 });
                 // Indicates to ExpressJS that the default public folder should be used to serve static files.
-                obj.app.use(url, obj.express.static(obj.parent.webPublicPath));
+                obj.app.use(url, obj.common.serveStatic(obj.express, obj.parent.webPublicPath));
 
                 // Start regular disconnection list flush every 2 minutes.
                 obj.wsagentsDisconnectionsTimer = setInterval(function () { obj.wsagentsDisconnections = {}; }, 120000);
@@ -9356,17 +9464,29 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
     function isDeviceShareGuestCookie(cookie) {
         return ((cookie != null) && (cookie.nid != null) && (typeof cookie.r == 'number') && (typeof cookie.p == 'number') && (typeof cookie.gn == 'string'));
     }
+    obj.isDeviceShareGuestCookie = isDeviceShareGuestCookie;
+
+    // Get a device and the user's rights to it for a web relay. Guest sessions also need the device share to still exist.
+    function getWebRelayNodeWithRights(domain, userid, nodeid, publicid, extrakey, func) {
+        if (publicid == null) { obj.GetNodeWithRights(domain, userid, nodeid, func); return; }
+        obj.db.GetAllTypeNodeFiltered([nodeid], domain.id, 'deviceshare', null, function (err, docs) {
+            if ((err != null) || !Array.isArray(docs) || !docs.some(function (share) { return (share.publicid === publicid) && ((share.extrakey == null) || (share.extrakey === extrakey)); })) { func(null, 0, false); return; }
+            obj.GetNodeWithRights(domain, userid, nodeid, func);
+        });
+    }
+    obj.getWebRelayNodeWithRights = getWebRelayNodeWithRights;
 
     // Authenticates a relay session, refused while force2factor still requires this user to set up 2FA. control.ashx stays open so the account page can do that.
-    function PerformWSRelayAuth(ws, req, noAuthOk, func) {
+    // Device share guest cookies are only accepted when allowShareGuest is set, that is for the shared device relay (meshrelay.ashx).
+    function PerformWSRelayAuth(ws, req, noAuthOk, func, allowShareGuest) {
         PerformWSSessionAuth(ws, req, noAuthOk, function (ws1, req1, domain, user, cookie, authData) {
             if (obj.force2factorPending(domain, user, req1)) { parent.debug('web', 'WSERROR: 2FA setup required.'); try { ws1.send(JSON.stringify({ action: 'close', cause: 'noauth', msg: '2farequired' })); ws1.close(); ws1._socket.resume(); } catch (e) { } return; } // Resume the paused socket so the close handshake completes
             func(ws1, req1, domain, user, cookie, authData);
-        });
+        }, allowShareGuest);
     }
 
-    // Authenticates a session and forwards
-    function PerformWSSessionAuth(ws, req, noAuthOk, func) {
+    // Authenticates a session and forwards. Device share guest cookies are ignored unless allowShareGuest is true.
+    function PerformWSSessionAuth(ws, req, noAuthOk, func, allowShareGuest) {
         // Check if the session expired
         if ((req.session != null) && (typeof req.session.expire == 'number') && (req.session.expire <= Date.now())) {
             parent.debug('web', 'WSERROR: Session expired.'); try { ws.send(JSON.stringify({ action: 'close', cause: 'expired', msg: 'expired-1' })); ws.close(); } catch (e) { } return;
@@ -9540,6 +9660,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 var cookie = obj.parent.decodeCookie(req.query.auth, obj.parent.loginCookieEncryptionKey, 60); // Cookie with 1 hour timeout
                 if ((cookie == null) && (obj.parent.multiServer != null)) { cookie = obj.parent.decodeCookie(req.query.auth, obj.parent.serverKey, 60); } // Try the server key
                 if ((cookie != null) && (checkAuthCookie(cookie, req) == false)) { cookie = null; } // Check the IP and session binding
+                if ((cookie != null) && (allowShareGuest !== true) && isDeviceShareGuestCookie(cookie)) { cookie = null; } // Device share guest cookies are for the shared device relay only
                 if ((cookie != null) && (cookie.userid != null) && (obj.users[cookie.userid]) && (cookie.domainid == domain.id) && (cookie.userid.split('/')[1] == domain.id)) {
                     // Valid cookie, we are authenticated. Cookie of format { userid: 'user//name', domain: '' }
                     if ((cookie.x != null) && (req.session != null) && (req.session.x == null)) { req.session.x = cookie.x; } // Cookies issued over this connection stay bound to the same web session

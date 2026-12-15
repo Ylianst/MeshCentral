@@ -710,7 +710,10 @@ function CreateMeshCentralServer(config, args) {
                 }
             }
         });
+        var partialOutput = [];
         childProcess.stdout.on('data', function (data) {
+            if (data[data.length - 1] != '\n') { partialOutput.push(data); return; } // Large output arrives in chunks (64k), wait for the end of the line
+            if (partialOutput.length > 0) { data = partialOutput.join('') + data; partialOutput = []; }
             if (data[data.length - 1] == '\n') { data = data.substring(0, data.length - 1); }
             if (data.indexOf('Updating settings folder...') >= 0) { childProcess.xrestart = 1; }
             else if (data.indexOf('Updating server certificates...') >= 0) { childProcess.xrestart = 1; }
@@ -755,7 +758,7 @@ function CreateMeshCentralServer(config, args) {
             if (data[data.length - 1] == '\n') { data = data.substring(0, data.length - 1); }
             obj.logError(data);
         });
-        childProcess.on('close', function (code) { if ((code != 0) && (code != 123)) { /* console.log("Exited with code " + code); */ } });
+        childProcess.on('close', function (code) { if (partialOutput.length > 0) { logFromChildProcess(partialOutput.join('')); } if ((code != 0) && (code != 123)) { /* console.log("Exited with code " + code); */ } });
     };
 
     obj.logError = function (err) {
@@ -1091,17 +1094,17 @@ function CreateMeshCentralServer(config, args) {
                     // See if any database operations needs to be completed
                     if (obj.args.deletedomain) { obj.db.DeleteDomain(obj.args.deletedomain, function () { console.log('Deleted domain ' + obj.args.deletedomain + '.'); process.exit(); }); return; }
                     if (obj.args.deletedefaultdomain) { obj.db.DeleteDomain('', function () { console.log('Deleted default domain.'); process.exit(); }); return; }
-                    if (obj.args.showall) { obj.db.GetAll(function (err, docs) { console.log(JSON.stringify(docs, null, 2)); process.exit(); }); return; }
-                    if (obj.args.showusers) { obj.db.GetAllType('user', function (err, docs) { console.log(JSON.stringify(docs, null, 2)); process.exit(); }); return; }
+                    if (obj.args.showall) { obj.db.GetAll(function (err, docs) { process.stdout.write(JSON.stringify(docs, null, 2) + '\n', function () { process.exit(); }); }); return; }
+                    if (obj.args.showusers) { obj.db.GetAllType('user', function (err, docs) { process.stdout.write(JSON.stringify(docs, null, 2) + '\n', function () { process.exit(); }); }); return; }
                     if (obj.args.showitem) { obj.db.Get(obj.args.showitem, function (err, docs) { console.log(JSON.stringify(docs, null, 2)); process.exit(); }); return; }
                     if (obj.args.listuserids) { obj.db.GetAllType('user', function (err, docs) { for (var i in docs) { console.log(docs[i]._id); } process.exit(); }); return; }
-                    if (obj.args.showusergroups) { obj.db.GetAllType('ugrp', function (err, docs) { console.log(JSON.stringify(docs, null, 2)); process.exit(); }); return; }
-                    if (obj.args.shownodes) { obj.db.GetAllType('node', function (err, docs) { console.log(JSON.stringify(docs, null, 2)); process.exit(); }); return; }
-                    if (obj.args.showallmeshes) { obj.db.GetAllType('mesh', function (err, docs) { console.log(JSON.stringify(docs, null, 2)); process.exit(); }); return; }
-                    if (obj.args.showmeshes) { obj.db.GetAllType('mesh', function (err, docs) { var x = []; for (var i in docs) { if (docs[i].deleted == null) { x.push(docs[i]); } } console.log(JSON.stringify(x, null, 2)); process.exit(); }); return; }
-                    if (obj.args.showevents) { obj.db.GetAllEvents(function (err, docs) { console.log(JSON.stringify(docs, null, 2)); process.exit(); }); return; }
-                    if (obj.args.showsmbios) { obj.db.GetAllSMBIOS(function (err, docs) { console.log(JSON.stringify(docs, null, 2)); process.exit(); }); return; }
-                    if (obj.args.showpower) { obj.db.getAllPower(function (err, docs) { console.log(JSON.stringify(docs, null, 2)); process.exit(); }); return; }
+                    if (obj.args.showusergroups) { obj.db.GetAllType('ugrp', function (err, docs) { process.stdout.write(JSON.stringify(docs, null, 2) + '\n', function () { process.exit(); }); }); return; }
+                    if (obj.args.shownodes) { obj.db.GetAllType('node', function (err, docs) { process.stdout.write(JSON.stringify(docs, null, 2) + '\n', function () { process.exit(); }); }); return; }
+                    if (obj.args.showallmeshes) { obj.db.GetAllType('mesh', function (err, docs) { process.stdout.write(JSON.stringify(docs, null, 2) + '\n', function () { process.exit(); }); }); return; }
+                    if (obj.args.showmeshes) { obj.db.GetAllType('mesh', function (err, docs) { var x = []; for (var i in docs) { if (docs[i].deleted == null) { x.push(docs[i]); } } process.stdout.write(JSON.stringify(x, null, 2) + '\n', function () { process.exit(); }); }); return; }
+                    if (obj.args.showevents) { obj.db.GetAllEvents(function (err, docs) { process.stdout.write(JSON.stringify(docs, null, 2) + '\n', function () { process.exit(); }); }); return; }
+                    if (obj.args.showsmbios) { obj.db.GetAllSMBIOS(function (err, docs) { process.stdout.write(JSON.stringify(docs, null, 2) + '\n', function () { process.exit(); }); }); return; }
+                    if (obj.args.showpower) { obj.db.getAllPower(function (err, docs) { process.stdout.write(JSON.stringify(docs, null, 2) + '\n', function () { process.exit(); }); }); return; }
                     if (obj.args.clearpower) { obj.db.removeAllPowerEvents(function () { process.exit(); }); return; }
                     if (obj.args.showiplocations) { obj.db.GetAllType('iploc', function (err, docs) { console.log(docs); process.exit(); }); return; }
                     if (obj.args.logintoken) { obj.getLoginToken(obj.args.logintoken, function (r) { console.log(r); process.exit(); }); return; }
@@ -2705,6 +2708,22 @@ function CreateMeshCentralServer(config, args) {
         }
     };
 
+    // Returns the users that set notifications on this device or its device group and can see the device.
+    // All users are checked, ManageAllDeviceGroups and rights on just this device do not show up in the device group links.
+    function getDeviceNotifyUsers(meshid, nodeid) {
+        const users = [];
+        for (var i in obj.webserver.users) {
+            const user = obj.webserver.users[i];
+            if (((user.links == null) || (user.links[meshid] == null) || (user.links[meshid].notify == null)) && ((user.notify == null) || ((user.notify[meshid] == null) && (user.notify[nodeid] == null)))) continue;
+            var visible = obj.webserver.IsMeshViewable(user, meshid) || ((user.links != null) && (user.links[nodeid] != null));
+            if ((visible == false) && (user.links != null)) {
+                for (var j in user.links) { if (j.startsWith('ugrp/')) { const g = obj.webserver.userGroups[j]; if ((g != null) && (g.links != null) && (g.links[nodeid] != null)) { visible = true; } } }
+            }
+            if (visible) { users.push(i); }
+        }
+        return users;
+    }
+
     // See if we need to notifiy any user of device state change
     obj.NotifyUserOfDeviceStateChange = function (meshid, nodeid, connectTime, connectType, powerState, serverid, stateSet, extraInfo) {
         // Check if there is a email server for this domain
@@ -2720,15 +2739,7 @@ function CreateMeshCentralServer(config, args) {
         if ((mesh == null) || (mesh.links == null)) return;
 
         // Get the list of users that have visibility to this device
-        // This includes users that are part of user groups
-        const users = [];
-        for (var i in mesh.links) {
-            if (i.startsWith('user/') && (users.indexOf(i) < 0)) { users.push(i); }
-            if (i.startsWith('ugrp/')) {
-                var usergrp = obj.webserver.userGroups[i];
-                if (usergrp.links != null) { for (var j in usergrp.links) { if (j.startsWith('user/') && (users.indexOf(j) < 0)) { users.push(j); } } }
-            }
-        }
+        const users = getDeviceNotifyUsers(meshid, nodeid);
 
         // Check if any user needs email notification
         for (var i in users) {
@@ -2737,7 +2748,7 @@ function CreateMeshCentralServer(config, args) {
                 var notify = 0;
 
                 // Device group notifications
-                const meshLinks = user.links[meshid];
+                const meshLinks = (user.links != null) ? user.links[meshid] : null;
                 if ((meshLinks != null) && (meshLinks.notify != null)) { notify |= meshLinks.notify; }
 
                 // User notifications
@@ -2802,15 +2813,7 @@ function CreateMeshCentralServer(config, args) {
         if ((mesh == null) || (mesh.links == null)) return;
 
         // Get the list of users that have visibility to this device
-        // This includes users that are part of user groups
-        const users = [];
-        for (var i in mesh.links) {
-            if (i.startsWith('user/') && (users.indexOf(i) < 0)) { users.push(i); }
-            if (i.startsWith('ugrp/')) {
-                var usergrp = obj.webserver.userGroups[i];
-                if (usergrp.links != null) { for (var j in usergrp.links) { if (j.startsWith('user/') && (users.indexOf(j) < 0)) { users.push(j); } } }
-            }
-        }
+        const users = getDeviceNotifyUsers(meshid, nodeid);
 
         // Check if any user needs email notification
         for (var i in users) {
@@ -2819,7 +2822,7 @@ function CreateMeshCentralServer(config, args) {
                 var notify = 0;
 
                 // Device group notifications
-                const meshLinks = user.links[meshid];
+                const meshLinks = (user.links != null) ? user.links[meshid] : null;
                 if ((meshLinks != null) && (meshLinks.notify != null)) { notify |= meshLinks.notify; }
 
                 // User notifications
@@ -2829,10 +2832,10 @@ function CreateMeshCentralServer(config, args) {
                 }
 
                 // Mail help request
-                if ((user.email != null) && (user.emailVerified == true) && ((notify & 64) != 0)) { mailserver.sendDeviceHelpMail(domain, user.name, user.email, devicename, nodeid, helpusername, helprequest, user.llang); }
+                if ((user.email != null) && (user.emailVerified == true) && (mailserver != null) && ((notify & 64) != 0)) { mailserver.sendDeviceHelpMail(domain, user.name, user.email, devicename, nodeid, helpusername, helprequest, user.llang); }
 
                 // Message help request
-                if ((user.msghandle != null) && ((notify & 512) != 0)) { obj.msgserver.sendDeviceHelpRequest(domain, user.name, user.msghandle, devicename, nodeid, helpusername, helprequest, user.llang); }
+                if ((user.msghandle != null) && (obj.msgserver != null) && ((notify & 512) != 0)) { obj.msgserver.sendDeviceHelpRequest(domain, user.name, user.msghandle, devicename, nodeid, helpusername, helprequest, user.llang); }
             }
         }
     }
@@ -4117,6 +4120,9 @@ function CreateMeshCentralServer(config, args) {
                 // Use a fixed cookie expire time
                 if (timeout == null) { timeout = 2; }
                 if ((o.dtime > (timeout * 60000)) || (o.dtime < -30000)) { obj.debug('cookie', 'ERR: Bad cookie due to timeout'); return null; } // The cookie is only valid 120 seconds, or 30 seconds back in time (in case other server's clock is not quite right)
+            } else if (o.r === 8) {
+                // Device share guest cookies carry the share's end as an absolute time in milliseconds.
+                if ((o.expire <= Date.now()) || (o.dtime < -30000)) { obj.debug('cookie', 'ERR: Bad cookie due to share expiration'); return null; }
             } else {
                 // An expire time is included in the cookie (in minutes), use this.
                 if ((o.expire !== 0) && ((o.dtime > (o.expire * 60000)) || (o.dtime < -30000))) { obj.debug('cookie', 'ERR: Bad cookie due to timeout'); return null; } // The cookie is only valid 120 seconds, or 30 seconds back in time (in case other server's clock is not quite right)
@@ -4133,12 +4139,19 @@ function CreateMeshCentralServer(config, args) {
             if (key == null) { key = obj.serverKey; }
             if (key.length < 80) { return null; }
             cookie = Buffer.from(cookie.replace(/\@/g, '+').replace(/\$/g, '/'), obj.args.cookieencoding ? obj.args.cookieencoding : 'base64');
+            if ((cookie.length < 80) || ((cookie.length % 16) != 0)) { return null; } // 16 byte IV, then the 48 byte HMAC and the message, padded to 16 byte blocks
             const decipher = obj.crypto.createDecipheriv('aes-256-cbc', key.slice(48, 80), cookie.slice(0, 16));
-            const rawmsg = decipher.update(cookie.slice(16), 'binary', 'binary') + decipher.final('binary');
+            decipher.setAutoPadding(false); // The padding is checked below together with the HMAC, so a bad padding and a bad HMAC are handled the same way
+            const raw = Buffer.concat([decipher.update(cookie.slice(16)), decipher.final()]);
+            const padlen = raw[raw.length - 1];
+            var badpad = ((padlen < 1) || (padlen > 16)) ? 1 : 0;
+            for (var i = 1; i <= 16; i++) { if ((i <= padlen) && (raw[raw.length - i] !== padlen)) { badpad = 1; } }
+            const msg = raw.slice(48, raw.length - (badpad ? 16 : padlen));
             const hmac = obj.crypto.createHmac('sha384', key.slice(0, 48));
-            hmac.update(rawmsg.slice(48));
-            if (Buffer.compare(hmac.digest(), Buffer.from(rawmsg.slice(0, 48))) == false) { return null; }
-            const o = JSON.parse(rawmsg.slice(48).toString('utf8'));
+            hmac.update(msg);
+            const hmacok = obj.crypto.timingSafeEqual(hmac.digest(), raw.slice(0, 48));
+            if ((badpad !== 0) || (hmacok !== true)) { obj.debug('cookie', 'ERR: Bad AESSHA cookie'); return null; }
+            const o = JSON.parse(msg.toString('utf8'));
             if ((o.time == null) || (o.time == null) || (typeof o.time != 'number')) { obj.debug('cookie', 'ERR: Bad cookie due to invalid time'); return null; }
             o.time = o.time * 1000; // Decode the cookie creation time
             o.dtime = Date.now() - o.time; // Decode how long ago the cookie was created (in milliseconds)
@@ -4146,6 +4159,9 @@ function CreateMeshCentralServer(config, args) {
                 // Use a fixed cookie expire time
                 if (timeout == null) { timeout = 2; }
                 if ((o.dtime > (timeout * 60000)) || (o.dtime < -30000)) { obj.debug('cookie', 'ERR: Bad cookie due to timeout'); return null; } // The cookie is only valid 120 seconds, or 30 seconds back in time (in case other server's clock is not quite right)
+            } else if (o.r === 8) {
+                // Device share guest cookies carry the share's end as an absolute time in milliseconds.
+                if ((o.expire <= Date.now()) || (o.dtime < -30000)) { obj.debug('cookie', 'ERR: Bad cookie due to share expiration'); return null; }
             } else {
                 // An expire time is included in the cookie (in minutes), use this.
                 if ((o.expire !== 0) && ((o.dtime > (o.expire * 60000)) || (o.dtime < -30000))) { obj.debug('cookie', 'ERR: Bad cookie due to timeout'); return null; } // The cookie is only valid 120 seconds, or 30 seconds back in time (in case other server's clock is not quite right)
@@ -4261,7 +4277,7 @@ function CreateMeshCentralServer(config, args) {
         if (obj.authlogfile != null) { // Write authlog to file
             try {
                 const d = new Date(), month = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()];
-                str = month + ' ' + d.getDate() + ' ' + obj.common.zeroPad(d.getHours(), 2) + ':' + obj.common.zeroPad(d.getMinutes(), 2) + ':' + d.getSeconds() + ' meshcentral ' + server + '[' + process.pid + ']: ' + msg + ((obj.platform == 'win32') ? '\r\n' : '\n');
+                str = month + ' ' + (d.getDate() < 10 ? ' ' : '') + d.getDate() + ' ' + obj.common.zeroPad(d.getHours(), 2) + ':' + obj.common.zeroPad(d.getMinutes(), 2) + ':' + obj.common.zeroPad(d.getSeconds(), 2) + ' meshcentral ' + server + '[' + process.pid + ']: ' + msg + ((obj.platform == 'win32') ? '\r\n' : '\n');
                 obj.fs.write(obj.authlogfile, str, function (err, written, string) { if (err) { console.error(err); } });
             } catch (ex) { console.error(ex); }
         }

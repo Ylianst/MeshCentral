@@ -1,7 +1,10 @@
 
 var promise = require('promise');
 
-function dataHandler(data) { this.str += data.toString(); }
+// The agent reuses a read's buffer once 'data' returns, so keep copies and decode the output in one go:
+// Buffer.toString() turns a read that starts inside a UTF-8 character into a Symbol, which throws when appended.
+function dataHandler(data) { this.chunks.push(Buffer.concat([data])); }
+function stdoutText(child) { return (child.stdout.chunks.length > 0) ? Buffer.concat(child.stdout.chunks).toString() : ''; }
 
 // Shell preamble that sets $TO to a 'timeout N' prefix when the 'timeout' utility
 // is present (busybox/coreutils), or empty otherwise. Killing /bin/sh does not
@@ -26,11 +29,13 @@ function runShellAsync(script, timeout, cb) {
     }
     try {
         var child = require('child_process').execFile('/bin/sh', ['sh']);
-        child.stdout.str = ''; child.stdout.on('data', dataHandler);
+        child.stdout.chunks = []; child.stdout.on('data', dataHandler);
         child.stderr.on('data', function () { });
-        child.on('exit', function () { finish(this, this.stdout.str); });
-        child._to = setTimeout(function () { finish(child, child.stdout.str); }, timeout);
-        child.stdin.write(script + '\nexit\n');
+        child.on('exit', function () { finish(this, stdoutText(this)); });
+        child._to = setTimeout(function () { finish(child, stdoutText(child)); }, timeout);
+        // ufw, snap and pacman translate the text parsed here. ufw is Python, whose gettext reads
+        // LANGUAGE ahead of LC_ALL, and snap only reads LC_MESSAGES and LANG.
+        child.stdin.write('export LC_ALL=C LC_MESSAGES=C LANGUAGE=\n' + script + '\nexit\n');
     } catch (ex) { finish(null, ''); }
 }
 
