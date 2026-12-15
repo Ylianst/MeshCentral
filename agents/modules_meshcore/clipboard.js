@@ -494,10 +494,24 @@ function newFramer()
 function framerFeed(f, chunk, done)
 {
     var cs = chunk.toString();                          // null for an empty chunk
+    // The agent's toString() stops at the first NUL, so when cs is shorter than the chunk, its NUL bytes are dropped.
+    // Both branches copy the chunk, because the agent reuses its memory for the next read.
+    if ((cs != null) && (Buffer.from(cs).length != chunk.length))
+    {
+        var parts = [], start = 0;
+        for (var n = 0; n <= chunk.length; ++n)
+        {
+            if ((n < chunk.length) && (chunk[n] != 0)) { continue; }
+            if (n > start) { parts.push(chunk.slice(start, n)); }
+            start = n + 1;
+        }
+        chunk = Buffer.concat(parts);
+        cs = chunk.toString();
+    }
+    else { chunk = Buffer.concat([chunk]); }
     if (!f.over)
     {
-        // Copied at once, the agent reuses the chunk's memory for the next read
-        f.chunks.push(Buffer.concat([chunk]));
+        f.chunks.push(chunk);
         f.bytes += chunk.length;
     }
 
