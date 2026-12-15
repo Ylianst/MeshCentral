@@ -370,8 +370,14 @@ function CreateMeshRelayEx(parent, ws, req, domain, user, cookie) {
                 // If this is a user-to-user session, you must be authenticated to join.
                 if ((user._id != user1) && (user._id != user2)) { try { obj.close(); } catch (e) { } return null; }
             } else {
-                // If only one side of the session is a user
-                // !!!!! TODO: Need to make sure that one of the two sides is the correct user. !!!!!
+                // For a node-to-user chat, the user side must be the user named in the session and the device side needs a relay identity.
+                var namedUser = (x[1] == 'user') ? user1 : user2;
+                if ((user != null) || (obj.ruserid != null)) {
+                    var callerUser = (user != null) ? user._id : obj.ruserid;
+                    if (callerUser != namedUser) { try { obj.close(); } catch (e) { } return null; }
+                } else if ((obj.nouser !== true) && (obj.rnouser !== true)) {
+                    try { obj.close(); } catch (e) { } return null;
+                }
             }
         }
 
