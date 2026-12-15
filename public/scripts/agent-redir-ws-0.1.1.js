@@ -153,6 +153,7 @@ var CreateAgentRedirect = function (meshserver, module, serverPublicNamePort, au
         if (obj.State < 3) {
             if ((e.data == 'c') || (e.data == 'cr')) {
                 if (e.data == 'cr') { obj.serverIsRecording = true; }
+                if ((obj.m != null) && (obj.m.videoEnabled == true) && (obj.m.videoCodecs.length > 0)) { if (obj.options == null) { obj.options = {}; } obj.options.vcodecs = obj.m.videoCodecs.slice(0); } // Video desktop peers (EnableVideo), advertise the video codecs this browser can decode
                 if (obj.options != null) { delete obj.options.action; obj.options.type = 'options'; try { obj.sendCtrlMsg(JSON.stringify(obj.options)); } catch (ex) { } }
                 try { obj.socket.send(obj.protocol); } catch (ex) { }
                 obj.xxStateChange(3);
