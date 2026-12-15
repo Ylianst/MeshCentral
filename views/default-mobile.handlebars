@@ -2178,6 +2178,7 @@
                                 if (message.event.node.icon) { node.icon = message.event.node.icon; }
                                 if (message.event.node.lastbootuptime != null) { node.lastbootuptime = message.event.node.lastbootuptime; }
                                 if (message.event.node.idletime != null) { node.idletime = message.event.node.idletime; }
+                                if (message.event.node.kvm != null) { node.kvm = message.event.node.kvm; } // IP-KVM device
 
                                 //onSortSelectChange(true);
                                 //drawNotifications();
@@ -2289,6 +2290,10 @@
 
                             break;
                         }
+                        case 'ipkvmstatus': { // IP-KVM device status changed
+                            updateIpKvmStatus(message.event.nodeid, message.event.status, message.event.code);
+                            break;
+                        }
                         case 'stopped': { // Server is stopping.
                             // TODO: Disconnect
                             break;
@@ -2297,6 +2302,10 @@
                             //console.log('Unknown message.event.action', message.event.action);
                             break;
                     }
+                    break;
+                }
+                case 'ipkvmstatus': { // IP-KVM device status
+                    updateIpKvmStatus(message.nodeid, message.status, message.code);
                     break;
                 }
                 case 'getcookie': {
@@ -3818,6 +3827,7 @@
                 if ((node.conn & 8) != 0) { states.push('<span>' + "Relay" + '</span>'); }
                 if ((node.conn & 16) != 0) { states.push('<span>' + "MQTT" + '</span>'); }
             }
+            if (isIpKvmDesktopNode(node) && ((node.conn & 1) == 0)) { states.push('<span>' + "Offline" + '</span>'); } // Same subtitle for online and offline IP-KVM devices
             if ((node.pwr != null) && (node.pwr != 0)) { states.push(powerStateStrings[node.pwr]); }
             return states.join(', ');
         }
@@ -3974,6 +3984,12 @@
                 if (node.mtype == 4) {
                     if (node.portnum != null) { x += addDeviceAttribute("Port Number", EscapeHtml(node.portnum)); }
                     if (node.porttype != null) { x += addDeviceAttribute("Port Type", EscapeHtml(node.porttype)); }
+                    if (node.kvm != null) {
+                        x += addDeviceAttribute("IP-KVM Type", (node.kvm.type == 'jetkvm') ? "JetKVM" : "GL.iNet Comet / PiKVM / BliKVM");
+                        x += addDeviceAttribute("IP-KVM Host", EscapeHtml(node.kvm.host));
+                        if (node.ipkvmstatus === undefined) { node.ipkvmstatus = null; meshserver.send({ action: 'ipkvmstatus', nodeid: node._id }); }
+                        if (node.ipkvmstatus != null) { var kvmStatus = ipKvmStatusText(node.ipkvmstatus.code, node.ipkvmstatus.message, node); if (kvmStatus != null) { x += addDeviceAttribute("IP-KVM Status", EscapeHtml(kvmStatus)); } }
+                    }
                 }
 
                 // Attribute: Mesh Agent
@@ -4119,7 +4135,7 @@
                         } else if (node.pwr == 8) {
                             if (meshrights & 0x40) { x += '<input type=button value="' + "Turn on" + '" title="' + "Turn on" + '" onclick=setIpPduState(1) />'; }
                         }
-                    } else {
+                    } else if (!isIpKvmDesktopNode(node)) { // IP-KVM devices have no remote control on mobile
                         if (meshrights & 8) { x += '<input type=button value="' + "Remote Control" + '" title="' + "Remote Control" + '" onclick=openIpKvmRemoteControl("' + encodeURIComponentEx(node._id) + '") />'; }x
                     }
                 }
@@ -4814,12 +4830,60 @@
 
         // Used to translate incoming agent console messages
         var agentConsoleMessages = ['', "Waiting for user to grant access...", "Denied", "Failed to start remote terminal session, {0} ({1})", "Timeout", "Received invalid network data"];
+        var ipKvmConsoleMessages = { 15: "This device requires a browser with H.264 (WebCodecs) support", 16: "No video signal", 17: "IP-KVM device is not connected: {0}", 18: "Waiting for the IP-KVM device: {0}", 19: "IP-KVM session closed by the server" };
         function formatAgentConsoleMessage(msg, msgid, msgargs) {
             var r;
             if (msgargs == null) { msgargs = []; }
             while (msgargs.length < 3) { msgargs.push(''); } // We need to call the format function in a way that works with older browsers and minifier, can't use apply() or ...
+            if (isIpKvmDesktopNode(currentNode) && (ipKvmConsoleMessages[msgid] != null)) { // IP-KVM device messages, the status reason is optional
+                if (((msgid == 17) || (msgid == 18)) && ((typeof msgargs[0] != 'string') || (msgargs[0] == ''))) { msg = (msgid == 17) ? "IP-KVM device is not connected" : "Waiting for the IP-KVM device"; }
+                else { msg = ipKvmConsoleMessages[msgid].split('{0}').join(ipKvmStatusText((desktop != null) ? desktop.consoleMessageCode : null, msgargs[0], currentNode)); }
+                msgid = 0;
+            }
             if (msgid && (msgid < agentConsoleMessages.length)) { r = EscapeHtml(format(agentConsoleMessages[msgid], (msgargs[0]), (msgargs[1]), (msgargs[2]))); } else { r = EscapeHtml(msg); }
             return r.split('\n').join('<br />') + '<br /><br />';
+        }
+
+        // Text for the status of an IP-KVM device sent by the server (driver or reachability problem), the code selects the text. Unknown codes show the message.
+        // Full site administrators get the device's error text, it is shown after the text of the code.
+        function ipKvmStatusText(code, message, node) {
+            var text = ipKvmStatusCodeText(code, node), detail = ((typeof message == 'string') && (message.length > 0)) ? message : null;
+            if (text == null) return detail;
+            if ((detail != null) && (userinfo != null) && (userinfo.siteadmin == 0xFFFFFFFF) && (code != 'connecting') && (code != 'certchanged')) {
+                var i = detail.indexOf(': ');
+                if ((i > 0) && (text.indexOf(detail.substring(0, i)) == 0)) { detail = detail.substring(i + 2); } // "Not reachable: reason"
+                if (text.indexOf(detail) != 0) { text += ' (' + detail + ')'; }
+            }
+            return text;
+        }
+        function ipKvmStatusCodeText(code, node) {
+            switch (code) {
+                case 'connecting': return "Connecting...";
+                case 'unreachable': return "Not reachable";
+                case 'refused': return "Not reachable, connection refused";
+                case 'loginfailed': return ((node != null) && (node.kvm != null) && (node.kvm.type == 'jetkvm')) ? "Login failed, check the password" : "Login failed, check the username and password";
+                case 'ratelimited': return "Too many login attempts, try again later";
+                case 'twostep': return "Two-step login is enabled on the KVM, disable it to connect";
+                case 'enablehttps': return "Enable HTTPS on the JetKVM, it only answers plain HTTP";
+                case 'takenover': return "Session taken over by another JetKVM client";
+                case 'weriftmissing': return "JetKVM support is not installed on the server";
+                case 'notjetkvm': return "This device is not a JetKVM";
+                case 'notkvmd': return "This device is not a GL.iNet Comet, PiKVM or BliKVM";
+                case 'novideo': return "No video frames from the KVM, check its video mode";
+                case 'certchanged': return "Device certificate changed, connection refused";
+                case 'notsetup': return "JetKVM is not set up yet, finish its setup first";
+            }
+            return null;
+        }
+
+        // IP-KVM device status from the server, shown in the device page
+        function updateIpKvmStatus(nodeid, message, code) {
+            var node = getNodeFromId(nodeid);
+            if (node == null) return;
+            var status = ((typeof message == 'string') || (typeof code == 'string')) ? { message: (typeof message == 'string') ? message : null, code: (typeof code == 'string') ? code : null } : null;
+            if (JSON.stringify(node.ipkvmstatus) === JSON.stringify(status)) return;
+            node.ipkvmstatus = status;
+            refreshDevice(nodeid);
         }
 
         function connectDesktop(e, contype, tsid, consent) {
@@ -4849,6 +4913,7 @@
                     // Setup the Mesh Agent remote desktop
                     desktop = CreateAgentRedirect(meshserver, CreateAgentRemoteDesktop('Desk'), serverPublicNamePort, authCookie, authRelayCookie, domainUrl);
                     desktop.m.UseExtendedKeyFlag = isWindowsNode(desktopNode);
+                    if (isIpKvmDesktopNode(desktopNode)) { desktop.m.EnableVideo(); } // IP-KVM devices send H.264 video, advertise it in the options message
                     desktop.debugmode = debugmode;
                     desktop.m.debugmode = debugmode;
                     desktop.attemptWebRTC = attemptWebRTC;
@@ -7716,7 +7781,7 @@
             }
 
             // Display IP-KVM information if needed
-            if (currentMesh.mtype == 4) {
+            if ((currentMesh.mtype == 4) && !isIpKvmDevicesMesh(currentMesh)) { // IP-KVM devices groups have no connection settings, each device has its own
                 x += addHtmlValue("Hostname", EscapeHtml(currentMesh.kvm.host));
                 x += addHtmlValue("Username", EscapeHtml(currentMesh.kvm.user));
             }
@@ -8449,6 +8514,8 @@
         function isPrivateIP(a) { if (a.indexOf(':') != a.lastIndexOf(':')) { return /^(::1?$|f[cd]|fe[89ab])/i.test(a); } return /^(10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.)/.test(a); }
         function encodeURIComponentEx(txt) { return encodeURIComponent(txt).replace(/'/g, '%27'); };
         function safeNewWindow(url, target) { var newWindow = window.open(url, target, 'noopener,noreferrer'); if (newWindow) { newWindow.opener = null; } }
+        function isIpKvmDesktopNode(node) { return (node != null) && (node.mtype == 4) && (node.kvmdesk == 1); }
+        function isIpKvmDevicesMesh(mesh) { return (mesh != null) && (mesh.mtype == 4) && (mesh.kvm != null) && (mesh.kvm.model == 3); }
         function isWindowsNode(node) { if ((node.mtype != 2) || (node.agent == null) || (node.agent.id == null)) return false; return ([1,2,3,4,21,22,34,42,43].indexOf(node.agent.id) >= 0); }
 
     </script>

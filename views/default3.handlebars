@@ -2155,6 +2155,7 @@
                             </div>
                             <div id="d7meshkvm" class="tab-pane">
                                 <!--<h4>Agent Remote Desktop</h4>-->
+                                <div id="d7agentvideo">
                                 <div class="form-floating mb-2">
                                     <select id="d7bitmapquality" class="form-select"></select>
                                     <label for="d7bitmapquality">Quality</label>
@@ -2191,6 +2192,8 @@
                                     </select>
                                     <label for="d7encoding">Encoding</label>
                                 </div>
+                                </div>
+                                <div id="d7ipkvmvideo" style="display:none"></div>
                                 <fieldset id="d7desktopOtherSettings">
                                     <legend>Other Settings</legend>
                                     <div id="d7otherset2" class="p-2">
@@ -4705,6 +4708,7 @@
                                 if (message.event.node.pr != null) { node.pr = message.event.node.pr; }
                                 if (message.event.node.defender != null) { node.defender = message.event.node.defender; }
                                 if (message.event.node.volumes != null) { node.volumes = message.event.node.volumes; }
+                                if (message.event.node.kvm != null) { node.kvm = message.event.node.kvm; if (message.event.node.kvmpower == 1) { node.kvmpower = 1; } else { delete node.kvmpower; } } // IP-KVM device
                                 node.namel = node.name.toLowerCase();
                                 if (node.rname) { node.rnamel = node.rname.toLowerCase(); } else { node.rnamel = node.namel; }
                                 if (message.event.node.icon) { node.icon = message.event.node.icon; }
@@ -4781,6 +4785,11 @@
                                 // Web page update
                                 mainUpdate(1 | 2 | 4 | 16);
                             }
+                            break;
+                        }
+                        case 'ipkvmstatus': {
+                            // IP-KVM device status message changed
+                            updateIpKvmStatus(message.event.nodeid, message.event.status, message.event.code, message.event.presentedcert);
                             break;
                         }
                         case 'nodeconnect': {
@@ -5028,6 +5037,25 @@
                     QV('agentInvitationLinkDiv', true);
                     break;
                 }
+                case 'addipkvmdevice':
+                case 'changeipkvmdevice': { // IP-KVM device added or changed, show errors
+                    if ((message.result == null) || (message.result == 'ok')) break;
+                    setModalContent('xxAddAgent', (message.action == 'addipkvmdevice') ? "Add IP-KVM device" : "Edit connection", EscapeHtml(message.result));
+                    showModal('xxAddAgentModal', 'idx_dlgOkButton');
+                    QV('idx_dlgCancelButton', false);
+                    break;
+                }
+                case 'ipkvmforgetcert': { // IP-KVM device certificate forgotten, show errors
+                    if ((message.result == null) || (message.result == 'ok')) break;
+                    setModalContent('xxAddAgent', "Forget certificate", EscapeHtml(message.result));
+                    showModal('xxAddAgentModal', 'idx_dlgOkButton');
+                    QV('idx_dlgCancelButton', false);
+                    break;
+                }
+                case 'ipkvmstatus': { // IP-KVM device status message
+                    updateIpKvmStatus(message.nodeid, message.status, message.code, message.presentedcert);
+                    break;
+                }
                 case 'createDeviceShareLink': { // Guest sharing link
                     var node = getNodeFromId(message.nodeid), x = '';
                     if (node == null) break;
@@ -5051,7 +5079,7 @@
                     if (message.consent & 0x0038) { y.push("Prompt"); }
                     if (message.consent & 0x0040) { y.push("Privacy bar"); }
                     if (y.length == 0) { y.push("None"); }
-                    x += addHtmlValue("User Consent", y.join(', '));
+                    if (!isIpKvmDesktopNode(node)) { x += addHtmlValue("User Consent", y.join(', ')); } // IP-KVM devices have no user consent
                     var type = ''; if (message.p <= 7) { type = ['', "Remote Terminal Link", "Remote Desktop Link", "Remote Desktop + Terminal Link", "Remote Files Link", "Remote Terminal + Files Link", "Remote Desktop + Files Link", "Remote Desktop + Terminal + Files Link"][message.p]; } else if (message.p == 8) { type = format("HTTP/{0} link", message.port); } else if (message.p == 16) { type = format("HTTPS/{0}", message.port); }
                     x += '<div id=agentInvitationLinkDiv style="text-align:center;font-size:large;margin:16px"><a href="' + message.url + '" id=agentInvitationLink rel="noreferrer noopener" target="_blank" style=cursor:pointer>' + type + '</a> <i class="fa-regular fa-copy" title="' + "Copy link to clipboard" + '" style=cursor:pointer onclick=d2CopyInviteToClip()></i></div></div>';
                     setModalContent('xxAddAgent', "Share Device", x);
@@ -5781,6 +5809,7 @@
                             } else if (mesh.mtype == 4) {
                                 r += '<td><div id=DevxCol' + deviceHeaderId2 + ((collapsed === true) ? ' style=display:none' : '') + '>'; // Open collapse div
                                 r += '<div style=padding:10px><i>' + "No devices in this device group";
+                                if (isIpKvmDevicesMesh(mesh) && ((meshrights & 4) != 0) && ((userinfo.siteadmin == 0xFFFFFFFF) || ((userinfo.siteadmin & 4096) == 0))) { r += ', <a href=# style=cursor:pointer onclick=\'return addIpKvmDeviceToMesh("' + mesh._id + '")\'>' + "add one" + '</a>'; }
                             }
                             r += '.</i></div></td>';
                             r += '</div>'; // End collapsing area
@@ -6063,7 +6092,7 @@
                             if (node.porttype == 'PDU') {
                                 states.push('<span title="' + "Switch port is ready for use." + '">' + "Switch" + '</span>');
                             } else {
-                                states.push('<span title="' + "IP-KVM port is connected and ready for use." + '">' + "IP-KVM" + '</span>');
+                                states.push('<span title="' + (isIpKvmDesktopNode(node) ? "IP-KVM device is connected and ready for use." : "IP-KVM port is connected and ready for use.") + '">' + "IP-KVM" + '</span>');
                             }
                         } else {
                             states.push('<span title="' + "Mesh agent is connected and ready for use." + '">' + "Agent" + '</span>');
@@ -6593,6 +6622,9 @@
             if (mesh.mtype == 3) { // Local device group
                 r += ' <a href=# role="button" title="' + "Add device located on the local network." + '" onclick=\'return addLocalDeviceToMesh("' + mesh._id + '")\'>' + "Add Device" + '</a>';
             }
+            if (isIpKvmDevicesMesh(mesh) && ((userinfo.siteadmin == 0xFFFFFFFF) || ((userinfo.siteadmin & 4096) == 0))) { // IP-KVM devices group
+                r += ' <a href=# role="button" title="' + "Add an IP-KVM device to this device group." + '" onclick=\'return addIpKvmDeviceToMesh("' + mesh._id + '")\'>' + "Add Device" + '</a>';
+            }
             //if (mesh.amt && (mesh.amt.type > 2)) { // ACM activation or Full Automatic
             //    r += ' <a href=# style=cursor:pointer;font-size:small title="' + "Switch Intel AMT to Admin Control Mode (ACM)." + '" onclick=\'return showAmtAcmSetup()\'>' + "ACM" + '</a>';
             //}
@@ -6621,6 +6653,95 @@
             if (host == '') host = Q('dp1devicename').value;
             meshserver.send({ action: 'addlocaldevice', meshid: meshid, devicename: Q('dp1devicename').value, hostname: host, type: parseInt(Q('dp1type').value) });
         }
+
+        // Add an IP-KVM device, or change the connection settings of one when node is set
+        var ipKvmDeviceOld = null; // Connection settings of the device being changed, null when adding one
+        function addIpKvmDeviceToMesh(meshid) { return showIpKvmDeviceDialog(meshid, null); }
+        function showIpKvmDeviceDialog(meshid, node) {
+            if (xxdialogMode) return false;
+            var mesh = meshes[meshid];
+            if (mesh == null) return false;
+            var x = '', types = '<option value=kvmd>' + "GL.iNet Comet / PiKVM / BliKVM" + '</option>';
+            if ((mesh.relayid == null) || ((node != null) && (node.kvm.type == 'jetkvm'))) { types += '<option value=jetkvm>' + "JetKVM" + '</option>'; } // JetKVM can't be reached thru a relay agent
+            if (node == null) {
+                x += format("Add an IP-KVM device to device group \"{0}\".", mesh.name) + '<br /><br />';
+                x += addHtmlFormFloating("Device Name", '<input id=dp1devicename class=form-control maxlength=64 autocomplete=off placeholder="' + "Device Name" + '" onchange=validateIpKvmDevice() onkeyup=validateIpKvmDevice() />');
+            } else {
+                x += format("Connection settings of IP-KVM device \"{0}\".", node.name) + '<br /><br />';
+            }
+            x += addHtmlFormFloating("Type", '<select id=dp1kvmtype class=form-select onchange=validateIpKvmDevice()>' + types + '</select>');
+            x += addHtmlFormFloating("Host", '<input id=dp1kvmhost class=form-control maxlength=259 autocomplete=off placeholder="' + "Hostname or IP, optional :port" + '" onchange=validateIpKvmDevice() onkeyup=validateIpKvmDevice() />');
+            x += '<div id=dp1kvmuserrow>' + addHtmlFormFloating("Username", '<input id=dp1kvmuser class=form-control maxlength=128 autocomplete=off placeholder="' + "Username" + '" onchange=validateIpKvmDevice() onkeyup=validateIpKvmDevice() />') + '</div>';
+            x += addHtmlFormFloating('<span id=dp1kvmpasslabel>' + "Password" + '</span>', '<input id=dp1kvmpass type=password class=form-control maxlength=128 autocomplete=new-password placeholder="' + "Password" + '" onchange=validateIpKvmDevice() onkeyup=validateIpKvmDevice() />');
+            if ((node != null) && (node.kvm.pass != null)) { x += '<div id=dp1kvmclearpassrow>' + '<div class="form-check"><input class="form-check-input me-1" type=checkbox id=dp1kvmclearpass onchange=validateIpKvmDevice() /><label class="form-check-label" for="dp1kvmclearpass">' + "Remove password" + '</label></div>' + '</div>'; } // JetKVM without password
+            x += '<div id=dp1kvmhttprow><div class="form-check"><input class="form-check-input me-1" type=checkbox id=dp1kvmhttp onchange=validateIpKvmDevice() /><label class="form-check-label" for="dp1kvmhttp">' + "Use plain HTTP (insecure)" + '</label></div>';
+            x += '<div id=dp1kvmhttpwarn class="text-danger" style=display:none>' + "Credentials and the session are sent unencrypted. Enable HTTPS on the JetKVM instead if possible." + '</div></div>';
+            setModalContent('xxAddAgent', (node == null) ? "Add IP-KVM device" : "Edit connection", x);
+            showModal('xxAddAgentModal', 'idx_dlgOkButton', showIpKvmDeviceDialogEx, null, { meshid: meshid, nodeid: (node == null) ? null : node._id });
+            ipKvmDeviceOld = (node != null) ? node.kvm : null;
+            if (node != null) {
+                Q('dp1kvmtype').value = node.kvm.type;
+                Q('dp1kvmhost').value = node.kvm.host;
+                Q('dp1kvmuser').value = (node.kvm.user != null) ? node.kvm.user : 'admin';
+                Q('dp1kvmhttp').checked = (node.kvm.http == 1);
+                Q('dp1kvmhost').focus();
+            } else {
+                Q('dp1kvmuser').value = 'admin';
+                Q('dp1devicename').focus();
+            }
+            validateIpKvmDevice();
+            return false;
+        }
+
+        // Same check as parseIpKvmHost() in meshipkvm.js, keep both in sync
+        function isValidIpKvmHost(host) {
+            var m = /^(.*):([0-9]{1,5})$/.exec(host);
+            if (m != null) { var port = parseInt(m[2]); if ((port < 1) || (port > 65535)) return false; host = m[1]; }
+            return (host.length <= 253) && /^[a-zA-Z0-9_]([a-zA-Z0-9_-]{0,61}[a-zA-Z0-9_])?(\.[a-zA-Z0-9_]([a-zA-Z0-9_-]{0,61}[a-zA-Z0-9_])?)*\.?$/.test(host);
+        }
+
+        function validateIpKvmDevice() {
+            var jet = (Q('dp1kvmtype').value == 'jetkvm'), hostok = isValidIpKvmHost(Q('dp1kvmhost').value.trim()), nameok = true, userok = true, passok = true;
+            var clearpass = jet && (Q('dp1kvmclearpass') != null) && Q('dp1kvmclearpass').checked;
+            var old = ipKvmDeviceOld, haspass = (old != null) && (old.pass != null); // The server keeps the stored password when no new one is entered
+            QV('dp1kvmuserrow', !jet);
+            QV('dp1kvmhttprow', jet);
+            QV('dp1kvmhttpwarn', jet && Q('dp1kvmhttp').checked);
+            if (Q('dp1kvmclearpassrow') != null) { QV('dp1kvmclearpassrow', jet); }
+            if (clearpass) { Q('dp1kvmpass').value = ''; }
+            QE('dp1kvmpass', !clearpass);
+            if (old != null) { QH('dp1kvmpasslabel', "Password" + ' (' + (clearpass ? "Will be removed" : (haspass ? "Unchanged" : "Not set")) + ')'); }
+            if ((Q('dp1devicename') != null) && (Q('dp1devicename').value.trim().length == 0)) { nameok = false; }
+            if (!jet && (Q('dp1kvmuser').value.length == 0)) { userok = false; }
+            if ((Q('dp1kvmpass').value.length == 0) && !jet && !haspass) { passok = false; }
+            // Show the fields that are not valid
+            if (Q('dp1devicename') != null) { Q('dp1devicename').classList.toggle('is-invalid', !nameok); }
+            Q('dp1kvmhost').classList.toggle('is-invalid', !hostok);
+            Q('dp1kvmuser').classList.toggle('is-invalid', !userok);
+            Q('dp1kvmpass').classList.toggle('is-invalid', !passok);
+            QE('idx_dlgOkButton', nameok && hostok && userok && passok);
+        }
+
+        function showIpKvmDeviceDialogEx(button, tag) {
+            var cmd = { kvmtype: Q('dp1kvmtype').value, kvmhost: Q('dp1kvmhost').value.trim() };
+            if (cmd.kvmtype == 'jetkvm') { cmd.kvmhttp = Q('dp1kvmhttp').checked; } else { cmd.kvmuser = Q('dp1kvmuser').value; }
+            if (Q('dp1kvmpass').value.length > 0) { cmd.kvmpass = Q('dp1kvmpass').value; }
+            if ((cmd.kvmtype == 'jetkvm') && (Q('dp1kvmclearpass') != null) && Q('dp1kvmclearpass').checked) { cmd.kvmclearpass = true; } // Remove the stored password
+            if (tag.nodeid == null) { cmd.action = 'addipkvmdevice'; cmd.meshid = tag.meshid; cmd.devicename = Q('dp1devicename').value.trim(); } else { cmd.action = 'changeipkvmdevice'; cmd.nodeid = tag.nodeid; }
+            cmd.responseid = cmd.action; // The server only answers with a responseid
+            meshserver.send(cmd);
+        }
+
+        // Forget the stored certificate of an IP-KVM device, the next connection trusts the certificate the device presents
+        function showIpKvmForgetCertDialog() {
+            if (xxdialogMode || (currentNode == null)) return false;
+            var nodeid = currentNode._id, x = format("Forget the stored certificate of IP-KVM device \"{0}\"?", currentNode.name) + '<br /><br />' + "The next connection will trust whatever certificate the device presents. Only do this if the device was reset or its certificate was replaced.";
+            setModalContent('xxAddAgent', "Forget certificate", x);
+            showModal('xxAddAgentModal', 'idx_dlgOkButton', function () { showIpKvmForgetCertDialogEx(0, nodeid); });
+            return false;
+        }
+
+        function showIpKvmForgetCertDialogEx(button, nodeid) { meshserver.send({ action: 'ipkvmforgetcert', nodeid: nodeid, responseid: 'ipkvmforgetcert' }); }
 
         function addDeviceToMesh(meshid) {
             if (xxdialogMode) return false;
@@ -7226,7 +7347,7 @@
                         if (node.porttype == 'PDU') {
                             states.push('<span title="' + "Power switch is ready for use." + '">' + "Switch" + '</span>');
                         } else {
-                            states.push('<span title="' + "IP-KVM port is up and ready for use." + '">' + "IP-KVM" + '</span>');
+                            states.push('<span title="' + (isIpKvmDesktopNode(node) ? "IP-KVM device is connected and ready for use." : "IP-KVM port is up and ready for use.") + '">' + "IP-KVM" + '</span>');
                         }
                     } else {
                         states.push('<span title="' + "Mesh agent is connected and ready for use." + '">' + "Agent" + '</span>');
@@ -7237,6 +7358,7 @@
                 if ((node.conn & 8) != 0) { states.push('<span title="' + "Mesh agent is reachable using another agent as relay." + '">' + "Relay" + '</span>'); }
                 if ((node.conn & 16) != 0) { states.push('<span title="' + "MQTT connection to the device is active." + '">' + "MQTT" + '</span>'); }
             }
+            if (isIpKvmDesktopNode(node) && ((node.conn & 1) == 0)) { states.push('<span title="' + "IP-KVM device is not reachable." + '">' + "Offline" + '</span>'); } // Same subtitle for online and offline IP-KVM devices
             if ((node.pwr != null) && (node.pwr != 0)) { states.push(powerStateStrings[node.pwr]); }
             if (states.length == 0) return '&nbsp;';
             return states.join(', ');
@@ -8071,7 +8193,7 @@
                     var terminalAccess = ((rights == 0xFFFFFFFF) || ((rights & 512) == 0));
                     var fileAccess = ((rights == 0xFFFFFFFF) || ((rights & 1024) == 0));
 
-                    QV('cxdesktop', ((node.conn & 1) != 0) && (node.mtype != 4) && ((node.mtype == 1) || (node.agent == null) || (node.agent.caps == null) || ((node.agent.caps & 1) != 0) || (node.intelamt && (node.intelamt.state == 2))) && ((rights & 8) || (rights & 256)) && desktopAccess);
+                    QV('cxdesktop', ((node.conn & 1) != 0) && ((node.mtype != 4) || isIpKvmDesktopNode(node)) && ((node.mtype == 1) || (node.agent == null) || (node.agent.caps == null) || ((node.agent.caps & 1) != 0) || (node.intelamt && (node.intelamt.state == 2))) && ((rights & 8) || (rights & 256)) && desktopAccess);
                     QV('cxterminal', ((node.conn & 1) != 0) && (node.mtype != 4) && ((node.mtype == 1) || (node.agent == null) || (node.agent.caps == null) || ((node.agent.caps & 2) != 0) || (node.intelamt && (node.intelamt.state == 2))) && (rights & 8) && terminalAccess);
                     QV('cxfiles', (node.mtype != 4) && ((node.mtype == 2) && ((node.agent == null) || (node.agent.caps == null) || ((node.agent.caps & 4) != 0))) && (rights & 8) && fileAccess);
                     QV('cxevents', (node.intelamt != null) && ((node.intelamt.state == 2) || (node.conn & 2)) && (rights & 8));
@@ -9129,6 +9251,24 @@
                 if (node.mtype == 4) {
                     if (node.portnum != null) { x += addDeviceAttribute("Port Number", node.portnum); }
                     if (node.porttype != null) { x += addDeviceAttribute("Port Type", node.porttype); }
+                    if (node.kvm != null) {
+                        x += addDeviceAttribute("IP-KVM Type", (node.kvm.type == 'jetkvm') ? "JetKVM" : "GL.iNet Comet / PiKVM / BliKVM");
+                        x += addDeviceAttribute("IP-KVM Host", EscapeHtml(node.kvm.host) + ((node.kvm.http == 1) ? (' <span class="text-danger">(' + "plain HTTP" + ')</span>') : ''));
+                        if (node.kvm.user != null) { x += addDeviceAttribute("IP-KVM Username", EscapeHtml(node.kvm.user)); }
+                        if (node.ipkvmstatus === undefined) { node.ipkvmstatus = null; meshserver.send({ action: 'ipkvmstatus', nodeid: node._id }); }
+                        var kvmCanEdit = ((meshrights & 4) != 0) && isIpKvmDevicesMesh(mesh); // Same rights as Edit connection
+                        if (ipKvmNodeStatusText(node) != null) {
+                            if (node.ipkvmstatus.code == 'certchanged') { x += addDeviceAttribute("IP-KVM Status", '<span class="text-danger">' + EscapeHtml(ipKvmNodeStatusText(node)) + '</span>' + (kvmCanEdit ? ('<br />' + "If the device was reset or its certificate was replaced, use \"Forget certificate\".") : '')); }
+                            else { x += addDeviceAttribute("IP-KVM Status", EscapeHtml(ipKvmNodeStatusText(node))); }
+                        }
+                        var kvmCert = node.kvm.certhash, kvmCertStr; // Certificate trusted on the first connection
+                        if (typeof kvmCert == 'string') { kvmCertStr = ipKvmCertHtml(kvmCert); }
+                        else if (node.kvm.http == 1) { kvmCertStr = '<i>' + "Not used (plain HTTP)" + '</i>'; }
+                        else { kvmCertStr = '<i>' + "Not trusted yet" + '</i>'; }
+                        if (kvmCanEdit) { kvmCertStr += ' <a href=# role="button" class="ms-2" title="' + "The next connection will trust whatever certificate the device presents" + '" onclick=\'return showIpKvmForgetCertDialog()\'>' + "Forget certificate" + '</a>'; }
+                        if ((node.ipkvmstatus != null) && (node.ipkvmstatus.code == 'certchanged') && (typeof node.ipkvmstatus.presentedcert == 'string')) { kvmCertStr += '<br /><span class="text-danger">' + "Device now presents:" + ' ' + ipKvmCertHtml(node.ipkvmstatus.presentedcert) + '</span>'; }
+                        x += addDeviceAttribute("IP-KVM Certificate", kvmCertStr);
+                    }
                 }
 
                 // Attribute: Mesh Agent
@@ -9366,9 +9506,10 @@
 
                 x += '</table><br />';
                 // Show action button, only show if we have permissions 4, 8, 64
-                if (((meshrights & (4 + 8 + 64 + 262144)) != 0) && (node.mtype < 3) && ((node.agent == null) || (node.agent.id != 34))) { x += '<input type=button class="btn btn-primary btn-sm me-2 mb-2" value="' + "Actions" + '" title="' + "Perform power actions on the device" + '" onclick=deviceActionFunction() />'; }
+                if (((meshrights & (4 + 8 + 64 + 262144)) != 0) && ((node.mtype < 3) || (isIpKvmDesktopNode(node) && (node.kvmpower == 1))) && ((node.agent == null) || (node.agent.id != 34))) { x += '<input type=button class="btn btn-primary btn-sm me-2 mb-2" value="' + "Actions" + '" title="' + "Perform power actions on the device" + '" onclick=deviceActionFunction() />'; }
                 x += '<input type=button class="btn btn-primary btn-sm me-2 mb-2" value="' + "Notes" + '" title="' + "View notes about this device" + '" onclick=showNotes(' + ((meshrights & 128) == 0) + ',"' + encodeURIComponentEx(node._id) + '") />';
                 x += '<input type=button class="btn btn-primary btn-sm me-2 mb-2" value="' + "Log Event" + '" title="' + "Write an event for this device" + '" onclick=writeDeviceEvent("' + encodeURIComponentEx(node._id) + '") />';
+                if ((node.kvm != null) && ((meshrights & 4) != 0) && isIpKvmDevicesMesh(mesh)) { x += '<input type=button class="btn btn-primary btn-sm me-2 mb-2" value="' + "Edit connection" + '" title="' + "Change the address and credentials of this IP-KVM device" + '" onclick=showIpKvmDeviceDialog(currentNode.meshid,currentNode) />'; }
                 if ((node.mtype == 2) && (connectivity & 1) && ((meshrights & 131072) != 0)) { x += '<input type=button class="btn btn-primary btn-sm me-2 mb-2" cmenu=deskPreConfigScriptContextMenu value="' + "Run" + '" title="' + "Run commands on this device" + '" onclick=runDeviceCmd("' + encodeURIComponentEx(node._id) + '") />'; }
                 if (node.mtype != 4) {
                     if ((meshrights & 8) && (connectivity & 1) && ((meshrights & 16384) != 0) || ((node.pmt == 1) && ((features2 & 2) != 0))) { x += '<input type=button class="btn btn-primary btn-sm me-2 mb-2" value="' + "Message" + '" title="' + "Display a text message on the remote device" + '" onclick=deviceMessageFunction() />'; }
@@ -9388,6 +9529,14 @@
                     } else {
                         QV('DeskGuestShareButton', false);
                     }
+                } else if (isIpKvmDesktopNode(node)) {
+                    // IP-KVM desktop guest sharing (desktop only)
+                    if ((serverinfo.guestdevicesharing !== false) && (connectivity & 1) && ((meshrights & 0x80008) == 0x80008) && ((meshrights == 0xFFFFFFFF) || ((meshrights & 0x1000) == 0))) {
+                        x += '<input type=button class="btn btn-primary btn-sm me-2 mb-2" value="' + "Share" + '" title="' + "Create a link to share this device with a guest" + '" onclick=showShareDevice() />';
+                        QV('DeskGuestShareButton', true);
+                    } else {
+                        QV('DeskGuestShareButton', false);
+                    }
                 }
                 if ((node.mtype == 4) && (connectivity & 1)) {
                     if (node.porttype == 'PDU') {
@@ -9396,7 +9545,7 @@
                         } else if (node.pwr == 8) {
                             if (meshrights & 0x40) { x += '<input type=button class="btn btn-primary btn-sm me-2 mb-2" value="' + "Turn on" + '" title="' + "Turn on" + '" onclick=setIpPduState(1) />'; }
                         }
-                    } else {
+                    } else if (!isIpKvmDesktopNode(node)) {
                         if (meshrights & 8) { x += '<input type=button class="btn btn-primary btn-sm me-2 mb-2" value="' + "Remote Control" + '" title="' + "Remote Control" + '" onclick=openIpKvmRemoteControl("' + encodeURIComponentEx(node._id) + '") />'; }
                     }
                 }
@@ -9519,7 +9668,8 @@
                         if (node.porttype == 'PDU') {
                             powerstate += '<span style=font-size:12px title="' + "Switch port connected" + '">' + "Switch port connected" + '</span>' + agentPrivilages;
                         } else {
-                            powerstate += '<span style=font-size:12px title="' + "IP-KVM port connected" + '">' + "IP-KVM port connected" + '</span>' + agentPrivilages;
+                            var kvmConnStr = isIpKvmDesktopNode(node) ? "IP-KVM connected" : "IP-KVM port connected";
+                            powerstate += '<span style=font-size:12px title="' + kvmConnStr + '">' + kvmConnStr + '</span>' + agentPrivilages;
                         }
                     } else {
                         powerstate += '<span style=font-size:12px title="' + "Agent connected" + '">' + "Agent connected" + '</span>' + agentPrivilages;
@@ -9553,7 +9703,7 @@
                 // mesh.mtype: 1 = Intel AMT only, 2 = Mesh Agent, 3 = Local Device
                 // node.agent.caps (bitmask): 1 = Desktop, 2 = Terminal, 4 = Files, 8 = Console
                 QV('MainDevDesktop', desktopAccess && ((((node.agent == null) && (node.intelamt != null) && ((typeof node.intelamt.sku !== 'number') || ((node.intelamt.sku & 8) != 0)))
-                    || ((node.agent != null) && ((node.agent.caps == null) || ((node.agent.caps & 1) != 0) || (node.intelamt && (node.intelamt.state == 2)))) || ((node.mtype == 3) && ((node.agent.id == 3) || (node.agent.id == 4))))
+                    || ((node.agent != null) && ((node.agent.caps == null) || ((node.agent.caps & 1) != 0) || (node.intelamt && (node.intelamt.state == 2)))) || ((node.mtype == 3) && ((node.agent.id == 3) || (node.agent.id == 4))) || isIpKvmDesktopNode(node))
                     && ((meshrights & 8) || (meshrights & 256)))
                 );
                 QV('MainDevTerminal', (((node.agent == null) && (node.intelamt != null)) || ((node.agent) && (node.agent.caps == null)) || ((node.agent) && ((node.agent.caps & 2) != 0)) || (node.intelamt && (node.intelamt.state == 2))) && (meshrights & 8) && terminalAccess);
@@ -10218,12 +10368,13 @@
             }
 
             var y = '', z = '';
-            if ((currentNode.agent.caps & 1) == 1) { y += (deskFull + '<option value=3>' + "Desktop, View only" + '</option>'); } // Agent is desktop capable
-            if ((currentNode.agent.caps & 2) == 2) { y += fullTerm; } // Agent is terminal capable
-            if ((currentNode.agent.caps & 4) == 4) { y += fullFiles; } // Agent is files capable
-            if ((currentNode.agent.caps & 5) == 5) { y += deskFiles; } // Agent is desktop + files capable
-            if ((currentNode.agent.caps & 6) == 6) { y += termFiles; } // Agent is terminal + files capable
-            if ((currentNode.agent.caps & 7) == 7) { y += allFeatures; } // Agent is desktop + terminal + files capable
+            if (isIpKvmDesktopNode(currentNode)) { httpFeature = ''; }
+            if ((getNodeCaps(currentNode) & 1) == 1) { y += (deskFull + '<option value=3>' + "Desktop, View only" + '</option>'); } // Agent is desktop capable
+            if ((getNodeCaps(currentNode) & 2) == 2) { y += fullTerm; } // Agent is terminal capable
+            if ((getNodeCaps(currentNode) & 4) == 4) { y += fullFiles; } // Agent is files capable
+            if ((getNodeCaps(currentNode) & 5) == 5) { y += deskFiles; } // Agent is desktop + files capable
+            if ((getNodeCaps(currentNode) & 6) == 6) { y += termFiles; } // Agent is terminal + files capable
+            if ((getNodeCaps(currentNode) & 7) == 7) { y += allFeatures; } // Agent is desktop + terminal + files capable
             y += httpFeature;
 
             x += addHtmlFormFloating("Type", '<select id=d2shareType class="form-select" onchange=showShareDeviceValidate()>' + y + '</select>');
@@ -10247,7 +10398,7 @@
             x += addHtmlFormFloating("Start Time", '<input id=d2timeStartSelector class="flatpickr form-select" type="text" placeholder="' + "Select Date & Time..." + '" data-id="altinput">');
             x += addHtmlFormFloating("Duration", '<select id=d2inviteDuration class="form-select">' + z + '</select>');
             x += '</div>';
-            if (currentNode.agent.caps & 1) { x += '<div id=d2userConsentSelector>' + addHtmlFormFloating("User Consent", '<select id=d2userConsent class="form-select"><option value=0>' + "Notify Only" + '<option value=1>' + "Prompt for consent" + '</option><option value=2>' + "No Consent" + '</option></select>') + '</div>'; }
+            if ((currentNode.agent != null) && (currentNode.agent.caps & 1)) { x += '<div id=d2userConsentSelector>' + addHtmlFormFloating("User Consent", '<select id=d2userConsent class="form-select"><option value=0>' + "Notify Only" + '<option value=1>' + "Prompt for consent" + '</option><option value=2>' + "No Consent" + '</option></select>') + '</div>'; }
             x += '<div id=d2httpPortSelector>' + addHtmlFormFloating("Port", '<input id=d2httpPort class="form-control" value=80 onkeyup=showShareDeviceValidate()></input>') + '</div>';
             x += '<div id=d2httpsPortSelector>' + addHtmlFormFloating("Port", '<input id=d2httpsPort class="form-control" value=443 onkeyup=showShareDeviceValidate()></input>') + '</div>';
 
@@ -10274,7 +10425,7 @@
         }
 
         function showShareDeviceValidate() {
-            if (currentNode.agent.caps & 1) { QV('d2userConsentSelector', Q('d2shareType').value < 8); }
+            if ((currentNode.agent != null) && (currentNode.agent.caps & 1)) { QV('d2userConsentSelector', Q('d2shareType').value < 8); }
             QV('d2httpPortSelector', Q('d2shareType').value == 8);
             QV('d2httpsPortSelector', Q('d2shareType').value == 9);
             QV('d2modenow', Q('d2timeRange').value == 0);
@@ -10296,18 +10447,18 @@
 
             if (q & 1) {
                 consent |= 0x0002; // Terminal notify
-                if ((currentNode.agent.caps & 1) && (Q('d2userConsent').value == 1)) { consent |= 0x0010; } // Terminal prompt for user consent
-                if ((currentNode.agent.caps & 1) && (Q('d2userConsent').value == 2)) { consent = 0; } // Terminal with no user consent
+                if ((currentNode.agent != null) && (currentNode.agent.caps & 1) && (Q('d2userConsent').value == 1)) { consent |= 0x0010; } // Terminal prompt for user consent
+                if ((currentNode.agent != null) && (currentNode.agent.caps & 1) && (Q('d2userConsent').value == 2)) { consent = 0; } // Terminal with no user consent
             }
             if (q & 2) {
-                consent |= 0x0041; // Desktop connection toolbar + Desktop notify
-                if ((currentNode.agent.caps & 1) && (Q('d2userConsent').value == 1)) { consent |= 0x0008; } // Desktop prompt for user consent
-                if ((currentNode.agent.caps & 1) && (Q('d2userConsent').value == 2)) { consent = 0; } // Desktop with no user consent
+                if (!isIpKvmDesktopNode(currentNode)) { consent |= 0x0041; } // Desktop connection toolbar + Desktop notify, IP-KVM devices have no user consent
+                if ((currentNode.agent != null) && (currentNode.agent.caps & 1) && (Q('d2userConsent').value == 1)) { consent |= 0x0008; } // Desktop prompt for user consent
+                if ((currentNode.agent != null) && (currentNode.agent.caps & 1) && (Q('d2userConsent').value == 2)) { consent = 0; } // Desktop with no user consent
             }
             if (q & 4) {
                 consent |= 0x0004; // Files notify
-                if ((currentNode.agent.caps & 1) && (Q('d2userConsent').value == 1)) { consent |= 0x0020; } // Files prompt for user consent
-                if ((currentNode.agent.caps & 1) && (Q('d2userConsent').value == 2)) { consent = 0; } // Files prompt for user consent
+                if ((currentNode.agent != null) && (currentNode.agent.caps & 1) && (Q('d2userConsent').value == 1)) { consent |= 0x0020; } // Files prompt for user consent
+                if ((currentNode.agent != null) && (currentNode.agent.caps & 1) && (Q('d2userConsent').value == 2)) { consent = 0; } // Files prompt for user consent
             }
 
             if (Q('d2timeRange').value == 0) {
@@ -10332,6 +10483,12 @@
                     y += '<option value=400>' + "Flash" + '</option>';
                     y += '<option value=401>' + "Vibrate" + '</option>';
                     z += '<div id=d2devicetimediv>' + addHtmlFormFloating("Time", '<select id=d2devicetime class=form-select><option value=1000>' + "1 second" + '</option><option value=5000>' + "5 seconds" + '</option><option value=10000>' + "10 seconds" + '</option></select>') + '</div>';
+                }
+            } else if (isIpKvmDesktopNode(currentNode)) {
+                // IP-KVM with ATX power control
+                if ((currentNode.kvmpower == 1) && ((currentNode.conn & 1) != 0)) {
+                    if ((rights & 64) != 0) { count++; y += '<option value=100>' + "Power on" + '</option>'; }
+                    if ((rights & 262144) != 0) { count++; y += '<option value=2>' + "Power off" + '</option><option value=5>' + "Hard power off" + '</option><option value=3>' + "Reset" + '</option>'; }
                 }
             } else {
                 if ((rights & 64) != 0) { count++; y += '<option value=100>' + "Wake-up" + '</option>'; } // Wake-up permission
@@ -10621,18 +10778,26 @@
 
         function p10showChangeGroupDialog(nodeids) {
             if (xxdialogMode) return false;
+
+            // IP-KVM devices can't be moved to another device group
+            var movable = [];
+            for (var i in nodeids) { if (!isIpKvmDesktopNode(getNodeFromId(nodeids[i]))) { movable.push(nodeids[i]); } }
+            if (movable.length == 0) { setModalContent('xxAddAgent', "Change Group", "IP-KVM devices can't be moved to another device group."); showModal('xxAddAgentModal', 'idx_dlgOkButton'); QV('idx_dlgCancelButton', false); return false; }
+            var kvmSkipped = (movable.length != nodeids.length);
+            nodeids = movable;
             var targetMeshId = null;
             if (nodeids.length == 1) { try { targetMeshId = meshes[getNodeFromId(nodeids[0]).meshid]._id; } catch (ex) { } }
 
             // List all available alternative groups
             var y = '<select id=p10newGroup class="form-select">', count = 0, altGroups = [];
-            for (var i in meshes) { var meshrights = GetMeshRights(i); if ((meshes[i]._id != targetMeshId) && (meshrights & 4)) { altGroups.push(meshes[i]); } }
+            for (var i in meshes) { var meshrights = GetMeshRights(i); if ((meshes[i]._id != targetMeshId) && (meshrights & 4) && !isIpKvmDevicesMesh(meshes[i])) { altGroups.push(meshes[i]); } }
             altGroups.sort(nameSort);
             for (var i in altGroups) { count++; y += '<option value=\'' + altGroups[i]._id + '\'>' + EscapeHtml(altGroups[i].name) + '</option>'; }
             y += '</select>';
 
             if (count > 0) {
                 var x = (nodeids.length == 1) ? ("Select a new group for this device" + '<br /><br />') : ("Select a new group for selected devices" + '<br /><br />');
+                if (kvmSkipped) { x += "IP-KVM devices in the selection will not be moved." + '<br /><br />'; }
                 x += addHtmlFormFloating("New Device Group", y);
                 setModalContent('xxAddAgent', "Change Group", x);
                 showModal('xxAddAgentModal', 'idx_dlgOkButton', () => p10showChangeGroupDialogEx(3, nodeids));
@@ -11032,7 +11197,8 @@
 
             // Show the right buttons
             QV('disconnectbutton1span', (deskState != 0));
-            QV('connectbutton1span', (deskState == 0) && ((rights & 8) || (rights & 256)) && (currentNode.agent != null) && (currentNode.agent.caps & 1));
+            QV('connectbutton1span', (deskState == 0) && ((rights & 8) || (rights & 256)) && (((currentNode.agent != null) && (currentNode.agent.caps & 1)) || isIpKvmDesktopNode(currentNode)));
+            Q('connectbutton1').title = isIpKvmDesktopNode(currentNode) ? "Connect using the IP-KVM device" : "Connect using MeshAgent remote desktop";
             QV('connectbutton1rspan', ((features & 0x40000000) == 0) && (deskState == 0) && (rights & 8) && (currentNode.agent != null) && ((currentNode.agent.id == 3) || (currentNode.agent.id == 4)));
             if (mtype == 1) {
                 QV('connectbutton1hspan',
@@ -11059,7 +11225,7 @@
             }
             // Show the right settings
             QV('td7amtkvm', ((currentNode.intelamt != null) && ((typeof currentNode.intelamt.sku != 'number') || ((currentNode.intelamt.sku & 16) == 0)) && ((currentNode.intelamt.ver != null) || (currentNode.agent == null))) && ((deskState == 0) || (desktop.contype == 2)));
-            QV('td7meshkvm', (webRtcDesktop) || ((currentNode.agent != null) && (currentNode.agent.caps & 1) && ((deskState == 0) || (desktop.contype == 1))));
+            QV('td7meshkvm', (webRtcDesktop) || ((getNodeCaps(currentNode) & 1) && ((deskState == 0) || (desktop.contype == 1))));
             QV('td7rdpkvm', ((currentNode.agent != null) && ((currentNode.agent.id == 3) || (currentNode.agent.id == 4)) && ((deskState == 0) || (desktop.contype == 4))));
 
             // Enable buttons
@@ -11092,9 +11258,9 @@
 
             // Enable browser clipboard read if supported
             var autoclipboard = ((desktop) && (desktop.contype == 4)) ? desktopsettings.rdpautoclipboard : desktopsettings.autoclipboard;
-            QV('DeskClipboardOutButton', online && inputAllowed && (desktop != null) && ((features2 & 0x1000) == 0) && (navigator.clipboard != null) && (navigator.clipboard.readText != null) && ((autoclipboard != true) || (navigator.clipboard == null) || (navigator.clipboard.readText == null)));
-            QV('d7deskAutoClipboardLabel', (navigator.clipboard.readText != null) && ((features2 & 0x1000) == 0));
-            QV('DeskClipboardInButton', online && inputAllowed && (desktop != null) && ((features2 & 0x0800) == 0) && (navigator.clipboard != null) && (navigator.clipboard.writeText != null) && ((autoclipboard != true) || (navigator.clipboard == null) || (navigator.clipboard.readText == null)));
+            QV('DeskClipboardOutButton', !isIpKvmDesktopNode(currentNode) && online && inputAllowed && (desktop != null) && ((features2 & 0x1000) == 0) && (navigator.clipboard != null) && (navigator.clipboard.readText != null) && ((autoclipboard != true) || (navigator.clipboard == null) || (navigator.clipboard.readText == null)));
+            QV('d7deskAutoClipboardLabel', !isIpKvmDesktopNode(currentNode) && (navigator.clipboard.readText != null) && ((features2 & 0x1000) == 0));
+            QV('DeskClipboardInButton', !isIpKvmDesktopNode(currentNode) && online && inputAllowed && (desktop != null) && ((features2 & 0x0800) == 0) && (navigator.clipboard != null) && (navigator.clipboard.writeText != null) && ((autoclipboard != true) || (navigator.clipboard == null) || (navigator.clipboard.readText == null)));
             if (deskState != 3) {
                 QV('DeskInputLockedButton', false);
                 QV('DeskInputUnLockedButton', false);
@@ -11104,7 +11270,7 @@
             }
 
             // Display this only if we have Chat & Notify permissions
-            QV('DeskRunButton', ((rights & 131072) != 0) && online);
+            QV('DeskRunButton', ((rights & 131072) != 0) && online && !isIpKvmDesktopNode(currentNode)); // IP-KVM devices can't run scripts
             QV('DeskSaveImageButton', (deskState == 3) && (Q('Desk')['toBlob'] != null) && ((features2 & 0x400) == 0));
             QV('DeskRecordButton', (deskState == 3) && (Q('Desk')['toBlob'] != null) && (desktop.m.StartRecording != null) && ((features2 & 0x400) == 0));
             QV('DeskChatButton', ((rights & 16384) != 0) && (browserfullscreen == false) && (currentNode.agent) && online);
@@ -11125,7 +11291,13 @@
             else if (deskRightsKnown) { Q('DeskControl').checked = false; }
             QS('DeskControlSpan').color = Q('DeskControl').checked ? null : 'red';
 
+            QV('deskActionsBtn', !isIpKvmDesktopNode(currentNode) || (((rights & (4 + 8 + 64 + 262144)) != 0) && (currentNode.kvmpower == 1))); // IP-KVM devices: power actions only with power control, as in the General tab
+            QV('connectbutton1d', !isIpKvmDesktopNode(currentNode)); // No user consent on IP-KVM devices
+            Q('connectbutton1').classList.toggle('rounded-end', isIpKvmDesktopNode(currentNode));
+            QV('diconnectbutton1d', !isIpKvmDesktopNode(currentNode)); // No "Disconnect and Lock" on IP-KVM devices
+            Q('disconnectbutton1').classList.toggle('rounded-end', isIpKvmDesktopNode(currentNode));
             if (online == false) QV('DeskTools', false);
+            updateIpKvmDeskStatus();
         }
 
         // Debug
@@ -11134,10 +11306,16 @@
 
         // Used to translate incoming agent console messages
         var agentConsoleMessages = ['', "Waiting for user to grant access...", "Denied", "Failed to start remote terminal session, {0} ({1})", "Timeout", "Received invalid network data", "Unable to capture display", "Protocol negotiation failed ({0})", "NLA not supported", "SSL required by server", "SSL not allowed by server", "SSL certificate not on server", "Inconsistent flags", "Hybrid required by server", "SSL with user auth required by server"];
+        var ipKvmConsoleMessages = { 15: "This device requires a browser with H.264 (WebCodecs) support", 16: "No video signal", 17: "IP-KVM device is not connected: {0}", 18: "Waiting for the IP-KVM device: {0}", 19: "IP-KVM session closed by the server" };
         function formatAgentConsoleMessage(msg, msgid, msgargs) {
             var r;
             if (msgargs == null) { msgargs = []; }
             while (msgargs.length < 3) { msgargs.push(''); } // We need to call the format function in a way that works with older browsers and minifier, can't use apply() or ...
+            if (isIpKvmDesktopNode(currentNode) && (ipKvmConsoleMessages[msgid] != null)) { // IP-KVM device messages, the status reason is optional
+                if (((msgid == 17) || (msgid == 18)) && ((typeof msgargs[0] != 'string') || (msgargs[0] == ''))) { msg = (msgid == 17) ? "IP-KVM device is not connected" : "Waiting for the IP-KVM device"; }
+                else { msg = ipKvmConsoleMessages[msgid].split('{0}').join(ipKvmConsoleStatusText(msgargs[0])); }
+                msgid = 0;
+            }
             if (msgid && (msgid < agentConsoleMessages.length)) { r = EscapeHtml(format(agentConsoleMessages[msgid], (msgargs[0]), (msgargs[1]), (msgargs[2]))); } else { r = EscapeHtml(msg); }
             return r.split('\n').join('<br />') + '<br /><br />';
         }
@@ -11145,6 +11323,7 @@
         function connectDesktop(e, contype, tsid, consent) {
             if (xxdialogMode) return;
             if ((e != null) && (e.shiftKey != false) && (contype == 3)) { contype = 1; } // If the shift key is not pressed, don't try to ask for session list.
+            if (isIpKvmDesktopNode(currentNode) && (contype == 3)) { contype = 1; } // IP-KVM desktop is served by the server, there are no sessions to select
             QV('p11DeskSessionSelector', false);
             p11clearConsoleMsg();
             if (desktop == null) {
@@ -11244,7 +11423,8 @@
                 } else if ((contype == null) || (contype == 1) || ((contype == 3) && ((currentNode.agent.id > 4) && ((debugmode == null))))) {
                     // Setup the Mesh Agent remote desktop
                     desktop = CreateAgentRedirect(meshserver, CreateAgentRemoteDesktop('Desk'), serverPublicNamePort, authCookie, authRelayCookie, domainUrl);
-                    desktop.m.UseExtendedKeyFlag = isWindowsNode(desktopNode);
+                    desktop.m.UseExtendedKeyFlag = isWindowsNode(desktopNode) || isIpKvmDesktopNode(desktopNode);
+                    if (isIpKvmDesktopNode(desktopNode)) { desktop.m.EnableVideo(); } // IP-KVM devices send H.264 video, advertise it in the options message
                     desktop.m.mouseCursorActive(xxcurrentView == 11);
                     desktop.debugmode = debugmode;
                     desktop.m.debugmode = debugmode;
@@ -11656,7 +11836,7 @@
                 QH('DeskLatency', latencyStr);
                 // Auto-clipboard
                 var autoClipEnabled = ((desktop.contype != 4) && (desktopsettings.autoclipboard === true)) || ((desktop.contype == 4) && (desktopsettings.rdpautoclipboard === true));
-                if (autoClipEnabled && (navigator.clipboard != null)) {
+                if (autoClipEnabled && (navigator.clipboard != null) && !isIpKvmDesktopNode(desktopNode)) { // No clipboard on IP-KVM devices
                     // Local -> Remote: skip on Firefox as readText triggers an annoying paste popup every second
                     if ((Mstsc.browser() != 'firefox') && (navigator.clipboard.readText != null)) {
                         try {
@@ -11712,9 +11892,78 @@
                 else if (QS('td7amtkvm').display != 'none') { changeDesktopSettingsTab(null, 'd7amtkvm'); }
             }
 
+            // IP-KVM devices: the agent video options don't apply, show the KVM's own encoder settings instead.
+            var ipkvm = isIpKvmDesktopNode(currentNode);
+            QH('td7meshkvm', ipkvm ? "IP-KVM" : "Agent");
+            QV('d7deskAutoLockLabel', !ipkvm); // No lock on IP-KVM devices, Automatic Clipboard is hidden in updateDesktopButtons()
+            QV('d7agentvideo', !ipkvm);
+            QV('d7ipkvmvideo', ipkvm);
+            if (ipkvm) {
+                ipKvmVideoShown = null;
+                if ((desktop != null) && (desktop.contype == 1) && (desktop.State == 3)) {
+                    QH('d7ipkvmvideo', '<i>' + "Loading video settings..." + '</i>');
+                    desktop.onIpKvmVideo = renderIpKvmVideoSettings;
+                    desktop.sendCtrlMsg('{"ctrlChannel":"102938","type":"ipkvmvideo"}');
+                } else {
+                    renderIpKvmVideoSettings(null);
+                }
+            }
+
             xxdialogButtons = 3;
             setModalContent('xxAddAgent', "Remote Desktop Settings", 7);
             showModal('xxAddAgentModal', 'idx_dlgOkButton', showDesktopSettingsChanged);
+        }
+
+        // Render the IP-KVM encoder settings sent by the server ({ params, schema, canEdit, error }).
+        var ipKvmVideoShown = null;
+        function renderIpKvmVideoSettings(m) {
+            if ((m == null) || (m.schema == null)) {
+                ipKvmVideoShown = null;
+                QH('d7ipkvmvideo', '<p><i>' + ((m && m.error) ? EscapeHtml(m.error) : "Connect to the device to change its video settings.") + '</i></p>');
+                return;
+            }
+            ipKvmVideoShown = m;
+            if (m.schema.length == 0) { QH('d7ipkvmvideo', '<p><i>' + "This device has no adjustable video settings." + '</i></p>'); return; }
+            var dis = (m.canEdit ? '' : ' disabled'), x = '';
+            for (var i in m.schema) {
+                var e = m.schema[i], id = 'd7ipkvm_' + e.key, v = m.params[e.key], label = EscapeHtml(e.label) + (e.unit ? (' (' + EscapeHtml(e.unit) + ')') : '');
+                if (e.type == 'bool') {
+                    x += '<div class="form-check mb-2"><input id="' + id + '" class="form-check-input me-2" type="checkbox"' + (v ? ' checked' : '') + dis + ' /><label class="form-check-label" for="' + id + '">' + label + '</label></div>';
+                } else if (e.type == 'select') {
+                    x += '<div class="form-floating mb-2"><select id="' + id + '" class="form-select"' + dis + '>';
+                    for (var j in e.options) { x += '<option value="' + EscapeHtml(e.options[j].value) + '"' + ((e.options[j].value == v) ? ' selected' : '') + '>' + EscapeHtml(e.options[j].label) + '</option>'; }
+                    x += '</select><label for="' + id + '">' + label + '</label></div>';
+                } else {
+                    x += '<div class="form-floating mb-2"><input id="' + id + '" class="form-control" type="number" onchange="clampIpKvmVideoNumber(this)" min="' + e.min + '" max="' + e.max + '" step="' + (e.step || 1) + '" value="' + EscapeHtml(String(v)) + '"' + dis + ' /><label for="' + id + '">' + label + '</label></div>';
+                }
+            }
+            x += '<p class="small text-muted">' + (m.canEdit ? "These settings apply to everyone viewing this KVM." : "View only, you can't change these settings.") + '</p>';
+            if (m.error) { x += '<p class="text-danger">' + EscapeHtml(m.error) + '</p>'; }
+            QH('d7ipkvmvideo', x);
+        }
+
+        // Send changed IP-KVM encoder settings to the server.
+        function applyIpKvmVideoSettings() {
+            var m = ipKvmVideoShown;
+            if ((m == null) || (m.canEdit != true) || (desktop == null) || (desktop.State != 3)) return;
+            var params = {}, changed = false;
+            for (var i in m.schema) {
+                var e = m.schema[i], el = Q('d7ipkvm_' + e.key), v;
+                if (el == null) continue;
+                if (e.type == 'bool') { v = el.checked; } else if (e.type == 'number') { clampIpKvmVideoNumber(el); v = parseFloat(el.value); if (isNaN(v)) continue; } else { v = el.value; }
+                if (v != m.params[e.key]) { params[e.key] = v; changed = true; }
+            }
+            if (changed) { desktop.sendCtrlMsg(JSON.stringify({ ctrlChannel: '102938', type: 'ipkvmvideo', params: params })); }
+        }
+
+        // Keep an IP-KVM video setting within its limits, the corrected value is shown
+        function clampIpKvmVideoNumber(el) {
+            var v = parseFloat(el.value), min = parseFloat(el.min), max = parseFloat(el.max), step = parseFloat(el.step);
+            if (isNaN(v)) return;
+            if (step > 0) { var base = isNaN(min) ? 0 : min; v = base + Math.round((v - base) / step) * step; } // Round to the setting's step
+            if (!isNaN(min) && (v < min)) { v = min; }
+            if (!isNaN(max) && (v > max)) { v = max; }
+            el.value = v;
         }
 
         function changeDesktopSettingsTab(evt, tabname) {
@@ -11733,6 +11982,7 @@
         }
 
         function showDesktopSettingsChanged() {
+            if (isIpKvmDesktopNode(currentNode)) { applyIpKvmVideoSettings(); }
             desktopsettings.encoding = d7desktopmode.value;
             desktopsettings.showfocus = d7showfocus.checked;
             desktopsettings.showmouse = d7showcursor.checked;
@@ -17390,10 +17640,12 @@
             }
             x += addHtmlFormFloating("Description", '<textarea id=dp2meshdesc maxlength=1024 class=form-control></textarea>');
             x += '<div id=d2ipkvm style=display:none><hr />';
-            x += addHtmlFormFloating("Model", '<select id=dp2ipkvmmodel onchange=account_validateMeshCreate() onkeyup=account_validateMeshCreate(event,2) class=form-select ><option value=1>' + "Raritan Dominion KX III" + '</option><option value=2>' + "Web Power Switch 7" + '</option></select>');
+            x += addHtmlFormFloating("Model", '<select id=dp2ipkvmmodel onchange=account_validateMeshCreate() onkeyup=account_validateMeshCreate(event,2) class=form-select ><option value=1>' + "Raritan Dominion KX III" + '</option><option value=2>' + "Web Power Switch 7" + '</option><option value=3>' + "IP-KVM devices (GL.iNet Comet, PiKVM, BliKVM, JetKVM)" + '</option></select>');
+            x += '<div id=d2ipkvmconn>';
             x += addHtmlFormFloating("Hostname", '<input id=dp2ipkvmhost maxlength=128 placeholder="Hostname" onchange=account_validateMeshCreate() onkeyup=account_validateMeshCreate(event,1) class=form-control />');
             x += addHtmlFormFloating("Username", '<input id=dp2ipkvmuser maxlength=128 placeholder="Username" onchange=account_validateMeshCreate() onkeyup=account_validateMeshCreate(event,1) class=form-control />');
             x += addHtmlFormFloating("Password", '<input id=dp2ipkvmpass type=password placeholder="Password" maxlength=128 onchange=account_validateMeshCreate() onkeyup=account_validateMeshCreate(event,1) class="form-control" />');
+            x += '</div><div id=d2ipkvmdevices style=display:none>' + "Devices are added to this group one by one, each with its own address and credentials." + '</div>';
             x += '</div>';
 
             // Inject content into the modal
@@ -17415,7 +17667,10 @@
             var ok = (Q('dp2meshname').value.length > 0);
             QV('d2ipkvm', (meshtype == 4) || (meshtype == 104));
             try { QV('d2devrelaydiv', meshtype > 100); } catch (ex) { }
-            if (meshtype == 4) { if ((Q('dp2ipkvmhost').value.length == 0) && (Q('dp2ipkvmuser').value.length == 0) && (Q('dp2ipkvmpass').value.length == 0)) { ok = false; } }
+            var kvmmodel = parseInt(Q('dp2ipkvmmodel').value);
+            QV('d2ipkvmconn', kvmmodel != 3); // IP-KVM devices groups have no connection settings, each device has its own
+            QV('d2ipkvmdevices', kvmmodel == 3);
+            if ((meshtype == 4) && (kvmmodel != 3)) { if ((Q('dp2ipkvmhost').value.length == 0) && (Q('dp2ipkvmuser').value.length == 0) && (Q('dp2ipkvmpass').value.length == 0)) { ok = false; } }
             QE('idx_dlgOkButton', ok);
         }
 
@@ -17424,9 +17679,11 @@
             var cmd = { action: 'createmesh', meshname: Q('dp2meshname').value, meshtype: meshtype, desc: Q('dp2meshdesc').value };
             if ((meshtype == 4) || (meshtype == 104)) {
                 cmd.kvmmodel = parseInt(Q('dp2ipkvmmodel').value);
-                cmd.kvmhost = Q('dp2ipkvmhost').value;
-                cmd.kvmuser = Q('dp2ipkvmuser').value;
-                cmd.kvmpass = Q('dp2ipkvmpass').value;
+                if (cmd.kvmmodel != 3) {
+                    cmd.kvmhost = Q('dp2ipkvmhost').value;
+                    cmd.kvmuser = Q('dp2ipkvmuser').value;
+                    cmd.kvmpass = Q('dp2ipkvmpass').value;
+                }
             }
             if (meshtype > 100) {
                 cmd.meshtype = (meshtype - 100);
@@ -17757,7 +18014,7 @@
             if (currentMesh.mtype == 1) meshtype = "Intel&reg; AMT only, no agent";
             if (currentMesh.mtype == 2) meshtype = "Managed using a software agent";
             if (currentMesh.mtype == 3) { if (currentMesh.relayid == null) { meshtype = "Local devices, no agent"; } else { meshtype = "No agent devices relayed thru agent"; } }
-            if (currentMesh.mtype == 4) { if (currentMesh.relayid == null) { meshtype = "IP-KVM device"; } else { meshtype = "IP-KVM device relayed thru agent"; } if (currentMesh.kvm.model == 1) { meshtype += ', ' + 'Raritan KX III'; } }
+            if (currentMesh.mtype == 4) { if (currentMesh.relayid == null) { meshtype = "IP-KVM device"; } else { meshtype = "IP-KVM device relayed thru agent"; } if (currentMesh.kvm.model == 1) { meshtype += ', ' + 'Raritan KX III'; } else if (isIpKvmDevicesMesh(currentMesh)) { meshtype = (currentMesh.relayid == null) ? "IP-KVM devices" : "IP-KVM devices relayed thru agent"; } }
 
             var x = '';
             if ((args.hide & 8) != 0) { x += addHtmlValue("Name", mname); } // If title bar is hidden, display the mesh name here
@@ -17776,7 +18033,7 @@
             }
 
             // Display IP-KVM information if needed
-            if (currentMesh.mtype == 4) {
+            if ((currentMesh.mtype == 4) && !isIpKvmDevicesMesh(currentMesh)) { // IP-KVM devices groups have no connection settings, each device has its own
                 x += addHtmlValue("Hostname", EscapeHtml(currentMesh.kvm.host));
                 x += addHtmlValue("Username", EscapeHtml(currentMesh.kvm.user));
             }
@@ -17911,6 +18168,9 @@
             }
             if ((currentMesh.mtype == 3) && ((userinfo.siteadmin == 0xFFFFFFFF) || ((userinfo.siteadmin & 4096) == 0))) {
                 x += '<button class="btn btn-primary btn-sm me-2 mb-1" onclick=\'return addLocalDeviceToMesh("' + currentMesh._id + '")\' title="' + "Add device located on the local network." + '"><i class="fa-solid fa-circle-plus"></i> ' + "Add Device" + '</button>';
+            }
+            if (isIpKvmDevicesMesh(currentMesh) && ((meshrights & 4) != 0) && ((userinfo.siteadmin == 0xFFFFFFFF) || ((userinfo.siteadmin & 4096) == 0))) {
+                x += '<button class="btn btn-primary btn-sm me-2 mb-1" onclick=\'return addIpKvmDeviceToMesh("' + currentMesh._id + '")\' title="' + "Add an IP-KVM device to this device group." + '"><i class="fa-solid fa-circle-plus"></i> ' + "Add Device" + '</button>';
             }
             if (currentMesh.amt && (currentMesh.amt.type > 2) && ((userinfo.siteadmin == 0xFFFFFFFF) || ((userinfo.siteadmin & 4096) == 0))) { // ACM activation or Full Automatic
                 x += '<button class="btn btn-primary btn-sm me-2 mb-1" title="' + "Switch Intel AMT to Admin Control Mode (ACM)." + '" onclick=\'return showAmtAcmSetup()\'><i class="fa-solid fa-circle-arrow-down"></i> ' + "ACM" + '</button>';
@@ -18313,7 +18573,7 @@
             if (xxdialogMode) return;
             var flags = (currentMesh.flags) ? currentMesh.flags : 0, x = '', expire = 0;
             if ((typeof currentMesh.expireDevs == 'number') && (currentMesh.expireDevs > 0)) { expire = currentMesh.expireDevs; if (expire > 2000) { expire = 2000; } }
-            if ((serverinfo.devGroupSessionRecording == 1) && (currentMesh.mtype != 4)) {
+            if ((serverinfo.devGroupSessionRecording == 1) && ((currentMesh.mtype != 4) || isIpKvmDevicesMesh(currentMesh))) {
                 x += '<div class="form-check"><label><input type=checkbox id=d20flag4 class="form-check-input me-2" onchange=p20editmeshfeaturesValidate() ' + ((flags & 4) ? 'checked' : '') + '>' + "Record sessions" + '</label><br></div>';
             }
             if ((currentMesh.mtype == 2) || (currentMesh.mtype == 4)) {
@@ -18368,7 +18628,7 @@
                 if (Q('d20flag8').checked) { flags += 8; }
                 if (Q('d20flag16').checked) { flags += 16; }
             }
-            if ((serverinfo.devGroupSessionRecording == 1) && (currentMesh.mtype != 4)) { if (Q('d20flag4').checked) { flags += 4; } }
+            if ((serverinfo.devGroupSessionRecording == 1) && ((currentMesh.mtype != 4) || isIpKvmDevicesMesh(currentMesh))) { if (Q('d20flag4').checked) { flags += 4; } }
             var expireDevs = 0;
             if (((flags & 1) == 0) && Q('d20expireDevice').checked) { expireDevs = parseInt(Q('d20expireDeviceDays').value); }
             meshserver.send({ action: 'editmesh', meshid: currentMesh._id, flags: flags, expireDevs: expireDevs });
@@ -24821,6 +25081,73 @@
         }
         function round(value, precision) { var multiplier = Math.pow(10, precision || 0); return Math.round(value * multiplier) / multiplier; }
         function safeNewWindow(url, target) { var newWindow = window.open(url, target, 'noopener,noreferrer'); if (newWindow) { newWindow.opener = null; } }
+        function isIpKvmDesktopNode(node) { return (node != null) && (node.mtype == 4) && (node.kvmdesk == 1); }
+        function isIpKvmDevicesMesh(mesh) { return (mesh != null) && (mesh.mtype == 4) && (mesh.kvm != null) && (mesh.kvm.model == 3); }
+
+        // Text for the status of an IP-KVM device sent by the server (driver or reachability problem), the code selects the text. Unknown codes show the message.
+        // Full site administrators get the device's error text, it is shown after the text of the code.
+        function ipKvmStatusText(code, message, node) {
+            var text = ipKvmStatusCodeText(code, node), detail = ((typeof message == 'string') && (message.length > 0)) ? message : null;
+            if (text == null) return detail;
+            if ((detail != null) && (userinfo != null) && (userinfo.siteadmin == 0xFFFFFFFF) && (code != 'connecting') && (code != 'certchanged')) {
+                var i = detail.indexOf(': ');
+                if ((i > 0) && (text.indexOf(detail.substring(0, i)) == 0)) { detail = detail.substring(i + 2); } // "Not reachable: reason"
+                if (text.indexOf(detail) != 0) { text += ' (' + detail + ')'; }
+            }
+            return text;
+        }
+        function ipKvmStatusCodeText(code, node) {
+            switch (code) {
+                case 'connecting': return "Connecting...";
+                case 'unreachable': return "Not reachable";
+                case 'refused': return "Not reachable, connection refused";
+                case 'loginfailed': return ((node != null) && (node.kvm != null) && (node.kvm.type == 'jetkvm')) ? "Login failed, check the password" : "Login failed, check the username and password";
+                case 'ratelimited': return "Too many login attempts, try again later";
+                case 'twostep': return "Two-step login is enabled on the KVM, disable it to connect";
+                case 'enablehttps': return "Enable HTTPS on the JetKVM, it only answers plain HTTP";
+                case 'takenover': return "Session taken over by another JetKVM client";
+                case 'weriftmissing': return "JetKVM support is not installed on the server";
+                case 'notjetkvm': return "This device is not a JetKVM";
+                case 'notkvmd': return "This device is not a GL.iNet Comet, PiKVM or BliKVM";
+                case 'novideo': return "No video frames from the KVM, check its video mode";
+                case 'certchanged': return "Device certificate changed, connection refused";
+                case 'notsetup': return "JetKVM is not set up yet, finish its setup first";
+            }
+            return null;
+        }
+        // IP-KVM certificate fingerprint, shortened, full in the tooltip
+        function ipKvmCertHtml(h) { return '<span title="' + EscapeHtml(h) + '">' + EscapeHtml((h.length > 23) ? (h.substring(0, 11) + '...' + h.substring(h.length - 11)) : h) + '</span>'; }
+        function ipKvmNodeStatusText(node) { return (node.ipkvmstatus != null) ? ipKvmStatusText(node.ipkvmstatus.code, node.ipkvmstatus.message, node) : null; }
+
+        // Reason of console messages 17 and 18, the code comes with the message or with the device status
+        function ipKvmConsoleStatusText(message) {
+            var code = (desktop != null) ? desktop.consoleMessageCode : null;
+            if ((code == null) && (currentNode != null) && (currentNode.ipkvmstatus != null) && (currentNode.ipkvmstatus.message == message)) { code = currentNode.ipkvmstatus.code; }
+            return ipKvmStatusText(code, message, currentNode);
+        }
+
+        // IP-KVM device status from the server, shown in the General tab and in the Desktop tab while disconnected
+        function updateIpKvmStatus(nodeid, message, code, presentedcert) {
+            var node = getNodeFromId(nodeid);
+            if (node == null) return;
+            var status = ((typeof message == 'string') || (typeof code == 'string')) ? { message: (typeof message == 'string') ? message : null, code: (typeof code == 'string') ? code : null } : null;
+            if ((status != null) && (status.code == 'certchanged') && (typeof presentedcert == 'string')) { status.presentedcert = presentedcert; } // Certificate the device presents now
+            if (JSON.stringify(node.ipkvmstatus) === JSON.stringify(status)) return;
+            node.ipkvmstatus = status;
+            if ((currentNode == null) || (currentNode._id != nodeid)) return;
+            if (xxcurrentView == 10) { refreshDevice(nodeid); }
+            updateIpKvmDeskStatus();
+        }
+
+        var ipKvmDeskStatusShown = false;
+        function updateIpKvmDeskStatus() {
+            if ((desktop != null) || (currentNode == null)) return;
+            var t = isIpKvmDesktopNode(currentNode) ? ipKvmNodeStatusText(currentNode) : null;
+            if ((t == null) && (ipKvmDeskStatusShown == false)) return;
+            ipKvmDeskStatusShown = (t != null);
+            QH('deskstatus', StatusStrs[0] + ((t != null) ? (', ' + EscapeHtml(t)) : ''));
+        }
+        function getNodeCaps(node) { if (node.agent != null) { return node.agent.caps; } return isIpKvmDesktopNode(node) ? 1 : 0; }
         function isWindowsNode(node) { if ((node.mtype != 2) || (node.agent == null) || (node.agent.id == null)) return false; return ([1, 2, 3, 4, 21, 22, 34, 42, 43].indexOf(node.agent.id) >= 0); }
         function isMacNode(node) { if ((node.mtype != 2) || (node.agent == null) || (node.agent.id == null)) return false; return ([11,16,29].indexOf(node.agent.id) >= 0); }
 

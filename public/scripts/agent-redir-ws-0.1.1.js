@@ -103,6 +103,7 @@ var CreateAgentRedirect = function (meshserver, module, serverPublicNamePort, au
         if (controlMsg.ctrlChannel != '102938') { if (obj.m.ProcessData) { obj.m.ProcessData(msg); } else { console.log(msg); } return; }
         if ((typeof args != 'undefined') && args.redirtrace) { console.log('RedirRecv', controlMsg); }
         if (controlMsg.type == 'console') {
+            obj.consoleMessageCode = (typeof controlMsg.code == 'string') ? controlMsg.code : null; // IP-KVM status code
             obj.setConsoleMessage(controlMsg.msg, controlMsg.msgid, controlMsg.msgargs, controlMsg.timeout);
         } else if (controlMsg.type == 'metadata') {
             obj.metadata = controlMsg;
@@ -110,6 +111,10 @@ var CreateAgentRedirect = function (meshserver, module, serverPublicNamePort, au
         } else if ((controlMsg.type == 'rtt') && (typeof controlMsg.time == 'number')) {
             obj.latency.current = (new Date().getTime()) - controlMsg.time;
             if (obj.latency.callback != null) { obj.latency.callback(obj.latency.current); }
+        } else if (controlMsg.type == 'ipkvmvideo') {
+            // IP-KVM encoder settings: { params, schema, canEdit, error }
+            obj.ipKvmVideo = controlMsg;
+            if (obj.onIpKvmVideo) { obj.onIpKvmVideo(controlMsg); }
         } else if (obj.webrtc != null) {
             if (controlMsg.type == 'answer') {
                 obj.webrtc.setRemoteDescription(new RTCSessionDescription(controlMsg), function () { /*console.log('WebRTC remote ok');*/ }, obj.xxCloseWebRTC);
@@ -153,6 +158,7 @@ var CreateAgentRedirect = function (meshserver, module, serverPublicNamePort, au
         if (obj.State < 3) {
             if ((e.data == 'c') || (e.data == 'cr')) {
                 if (e.data == 'cr') { obj.serverIsRecording = true; }
+                if ((obj.m != null) && (obj.m.videoEnabled == true) && (obj.m.videoCodecs.length > 0)) { if (obj.options == null) { obj.options = {}; } obj.options.vcodecs = obj.m.videoCodecs.slice(0); } // Video desktop peers (EnableVideo), advertise the video codecs this browser can decode
                 if (obj.options != null) { delete obj.options.action; obj.options.type = 'options'; try { obj.sendCtrlMsg(JSON.stringify(obj.options)); } catch (ex) { } }
                 try { obj.socket.send(obj.protocol); } catch (ex) { }
                 obj.xxStateChange(3);

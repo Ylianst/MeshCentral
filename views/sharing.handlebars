@@ -229,7 +229,8 @@
             </div>
             <div id=dialog7 style="">
                 <div id="d7meshkvm">
-                    <h4>Agent Remote Desktop</h4>
+                    <h4 id="d7meshkvmtitle">Agent Remote Desktop</h4>
+                    <div id="d7agentvideo" style="display:block">
                     <div>
                         <div>Quality</div>
                         <select id="d7bitmapquality" dir="rtl"></select>
@@ -256,6 +257,7 @@
                             <option value=400>Slow</option>
                             <option value=1000>Very slow</option>
                         </select>
+                    </div>
                     </div>
                     <div id="d7desktopOtherSettings">
                         <div>Other Settings</div>
@@ -306,6 +308,7 @@
         var domainUrl = '{{{domainurl}}}';
         var authCookie = '{{{authCookie}}}';
         var viewOnly = parseInt('{{{viewOnly}}}');
+        var ipKvm = (parseInt('{{{ipkvm}}}') == 1); // IP-KVM device, the server is the desktop peer
         var urlargs = parseUriArgs();
         var debugmode = urlargs.debug;
         var attemptWebRTC = false;
@@ -523,10 +526,12 @@
 
         // Used to translate incoming agent console messages
         var agentConsoleMessages = ['', "Waiting for user to grant access...", "Denied", "Failed to start remote terminal session, {0} ({1})", "Timeout", "Received invalid network data"];
+        var ipKvmConsoleMessages = { 15: "This device requires a browser with H.264 (WebCodecs) support", 16: "No video signal", 17: "IP-KVM device is not connected", 18: "Waiting for the IP-KVM device", 19: "IP-KVM session closed by the server" }; // Guests get no IP-KVM status details
         function formatAgentConsoleMessage(msg, msgid, msgargs) {
             var r;
             if (msgargs == null) { msgargs = []; }
             while (msgargs.length < 3) { msgargs.push(''); } // We need to call the format function in a way that works with older browsers and minifier, can't use apply() or ...
+            if (ipKvm && ipKvmConsoleMessages[msgid]) { msg = ipKvmConsoleMessages[msgid]; msgid = 0; } // IP-KVM messages, other agents keep their own text for unknown message ids
             if (msgid && (msgid < agentConsoleMessages.length)) { r = EscapeHtml(format(agentConsoleMessages[msgid], (msgargs[0]), (msgargs[1]), (msgargs[2]))); } else { r = EscapeHtml(msg); }
             return r.split('\n').join('<br />') + '<br /><br />';
         }
@@ -626,7 +631,8 @@
                 } else if ((contype == null) || (contype == 1) || (contype == 3)) {
                     // Setup the Mesh Agent remote desktop
                     desktop = CreateAgentRedirect(null, CreateAgentRemoteDesktop('Desk'), serverPublicNamePort, authCookie, null, domainUrl);
-                    desktop.m.UseExtendedKeyFlag = ([1, 2, 3, 4, 21, 22, 34, 42, 43].indexOf(parseInt('{{{agentId}}}')) >= 0);
+                    desktop.m.UseExtendedKeyFlag = ipKvm || ([1, 2, 3, 4, 21, 22, 34, 42, 43].indexOf(parseInt('{{{agentId}}}')) >= 0);
+                    if (ipKvm) { desktop.m.EnableVideo(); } // IP-KVM devices send H.264 video, advertise it in the options message
                     desktop.m.stopInput = (viewOnly == 1);
                     desktop.m.mouseCursorActive(true);
                     desktop.debugmode = debugmode;
@@ -792,6 +798,7 @@
             if (xxdialogMode) return;
             applyDesktopSettings();
             updateDesktopButtons();
+            if (ipKvm) { QH('d7meshkvmtitle', "IP-KVM"); QV('d7agentvideo', false); } // Guests can't change the IP-KVM video settings
             setDialogMode(7, "Remote Desktop Settings", 3, showDesktopSettingsChanged);
         }
 
@@ -1452,10 +1459,12 @@
 
         // Used to translate incoming agent console messages
         var agentConsoleMessages = ['', "Waiting for user to grant access...", "Denied", "Failed to start remote terminal session, {0} ({1})", "Timeout", "Received invalid network data"];
+        var ipKvmConsoleMessages = { 15: "This device requires a browser with H.264 (WebCodecs) support", 16: "No video signal", 17: "IP-KVM device is not connected", 18: "Waiting for the IP-KVM device", 19: "IP-KVM session closed by the server" }; // Guests get no IP-KVM status details
         function formatAgentConsoleMessage(msg, msgid, msgargs) {
             var r;
             if (msgargs == null) { msgargs = []; }
             while (msgargs.length < 3) { msgargs.push(''); } // We need to call the format function in a way that works with older browsers and minifier, can't use apply() or ...
+            if (ipKvm && ipKvmConsoleMessages[msgid]) { msg = ipKvmConsoleMessages[msgid]; msgid = 0; } // IP-KVM messages, other agents keep their own text for unknown message ids
             if (msgid && (msgid < agentConsoleMessages.length)) { r = EscapeHtml(format(agentConsoleMessages[msgid], (msgargs[0]), (msgargs[1]), (msgargs[2]))); } else { r = EscapeHtml(msg); }
             return r.split('\n').join('<br />') + '<br /><br />';
         }
