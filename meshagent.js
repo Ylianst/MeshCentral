@@ -973,6 +973,9 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
         delete obj.pendingCompleteAgentConnection;
         obj.authenticated = 2;
 
+        // Deliver any tasks that were queued for this device while it was offline (issue #8102)
+        if (parent.parent.pendingDeviceTasks != null) { try { parent.parent.pendingDeviceTasks.onAgentConnected(obj, obj.dbNodeKey); } catch (ex) { } }
+
         // Check how many times this agent disconnected in the last few minutes.
         const disconnectCount = parent.wsagentsDisconnections[obj.nodeid];
         if (disconnectCount > 6) {
