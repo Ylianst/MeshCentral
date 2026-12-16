@@ -3915,7 +3915,7 @@
                                 if ((message.event.conn & 1) && currentNode && (currentNode._id == node._id) && (xxcurrentView == 18)) { loadInstalledApps(); }
 
                                 // Clear sesssion and battery information if needed
-                                if ((node.conn & 1) == 0) { delete node.sessions; }
+                                if ((node.conn & 1) == 0) { delete node.sessions; delete node.sessionNames; }
 
                                 // Web page update
                                 var filter = Q('DevFilterSelect').value;
@@ -4022,6 +4022,7 @@
                                 for (var i in node.sessions) { if (Object.keys(node.sessions[i]).length == 0) { delete node.sessions[i]; } }
                                 if (Object.keys(node.sessions).length == 0) { delete node.sessions; }
                             }
+                            if ((node.sessions != null) && (message.event.sessionNames != null)) { node.sessionNames = message.event.sessionNames; } else { delete node.sessionNames; }
                             updateDeviceViewDevice(node);
                             if ((currentNode != null) && (currentNode._id == message.event.nodeid)) { gotoDevice(currentNode._id, xxcurrentView, true); }
 
@@ -5346,7 +5347,7 @@
                         if (j.startsWith('user/')) {
                             var trash = '';
                             if (((j == userinfo._id) || (GetNodeRights(node) == 0xFFFFFFFF))) { trash = ' <a href=# onclick=\'return endDeviceSession("kvm", "' + encodeURIComponentEx(node._id) + '", "' + encodeURIComponentEx(j) + '")\' title="' + "Disconnect this session" + '" style=cursor:pointer><img src=images/trash.png border=0 height=10 width=10></a>'; }
-                            x += addHtmlValue2(getUserName(j), ((node.sessions.kvm[j] == 1)?"1 session":nobreak(format("{0} sessions", node.sessions.kvm[j]))) + trash);
+                            x += addHtmlValue2(getUserName(j, node), ((node.sessions.kvm[j] == 1)?"1 session":nobreak(format("{0} sessions", node.sessions.kvm[j]))) + trash);
                         } else if (j == 'busy') {
                             x += addHtmlValue2("Device is busy", ((node.sessions.kvm[j] == 1)?"1 session":nobreak(format("{0} sessions", node.sessions.kvm[j]))));
                         }
@@ -5356,42 +5357,42 @@
                     for (var j in node.sessions.multidesk) {
                         var trash = '';
                         if ((j == userinfo._id) || (GetNodeRights(node) == 0xFFFFFFFF)) { trash = ' <a href=# onclick=\'return endDeviceSession("multidesk", "' + encodeURIComponentEx(node._id) + '", "' + encodeURIComponentEx(j) + '")\' title="' + "Disconnect this session" + '" style=cursor:pointer><img src=images/trash.png border=0 height=10 width=10></a>'; }
-                        x += addHtmlValue2(getUserName(j), ((node.sessions.multidesk[j] == 1)?"1 session":nobreak(format("{0} sessions", node.sessions.multidesk[j]))) + trash);
+                        x += addHtmlValue2(getUserName(j, node), ((node.sessions.multidesk[j] == 1)?"1 session":nobreak(format("{0} sessions", node.sessions.multidesk[j]))) + trash);
                     }
                 } else if (i == 'terminal') {
                     x += '<u>' + "Terminal" + '</u>';
                     for (var j in node.sessions.terminal) {
                         var trash = '';
                         if ((j == userinfo._id) || (GetNodeRights(node) == 0xFFFFFFFF)) { trash = ' <a href=# onclick=\'return endDeviceSession("terminal", "' + encodeURIComponentEx(node._id) + '", "' + encodeURIComponentEx(j) + '")\' title="' + "Disconnect this session" + '" style=cursor:pointer><img src=images/trash.png border=0 height=10 width=10></a>'; }
-                        x += addHtmlValue2(getUserName(j), ((node.sessions.terminal[j] == 1)?"1 session":nobreak(format("{0} sessions", node.sessions.terminal[j]))) + trash);
+                        x += addHtmlValue2(getUserName(j, node), ((node.sessions.terminal[j] == 1)?"1 session":nobreak(format("{0} sessions", node.sessions.terminal[j]))) + trash);
                     }
                 } else if (i == 'files') {
                     x += '<u>' + "Files" + '</u>';
                     for (var j in node.sessions.files) {
                         var trash = '';
                         if ((j == userinfo._id) || (GetNodeRights(node) == 0xFFFFFFFF)) { trash = ' <a href=# onclick=\'return endDeviceSession("files", "' + encodeURIComponentEx(node._id) + '", "' + encodeURIComponentEx(j) + '")\' title="' + "Disconnect this session" + '" style=cursor:pointer><img src=images/trash.png border=0 height=10 width=10></a>'; }
-                        x += addHtmlValue2(getUserName(j), ((node.sessions.files[j] == 1)?"1 session":nobreak(format("{0} sessions", node.sessions.files[j]))) + trash);
+                        x += addHtmlValue2(getUserName(j, node), ((node.sessions.files[j] == 1)?"1 session":nobreak(format("{0} sessions", node.sessions.files[j]))) + trash);
                     }
                 } else if (i == 'registry') {
                     x += '<u>' + "Registry" + '</u>';
                     for (var j in node.sessions.registry) {
                         var trash = '';
                         if ((j == userinfo._id) || (GetNodeRights(node) == 0xFFFFFFFF)) { trash = ' <a href=# onclick=\'return endDeviceSession("registry", "' + encodeURIComponentEx(node._id) + '", "' + encodeURIComponentEx(j) + '")\' title="' + "Disconnect this session" + '" style=cursor:pointer><img src=images/trash.png border=0 height=10 width=10></a>'; }
-                        x += addHtmlValue2(getUserName(j), ((node.sessions.registry[j] == 1)?"1 session":nobreak(format("{0} sessions", node.sessions.registry[j]))) + trash);
+                        x += addHtmlValue2(getUserName(j, node), ((node.sessions.registry[j] == 1)?"1 session":nobreak(format("{0} sessions", node.sessions.registry[j]))) + trash);
                     }
                 } else if (i == 'tcp') {
                     x += '<u>' + "TCP Routing" + '</u>';
                     for (var j in node.sessions.tcp) {
                         var trash = '';
                         if ((j == userinfo._id) || (GetNodeRights(node) == 0xFFFFFFFF)) { trash = ' <a href=# onclick=\'return endDeviceSession("tcp", "' + encodeURIComponentEx(node._id) + '", "' + encodeURIComponentEx(j) + '")\' title="' + "Disconnect this session" + '" style=cursor:pointer><img src=images/trash.png border=0 height=10 width=10></a>'; }
-                        x += addHtmlValue2(getUserName(j), ((node.sessions.tcp[j] == 1)?"1 session":nobreak(format("{0} sessions", node.sessions.tcp[j]))) + trash);
+                        x += addHtmlValue2(getUserName(j, node), ((node.sessions.tcp[j] == 1)?"1 session":nobreak(format("{0} sessions", node.sessions.tcp[j]))) + trash);
                     }
                 } else if (i == 'udp') {
                     x += '<u>' + "UDP Routing" + '</u>';
                     for (var j in node.sessions.udp) {
                         var trash = '';
                         if ((j == userinfo._id) || (GetNodeRights(node) == 0xFFFFFFFF)) { trash = ' <a href=# onclick=\'return endDeviceSession("udp", "' + encodeURIComponentEx(node._id) + '", "' + encodeURIComponentEx(j) + '")\' title="' + "Disconnect this session" + '" style=cursor:pointer><img src=images/trash.png border=0 height=10 width=10></a>'; }
-                        x += addHtmlValue2(getUserName(j), ((node.sessions.udp[j] == 1)?"1 session":nobreak(format("{0} sessions", node.sessions.udp[j]))) + trash);
+                        x += addHtmlValue2(getUserName(j, node), ((node.sessions.udp[j] == 1)?"1 session":nobreak(format("{0} sessions", node.sessions.udp[j]))) + trash);
                     }
                 }
             }
@@ -21960,15 +21961,17 @@
         function nobreak(x) { return x.split(' ').join('&nbsp;'); }
         function pad2(num) { var s = '00' + num; return s.substr(s.length - 2); }
         function encodeURIComponentEx(txt) { return encodeURIComponent(txt).replace(/'/g,'%27'); };
-        function getUserName(userid) {
+        function getUserName(userid, node) {
             var useridsplit = userid.split('/'), userid2 = useridsplit[0] + '/' + useridsplit[1] + '/' + useridsplit[2], guestname = '';
             if ((useridsplit.length == 4) && (useridsplit[3].startsWith('guest:'))) { guestname = ' - ' + EscapeHtml(decode_utf8(atob(useridsplit[3].substring(6)))); }
             if (users && users[userid2] != null) { if (users[userid2].realname != null) return (EscapeHtml(users[userid2].realname) + guestname); else return (EscapeHtml(users[userid2].name) + guestname); }
+            if (node && node.sessionNames && (typeof node.sessionNames[userid2] == 'string')) { return (EscapeHtml(node.sessionNames[userid2]) + guestname); }
+            if (currentNode && currentNode.sessionNames && (typeof currentNode.sessionNames[userid2] == 'string')) { return (EscapeHtml(currentNode.sessionNames[userid2]) + guestname); }
             if (currentNode && currentNode.links && currentNode.links[userid] && currentNode.links[userid].name != null) { return (EscapeHtml(currentNode.links[userid].name) + guestname); }
-            if (userid == userinfo._id) { return (EscapeHtml(userinfo.name) + guestname); }
-            if (nodes) { for (var a in nodes) { if (nodes[a].links) { for (var b in nodes[a].links) { if (nodes[a].links[b].name && b == userid) return (EscapeHtml(nodes[a].links[b].name) + guestname); } } } }
+            if (userinfo && (userid2 == userinfo._id)) { return (EscapeHtml(userinfo.realname ? userinfo.realname : userinfo.name) + guestname); }
+            if (nodes) { for (var a in nodes) { if (nodes[a].sessionNames && (typeof nodes[a].sessionNames[userid2] == 'string')) return (EscapeHtml(nodes[a].sessionNames[userid2]) + guestname); if (nodes[a].links) { for (var b in nodes[a].links) { if (nodes[a].links[b].name && b == userid) return (EscapeHtml(nodes[a].links[b].name) + guestname); } } } }
             if (meshes) { for (var a in meshes) { if (meshes[a].links) { for (var b in meshes[a].links) { if (meshes[a].links[b].name && b == userid) return (EscapeHtml(meshes[a].links[b].name) + guestname); } } } }
-            return (EscapeHtml(useridsplit[2]) + guestname);
+            return (EscapeHtml((useridsplit.length >= 3) ? useridsplit[2] : userid) + guestname);
         }
         function round(value, precision) { var multiplier = Math.pow(10, precision || 0); return Math.round(value * multiplier) / multiplier; }
         function safeNewWindow(url, target) { var newWindow = window.open(url, target, 'noopener,noreferrer'); if (newWindow) { newWindow.opener = null; } }
