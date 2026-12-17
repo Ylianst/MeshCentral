@@ -752,128 +752,30 @@ function windows_identifiers()
 function macos_identifiers()
 {
     var ret = { identifiers: {}, darwin: {} };
-    var child;
 
-    child = require('child_process').execFile('/bin/sh', ['sh']);
-    child.stdout.str = ''; child.stdout.on('data', function (c) { this.str += c.toString(); });
-    child.stdin.write('ioreg -d2 -c IOPlatformExpertDevice | grep board-id | awk -F= \'{ split($2, res, "\\""); print res[2]; }\'\nexit\n');
-    child.waitExit();
-    ret.identifiers.board_name = child.stdout.str.trim();
-
-    child = require('child_process').execFile('/bin/sh', ['sh']);
-    child.stdout.str = ''; child.stdout.on('data', function (c) { this.str += c.toString(); });
-    child.stdin.write('ioreg -d2 -c IOPlatformExpertDevice | grep IOPlatformSerialNumber | awk -F= \'{ split($2, res, "\\""); print res[2]; }\'\nexit\n');
-    child.waitExit();
-    ret.identifiers.board_serial = child.stdout.str.trim();
-
-    child = require('child_process').execFile('/bin/sh', ['sh']);
-    child.stdout.str = ''; child.stdout.on('data', function (c) { this.str += c.toString(); });
-    child.stdin.write('ioreg -d2 -c IOPlatformExpertDevice | grep manufacturer | awk -F= \'{ split($2, res, "\\""); print res[2]; }\'\nexit\n');
-    child.waitExit();
-    ret.identifiers.board_vendor = child.stdout.str.trim();
-
-    child = require('child_process').execFile('/bin/sh', ['sh']);
-    child.stdout.str = ''; child.stdout.on('data', function (c) { this.str += c.toString(); });
-    child.stdin.write('ioreg -d2 -c IOPlatformExpertDevice | grep version | awk -F= \'{ split($2, res, "\\""); print res[2]; }\'\nexit\n');
-    child.waitExit();
-    ret.identifiers.board_version = child.stdout.str.trim();
-
-    child = require('child_process').execFile('/bin/sh', ['sh']);
-    child.stdout.str = ''; child.stdout.on('data', function (c) { this.str += c.toString(); });
-    child.stdin.write('ioreg -d2 -c IOPlatformExpertDevice | grep IOPlatformUUID | awk -F= \'{ split($2, res, "\\""); print res[2]; }\'\nexit\n');
-    child.waitExit();
-    ret.identifiers.product_uuid = child.stdout.str.trim();
-
-    child = require('child_process').execFile('/bin/sh', ['sh']);
-    child.stdout.str = ''; child.stdout.on('data', function (c) { this.str += c.toString(); });
-    child.stdin.write('sysctl -n machdep.cpu.brand_string\nexit\n');
-    child.waitExit();
-    ret.identifiers.cpu_name = child.stdout.str.trim();
-
-    child = require('child_process').execFile('/bin/sh', ['sh']);
-    child.stdout.str = ''; child.stdout.on('data', function (c) { this.str += c.toString(); });
-    child.stdin.write('system_profiler SPMemoryDataType\nexit\n');
-    child.waitExit();
-    var lines = child.stdout.str.trim().split('\n');
-    if(lines.length > 0) {
-        const memorySlots = [];
-        if(lines[2].trim().includes('Memory Slots:')) { // OLD MACS WITH SLOTS
-            var memorySlots1 = child.stdout.str.split(/\n{2,}/).slice(3);
-            memorySlots1.forEach(function(slot,index) {
-                var lines = slot.split('\n');
-                if(lines.length == 1){ // start here
-                    if(lines[0].trim()!=''){
-                        var slotObj = { DeviceLocator: lines[0].trim().replace(/:$/, '') }; // Initialize name as an empty string
-                        var nextline = memorySlots1[index+1].split('\n');
-                        nextline.forEach(function(line) {
-                            if (line.trim() !== '') {
-                                var parts = line.split(':');
-                                var key = parts[0].trim();
-                                var value = parts[1].trim();
-                                value = (key == 'Part Number' || key == 'Manufacturer') ? hexToAscii(parts[1].trim()) : parts[1].trim();
-                                slotObj[key.replace(' ','')] = value; // Store attribute in the slot object
-                            }
-                        });
-                        memorySlots.push(slotObj);
-                    }
-                }
-            });
-        } else { // NEW MACS WITHOUT SLOTS
-            memorySlots.push({ DeviceLocator: "Onboard Memory", Size: lines[2].split(":")[1].trim(), PartNumber: lines[3].split(":")[1].trim(), Manufacturer: lines[4].split(":")[1].trim() })
-        }
-        ret.darwin.memory = memorySlots;
+    try
+    {
+        var lib = macos_lib();
+        var platform = lib.io.IOServiceGetMatchingService(0, lib.io.IOServiceMatching(lib.GM.CreateVariable('IOPlatformExpertDevice')));
+        ret.identifiers.board_name = macos_text(macos_property(platform, 'board-id'));
+        ret.identifiers.board_serial = macos_text(macos_property(platform, 'IOPlatformSerialNumber'));
+        ret.identifiers.board_vendor = macos_text(macos_property(platform, 'manufacturer'));
+        ret.identifiers.board_version = macos_text(macos_property(platform, 'version'));
+        ret.identifiers.product_uuid = macos_text(macos_property(platform, 'IOPlatformUUID'));
+        lib.io.IOObjectRelease(platform);
     }
+    catch (xx) { }
 
-    // Fetch Storage Info
+    try { ret.identifiers.cpu_name = macos_sysctl('machdep.cpu.brand_string').String; } catch (xx) { }
+    try { ret.darwin.memory = macos_memory(); } catch (xx) { }
     try { ret.identifiers.storage_devices = macos_storageDevices(); } catch (xx) { }
-
-    // Fetch storage volumes using df
-    child = require('child_process').execFile('/bin/sh', ['sh']);
-    child.stdout.str = ''; child.stdout.on('data', dataHandler);
-    child.stdin.write('df -aHY | awk \'NR>1 {printf "{\\"size\\":\\"%s\\",\\"used\\":\\"%s\\",\\"available\\":\\"%s\\",\\"mount_point\\":\\"%s\\",\\"type\\":\\"%s\\"},", $3, $4, $5, $10, $2}\' | sed \'$ s/,$//\' | awk \'BEGIN {printf "["} {printf "%s", $0} END {printf "]"}\'\nexit\n');
-    child.waitExit();
-    try {
-        ret.darwin.volumes = JSON.parse(child.stdout.str.trim());
-        for (var index = 0; index < ret.darwin.volumes.length; index++) {
-            if (ret.darwin.volumes[index].type == 'auto_home'){
-                ret.darwin.volumes.splice(index,1);
-            }
-        }
-        if (ret.darwin.volumes.length == 0) { // not sonima OS so dont show type for now
-            child = require('child_process').execFile('/bin/sh', ['sh']);
-            child.stdout.str = ''; child.stdout.on('data', dataHandler);
-            child.stdin.write('df -aH | awk \'NR>1 {printf "{\\"size\\":\\"%s\\",\\"used\\":\\"%s\\",\\"available\\":\\"%s\\",\\"mount_point\\":\\"%s\\"},", $2, $3, $4, $9}\' | sed \'$ s/,$//\' | awk \'BEGIN {printf "["} {printf "%s", $0} END {printf "]"}\'\nexit\n');
-            child.waitExit();
-            try {
-                ret.darwin.volumes = JSON.parse(child.stdout.str.trim());
-                for (var index = 0; index < ret.darwin.volumes.length; index++) {
-                    if (ret.darwin.volumes[index].size == 'auto_home'){
-                        ret.darwin.volumes.splice(index,1);
-                    }
-                }
-            } catch (xx) { }
-        }
-    } catch (xx) { }
-    child = null;
+    try { ret.darwin.volumes = macos_volumes(); } catch (xx) { }
 
     // MacOS Last Boot Up Time
-    try {
-        child = require('child_process').execFile('/usr/sbin/sysctl', ['', 'kern.boottime']); // must include blank value at begining for some reason?
-        child.stdout.str = ''; child.stdout.on('data', function (c) { this.str += c.toString(); });
-        child.stderr.on('data', function () { });
-        child.waitExit();
-        const timestampMatch = /\{ sec = (\d+), usec = \d+ \}/.exec(child.stdout.str.trim());
-        if (!ret.darwin) {
-            ret.darwin = { LastBootUpTime: parseInt(timestampMatch[1]) };
-        } else {
-            ret.darwin.LastBootUpTime = parseInt(timestampMatch[1]);
-        }
-        child = null;
-    } catch (ex) { }
+    try { var boot = macos_sysctl('kern.boottime'); ret.darwin.LastBootUpTime = boot.toBuffer().readUInt32LE(0); } catch (xx) { }
 
     trimIdentifiers(ret.identifiers);
 
-    child = null;
     return (ret);
 }
 
@@ -889,6 +791,16 @@ function hexToAscii(hexString) {
     return str.trim();
 }
 
+// The value of a sysctl name, or null
+function macos_sysctl(id)
+{
+    var GM = require('_GenericMarshal'), libc = GM.CreateNativeProxy();
+    var val = GM.CreateVariable(1024), len = GM.CreateVariable(8);
+    len.toBuffer().writeUInt32LE(1024, 0);
+    libc.CreateMethod('sysctlbyname');
+    return (libc.sysctlbyname(GM.CreateVariable(id), val, len, 0, 0).Val == 0 ? val : null);
+}
+
 // IOKit and CoreFoundation, loaded once
 function macos_lib()
 {
@@ -897,25 +809,35 @@ function macos_lib()
         var GM = require('_GenericMarshal');
         var cf = GM.CreateNativeProxy('/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation');
         var io = GM.CreateNativeProxy('/System/Library/Frameworks/IOKit.framework/IOKit');
-        ['CFStringCreateWithCString', 'CFGetTypeID', 'CFNumberGetTypeID', 'CFBooleanGetTypeID', 'CFNumberGetValue', 'CFBooleanGetValue', 'CFRelease'].forEach(function (m) { cf.CreateMethod(m); });
-        ['IOServiceMatching', 'IOServiceGetMatchingServices', 'IOIteratorNext', 'IOObjectRelease',
-         'IORegistryEntryCreateCFProperty', 'IORegistryEntryGetChildEntry', 'IORegistryEntryGetName'].forEach(function (m) { io.CreateMethod(m); });
+        ['CFStringCreateWithCString', 'CFStringGetCString', 'CFGetTypeID', 'CFStringGetTypeID', 'CFDataGetTypeID', 'CFNumberGetTypeID', 'CFBooleanGetTypeID',
+         'CFDataGetLength', 'CFDataGetBytePtr', 'CFNumberGetValue', 'CFBooleanGetValue', 'CFRelease'].forEach(function (m) { cf.CreateMethod(m); });
+        ['IOServiceMatching', 'IOServiceGetMatchingService', 'IOServiceGetMatchingServices', 'IOIteratorNext', 'IOObjectRelease',
+         'IORegistryEntryCreateCFProperty', 'IORegistryEntrySearchCFProperty', 'IORegistryGetRootEntry', 'IORegistryEntryGetChildEntry', 'IORegistryEntryGetName'].forEach(function (m) { io.CreateMethod(m); });
         macos_lib.lib = { GM: GM, cf: cf, io: io };
     }
     return (macos_lib.lib);
 }
 
-// A registry property as a number or boolean, or null
-function macos_property(entry, name)
+// A registry property as a string, number, boolean or Buffer, or null. With a plane, entry and everything below it is searched
+function macos_property(entry, name, plane)
 {
     var lib = macos_lib(), GM = lib.GM, cf = lib.cf;
     var key = cf.CFStringCreateWithCString(0, GM.CreateVariable(name), 0x08000100); // kCFStringEncodingUTF8
-    var v = lib.io.IORegistryEntryCreateCFProperty(entry, key, 0, 0);
+    var v = plane ? lib.io.IORegistryEntrySearchCFProperty(entry, GM.CreateVariable(plane), key, 0, 1) : lib.io.IORegistryEntryCreateCFProperty(entry, key, 0, 0); // kIORegistryIterateRecursively
     cf.CFRelease(key);
     if (v.Val == 0) { return (null); }
 
     var ret = null, type = cf.CFGetTypeID(v).Val;
-    if (type == cf.CFNumberGetTypeID().Val)
+    if (type == cf.CFStringGetTypeID().Val)
+    {
+        var buf = GM.CreateVariable(1024);
+        if (cf.CFStringGetCString(v, buf, 1024, 0x08000100).Val != 0) { ret = buf.String; }
+    }
+    else if (type == cf.CFDataGetTypeID().Val)
+    {
+        ret = Buffer.concat([cf.CFDataGetBytePtr(v).Deref(0, cf.CFDataGetLength(v).Val).toBuffer()]);
+    }
+    else if (type == cf.CFNumberGetTypeID().Val)
     {
         var n = GM.CreateVariable(8);
         if (cf.CFNumberGetValue(v, 4, n).Val != 0) { ret = n.toBuffer().readUInt32LE(0) + n.toBuffer().readUInt32LE(4) * 4294967296; } // kCFNumberSInt64Type
@@ -926,6 +848,12 @@ function macos_property(entry, name)
     }
     cf.CFRelease(v);
     return (ret);
+}
+
+function macos_text(v)
+{
+    if (v == null) { return (''); }
+    return ((typeof v == 'string' ? v : v.toString()).split('\0').join('').trim());
 }
 
 // Every registry entry of a class, passed to func one at a time
@@ -943,12 +871,77 @@ function macos_forEach(className, func)
     io.IOObjectRelease(iterator);
 }
 
+// What df -H prints for a size, for example 245G or 202k
+function macos_dfSize(n)
+{
+    var i = 0, r = 0;
+    while ((n >= 10000 || (n == 9999 && r >= 500)) && i < 6) { r = n % 1000; n = Math.floor(n / 1000); ++i; }
+    return ((n + Math.floor((r + 500) / 1000)) + ['B', 'k', 'M', 'G', 'T', 'P', 'E'][i]);
+}
+
 // What diskutil prints for a disk size, for example 251.0 GB
 function macos_diskSize(n)
 {
     var units = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'], i = 0;
     while (n >= 1000 && i < units.length - 1) { n /= 1000; ++i; }
     return (n.toFixed(1) + ' ' + units[i]);
+}
+
+// One SMBIOS memory device (type 17), from the structure at offset i of the table, with its strings starting at offset p
+function macos_memorySlot(table, i, p)
+{
+    var strings = [], q;
+    for (; p < table.length && table[p] != 0; p = q + 1)
+    {
+        for (q = p; q < table.length && table[q] != 0; ++q) { }
+        strings.push(table.slice(p, q).toString().trim());
+    }
+    function str(off) { return (table[i + 1] > off ? strings[table[i + off] - 1] : undefined); }
+
+    var mb = table.readUInt16LE(i + 0x0C), size = 'Empty';
+    if (mb == 0x7FFF && table[i + 1] > 0x1F) { mb = table.readUInt32LE(i + 0x1C); }
+    else if (mb & 0x8000) { mb = (mb & 0x7FFF) / 1024; }
+    if (mb > 0) { size = (mb >= 1024 && mb % 1024 == 0) ? (mb / 1024 + ' GB') : (mb + ' MB'); }
+
+    var speed = table[i + 1] > 0x16 ? table.readUInt16LE(i + 0x15) : 0;
+    var slot = { DeviceLocator: [str(0x11), str(0x10)].filter(function (v) { return (v); }).join('/'), Size: size };
+    var type = { 18: 'DDR', 19: 'DDR2', 20: 'DDR2 FB-DIMM', 24: 'DDR3', 26: 'DDR4', 29: 'LPDDR3', 30: 'LPDDR4' }[table[i + 0x12]];
+    if (type) { slot.Type = type; }
+    if (speed > 0 && speed != 0xFFFF) { slot.Speed = speed + ' MHz'; }
+    if (str(0x17)) { slot.Manufacturer = str(0x17); }
+    if (str(0x1A)) { slot.PartNumber = hexToAscii(str(0x1A)); }
+    if (str(0x18)) { slot.SerialNumber = str(0x18); }
+    return (slot);
+}
+
+// Intel Macs list their memory slots in the SMBIOS table, Apple silicon only reports the total
+function macos_memory()
+{
+    var slots = [];
+    macos_forEach('AppleSMBIOS', function (entry)
+    {
+        var table = macos_property(entry, 'SMBIOS'), i = 0;
+        while (table != null && i + 4 <= table.length && table[i] != 127)
+        {
+            var strings = i + table[i + 1], end = strings;
+            while (end + 1 < table.length && (table[end] != 0 || table[end + 1] != 0)) { ++end; }
+            if (table[i] == 17) { slots.push(macos_memorySlot(table, i, strings)); }
+            i = end + 2;
+        }
+    });
+    if (slots.length == 0)
+    {
+        var mem = macos_sysctl('hw.memsize'), v = mem.toBuffer(), slot = { DeviceLocator: 'Onboard Memory' };
+        slot.Size = (v.readUInt32LE(0) + v.readUInt32LE(4) * 4294967296) / 1073741824 + ' GB';
+        var io = macos_lib().io, root = io.IORegistryGetRootEntry(0).Val;
+        // system_profiler showed the memory type where the part number goes
+        var type = macos_text(macos_property(root, 'dram-type', 'IODeviceTree')), vendor = macos_text(macos_property(root, 'dram-vendor', 'IODeviceTree'));
+        io.IOObjectRelease(root);
+        if (type) { slot.PartNumber = type; }
+        if (vendor) { slot.Manufacturer = vendor; }
+        slots.push(slot);
+    }
+    return (slots);
 }
 
 // The physical whole disks diskutil info -all lists. Each has one IOBlockStorageDriver, with the whole-disk IOMedia below it
@@ -969,6 +962,44 @@ function macos_storageDevices()
         }
         finally { io.IOObjectRelease(media); }
     });
+    return (ret);
+}
+
+// What df -aHY lists, through getfsstat()
+function macos_volumes()
+{
+    var GM = require('_GenericMarshal');
+    var libc = GM.CreateNativeProxy(), getfsstat;
+    try { libc.CreateMethod('getfsstat$INODE64'); getfsstat = libc['getfsstat$INODE64']; } catch (e) { libc.CreateMethod('getfsstat'); getfsstat = libc.getfsstat; }
+
+    var size = 2168; // struct statfs with 64 bit inodes
+    var count = getfsstat(0, 0, 2).Val; // MNT_NOWAIT
+    if (count <= 0) { return ([]); }
+    var buf = GM.CreateVariable(size * count);
+    count = getfsstat(buf, size * count, 2).Val;
+
+    var b = buf.toBuffer(), ret = [];
+    function u64(o) { return (b.readUInt32LE(o) + b.readUInt32LE(o + 4) * 4294967296); }
+
+    // APFS volumes share the blocks of their container, so statfs() reports what the whole container uses
+    var attrList = GM.CreateVariable(24), attrBuf = GM.CreateVariable(16);
+    attrList.toBuffer().writeUInt16LE(5, 0); // ATTR_BIT_MAP_COUNT
+    attrList.toBuffer().writeUInt32LE(0x80800000, 8); // ATTR_VOL_INFO and ATTR_VOL_SPACEUSED
+    try { libc.CreateMethod('getattrlist'); } catch (e) { attrList = null; }
+    for (var i = 0; i < count; ++i)
+    {
+        var o = i * size, bsize = b.readUInt32LE(o);
+        var from = buf.Deref(o + 1112, 1024).String;
+        if (from.startsWith('map ')) { continue; } // autofs maps such as map auto_home
+        var mp = buf.Deref(o + 88, 1024).String, type = buf.Deref(o + 72, 16).String;
+        var used = (u64(o + 8) - u64(o + 16)) * bsize;
+        if (type == 'apfs' && attrList != null && libc.getattrlist(GM.CreateVariable(mp), attrList, attrBuf, 16, 0).Val == 0)
+        {
+            var a = attrBuf.toBuffer();
+            used = a.readUInt32LE(4) + a.readUInt32LE(8) * 4294967296;
+        }
+        ret.push({ size: macos_dfSize(u64(o + 8) * bsize), used: macos_dfSize(used), available: macos_dfSize(u64(o + 24) * bsize), mount_point: mp, type: type });
+    }
     return (ret);
 }
 
