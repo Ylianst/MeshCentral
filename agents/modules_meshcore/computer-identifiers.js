@@ -824,43 +824,8 @@ function macos_identifiers()
         ret.darwin.memory = memorySlots;
     }
 
-    child = require('child_process').execFile('/bin/sh', ['sh']);
-    child.stdout.str = ''; child.stdout.on('data', function (c) { this.str += c.toString(); });
-    child.stdin.write('diskutil info -all\nexit\n');
-    child.waitExit();
-    var sections = child.stdout.str.split('**********\n');
-    if(sections.length > 0){
-        var devices = [];
-        for (var i = 0; i < sections.length; i++) {
-            var lines = sections[i].split('\n');
-            var deviceInfo = {};
-            var wholeYes = false;
-            var physicalYes = false;
-            var oldmac = false;
-            for (var j = 0; j < lines.length; j++) {
-                var keyValue = lines[j].split(':');
-                var key = keyValue[0].trim();
-                var value = keyValue[1] ? keyValue[1].trim() : '';
-                if (key === 'Virtual') oldmac = true;
-                if (key === 'Whole' && value === 'Yes') wholeYes = true;
-                if (key === 'Virtual' && value === 'No') physicalYes = true;
-                if(value && key === 'Device / Media Name'){
-                    deviceInfo['Caption'] = value;
-                }
-                if(value && key === 'Disk Size'){
-                    deviceInfo['Size'] = value.split(' ')[0] + ' ' + value.split(' ')[1];
-                }
-            }
-            if (wholeYes) {
-                if (oldmac) {
-                    if (physicalYes) devices.push(deviceInfo);
-                } else {
-                    devices.push(deviceInfo);
-                }
-            }
-        }
-        ret.identifiers.storage_devices = devices;
-    }
+    // Fetch Storage Info
+    try { ret.identifiers.storage_devices = macos_storageDevices(); } catch (xx) { }
 
     // Fetch storage volumes using df
     child = require('child_process').execFile('/bin/sh', ['sh']);
@@ -922,6 +887,89 @@ function hexToAscii(hexString) {
     }
     str = str.replace(/[\u007F-\uFFFF]/g, ''); // Remove characters from 0x0080 to 0xFFFF
     return str.trim();
+}
+
+// IOKit and CoreFoundation, loaded once
+function macos_lib()
+{
+    if (macos_lib.lib == null)
+    {
+        var GM = require('_GenericMarshal');
+        var cf = GM.CreateNativeProxy('/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation');
+        var io = GM.CreateNativeProxy('/System/Library/Frameworks/IOKit.framework/IOKit');
+        ['CFStringCreateWithCString', 'CFGetTypeID', 'CFNumberGetTypeID', 'CFBooleanGetTypeID', 'CFNumberGetValue', 'CFBooleanGetValue', 'CFRelease'].forEach(function (m) { cf.CreateMethod(m); });
+        ['IOServiceMatching', 'IOServiceGetMatchingServices', 'IOIteratorNext', 'IOObjectRelease',
+         'IORegistryEntryCreateCFProperty', 'IORegistryEntryGetChildEntry', 'IORegistryEntryGetName'].forEach(function (m) { io.CreateMethod(m); });
+        macos_lib.lib = { GM: GM, cf: cf, io: io };
+    }
+    return (macos_lib.lib);
+}
+
+// A registry property as a number or boolean, or null
+function macos_property(entry, name)
+{
+    var lib = macos_lib(), GM = lib.GM, cf = lib.cf;
+    var key = cf.CFStringCreateWithCString(0, GM.CreateVariable(name), 0x08000100); // kCFStringEncodingUTF8
+    var v = lib.io.IORegistryEntryCreateCFProperty(entry, key, 0, 0);
+    cf.CFRelease(key);
+    if (v.Val == 0) { return (null); }
+
+    var ret = null, type = cf.CFGetTypeID(v).Val;
+    if (type == cf.CFNumberGetTypeID().Val)
+    {
+        var n = GM.CreateVariable(8);
+        if (cf.CFNumberGetValue(v, 4, n).Val != 0) { ret = n.toBuffer().readUInt32LE(0) + n.toBuffer().readUInt32LE(4) * 4294967296; } // kCFNumberSInt64Type
+    }
+    else if (type == cf.CFBooleanGetTypeID().Val)
+    {
+        ret = cf.CFBooleanGetValue(v).Val != 0;
+    }
+    cf.CFRelease(v);
+    return (ret);
+}
+
+// Every registry entry of a class, passed to func one at a time
+function macos_forEach(className, func)
+{
+    var lib = macos_lib(), GM = lib.GM, io = lib.io;
+    var it = GM.CreateVariable(8);
+    if (io.IOServiceGetMatchingServices(0, io.IOServiceMatching(GM.CreateVariable(className)), it).Val != 0) { return; }
+    var iterator = it.toBuffer().readUInt32LE(0), entry;
+    while ((entry = io.IOIteratorNext(iterator).Val) != 0)
+    {
+        try { func(entry); } catch (e) { }
+        io.IOObjectRelease(entry);
+    }
+    io.IOObjectRelease(iterator);
+}
+
+// What diskutil prints for a disk size, for example 251.0 GB
+function macos_diskSize(n)
+{
+    var units = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'], i = 0;
+    while (n >= 1000 && i < units.length - 1) { n /= 1000; ++i; }
+    return (n.toFixed(1) + ' ' + units[i]);
+}
+
+// The physical whole disks diskutil info -all lists. Each has one IOBlockStorageDriver, with the whole-disk IOMedia below it
+function macos_storageDevices()
+{
+    var lib = macos_lib(), GM = lib.GM, io = lib.io, ret = [];
+    macos_forEach('IOBlockStorageDriver', function (driver)
+    {
+        var child = GM.CreateVariable(8);
+        if (io.IORegistryEntryGetChildEntry(driver, GM.CreateVariable('IOService'), child).Val != 0) { return; }
+        var media = child.toBuffer().readUInt32LE(0);
+        try
+        {
+            if (macos_property(media, 'Whole') !== true) { return; }
+            var name = GM.CreateVariable(128);
+            io.IORegistryEntryGetName(media, name);
+            ret.push({ Caption: name.String.replace(/ Media$/, ''), Size: macos_diskSize(macos_property(media, 'Size') || 0) });
+        }
+        finally { io.IOObjectRelease(media); }
+    });
+    return (ret);
 }
 
 function win_chassisType()
