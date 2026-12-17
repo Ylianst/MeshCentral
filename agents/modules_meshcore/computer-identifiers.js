@@ -117,6 +117,86 @@ function linux_isWSL()
     return (/microsoft/i.test(readText('/proc/sys/kernel/osrelease') || ''));
 }
 
+// lshw prints disk sizes as 476GiB (512GB)
+function linux_lshwSize(bytes)
+{
+    var units = ['', 'K', 'M', 'G', 'T', 'P'], b = 0, d = 0;
+    while (b < units.length - 1 && bytes / Math.pow(1024, b + 1) >= 1) { ++b; }
+    while (d < units.length - 1 && bytes / Math.pow(1000, d + 1) >= 1) { ++d; }
+    return (Math.floor(bytes / Math.pow(1024, b)) + units[b] + 'iB (' + Math.floor(bytes / Math.pow(1000, d)) + units[d] + 'B)');
+}
+
+// The disks lshw -class disk lists, from /sys/block
+function linux_storageDevices()
+{
+    var ret = [], disks = require('fs').readdirSync('/sys/block').sort();
+    for (var i = 0; i < disks.length; ++i)
+    {
+        var n = disks[i], dir = '/sys/block/' + n + '/', caption;
+        if (/^(sd|hd)[a-z]+$/.test(n)) { caption = (readText(dir + 'device/vendor') == 'ATA' || n.startsWith('hd')) ? 'ATA Disk' : 'SCSI Disk'; }
+        else if (/^nvme\d+n\d+$/.test(n)) { caption = 'NVMe disk'; }
+        else if (/^vd[a-z]+$/.test(n)) { caption = 'Virtual I/O device'; }
+        else if (/^xvd[a-z]+$/.test(n)) { caption = 'Xen virtual disk'; }
+        else if (/^mmcblk\d+$/.test(n)) { caption = 'SD/MMC card'; }
+        else if (/^sr\d+$/.test(n)) { caption = 'CD-ROM'; }
+        else { continue; }
+
+        var size = parseInt(readText(dir + 'size')) * 512;
+        if (!(size > 0)) { continue; }
+        var model = readText(dir + 'device/model') || readText(dir + 'device/name') || caption;
+        ret.push({ Caption: caption, Model: model, Size: linux_lshwSize(size) });
+    }
+    return (ret);
+}
+
+// What df -T -x tmpfs -x devtmpfs -x efivarfs lists, through statvfs()
+function linux_volumes()
+{
+    var GM = require('_GenericMarshal');
+    var libc = GM.CreateNativeProxy();
+    var bits32 = GM.PointerSize == 4, statvfs;
+    if (bits32) { try { libc.CreateMethod('statvfs64'); statvfs = libc.statvfs64; } catch (e) { } }
+    if (statvfs == null) { libc.CreateMethod('statvfs'); statvfs = libc.statvfs; }
+    var le = require('os').endianness() == 'LE';
+    function num(b, o, n)
+    {
+        if (n == 4) { return (le ? b.readUInt32LE(o) : b.readUInt32BE(o)); }
+        return (le ? (b.readUInt32LE(o) + b.readUInt32LE(o + 4) * 4294967296) : (b.readUInt32BE(o) * 4294967296 + b.readUInt32BE(o + 4)));
+    }
+
+    // Types without nodev in /proc/filesystems sit on a block device, so statvfs() doesn't wait on a dead server
+    // A short TCP connect to the addr= of the mount (port 2049 for nfs, 445 for cifs) before statvfs() could bring network mounts back
+    var types = (readText('/proc/filesystems') || '').split('\n').filter(function (l) { return (!l.startsWith('nodev')); }).map(function (l) { return (l.trim()); });
+    // Local types that are marked nodev
+    types = types.concat(['zfs', 'overlay', 'ubifs', 'jffs2']);
+    var mounts = (readText('/proc/self/mounts') || '').split('\n'), ret = [], byDevice = {};
+    for (var i = 0; i < mounts.length; ++i)
+    {
+        var t = mounts[i].split(' ');
+        if (t.length < 3 || t[2] == 'squashfs' || types.indexOf(t[2].split('.')[0]) < 0) { continue; }
+        var dev = t[0], mp = t[1].replace(/\\([0-7]{3})/g, function (a, o) { return (String.fromCharCode(parseInt(o, 8))); });
+
+        var v = GM.CreateVariable(256);
+        if (statvfs(GM.CreateVariable(mp), v).Val != 0) { continue; }
+        var b = v.toBuffer();
+        var frsize = bits32 ? num(b, 4, 4) : num(b, 8, 8);
+        if (frsize == 0) { frsize = bits32 ? num(b, 0, 4) : num(b, 0, 8); }
+        var blocks = num(b, bits32 ? 8 : 16, 8), bfree = num(b, bits32 ? 16 : 24, 8), bavail = num(b, bits32 ? 24 : 32, 8);
+        if (blocks == 0) { continue; }
+
+        var e = { size: String(Math.round(blocks * frsize / 1024)), used: String(Math.round((blocks - bfree) * frsize / 1024)), available: String(Math.round(bavail * frsize / 1024)), mount_point: mp, type: t[2] };
+        // A device mounted more than once is shown once, at its shortest mount point
+        if (dev.startsWith('/') && byDevice[dev] != null)
+        {
+            if (mp.length < byDevice[dev].mount_point.length) { ret[ret.indexOf(byDevice[dev])] = e; byDevice[dev] = e; }
+            continue;
+        }
+        byDevice[dev] = e;
+        ret.push(e);
+    }
+    return (ret);
+}
+
 function linux_identifiers()
 {
     var identifiers = {};
@@ -264,18 +344,10 @@ function linux_identifiers()
     try { identifiers['gpu_name'] = JSON.parse(child.stdout.str.trim()); } catch (xx) { }
 
     // Fetch Storage Info
-    child = require('child_process').execFile('/bin/sh', ['sh']);
-    child.stdout.str = ''; child.stdout.on('data', dataHandler);
-    child.stdin.write("LC_ALL=C lshw -class disk -disable network | tr '\\n' '`' | awk '" + '{ len=split($0,lines,"*"); printf "["; for(i=2;i<=len;++i) { model=""; caption=""; size=""; clen=split(lines[i],item,"`"); for(j=2;j<clen;++j) { split(item[j],tokens,":"); split(tokens[1],key," "); if(key[1]=="description") { caption=substr(tokens[2],2); } if(key[1]=="product") { model=substr(tokens[2],2); } if(key[1]=="size") { size=substr(tokens[2],2);  } } if(model=="") { model=caption; } if(caption!="" || model!="") { printf "%s{\\"Caption\\":\\"%s\\",\\"Model\\":\\"%s\\",\\"Size\\":\\"%s\\"}",(i==2?"":","),caption,model,size; }  } printf "]"; }\'\nexit\n');
-    child.waitExit();
-    try { identifiers['storage_devices'] = JSON.parse(child.stdout.str.trim()); } catch (xx) { }
+    try { identifiers['storage_devices'] = linux_storageDevices(); } catch (xx) { }
 
-    // Fetch storage volumes using df
-    child = require('child_process').execFile('/bin/sh', ['sh']);
-    child.stdout.str = ''; child.stdout.on('data', dataHandler);
-    child.stdin.write('df -T -x tmpfs -x devtmpfs -x efivarfs | awk \'NR==1 || $1 ~ ".+"{print $3, $4, $5, $7, $2}\' | awk \'NR>1 {printf "{\\"size\\":\\"%s\\",\\"used\\":\\"%s\\",\\"available\\":\\"%s\\",\\"mount_point\\":\\"%s\\",\\"type\\":\\"%s\\"},", $1, $2, $3, $4, $5}\' | sed \'$ s/,$//\' | awk \'BEGIN {printf "["} {printf "%s", $0} END {printf "]"}\'\nexit\n');
-    child.waitExit();
-    try { ret.volumes = JSON.parse(child.stdout.str.trim()); } catch (xx) { }
+    // Fetch storage volumes
+    try { ret.volumes = linux_volumes(); } catch (xx) { }
 
     values.identifiers = identifiers;
     values.linux = ret;
