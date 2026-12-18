@@ -7922,19 +7922,26 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                     }
 
                     // Setup OpenID Connect URLs
-                    if ((domain.authstrategies.authStrategyFlags & domainAuthStrategyConsts.oidc) != 0) {
+                    if (typeof domain.authstrategies.oidc == 'object') {
                         let authURL = url + 'auth-oidc'
                         parent.authLog('setupHTTPHandlers', `OIDC: Authorization URL: ${authURL}`);
                         obj.app.get(authURL, function (req, res, next) {
                             var domain = getDomain(req);
                             if (domain.passport == null) { next(); return; }
+                            if (domain.authstrategies.oidc.setupComplete !== true) {
+                                parent.authLog('setupHTTPHandlers', 'OIDC: Login requested before issuer discovery completed.');
+                                if (typeof req.flash == 'function') { req.flash('error', 'OpenID Connect is not ready yet. Please try again.'); }
+                                res.redirect(domain.url);
+                                return;
+                            }
                             domain.passport.authenticate(`oidc-${domain.id}`, { failureRedirect: domain.url, failureFlash: true })(req, res, next);
                         });
                         let redirectPath;
-                        if (typeof domain.authstrategies.oidc.client.redirect_uri == 'string') {
-                            redirectPath = (new URL(domain.authstrategies.oidc.client.redirect_uri)).pathname;
-                        } else if (Array.isArray(domain.authstrategies.oidc.client.redirect_uris)) {
-                            redirectPath = (new URL(domain.authstrategies.oidc.client.redirect_uris[0])).pathname;
+                        const oidcClient = domain.authstrategies.oidc.client || {};
+                        if (typeof oidcClient.redirect_uri == 'string') {
+                            redirectPath = (new URL(oidcClient.redirect_uri)).pathname;
+                        } else if (Array.isArray(oidcClient.redirect_uris)) {
+                            redirectPath = (new URL(oidcClient.redirect_uris[0])).pathname;
                         } else {
                             redirectPath = url + 'auth-oidc-callback';
                         }
@@ -7942,6 +7949,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                         obj.app.get(redirectPath, obj.bodyParser.urlencoded({ extended: false }), function (req, res, next) {
                             var domain = getDomain(req);
                             if (domain.passport == null) { next(); return; }
+                            if (domain.authstrategies.oidc.setupComplete !== true) { res.redirect(domain.url); return; }
                             if (req.session && req.session.userid) { next(); return; } // already logged in so dont authenticate just carry on
                             if (typeof req.query.error == 'string') { // The identity provider refused the login, for example when the user has no application role assigned.
                                 parent.authLog('oidcCallback', `OIDC: LOGIN FAILED: Identity provider returned an error: ${req.query.error}${(typeof req.query.error_description == 'string') ? ' - ' + req.query.error_description : ''}`);
@@ -8833,86 +8841,136 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 strategy.obj.openidClient.custom.setHttpOptionsDefaults({ agent: obj.httpsProxyAgent });
             }
             // Discover additional information if available, use endpoints from config if present
-            let issuer;
+            async function completeOidcSetup(discoveredIssuer) {
+                if ((discoveredIssuer == null) || (discoveredIssuer.metadata == null)) { throw new Error('OIDC discovery did not return issuer metadata.'); }
+                let issuer = discoveredIssuer;
+                if (Object.keys(strategy.issuer).length > 1) {
+                    parent.authLog('setupDomainAuthStrategy', `OIDC: Adding Issuer Metadata: ${JSON.stringify(strategy.issuer)}`);
+                    issuer = new strategy.obj.openidClient.Issuer(Object.assign(issuer.metadata, strategy.issuer));
+                }
+                strategy.issuer = issuer.metadata;
+                strategy.obj.issuer = issuer;
+
+                var httpport = ((args.aliasport != null) ? args.aliasport : args.port);
+                var origin = 'https://' + (domain.dns ? domain.dns : parent.certificates.CommonName);
+                if (httpport != 443) { origin += ':' + httpport; }
+
+                // Make sure redirect_uri and post_logout_redirect_uri exist before continuing
+                if (!strategy.client.redirect_uri) {
+                    strategy.client.redirect_uri = origin + url + 'auth-oidc-callback';
+                }
+                if (!strategy.client.post_logout_redirect_uri && strategy.client.post_logout_redirect_uri !== false) {
+                    strategy.client.post_logout_redirect_uri = origin + url + 'login';
+                }
+
+                // Create client and overwrite in options
+                let client = new issuer.Client(strategy.client)
+                strategy.options = Object.assign(strategy.options, { 'client': client, sessionKey: 'oidc-' + domain.id });
+                strategy.client = client.metadata
+                strategy.obj.client = client
+
+                // Validate OIDC Icon Url once and null it if it fails validation
+                if (obj.common.validateObject(strategy.custom) && obj.common.validateString(strategy.custom.buttoniconurl)) {
+                    if (obj.common.validateUrl(strategy.custom.buttoniconurl)){
+                        if (await obj.common.validateRemoteImage(strategy.custom.buttoniconurl, { agent: obj.httpsProxyAgent })) {
+                            parent.debug('verbose', 'OIDC: Validated Icon URL and Image: ' + strategy.custom.buttoniconurl);
+                        } else {
+                            parent.debug('warning', 'OIDC: Icon URL and Image validation failed: ' + strategy.custom.buttoniconurl);
+                            strategy.custom.buttoniconurl = null;
+                        }
+                    } else {
+                        parent.debug('warning', 'OIDC: Invalid Icon URL: ' + strategy.custom.buttoniconurl);
+                        strategy.custom.buttoniconurl = null;
+                    }
+                }
+                // Validate OIDC 2x Icon Url once and null it if it fails validation
+                if (obj.common.validateObject(strategy.custom) && obj.common.validateString(strategy.custom.buttoniconurl2x)) {
+                    if (obj.common.validateUrl(strategy.custom.buttoniconurl2x)){
+                        if (await obj.common.validateRemoteImage(strategy.custom.buttoniconurl2x, { agent: obj.httpsProxyAgent })) {
+                            parent.debug('verbose', 'OIDC: Validated 2x Icon URL and Image: ' + strategy.custom.buttoniconurl2x);
+                        } else {
+                            parent.debug('warning', 'OIDC: 2x Icon URL and Image validation failed: ' + strategy.custom.buttoniconurl2x);
+                            strategy.custom.buttoniconurl2x = null;
+                        }
+                    } else {
+                        parent.debug('warning', 'OIDC: Invalid 2x Icon URL: ' + strategy.custom.buttoniconurl2x);
+                        strategy.custom.buttoniconurl2x = null;
+                    }
+                }
+
+                // Setup strategy and save configs for later
+                passport.use('oidc-' + domain.id, new strategy.obj.openidClient.Strategy(strategy.options, oidcCallback));
+                strategy.setupComplete = true;
+                parent.config.domains[domain.id].authstrategies.oidc = strategy;
+                parent.debug('verbose', 'OIDC: Saved Configuration: ' + obj.common.StringifyRedacted(strategy));
+                if (preset) { parent.authLog('setupDomainAuthStrategy', 'OIDC: ' + preset.toUpperCase() + ': Setup Complete'); }
+                else { parent.authLog('setupDomainAuthStrategy', 'OIDC: Setup Complete'); }
+            }
+
+            function enableOidcForDomain() {
+                domain.authstrategies.authStrategyFlags |= domainAuthStrategyConsts.oidc;
+                if ((domain.dns != null) && (parent.config.domains[''] != null) && (typeof parent.config.domains[''].authstrategies == 'object')) {
+                    parent.config.domains[''].authstrategies.authStrategyFlags |= domainAuthStrategyConsts.oidc;
+                }
+            }
+
+            const oidcDiscoveryRetryDelay = 30000;
+            function scheduleOidcDiscoveryRetry() {
+                strategy.obj.discoveryRetryTimer = setTimeout(async function () {
+                    strategy.obj.discoveryRetryTimer = null;
+                    try {
+                        parent.authLog('setupDomainAuthStrategy', `OIDC: Retrying issuer discovery: ${strategy.issuer.issuer}`);
+                        const retryIssuer = await strategy.obj.openidClient.Issuer.discover(strategy.issuer.issuer);
+                        await completeOidcSetup(retryIssuer);
+                        enableOidcForDomain();
+                    } catch (err) {
+                        parent.authLog('setupDomainAuthStrategy', `OIDC: Discovery retry failed. Retrying in ${oidcDiscoveryRetryDelay / 1000} seconds... Error: ${err.message}`);
+                        scheduleOidcDiscoveryRetry();
+                    }
+                }, oidcDiscoveryRetryDelay);
+                if (typeof strategy.obj.discoveryRetryTimer.unref == 'function') { strategy.obj.discoveryRetryTimer.unref(); }
+            }
+
+            function startOidcDiscoveryRetry() {
+                if (strategy.obj.discoveryRetryTimer != null) { return; }
+                scheduleOidcDiscoveryRetry();
+            }
+
+            let issuer = null;
             let attempts = 0;
+            let lastError = null;
             const maxAttempts = 3;
-            while (attempts < maxAttempts) {
+            while ((attempts < maxAttempts) && (issuer == null)) {
                 try {
                     parent.authLog('setupDomainAuthStrategy', `OIDC: Discovering Issuer Endpoints: ${strategy.issuer.issuer} (Attempt ${attempts + 1}/${maxAttempts})`);
                     issuer = await strategy.obj.openidClient.Issuer.discover(strategy.issuer.issuer);
-                    break; // Success!
                 } catch (err) {
                     attempts++;
+                    lastError = err;
                     if (attempts < maxAttempts) {
                         parent.authLog('setupDomainAuthStrategy', `OIDC: Discovery failed. Retrying in 5 seconds... Error: ${err.message}`);
                         console.log(`OIDC: Discovery failed. Retrying in 5 seconds... Error: ${err.message}`);
                         await new Promise(resolve => setTimeout(resolve, 5000));
-                    } else {
-                        parent.authLog('setupDomainAuthStrategy', `OIDC: Discovery failed after ${maxAttempts} attempts. OIDC will be disabled for this domain. Error: ${err.message} ISSUER_URI: ${strategy.issuer.issuer}`);
-                        parent.addServerWarning(`OIDC: Discovery failed. OIDC has been disabled for this domain. Error: ${err.message}`);
-                        return authStrategyFlags;
                     }
                 }
             }
-            if (Object.keys(strategy.issuer).length > 1) {
-                parent.authLog('setupDomainAuthStrategy', `OIDC: Adding Issuer Metadata: ${JSON.stringify(strategy.issuer)}`);
-                issuer = new strategy.obj.openidClient.Issuer(Object.assign(issuer?.metadata, strategy.issuer));
-            }
-            strategy.issuer = issuer?.metadata;
-            strategy.obj.issuer = issuer;
 
-            var httpport = ((args.aliasport != null) ? args.aliasport : args.port);
-            var origin = 'https://' + (domain.dns ? domain.dns : parent.certificates.CommonName);
-            if (httpport != 443) { origin += ':' + httpport; }
-
-            // Make sure redirect_uri and post_logout_redirect_uri exist before continuing
-            if (!strategy.client.redirect_uri) {
-                strategy.client.redirect_uri = origin + url + 'auth-oidc-callback';
-            }
-            if (!strategy.client.post_logout_redirect_uri && strategy.client.post_logout_redirect_uri !== false) {
-                strategy.client.post_logout_redirect_uri = origin + url + 'login';
+            if (issuer == null) {
+                const discoveryError = (lastError != null) ? lastError.message : 'Unknown error';
+                parent.authLog('setupDomainAuthStrategy', `OIDC: Discovery failed after ${maxAttempts} attempts. OIDC is temporarily unavailable for this domain and setup will retry in the background. Error: ${discoveryError} ISSUER_URI: ${strategy.issuer.issuer}`);
+                parent.addServerWarning(`OIDC: Discovery failed. OIDC is temporarily unavailable for this domain and setup will retry in the background. Error: ${discoveryError}`);
+                startOidcDiscoveryRetry();
+                return authStrategyFlags;
             }
 
-            // Create client and overwrite in options
-            let client = new issuer.Client(strategy.client)
-            strategy.options = Object.assign(strategy.options, { 'client': client, sessionKey: 'oidc-' + domain.id });
-            strategy.client = client.metadata
-            strategy.obj.client = client
-            
-            // Validate OIDC Icon Url once and null it if it fails validation
-            if (obj.common.validateObject(strategy.custom) && obj.common.validateString(strategy.custom.buttoniconurl)) {
-                if (obj.common.validateUrl(strategy.custom.buttoniconurl)){
-                    if (await obj.common.validateRemoteImage(strategy.custom.buttoniconurl, { agent: obj.httpsProxyAgent })) {
-                        parent.debug('verbose', 'OIDC: Validated Icon URL and Image: ' + strategy.custom.buttoniconurl);
-                    } else {
-                        parent.debug('warning', 'OIDC: Icon URL and Image validation failed: ' + strategy.custom.buttoniconurl);
-                        strategy.custom.buttoniconurl = null;
-                    }
-                } else {
-                    parent.debug('warning', 'OIDC: Invalid Icon URL: ' + strategy.custom.buttoniconurl);
-                    strategy.custom.buttoniconurl = null;
-                }
+            try {
+                await completeOidcSetup(issuer);
+            } catch (err) {
+                parent.authLog('setupDomainAuthStrategy', `OIDC: Setup failed. OIDC is temporarily unavailable for this domain and setup will retry in the background. Error: ${err.message}`);
+                parent.addServerWarning(`OIDC: Setup failed. OIDC is temporarily unavailable for this domain and setup will retry in the background. Error: ${err.message}`);
+                startOidcDiscoveryRetry();
+                return authStrategyFlags;
             }
-            // Validate OIDC 2x Icon Url once and null it if it fails validation
-            if (obj.common.validateObject(strategy.custom) && obj.common.validateString(strategy.custom.buttoniconurl2x)) {
-                if (obj.common.validateUrl(strategy.custom.buttoniconurl2x)){
-                    if (await obj.common.validateRemoteImage(strategy.custom.buttoniconurl2x, { agent: obj.httpsProxyAgent })) {
-                        parent.debug('verbose', 'OIDC: Validated 2x Icon URL and Image: ' + strategy.custom.buttoniconurl2x);
-                    } else {
-                        parent.debug('warning', 'OIDC: 2x Icon URL and Image validation failed: ' + strategy.custom.buttoniconurl2x);
-                        strategy.custom.buttoniconurl2x = null;
-                    }
-                } else {
-                    parent.debug('warning', 'OIDC: Invalid 2x Icon URL: ' + strategy.custom.buttoniconurl2x);
-                    strategy.custom.buttoniconurl2x = null;
-                }
-            }
-            // Setup strategy and save configs for later
-            passport.use('oidc-' + domain.id, new strategy.obj.openidClient.Strategy(strategy.options, oidcCallback));
-            parent.config.domains[domain.id].authstrategies.oidc = strategy;
-            parent.debug('verbose', 'OIDC: Saved Configuration: ' + obj.common.StringifyRedacted(strategy));
-            if (preset) { parent.authLog('setupDomainAuthStrategy', 'OIDC: ' + preset.toUpperCase() + ': Setup Complete'); }
-            else { parent.authLog('setupDomainAuthStrategy', 'OIDC: Setup Complete'); }
 
             authStrategyFlags |= domainAuthStrategyConsts.oidc
 
