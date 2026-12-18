@@ -8914,18 +8914,26 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 }
             }
 
+            const oidcDiscoveryRetryDelay = 30000;
+            function scheduleOidcDiscoveryRetry() {
+                strategy.obj.discoveryRetryTimer = setTimeout(async function () {
+                    strategy.obj.discoveryRetryTimer = null;
+                    try {
+                        parent.authLog('setupDomainAuthStrategy', `OIDC: Retrying issuer discovery: ${strategy.issuer.issuer}`);
+                        const retryIssuer = await strategy.obj.openidClient.Issuer.discover(strategy.issuer.issuer);
+                        await completeOidcSetup(retryIssuer);
+                        enableOidcForDomain();
+                    } catch (err) {
+                        parent.authLog('setupDomainAuthStrategy', `OIDC: Discovery retry failed. Retrying in ${oidcDiscoveryRetryDelay / 1000} seconds... Error: ${err.message}`);
+                        scheduleOidcDiscoveryRetry();
+                    }
+                }, oidcDiscoveryRetryDelay);
+                if (typeof strategy.obj.discoveryRetryTimer.unref == 'function') { strategy.obj.discoveryRetryTimer.unref(); }
+            }
+
             function startOidcDiscoveryRetry() {
-                if (strategy.obj.discoveryRetry != null) { return; }
-                const retryDelay = 30000;
-                strategy.obj.discoveryRetry = require('./oidc-retry.js').CreateOidcDiscoveryRetry(retryDelay, async function () {
-                    parent.authLog('setupDomainAuthStrategy', `OIDC: Retrying issuer discovery: ${strategy.issuer.issuer}`);
-                    const retryIssuer = await strategy.obj.openidClient.Issuer.discover(strategy.issuer.issuer);
-                    await completeOidcSetup(retryIssuer);
-                    enableOidcForDomain();
-                }, function (err) {
-                    parent.authLog('setupDomainAuthStrategy', `OIDC: Discovery retry failed. Retrying in ${retryDelay / 1000} seconds... Error: ${err.message}`);
-                });
-                strategy.obj.discoveryRetry.start();
+                if (strategy.obj.discoveryRetryTimer != null) { return; }
+                scheduleOidcDiscoveryRetry();
             }
 
             let issuer = null;
