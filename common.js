@@ -36,6 +36,23 @@ module.exports.IsFilenameValid = (function () { var x1 = /^[^\\/:\*\?"<>\|]+$/, 
 module.exports.makeFilename = function (v) { return v.split('\\').join('').split('/').join('').split(':').join('').split('*').join('').split('?').join('').split('"').join('').split('<').join('').split('>').join('').split('|').join('').split(' ').join('').split('\'').join(''); }
 module.exports.joinPath = function (base, path_) { return path.isAbsolute(path_) ? path_ : path.join(base, path_); }
 
+// Remove an optional port from an IPv4 or bracketed IPv6 address.
+module.exports.removeIpPort = function (ip) {
+    if (typeof ip != 'string') return ip;
+    ip = ip.trim();
+    if ((ip.length > 0) && (ip[0] == '[')) {
+        const endIndex = ip.indexOf(']');
+        if (endIndex > 0) {
+            const remainder = ip.substring(endIndex + 1);
+            if ((remainder.length == 0) || /^:\d+$/.test(remainder)) return ip.substring(1, endIndex);
+        }
+        return ip;
+    }
+    const ipSplit = ip.split(':');
+    if ((ipSplit.length == 2) && /^\d+$/.test(ipSplit[1]) && (require('net').isIP(ipSplit[0]) == 4)) return ipSplit[0];
+    return ip;
+};
+
 // express.static answers a path the file system refuses with a 500 that is logged and, unless NODE_ENV is production, shows the full
 // path. Any client can send such paths to a Windows server (NTFS attribute names like folder::$DATA fail with EPERM): treat them as missing files.
 module.exports.serveStatic = function (express, folder) {
