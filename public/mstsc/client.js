@@ -167,7 +167,7 @@
 		connect : function (ip, domain, username, password, options, next) {
 			// Start connection
             var self = this;
-            this.socket = new WebSocket('wss://' + window.location.host + '/mstscrelay.ashx');
+            this.socket = new WebSocket(new URL('mstscrelay.ashx', 'wss://' + window.location.host + window.location.pathname).href);
             this.socket.binaryType = 'arraybuffer';
             this.socket.onopen = function () {
                 //console.log("WS-OPEN");
