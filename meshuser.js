@@ -2255,6 +2255,10 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         else if ((command.meshtype < 1) || (command.meshtype > 4)) { err = 'Invalid group type'; } // Device group types are 1 = AMT, 2 = Agent, 3 = Local
                         else if (((command.meshtype == 3) || (command.meshtype == 4)) && (parent.args.wanonly == true) && (typeof command.relayid != 'string')) { err = 'Invalid group type'; } // Local device group type wihtout relay is not allowed in WAN mode
                         else if (((command.meshtype == 3) || (command.meshtype == 4)) && (parent.args.lanonly == true) && (typeof command.relayid == 'string')) { err = 'Invalid group type'; } // Local device group type with relay is not allowed in WAN mode
+                        else if (((command.meshtype == 3) || (command.meshtype == 4)) && (typeof command.relayid == 'string')) {
+                            var relayIdSplit = command.relayid.split('/');
+                            if ((relayIdSplit.length != 3) || (relayIdSplit[0] != 'node') || (relayIdSplit[1] != domain.id) || (relayIdSplit[2] == '') || (command.relayid.length > 128)) { err = 'Invalid relay device'; }
+                        }
                         else if ((domain.ipkvm == null) && (command.meshtype == 4)) { err = 'Invalid group type'; } // IP KVM device group type is not allowed unless enabled
                         else if ((command.parent != null) && (typeof command.parent !== 'string' || !parent.meshes[command.parent] || parent.meshes[command.parent].domain !== domain.id)) { err = 'Invalid parent group'; }
                         if ((err == null) && (command.meshtype == 4)) {
@@ -2271,80 +2275,94 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         break;
                     }
 
-                    // We only create Agent-less Intel AMT mesh (Type1), or Agent mesh (Type2)
-                    parent.crypto.randomBytes(48, function (err, buf) {
-                        // Create new device group identifier
-                        meshid = 'mesh/' + domain.id + '/' + buf.toString('base64').replace(/\+/g, '@').replace(/\//g, '$');
+                    // Get the relay device that will be used by the new device group
+                    var relayid = ((parent.args.lanonly != true) && ((command.meshtype == 3) || (command.meshtype == 4)) && (typeof command.relayid == 'string')) ? command.relayid : null;
 
-                        // Create the new device group
-                        var links = {};
-                        links[user._id] = { name: user.name, rights: 4294967295 };
-                        mesh = { type: 'mesh', _id: meshid, name: command.meshname, mtype: command.meshtype, desc: command.desc, domain: domain.id, links: links, creation: Date.now(), creatorid: user._id, creatorname: user.name };
+                    var createMesh = function () {
+                        // We only create Agent-less Intel AMT mesh (Type1), or Agent mesh (Type2)
+                        parent.crypto.randomBytes(48, function (err, buf) {
+                            // Create new device group identifier
+                            meshid = 'mesh/' + domain.id + '/' + buf.toString('base64').replace(/\+/g, '@').replace(/\//g, '$');
 
-                        // Set parent mesh if provided
-                        if (command.parent && parent.meshes[command.parent]) { mesh.parent = command.parent; }
+                            // Create the new device group
+                            var links = {};
+                            links[user._id] = { name: user.name, rights: 4294967295 };
+                            mesh = { type: 'mesh', _id: meshid, name: command.meshname, mtype: command.meshtype, desc: command.desc, domain: domain.id, links: links, creation: Date.now(), creatorid: user._id, creatorname: user.name };
 
-                        // Add flags and consent if present
-                        if (typeof command.flags == 'number') { mesh.flags = command.flags; }
-                        if (typeof command.consent == 'number') { mesh.consent = command.consent; }
+                            // Set parent mesh if provided
+                            if (command.parent && parent.meshes[command.parent]) { mesh.parent = command.parent; }
 
-                        // Add KVM information if needed
-                        if (command.meshtype == 4) { mesh.kvm = { model: command.kvmmodel, host: command.kvmhost, user: command.kvmuser, pass: command.kvmpass }; }
+                            // Add flags and consent if present
+                            if (typeof command.flags == 'number') { mesh.flags = command.flags; }
+                            if (typeof command.consent == 'number') { mesh.consent = command.consent; }
 
-                        // If this is device group that requires a relay device, store that now
-                        if ((parent.args.lanonly != true) && ((command.meshtype == 3) || (command.meshtype == 4)) && (typeof command.relayid == 'string')) {
-                            // Check the relay id
-                            var relayIdSplit = command.relayid.split('/');
-                            if ((relayIdSplit[0] == 'node') && (relayIdSplit[1] == domain.id)) { mesh.relayid = command.relayid; }
-                        }
+                            // Add KVM information if needed
+                            if (command.meshtype == 4) { mesh.kvm = { model: command.kvmmodel, host: command.kvmhost, user: command.kvmuser, pass: command.kvmpass }; }
 
-                        // Save the new device group
-                        db.Set(mesh);
-                        parent.meshes[meshid] = mesh;
-                        parent.parent.AddEventDispatch([meshid], ws);
+                            // If this is device group that requires a relay device, store that now
+                            if (relayid != null) { mesh.relayid = relayid; }
 
-                        // Change the user to make him administration of the new device group
-                        if (user.links == null) user.links = {};
-                        user.links[meshid] = { rights: 4294967295 };
-                        user.subscriptions = parent.subscribe(user._id, ws);
-                        db.SetUser(user);
+                            // Save the new device group
+                            db.Set(mesh);
+                            parent.meshes[meshid] = mesh;
+                            parent.parent.AddEventDispatch([meshid], ws);
 
-                        // Event the user change
-                        var targets = ['*', 'server-users', user._id];
-                        if (user.groups) { for (var i in user.groups) { targets.push('server-users:' + i); } }
-                        var event = { etype: 'user', userid: user._id, username: user.name, account: parent.CloneSafeUser(user), action: 'accountchange', domain: domain.id, nolog: 1 };
-                        if(user._id === req.session.userid && req.session.tokenUser != null && req.session.tokenName != null) {
-                            event.tokenName = req.session.tokenName; event.tokenUser = req.session.tokenUser;
-                        }
-                        if (db.changeStream) { event.noact = 1; } // If DB change stream is active, don't use this event to change the user. Another event will come.
-                        parent.parent.DispatchEvent(targets, obj, event);
+                            // Change the user to make him administration of the new device group
+                            if (user.links == null) user.links = {};
+                            user.links[meshid] = { rights: 4294967295 };
+                            user.subscriptions = parent.subscribe(user._id, ws);
+                            db.SetUser(user);
 
-                        // Event the device group creation
-                        var event = { etype: 'mesh', userid: user._id, username: user.name, meshid: meshid, mtype: command.meshtype, mesh: parent.CloneSafeMesh(mesh), action: 'createmesh', msgid: 76, msgArgs: [command.meshname], msg: 'Device group created: ' + command.meshname, domain: domain.id };
-                        if(user._id === req.session.userid && req.session.tokenUser != null && req.session.tokenName != null) {
-                            event.tokenName = req.session.tokenName; event.tokenUser = req.session.tokenUser;
-                        }
-                        parent.parent.DispatchEvent(['*', 'server-createmesh', meshid, user._id], obj, event); // Even if DB change stream is active, this event must be acted upon.
+                            // Event the user change
+                            var targets = ['*', 'server-users', user._id];
+                            if (user.groups) { for (var i in user.groups) { targets.push('server-users:' + i); } }
+                            var event = { etype: 'user', userid: user._id, username: user.name, account: parent.CloneSafeUser(user), action: 'accountchange', domain: domain.id, nolog: 1 };
+                            if(user._id === req.session.userid && req.session.tokenUser != null && req.session.tokenName != null) {
+                                event.tokenName = req.session.tokenName; event.tokenUser = req.session.tokenUser;
+                            }
+                            if (db.changeStream) { event.noact = 1; } // If DB change stream is active, don't use this event to change the user. Another event will come.
+                            parent.parent.DispatchEvent(targets, obj, event);
 
-                        // Log in the auth log
-                        if (parent.parent.authlog) { parent.parent.authLog('https', 'User ' + user.name + ' created device group ' + mesh.name); }
+                            // Event the device group creation
+                            var event = { etype: 'mesh', userid: user._id, username: user.name, meshid: meshid, mtype: command.meshtype, mesh: parent.CloneSafeMesh(mesh), action: 'createmesh', msgid: 76, msgArgs: [command.meshname], msg: 'Device group created: ' + command.meshname, domain: domain.id };
+                            if(user._id === req.session.userid && req.session.tokenUser != null && req.session.tokenName != null) {
+                                event.tokenName = req.session.tokenName; event.tokenUser = req.session.tokenUser;
+                            }
+                            parent.parent.DispatchEvent(['*', 'server-createmesh', meshid, user._id], obj, event); // Even if DB change stream is active, this event must be acted upon.
 
-                        try { ws.send(JSON.stringify({ action: 'createmesh', responseid: command.responseid, result: 'ok', meshid: meshid, links: links })); } catch (ex) { }
+                            // Log in the auth log
+                            if (parent.parent.authlog) { parent.parent.authLog('https', 'User ' + user.name + ' created device group ' + mesh.name); }
 
-                        // If needed, event that a device is now a device group relay
-                        if (mesh.relayid != null) {
-                            // Get the node and the rights for this node
-                            parent.GetNodeWithRights(domain, user, mesh.relayid, function (node, rights, visible) {
-                                if (node == null) return;
-                                var event = { etype: 'node', userid: user._id, username: user.name, action: 'changenode', nodeid: node._id, domain: domain.id, msg: 'Is a relay for ' + mesh.name + '.', msgid: 153, msgArgs: [mesh.name], node: parent.CloneSafeNode(node) };
-                                if(user._id === req.session.userid && req.session.tokenUser != null && req.session.tokenName != null) {
-                                    event.tokenName = req.session.tokenName; event.tokenUser = req.session.tokenUser;
-                                }
-                                if (db.changeStream) { event.noact = 1; } // If DB change stream is active, don't use this event to change the node. Another event will come.
-                                parent.parent.DispatchEvent(parent.CreateNodeDispatchTargets(node.meshid, node._id, [user._id]), obj, event);
-                            });
-                        }
-                    });
+                            try { ws.send(JSON.stringify({ action: 'createmesh', responseid: command.responseid, result: 'ok', meshid: meshid, links: links })); } catch (ex) { }
+
+                            // If needed, event that a device is now a device group relay
+                            if (mesh.relayid != null) {
+                                // Get the node and the rights for this node
+                                parent.GetNodeWithRights(domain, user, mesh.relayid, function (node, rights, visible) {
+                                    if ((node == null) || (visible == false)) return;
+                                    var event = { etype: 'node', userid: user._id, username: user.name, action: 'changenode', nodeid: node._id, domain: domain.id, msg: 'Is a relay for ' + mesh.name + '.', msgid: 153, msgArgs: [mesh.name], node: parent.CloneSafeNode(node) };
+                                    if(user._id === req.session.userid && req.session.tokenUser != null && req.session.tokenName != null) {
+                                        event.tokenName = req.session.tokenName; event.tokenUser = req.session.tokenUser;
+                                    }
+                                    if (db.changeStream) { event.noact = 1; } // If DB change stream is active, don't use this event to change the node. Another event will come.
+                                    parent.parent.DispatchEvent(parent.CreateNodeDispatchTargets(node.meshid, node._id, [user._id]), obj, event);
+                                });
+                            }
+                        });
+                    };
+
+                    // If a relay device is specified, check that the user has rights to use it
+                    if (relayid != null) {
+                        checkRelayRights(domain, user, relayid, function (allowed) {
+                            if (allowed == false) {
+                                if (command.responseid != null) { try { ws.send(JSON.stringify({ action: 'createmesh', responseid: command.responseid, result: 'Invalid relay device' })); } catch (ex) { } }
+                                return;
+                            }
+                            createMesh();
+                        });
+                    } else {
+                        createMesh();
+                    }
                     break;
                 }
             case 'deletemesh':
@@ -2441,7 +2459,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     if (mesh.relayid != null) {
                         // Get the node and the rights for this node
                         parent.GetNodeWithRights(domain, user, mesh.relayid, function (node, rights, visible) {
-                            if (node == null) return;
+                            if ((node == null) || (visible == false)) return;
                             var event = { etype: 'node', userid: user._id, username: user.name, action: 'changenode', nodeid: node._id, domain: domain.id, msg: 'No longer a relay for ' + mesh.name + '.', msgid: 152, msgArgs: [mesh.name], node: parent.CloneSafeNode(node) };
                             if(user._id === req.session.userid && req.session.tokenUser != null && req.session.tokenName != null) {
                                 event.tokenName = req.session.tokenName; event.tokenUser = req.session.tokenUser;
@@ -2499,102 +2517,124 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     if ((parent.GetMeshRights(user, mesh) & MESHRIGHT_EDITMESH) == 0) return;
                     if ((command.meshid.split('/').length != 3) || (command.meshid.split('/')[1] != domain.id)) return; // Invalid domain, operation only valid for current domain
 
-                    var changesids = [];
-                    if ((common.validateString(command.meshname, 1, 128) == true) && (command.meshname != mesh.name)) { change = 'Device group name changed from "' + mesh.name + '" to "' + command.meshname + '"'; changesids.push(1); mesh.name = command.meshname; }
-                    if ((common.validateString(command.desc, 0, 1024) == true) && (command.desc != mesh.desc)) { if (change != '') change += ' and description changed'; else change += 'Device group "' + mesh.name + '" description changed'; changesids.push(2); mesh.desc = command.desc; }
-                    if ((common.validateInt(command.flags) == true) && (command.flags != mesh.flags)) { if (change != '') change += ' and flags changed'; else change += 'Device group "' + mesh.name + '" flags changed'; changesids.push(3); mesh.flags = command.flags; }
-                    if ((common.validateInt(command.consent) == true) && (command.consent != mesh.consent)) { if (change != '') change += ' and consent changed'; else change += 'Device group "' + mesh.name + '" consent changed'; changesids.push(4); mesh.consent = command.consent; }
-                    if ((common.validateInt(command.expireDevs, 0, 2000) == true) && (command.expireDevs != mesh.expireDevs)) { if (change != '') change += ' and auto-remove changed'; else change += 'Device group "' + mesh.name + '" auto-remove changed'; changesids.push(5); if (command.expireDevs == 0) { delete mesh.expireDevs; } else { mesh.expireDevs = command.expireDevs; } }
-
-                    var oldRelayNodeId = null, newRelayNodeId = null;
+                    // Check if the relay device is being changed and validate the new relay id
+                    var relayChange = false;
                     if ((typeof command.relayid == 'string') && ((mesh.mtype == 3) || (mesh.mtype == 4)) && (mesh.relayid != null) && (command.relayid != mesh.relayid)) {
                         var relayIdSplit = command.relayid.split('/');
-                        if ((relayIdSplit.length == 3) && (relayIdSplit[0] = 'node') && (relayIdSplit[1] == domain.id)) {
+                        if ((relayIdSplit.length != 3) || (relayIdSplit[0] != 'node') || (relayIdSplit[1] != domain.id) || (relayIdSplit[2] == '') || (command.relayid.length > 128)) {
+                            if (command.responseid != null) { try { ws.send(JSON.stringify({ action: 'editmesh', responseid: command.responseid, result: 'Invalid relay device' })); } catch (ex) { } }
+                            break;
+                        }
+                        relayChange = true;
+                    }
+
+                    var applyEditMesh = function () {
+                        var changesids = [];
+                        if ((common.validateString(command.meshname, 1, 128) == true) && (command.meshname != mesh.name)) { change = 'Device group name changed from "' + mesh.name + '" to "' + command.meshname + '"'; changesids.push(1); mesh.name = command.meshname; }
+                        if ((common.validateString(command.desc, 0, 1024) == true) && (command.desc != mesh.desc)) { if (change != '') change += ' and description changed'; else change += 'Device group "' + mesh.name + '" description changed'; changesids.push(2); mesh.desc = command.desc; }
+                        if ((common.validateInt(command.flags) == true) && (command.flags != mesh.flags)) { if (change != '') change += ' and flags changed'; else change += 'Device group "' + mesh.name + '" flags changed'; changesids.push(3); mesh.flags = command.flags; }
+                        if ((common.validateInt(command.consent) == true) && (command.consent != mesh.consent)) { if (change != '') change += ' and consent changed'; else change += 'Device group "' + mesh.name + '" consent changed'; changesids.push(4); mesh.consent = command.consent; }
+                        if ((common.validateInt(command.expireDevs, 0, 2000) == true) && (command.expireDevs != mesh.expireDevs)) { if (change != '') change += ' and auto-remove changed'; else change += 'Device group "' + mesh.name + '" auto-remove changed'; changesids.push(5); if (command.expireDevs == 0) { delete mesh.expireDevs; } else { mesh.expireDevs = command.expireDevs; } }
+
+                        var oldRelayNodeId = null, newRelayNodeId = null;
+                        if (relayChange) {
                             if (change != '') { change += ' and device relay changed'; } else { change = 'Device relay changed'; }
                             changesids.push(7);
                             oldRelayNodeId = mesh.relayid;
                             newRelayNodeId = mesh.relayid = command.relayid;
                         }
-                    }
 
-                    // See if we need to change device group invitation codes
-                    if (mesh.mtype == 2) {
-                        if (command.invite === '*') {
-                            // Clear invite codes
-                            if (mesh.invite != null) { delete mesh.invite; }
-                            if (change != '') { change += ' and invite code changed'; } else { change += 'Device group "' + mesh.name + '" invite code changed'; }
-                            changesids.push(6);
-                        } else if ((command.invite != null) && (typeof command.invite == 'object') && (Array.isArray(command.invite.codes)) && (typeof command.invite.flags == 'number')) {
-                            // Set invite codes
-                            if ((mesh.invite == null) || (mesh.invite.codes != command.invite.codes) || (mesh.invite.flags != command.invite.flags)) {
-                                // Check if an invite code is not already in use.
-                                var dup = null;
-                                for (var i in command.invite.codes) {
-                                    for (var j in parent.meshes) {
-                                        if ((j != command.meshid) && (parent.meshes[j].deleted == null) && (parent.meshes[j].domain == domain.id) && (parent.meshes[j].invite != null) && (parent.meshes[j].invite.codes.indexOf(command.invite.codes[i]) >= 0)) { dup = command.invite.codes[i]; break; }
-                                    }
-                                }
-                                if (dup != null) {
-                                    // A duplicate was found, don't allow this change.
-                                    displayNotificationMessage("Error, invite code \"" + dup + "\" already in use.", "Invite Codes", null, 6, 22, [dup]);
-                                    return;
-                                }
-                                mesh.invite = { codes: command.invite.codes, flags: command.invite.flags };
-                                if (typeof command.invite.ag == 'number') { mesh.invite.ag = command.invite.ag; }
+                        // See if we need to change device group invitation codes
+                        if (mesh.mtype == 2) {
+                            if (command.invite === '*') {
+                                // Clear invite codes
+                                if (mesh.invite != null) { delete mesh.invite; }
                                 if (change != '') { change += ' and invite code changed'; } else { change += 'Device group "' + mesh.name + '" invite code changed'; }
                                 changesids.push(6);
+                            } else if ((command.invite != null) && (typeof command.invite == 'object') && (Array.isArray(command.invite.codes)) && (typeof command.invite.flags == 'number')) {
+                                // Set invite codes
+                                if ((mesh.invite == null) || (mesh.invite.codes != command.invite.codes) || (mesh.invite.flags != command.invite.flags)) {
+                                    // Check if an invite code is not already in use.
+                                    var dup = null;
+                                    for (var i in command.invite.codes) {
+                                        for (var j in parent.meshes) {
+                                            if ((j != command.meshid) && (parent.meshes[j].deleted == null) && (parent.meshes[j].domain == domain.id) && (parent.meshes[j].invite != null) && (parent.meshes[j].invite.codes.indexOf(command.invite.codes[i]) >= 0)) { dup = command.invite.codes[i]; break; }
+                                        }
+                                    }
+                                    if (dup != null) {
+                                        // A duplicate was found, don't allow this change.
+                                        displayNotificationMessage("Error, invite code \"" + dup + "\" already in use.", "Invite Codes", null, 6, 22, [dup]);
+                                        return;
+                                    }
+                                    mesh.invite = { codes: command.invite.codes, flags: command.invite.flags };
+                                    if (typeof command.invite.ag == 'number') { mesh.invite.ag = command.invite.ag; }
+                                    if (change != '') { change += ' and invite code changed'; } else { change += 'Device group "' + mesh.name + '" invite code changed'; }
+                                    changesids.push(6);
+                                }
                             }
                         }
-                    }
 
-                    if (change != '') {
-                        db.Set(mesh);
-                        var event = { etype: 'mesh', userid: user._id, username: user.name, meshid: mesh._id, name: mesh.name, mtype: mesh.mtype, desc: mesh.desc, flags: mesh.flags, consent: mesh.consent, action: 'meshchange', links: mesh.links, msgid: 142, msgArgs: [mesh.name, changesids], msg: change, domain: domain.id, invite: mesh.invite, expireDevs: command.expireDevs, relayid: mesh.relayid };
-                        if(user._id === req.session.userid && req.session.tokenUser != null && req.session.tokenName != null) {
-                            event.tokenName = req.session.tokenName; event.tokenUser = req.session.tokenUser;
+                        if (change != '') {
+                            db.Set(mesh);
+                            var event = { etype: 'mesh', userid: user._id, username: user.name, meshid: mesh._id, name: mesh.name, mtype: mesh.mtype, desc: mesh.desc, flags: mesh.flags, consent: mesh.consent, action: 'meshchange', links: mesh.links, msgid: 142, msgArgs: [mesh.name, changesids], msg: change, domain: domain.id, invite: mesh.invite, expireDevs: command.expireDevs, relayid: mesh.relayid };
+                            if(user._id === req.session.userid && req.session.tokenUser != null && req.session.tokenName != null) {
+                                event.tokenName = req.session.tokenName; event.tokenUser = req.session.tokenUser;
+                            }
+                            if (db.changeStream) { event.noact = 1; } // If DB change stream is active, don't use this event to change the mesh. Another event will come.
+                            parent.parent.DispatchEvent(parent.CreateMeshDispatchTargets(mesh, [user._id, 'server-editmesh']), obj, event);
                         }
-                        if (db.changeStream) { event.noact = 1; } // If DB change stream is active, don't use this event to change the mesh. Another event will come.
-                        parent.parent.DispatchEvent(parent.CreateMeshDispatchTargets(mesh, [user._id, 'server-editmesh']), obj, event);
-                    }
 
-                    // Notify the devices that they have changed relay roles
-                    if (oldRelayNodeId != null) {
-                        // Get the node and the rights for this node
-                        parent.GetNodeWithRights(domain, user, oldRelayNodeId, function (node, rights, visible) {
-                            if (node == null) return;
-                            var event = { etype: 'node', userid: user._id, username: user.name, action: 'changenode', nodeid: node._id, domain: domain.id, msg: 'No longer a relay for ' + mesh.name + '.', msgid: 152, msgArgs: [mesh.name], node: parent.CloneSafeNode(node) };
-                            if(user._id === req.session.userid && req.session.tokenUser != null && req.session.tokenName != null) {
-                                event.tokenName = req.session.tokenName; event.tokenUser = req.session.tokenUser;
-                            }
-                            if (db.changeStream) { event.noact = 1; } // If DB change stream is active, don't use this event to change the node. Another event will come.
-                            parent.parent.DispatchEvent(parent.CreateNodeDispatchTargets(node.meshid, node._id, [user._id]), obj, event);
-                        });
-                    }
-                    if (newRelayNodeId != null) {
-                        // Get the node and the rights for this node
-                        parent.GetNodeWithRights(domain, user, newRelayNodeId, function (node, rights, visible) {
-                            if (node == null) return;
-                            var event = { etype: 'node', userid: user._id, username: user.name, action: 'changenode', nodeid: node._id, domain: domain.id, msg: 'Is a relay for ' + mesh.name + '.', msgid: 153, msgArgs: [mesh.name], node: parent.CloneSafeNode(node) };
-                            if(user._id === req.session.userid && req.session.tokenUser != null && req.session.tokenName != null) {
-                                event.tokenName = req.session.tokenName; event.tokenUser = req.session.tokenUser;
-                            }
-                            if (db.changeStream) { event.noact = 1; } // If DB change stream is active, don't use this event to change the node. Another event will come.
-                            parent.parent.DispatchEvent(parent.CreateNodeDispatchTargets(node.meshid, node._id, [user._id]), obj, event);
-                        });
-                    } else if ((mesh.relayid != null) && (changesids.indexOf(1) >= 0)) {
-                        // Notify of node name change, get the node and the rights for this node, we just want to trigger a device update.
-                        parent.GetNodeWithRights(domain, user, mesh.relayid, function (node, rights, visible) {
-                            if (node == null) return;
-                            var event = { etype: 'node', userid: user._id, username: user.name, action: 'changenode', nodeid: node._id, domain: domain.id, node: parent.CloneSafeNode(node), nolog: 1 };
-                            if(user._id === req.session.userid && req.session.tokenUser != null && req.session.tokenName != null) {
-                                event.tokenName = req.session.tokenName; event.tokenUser = req.session.tokenUser;
-                            }
-                            if (db.changeStream) { event.noact = 1; } // If DB change stream is active, don't use this event to change the node. Another event will come.
-                            parent.parent.DispatchEvent(parent.CreateNodeDispatchTargets(node.meshid, node._id, [user._id]), obj, event);
-                        });
-                    }
+                        // Notify the devices that they have changed relay roles
+                        if (oldRelayNodeId != null) {
+                            // Get the node and the rights for this node
+                            parent.GetNodeWithRights(domain, user, oldRelayNodeId, function (node, rights, visible) {
+                                if ((node == null) || (visible == false)) return;
+                                var event = { etype: 'node', userid: user._id, username: user.name, action: 'changenode', nodeid: node._id, domain: domain.id, msg: 'No longer a relay for ' + mesh.name + '.', msgid: 152, msgArgs: [mesh.name], node: parent.CloneSafeNode(node) };
+                                if(user._id === req.session.userid && req.session.tokenUser != null && req.session.tokenName != null) {
+                                    event.tokenName = req.session.tokenName; event.tokenUser = req.session.tokenUser;
+                                }
+                                if (db.changeStream) { event.noact = 1; } // If DB change stream is active, don't use this event to change the node. Another event will come.
+                                parent.parent.DispatchEvent(parent.CreateNodeDispatchTargets(node.meshid, node._id, [user._id]), obj, event);
+                            });
+                        }
+                        if (newRelayNodeId != null) {
+                            // Get the node and the rights for this node
+                            parent.GetNodeWithRights(domain, user, newRelayNodeId, function (node, rights, visible) {
+                                if ((node == null) || (visible == false)) return;
+                                var event = { etype: 'node', userid: user._id, username: user.name, action: 'changenode', nodeid: node._id, domain: domain.id, msg: 'Is a relay for ' + mesh.name + '.', msgid: 153, msgArgs: [mesh.name], node: parent.CloneSafeNode(node) };
+                                if(user._id === req.session.userid && req.session.tokenUser != null && req.session.tokenName != null) {
+                                    event.tokenName = req.session.tokenName; event.tokenUser = req.session.tokenUser;
+                                }
+                                if (db.changeStream) { event.noact = 1; } // If DB change stream is active, don't use this event to change the node. Another event will come.
+                                parent.parent.DispatchEvent(parent.CreateNodeDispatchTargets(node.meshid, node._id, [user._id]), obj, event);
+                            });
+                        } else if ((mesh.relayid != null) && (changesids.indexOf(1) >= 0)) {
+                            // Notify of node name change, get the node and the rights for this node, we just want to trigger a device update.
+                            parent.GetNodeWithRights(domain, user, mesh.relayid, function (node, rights, visible) {
+                                if ((node == null) || (visible == false)) return;
+                                var event = { etype: 'node', userid: user._id, username: user.name, action: 'changenode', nodeid: node._id, domain: domain.id, node: parent.CloneSafeNode(node), nolog: 1 };
+                                if(user._id === req.session.userid && req.session.tokenUser != null && req.session.tokenName != null) {
+                                    event.tokenName = req.session.tokenName; event.tokenUser = req.session.tokenUser;
+                                }
+                                if (db.changeStream) { event.noact = 1; } // If DB change stream is active, don't use this event to change the node. Another event will come.
+                                parent.parent.DispatchEvent(parent.CreateNodeDispatchTargets(node.meshid, node._id, [user._id]), obj, event);
+                            });
+                        }
 
-                    if (command.responseid != null) { try { ws.send(JSON.stringify({ action: 'editmesh', responseid: command.responseid, result: 'ok' })); } catch (ex) { } }
+                        if (command.responseid != null) { try { ws.send(JSON.stringify({ action: 'editmesh', responseid: command.responseid, result: 'ok' })); } catch (ex) { } }
+                    };
+
+                    if (relayChange) {
+                        checkRelayRights(domain, user, command.relayid, function (allowed) {
+                            if (allowed == false) {
+                                if (command.responseid != null) { try { ws.send(JSON.stringify({ action: 'editmesh', responseid: command.responseid, result: 'Invalid relay device' })); } catch (ex) { } }
+                                return;
+                            }
+                            applyEditMesh();
+                        });
+                    } else {
+                        applyEditMesh();
+                    }
                     break;
                 }
             case 'removemeshuser':
@@ -9042,6 +9082,13 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
         if (user.otphkeys != null) { authFactorCount += user.otphkeys.length; } // FIDO hardware factor
         if ((authFactorCount > 0) && (user.otpkeys != null)) { authFactorCount++; } // Backup keys
         return authFactorCount;
+    }
+
+    // Check that the user has rights to use a device as a relay
+    function checkRelayRights(domain, user, relayNodeId, func) {
+        parent.GetNodeWithRights(domain, user, relayNodeId, function (node, rights, visible) {
+            func((node != null) && (visible == true) && ((rights & (MESHRIGHT_REMOTECONTROL | MESHRIGHT_RELAY)) != 0));
+        });
     }
 
     // Return true if the event is for a device that is part of the currently visible page
