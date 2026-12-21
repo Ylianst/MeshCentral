@@ -446,16 +446,14 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         else if (event == 'updatefiles') { updateUserFiles(user, ws, domain); }
                         else {
                             // If updating guest device shares, if we are updating a user that is not creator of the share, remove the URL.
-                            if (((event.action == 'deviceShareUpdate') && (Array.isArray(event.deviceShares))) || ((event.action == 'changenode') && (event.node != null) && ((event.node.rdp != null) || (event.node.ssh != null)))) {
+                            if ((event.action == 'deviceShareUpdate') && (Array.isArray(event.deviceShares))) {
                                 event = common.Clone(event);
-                                if ((event.action == 'deviceShareUpdate') && (Array.isArray(event.deviceShares))) {
-                                    for (var i in event.deviceShares) { if (event.deviceShares[i].userid != user._id) { delete event.deviceShares[i].url; } }
-                                }
-                                if ((event.action == 'changenode') && (event.node != null) && ((event.node.rdp != null) || (event.node.ssh != null))) {
-                                    // Clean up RDP & SSH credentials
-                                    if ((event.node.rdp != null) && (typeof event.node.rdp[user._id] == 'number')) { event.node.rdp = event.node.rdp[user._id]; } else { delete event.node.rdp; }
-                                    if ((event.node.ssh != null) && (typeof event.node.ssh[user._id] == 'number')) { event.node.ssh = event.node.ssh[user._id]; } else { delete event.node.ssh; }
-                                }
+                                for (var i in event.deviceShares) { if (event.deviceShares[i].userid != user._id) { delete event.deviceShares[i].url; } }
+                            }
+                            // If this event carries a device record, remove stored credentials and keep only this user's RDP/SSH credential state.
+                            if ((event.node != null) && (typeof event.node == 'object')) {
+                                var safeEventNode = sanitizeNodeForUser(event.node);
+                                if (safeEventNode !== event.node) { event = Object.assign({}, event); event.node = safeEventNode; }
                             }
 
                             // This is a MeshCentral Satellite message
@@ -2977,7 +2975,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
 
                             // Event the node change
                             var newMesh = parent.meshes[command.meshid];
-                            var event = { etype: 'node', userid: user._id, username: user.name, action: 'nodemeshchange', nodeid: node._id, node: node, oldMeshId: oldMeshId, newMeshId: command.meshid, msgid: 85, msgArgs: [node.name, newMesh.name], msg: 'Moved device ' + node.name + ' to group ' + newMesh.name, domain: domain.id };
+                            var event = { etype: 'node', userid: user._id, username: user.name, action: 'nodemeshchange', nodeid: node._id, node: parent.CloneSafeNode(node), oldMeshId: oldMeshId, newMeshId: command.meshid, msgid: 85, msgArgs: [node.name, newMesh.name], msg: 'Moved device ' + node.name + ' to group ' + newMesh.name, domain: domain.id };
                             if(user._id === req.session.userid && req.session.tokenUser != null && req.session.tokenName != null) {
                                 event.tokenName = req.session.tokenName; event.tokenUser = req.session.tokenUser;
                             }
@@ -7083,7 +7081,10 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     }
 
                     if (command.nodeinfo === true) {
-                        doc.node = node;
+                        // Sanitize the node before sending it so that saved RDP/SSH credentials belonging
+                        // to other users and Intel AMT admin/MPS passwords are not disclosed to any caller.
+                        doc.node = sanitizeNodeForUser(node);
+                        if (doc.node === node) { doc.node = Object.assign({}, node); } // Never modify the shared device record below.
                         doc.rights = rights;
                         // Remove any connectivity and power state information, that should not be in the database anyway.
                         // TODO: Find why these are sometimes saved in the db.
@@ -8486,6 +8487,39 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
         }
     }
 
+
+    // Return a copy of a device record that is safe to send to this user: the Intel AMT passwords and the power management token
+    // are replaced with 1, and the RDP/SSH credentials of other users are removed. Only this user's credential state is kept, as
+    // a number (RDP: 1, SSH: 1 = user+pass, 2 = user+key+pass, 3 = user+key), the same format the "nodes" command uses.
+    // Accepts both a raw database record and the output of CloneSafeNode. Returns the same object if there is nothing to remove.
+    function sanitizeNodeForUser(node) {
+        if ((node == null) || (typeof node != 'object')) return node;
+        if ((node.rdp == null) && (node.ssh == null) && (node.pmt == null) && ((node.intelamt == null) || ((node.intelamt.pass == null) && (node.intelamt.mpspass == null)))) return node;
+        var r = Object.assign({}, node);
+        if (r.rdp != null) {
+            var rdpState = null;
+            if (typeof r.rdp == 'number') { rdpState = r.rdp; }
+            else if (typeof r.rdp == 'object') { var rdpEntry = r.rdp[user._id]; if (typeof rdpEntry == 'number') { rdpState = rdpEntry; } else if ((rdpEntry != null) && (typeof rdpEntry == 'object')) { rdpState = 1; } }
+            if (rdpState != null) { r.rdp = rdpState; } else { delete r.rdp; }
+        }
+        if (r.ssh != null) {
+            var sshState = null;
+            if (typeof r.ssh == 'number') { sshState = r.ssh; }
+            else if (typeof r.ssh == 'object') {
+                var sshEntry = r.ssh[user._id];
+                if (typeof sshEntry == 'number') { sshState = sshEntry; }
+                else if ((sshEntry != null) && (typeof sshEntry == 'object')) { if (sshEntry.p) { sshState = 1; } else if (sshEntry.k && sshEntry.kp) { sshState = 2; } else if (sshEntry.k) { sshState = 3; } }
+            }
+            if (sshState != null) { r.ssh = sshState; } else { delete r.ssh; }
+        }
+        if (r.pmt != null) { r.pmt = 1; }
+        if ((r.intelamt != null) && (typeof r.intelamt == 'object') && ((r.intelamt.pass != null) || (r.intelamt.mpspass != null))) {
+            r.intelamt = Object.assign({}, r.intelamt);
+            if (r.intelamt.pass != null) { r.intelamt.pass = 1; }
+            if (r.intelamt.mpspass != null) { r.intelamt.mpspass = 1; }
+        }
+        return r;
+    }
 
     function validNodeIdAndDomain(command) {
         if (common.validateString(command.nodeid, 1, 1024) == false) return false; // Check nodeid

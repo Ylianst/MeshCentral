@@ -163,7 +163,7 @@ function CreateIPKVMManager(parent) {
                             if (changed) {
                                 // Update the database and event the node change
                                 parent.db.Set(device);
-                                parent.DispatchEvent(parent.webserver.CreateMeshDispatchTargets(sender.meshid, [nodeid]), obj, { etype: 'node', action: 'changenode', nodeid: nodeid, node: device, domain: sender.domainid, nolog: 1 });
+                                parent.DispatchEvent(parent.webserver.CreateMeshDispatchTargets(sender.meshid, [nodeid]), obj, { etype: 'node', action: 'changenode', nodeid: nodeid, node: parent.webserver.CloneSafeNode(device), domain: sender.domainid, nolog: 1 });
                             }
                         }
 
@@ -199,7 +199,7 @@ function CreateIPKVMManager(parent) {
                             if (changed) {
                                 // Update the database and event the node change
                                 parent.db.Set(device);
-                                parent.DispatchEvent(parent.webserver.CreateMeshDispatchTargets(sender.meshid, [nodeid]), obj, { etype: 'node', action: 'changenode', nodeid: nodeid, node: device, domain: sender.domainid, nolog: 1 });
+                                parent.DispatchEvent(parent.webserver.CreateMeshDispatchTargets(sender.meshid, [nodeid]), obj, { etype: 'node', action: 'changenode', nodeid: nodeid, node: parent.webserver.CloneSafeNode(device), domain: sender.domainid, nolog: 1 });
                             }
                         }
 
