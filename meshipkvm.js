@@ -442,63 +442,74 @@ function CreateRaritanKX3Manager(parent, hostname, port, username, password) {
 
     function fetchInitialInformation() {
         obj.fetch('/webs_cron.asp?_portsstatushash=&_devicesstatushash=&webs_job=sidebarupdates', null, null, function (server, tag, data) {
-            data = data.toString();
-            const parsed = parseJsScript(data);
-            for (var i in parsed['updateSidebarPanel']) {
-                if (parsed['updateSidebarPanel'][i][0] == "cron_device") {
-                    obj.firmwareVersion = getSubString(parsed['updateSidebarPanel'][i][1], "Firmware:  ", "<");
-                    obj.deviceModel = getSubString(parsed['updateSidebarPanel'][i][1], "<div class=\"device-model\">", "<");
-                }
-            }
-            obj.fetch('/sidebar.asp', null, null, function (server, tag, data) {
+            try {
                 data = data.toString();
-                var dataBlock = getSubString(data, "updateKVMLinkHintOnContainer();", "devices.resetDevicesNew(1);");
-                if (dataBlock == null) { setState(0); return; }
-                const parsed = parseJsScript(dataBlock);
-                obj.portCount = parseInt(parsed['updatePortStatus'][0][0]) - 2;
-                obj.portHash = parsed['updatePortStatus'][0][1];
-                obj.deviceCount = parseInt(parsed['updateDeviceStatus'][0][0]);
-                obj.deviceHash = parsed['updateDeviceStatus'][0][1];
-                var updatedPorts = [];
-                for (var i = 0; i < parsed['addPortNew'].length; i++) {
-                    const portInfo = parsePortInfo(parsed['addPortNew'][i]);
-                    obj.ports[portInfo.hIndex] = portInfo;
-                    updatedPorts.push(portInfo.hIndex);
+                const parsed = parseJsScript(data);
+                for (var i in parsed['updateSidebarPanel']) {
+                    if (Array.isArray(parsed['updateSidebarPanel'][i]) && parsed['updateSidebarPanel'][i][0] == "cron_device") {
+                        obj.firmwareVersion = getSubString(parsed['updateSidebarPanel'][i][1], "Firmware:  ", "<");
+                        obj.deviceModel = getSubString(parsed['updateSidebarPanel'][i][1], "<div class=\"device-model\">", "<");
+                    }
                 }
-                setState(2);
-                if (obj.onPortsChanged != null) { obj.onPortsChanged(obj, updatedPorts); }
+            } catch (ex) { setState(0); return; }
+            obj.fetch('/sidebar.asp', null, null, function (server, tag, data) {
+                try {
+                    data = data.toString();
+                    var dataBlock = getSubString(data, "updateKVMLinkHintOnContainer();", "devices.resetDevicesNew(1);");
+                    if (dataBlock == null) { setState(0); return; }
+                    const parsed = parseJsScript(dataBlock);
+                    if (!Array.isArray(parsed['updatePortStatus']) || !Array.isArray(parsed['updatePortStatus'][0])
+                        || !Array.isArray(parsed['updateDeviceStatus']) || !Array.isArray(parsed['updateDeviceStatus'][0])
+                        || !Array.isArray(parsed['addPortNew'])) { setState(0); return; }
+                    obj.portCount = parseInt(parsed['updatePortStatus'][0][0]) - 2;
+                    obj.portHash = parsed['updatePortStatus'][0][1];
+                    obj.deviceCount = parseInt(parsed['updateDeviceStatus'][0][0]);
+                    obj.deviceHash = parsed['updateDeviceStatus'][0][1];
+                    var updatedPorts = [];
+                    for (var i = 0; i < parsed['addPortNew'].length; i++) {
+                        const portInfo = parsePortInfo(parsed['addPortNew'][i]);
+                        obj.ports[portInfo.hIndex] = portInfo;
+                        updatedPorts.push(portInfo.hIndex);
+                    }
+                    setState(2);
+                    if (obj.onPortsChanged != null) { obj.onPortsChanged(obj, updatedPorts); }
+                } catch (ex) { setState(0); return; }
             });
         });
     }
 
     obj.update = function () {
         obj.fetch('/webs_cron.asp?_portsstatushash=' + obj.portHash + '&_devicesstatushash=' + obj.deviceHash, null, null, function (server, tag, data) {
-            data = data.toString();
-            const parsed = parseJsScript(data);
-            if (parsed['updatePortStatus']) {
-                obj.portCount = parseInt(parsed['updatePortStatus'][0][0]) - 2;
-                obj.portHash = parsed['updatePortStatus'][0][1];
-            }
-            if (parsed['updateDeviceStatus']) {
-                obj.deviceCount = parseInt(parsed['updateDeviceStatus'][0][0]);
-                obj.deviceHash = parsed['updateDeviceStatus'][0][1];
-            }
-            if (parsed['updatePort']) {
-                var updatedPorts = [];
-                for (var i = 0; i < parsed['updatePort'].length; i++) {
-                    const portInfo = parsePortInfo(parsed['updatePort'][i]);
-                    obj.ports[portInfo.hIndex] = portInfo;
-                    updatedPorts.push(portInfo.hIndex);
+            try {
+                data = data.toString();
+                const parsed = parseJsScript(data);
+                if (Array.isArray(parsed['updatePortStatus']) && Array.isArray(parsed['updatePortStatus'][0])) {
+                    obj.portCount = parseInt(parsed['updatePortStatus'][0][0]) - 2;
+                    obj.portHash = parsed['updatePortStatus'][0][1];
                 }
-                if ((updatedPorts.length > 0) && (obj.onPortsChanged != null)) { obj.onPortsChanged(obj, updatedPorts); }
-            }
+                if (Array.isArray(parsed['updateDeviceStatus']) && Array.isArray(parsed['updateDeviceStatus'][0])) {
+                    obj.deviceCount = parseInt(parsed['updateDeviceStatus'][0][0]);
+                    obj.deviceHash = parsed['updateDeviceStatus'][0][1];
+                }
+                if (Array.isArray(parsed['updatePort'])) {
+                    var updatedPorts = [];
+                    for (var i = 0; i < parsed['updatePort'].length; i++) {
+                        const portInfo = parsePortInfo(parsed['updatePort'][i]);
+                        obj.ports[portInfo.hIndex] = portInfo;
+                        updatedPorts.push(portInfo.hIndex);
+                    }
+                    if ((updatedPorts.length > 0) && (obj.onPortsChanged != null)) { obj.onPortsChanged(obj, updatedPorts); }
+                }
+            } catch (ex) { setState(0); return; }
         });
     }
 
     function parsePortInfo(args) {
         var out = {};
+        if (!Array.isArray(args)) return out;
         for (var i = 0; i < args.length; i++) {
             var parsed = parseJsScript(args[i]);
+            if (!parsed || !Array.isArray(parsed.J) || !Array.isArray(parsed.J[0])) continue;
             var v = parsed.J[0][1], vv = parseInt(v);
             out[parsed.J[0][0]] = (v == vv) ? vv : v;
         }
@@ -937,16 +948,18 @@ function CreateWebPowerSwitch(parent, hostname, port, username, password) {
             if (obj.state == 0) return;
             //console.log('res.statusCode', res.statusCode);
             //if (res.statusCode != 200) { console.log(res.statusCode, res.headers, Buffer.concat(data).toString()); setState(0); return; }
-            challengeRetry = 0;
             res.on('data', function (d) { rdata.push(d); });
             res.on('end', function () {
                 if (res.statusCode == 401) {
+                    // Only reset the retry counter on a non-401 answer, otherwise a device that always answers 401 makes us retry forever.
                     challengeRetry++;
                     if (challengeRetry > 4) { setState(0); return; }
                     challenge = parseChallenge(res.headers['www-authenticate']);
+                    if (challenge == null) { setState(0); return; } // Missing or malformed digest challenge, treat as a disconnect.
                     obj.fetch(url, method, data, tag, func);
                     return;
                 } else {
+                    challengeRetry = 0;
                     // This line is used for debugging only, used to swap a file.
                     func(obj, tag, Buffer.concat(rdata), res);
                 }
@@ -959,6 +972,8 @@ function CreateWebPowerSwitch(parent, hostname, port, username, password) {
     }
 
     function parseChallenge(header) {
+        if (Array.isArray(header)) { header = header.join(', '); }
+        if ((typeof header != 'string') || (header.indexOf('Digest ') < 0)) return null;
         header = header.replace('qop="auth,auth-int"', 'qop="auth"'); // We don't support auth-int yet, easiest way to get rid of it.
         const prefix = 'Digest ';
         const challenge = header.substr(header.indexOf(prefix) + prefix.length);
@@ -1081,3 +1096,4 @@ function CreateMiniRouter(parent, nodeid, targetHost, targetPort) {
 }
 
 module.exports.CreateIPKVMManager = CreateIPKVMManager;
+module.exports.CreateRaritanKX3Manager = CreateRaritanKX3Manager;
