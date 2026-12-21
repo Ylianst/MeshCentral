@@ -267,9 +267,14 @@ module.exports.CreateHttpInterceptor = function (args) {
                 allowed = true; // Page and file reads
             } else if ((method == 'POST') && (urlpath.toLowerCase() == '/wsman')) {
                 // Only WS-Man posts are checked by action; other posts (for example the Intel AMT web UI forms) are refused.
-                var action = obj.getXmlValue(body, 'Action'), resource = obj.getXmlValue(body, 'ResourceURI');
-                // Refuse anything ambiguous: repeated elements, XML entities or markup in the values.
-                if ((action !== false) && (resource !== false)) { allowed = (obj.args.allowWsmanRequest(action, resource) === true); }
+                // Action and ResourceURI are read from the SOAP header only, since the body can hold other ResourceURI
+                // elements (for example the ManagedElement reference in RequestPowerStateChange).
+                var header = obj.getSoapHeader(body);
+                if (header != null) {
+                    var action = obj.getXmlValue(header, 'Action'), resource = obj.getXmlValue(header, 'ResourceURI');
+                    // Refuse anything ambiguous: repeated elements in the header, XML entities or markup in the values.
+                    if ((action !== false) && (resource !== false)) { allowed = (obj.args.allowWsmanRequest(action, resource) === true); }
+                }
             }
         } else {
             total = obj.ws.acc.length; // Can't frame this request safely, drop everything received
@@ -278,6 +283,20 @@ module.exports.CreateHttpInterceptor = function (args) {
         obj.ws.acc = obj.ws.acc.substring(total);
         obj.browserReplies.push('HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain\r\nContent-Length: 13\r\n\r\nAccess denied');
         return 2;
+    };
+
+    // Get the content of the SOAP envelope header, ignoring comments and CDATA.
+    // Returns null if there isn't exactly one header, or if it doesn't come before the body.
+    obj.getSoapHeader = function (xml) {
+        xml = xml.replace(/<!--[\s\S]*?(-->|$)/g, '').replace(/<!\[CDATA\[[\s\S]*?(\]\]>|$)/g, '');
+        var open = /<(?:[A-Za-z0-9_\-\.]+:)?Header(?:\s[^>]*)?>/g, close = /<\/(?:[A-Za-z0-9_\-\.]+:)?Header\s*>/g;
+        var opens = xml.match(open), closes = xml.match(close);
+        if ((opens == null) || (closes == null) || (opens.length != 1) || (closes.length != 1)) return null;
+        var start = xml.indexOf(opens[0]) + opens[0].length, end = xml.indexOf(closes[0]);
+        if (end < start) return null;
+        var bodyMatch = /<(?:[A-Za-z0-9_\-\.]+:)?Body(?:\s[^>]*)?\/?>/.exec(xml);
+        if ((bodyMatch != null) && (bodyMatch.index < end)) return null;
+        return xml.substring(start, end);
     };
 
     // Get the text value of the XML element with this local name (any namespace prefix), ignoring comments and CDATA.
