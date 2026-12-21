@@ -5186,8 +5186,9 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                 // Do not allow this command when logged in using a login token
                 if (req.session.loginToken != null) break;
 
-                // The Google Drive backup settings are server-wide, so they can only be changed by a full administrator of the default domain.
-                if ((user.siteadmin != SITERIGHT_ADMIN) || (domain.id != '') || (typeof parent.parent.config.settings.autobackup.googledrive != 'object')) return;
+                // The Google Drive backup settings are server-wide, so use the same domain setting as server backups (My Server backup),
+                // which a server with several domains can turn off for the domains that shouldn't change them.
+                if ((user.siteadmin != SITERIGHT_ADMIN) || (domain.myserver === false) || ((domain.myserver != null) && (domain.myserver.backup !== true)) || (typeof parent.parent.config.settings.autobackup.googledrive != 'object')) return;
                 if (command.service == 'googleDrive') {
                     if (command.state == 0) {
                         parent.db.Remove('GoogleDriveBackup', function () { try { ws.send(JSON.stringify({ action: 'serverBackup', service: 'googleDrive', state: 1 })); } catch (ex) { } });
