@@ -394,6 +394,23 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
 
     function EscapeHtml(x) { if (typeof x == 'string') return x.replace(/&/g, '&amp;').replace(/>/g, '&gt;').replace(/</g, '&lt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;'); if (typeof x == 'boolean') return x; if (typeof x == 'number') return x; }
     //function EscapeHtmlBreaks(x) { if (typeof x == "string") return x.replace(/&/g, '&amp;').replace(/>/g, '&gt;').replace(/</g, '&lt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;').replace(/\r/g, '<br />').replace(/\n/g, '').replace(/\t/g, '&nbsp;&nbsp;'); if (typeof x == "boolean") return x; if (typeof x == "number") return x; }
+
+    // Normalize a phone number that comes from an external directory (LDAP). Returns the trimmed number, or null if it
+    // does not look like a phone number. Accepts the common directory formats: optional leading '+', digits, spaces,
+    // '-', '.', '(' and ')', and an optional extension ("x123", "ext 123", "ext. 123"). Between 7 and 20 digits before
+    // the extension, 40 characters at most. Anything else is rejected.
+    function getDirectoryPhoneNumber(x) {
+        if (Array.isArray(x)) { x = x[0]; } // Multi-valued LDAP attribute, use the first value like we do for email
+        if (typeof x != 'string') return null;
+        x = x.trim();
+        if ((x.length == 0) || (x.length > 40)) return null;
+        var m = /^(\+?[0-9 ().\-]+?)(?:\s*(?:x|ext\.?)\s*[0-9]{1,6})?$/i.exec(x);
+        if (m == null) return null;
+        var digits = m[1].replace(/[^0-9]/g, '').length;
+        if ((digits < 7) || (digits > 20)) return null;
+        return x;
+    }
+
     // Fetch all users from the database, keep this in memory
     obj.db.GetAllType('user', function (err, docs) {
         obj.common.unEscapeAllLinksFieldName(docs);
@@ -727,8 +744,8 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
 
                 // Get the phone number for this LDAP user
                 var phonenumber = null;
-                if (domain.ldapuserphonenumber) { phonenumber = xxuser[domain.ldapuserphonenumber]; }
-                else { if (typeof xxuser['telephoneNumber'] == 'string') { phonenumber = xxuser['telephoneNumber']; } }
+                if (domain.ldapuserphonenumber) { phonenumber = xxuser[domain.ldapuserphonenumber]; } else { phonenumber = xxuser['telephoneNumber']; }
+                phonenumber = getDirectoryPhoneNumber(phonenumber); // Validate the directory value, null if it is not a phone number
 
                 // Work on getting the image of this LDAP user
                 var userimage = null, userImageBuffer = null;
@@ -838,7 +855,8 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                     if (realname != user.realname) { user.realname = realname; userChanged = true; }
 
                     // Check the user phone number
-                    if (phonenumber != user.phone) { user.phone = phonenumber; userChanged = true; }
+                    // phonenumber was validated by getDirectoryPhoneNumber() above, it is null if the directory value is missing or not a phone number.
+                    if (phonenumber != user.phone) { if (phonenumber) { user.phone = phonenumber; } else { delete user.phone; } userChanged = true; }
 
                     // Check the user image flag
                     if ((userimage != null) && ((user.flags == null) || ((user.flags & 1) == 0))) { if (user.flags == null) { user.flags = 1; } else { user.flags += 1; } userChanged = true; }
