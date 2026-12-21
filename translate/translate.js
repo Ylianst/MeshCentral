@@ -1118,6 +1118,11 @@ function translateStrings(name, node) {
 // already present and must be kept as they are. Turn a value into a double-quoted JavaScript string literal that keeps those
 // escapes, but can never end the literal early (unescaped " or line breaks), produce an invalid escape (a lone \ at the end,
 // a bad \x or \u sequence), or end the surrounding inline <script> block (</script, <!--).
+// True if the text at position i (just after a '<') is "/script" (any case) or "!--".
+function startsScriptOrComment(value, i) {
+    return (value.substring(i, i + 7).toLowerCase() == '/script') || (value.substring(i, i + 3) == '!--');
+}
+
 function translationToJsStringLiteral(value) {
     value = String(value);
     var out = '"', i = 0, len = value.length;
@@ -1133,7 +1138,7 @@ function translationToJsStringLiteral(value) {
                 else { var m = /^\{([0-9a-fA-F]{1,6})\}/.exec(value.substring(i + 2)); if ((m != null) && (parseInt(m[1], 16) <= 0x10FFFF)) { keep = 2 + m[0].length; } }
             }
             else if (n == '0') { if (!/[0-9]/.test((i + 2 < len) ? value[i + 2] : '')) { keep = 2; } }
-            else if (n == '<') { out += '\\x3C'; i += 2; continue; } // Keep \< from forming </script or <!--
+            else if (n == '<') { if (startsScriptOrComment(value, i + 2)) { out += '\\x3C'; i += 2; continue; } keep = 2; } // Keep \< from forming </script or <!--
             else if (!/[1-9]/.test(n)) { keep = 2; } // \" \' \\ \n \t \/ and other single character escapes
             if (keep > 0) { out += value.substring(i, i + keep); i += keep; } else { out += '\\\\'; i++; }
             continue;
@@ -1143,7 +1148,7 @@ function translationToJsStringLiteral(value) {
         else if (c == '\r') { out += '\\r'; }
         else if (c == '\u2028') { out += '\\u2028'; }
         else if (c == '\u2029') { out += '\\u2029'; }
-        else if ((c == '<') && ((value[i + 1] == '/') || (value[i + 1] == '!'))) { out += '\\x3C'; }
+        else if ((c == '<') && startsScriptOrComment(value, i + 1)) { out += '\\x3C'; } // Only </script and <!-- need escaping, other markup is left as is
         else { out += c; }
         i++;
     }
