@@ -5785,6 +5785,9 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                     ws.interceptor.blockAmtStorage = true;
                 }
             } else if ((conn & 4) != 0) { // If Intel AMT direct connection is possible, option a direct socket
+                // The stored credentials are injected below: don't send them to a host set by a user without full rights until the
+                // AMT manager has verified the device identity at that host (it then clears hostunverified).
+                if ((node.intelamt != null) && (node.intelamt.hostunverified) && ((req.query.p == 1) || (req.query.p == 2))) { console.log('ERR: Intel AMT host not verified'); try { ws.close(); } catch (e) { } return; }
                 // We got a new web socket connection, initiate a TCP connection to the target Intel AMT host/port.
                 parent.debug('webrelay', 'Opening relay TCP socket connection to ' + req.query.host + '.');
 
@@ -6229,6 +6232,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                                                         // Update the database
                                                         var oldname = node.host;
                                                         node.host = amthost;
+                                                        if (node.intelamt != null) { delete node.intelamt.hostunverified; } // Host proven by an authenticated Intel AMT event
                                                         obj.db.Set(obj.cleanDevice(node));
 
                                                         // Event the node change
