@@ -1075,7 +1075,17 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         else if (isNaN(parseInt(url.searchParams.get('p')))) { requiredNonRights = (MESHRIGHT_NOTERMINAL | MESHRIGHT_NODESKTOP | MESHRIGHT_NOREGISTRY | MESHRIGHT_NOFILES | MESHRIGHT_NOSOFTWARE); } // No protocol in the URL, only route if the user has none of these limitations
 
                         // If we are using the desktop multiplexor, remove the VIEWONLY limitation. The multiplexor will take care of enforcing that limitation when needed.
-                        if (((parent.parent.config.settings.desktopmultiplex === true) || (domain.desktopmultiplex === true)) && (url.searchParams.get('p') == '2')) { routingOptions = { removeViewOnlyLimitation: true }; }
+                        if (((parent.parent.config.settings.desktopmultiplex === true) || (domain.desktopmultiplex === true)) && (url.searchParams.get('p') == '2')) {
+                            routingOptions = { removeViewOnlyLimitation: true };
+
+                            // The desktop multiplexor identifies the device agent by a one-time server-issued nonce in the rauth cookie.
+                            // Only server-relative tunnel urls ('*/...') get that credential; refuse absolute urls, since the agent
+                            // would connect to that host and hand it the credential.
+                            if (parent.meshDesktopMultiplexHandler.prepareDesktopMultiplexAgentTunnel(parent, command, user._id) !== true) {
+                                parent.parent.debug('relay', 'Refused desktop multiplex tunnel command with a non server-relative url from ' + user._id);
+                                break;
+                            }
+                        }
 
                         // Add server TLS cert hash
                         var tlsCertHash = null;
