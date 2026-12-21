@@ -399,6 +399,16 @@ function CreateMeshRelayEx(parent, ws, req, domain, user, cookie) {
             var relayinfo = parent.wsrelays[obj.id];
             if (relayinfo) {
                 if (relayinfo.state == 1) {
+                    // Only pair with another meshrelay entry, not one from a different relay type (for example meshdevicefile) with the same id.
+                    if (relayinfo.relayType != 'meshrelay') {
+                        ws.close();
+                        parent.parent.debug('relay', 'Relay type-mismatch: ' + obj.id + ' (' + obj.req.clientIp + ')');
+                        delete obj.id;
+                        delete obj.ws;
+                        delete obj.peer;
+                        return null;
+                    }
+
                     // Check that at least one connection is authenticated
                     if ((obj.authenticated != true) && (relayinfo.peer1.authenticated != true)) {
                         ws.close();
@@ -682,11 +692,11 @@ function CreateMeshRelayEx(parent, ws, req, domain, user, cookie) {
                             }
                         }
                     });
-                    parent.wsrelays[obj.id] = { peer1: obj, state: 1 }; // No timeout on connections with push notification.
+                    parent.wsrelays[obj.id] = { peer1: obj, state: 1, relayType: 'meshrelay' }; // No timeout on connections with push notification.
                 } else {
                     ws._socket.pause(); // Hold traffic until the other connection
                     parent.parent.debug('relay', 'Relay holding: ' + obj.id + ' (' + obj.req.clientIp + ') ' + (obj.authenticated ? 'Authenticated' : ''));
-                    parent.wsrelays[obj.id] = { peer1: obj, state: 1, timeout: setTimeout(closeBothSides, waitingForIosDesktop ? iosDesktopHoldMs : 15000) };
+                    parent.wsrelays[obj.id] = { peer1: obj, state: 1, relayType: 'meshrelay', timeout: setTimeout(closeBothSides, waitingForIosDesktop ? iosDesktopHoldMs : 15000) };
                     if (waitingForIosDesktop) { ws._socket.resume(); }
                 }
 
