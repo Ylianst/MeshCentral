@@ -2442,6 +2442,8 @@
         var collapseGroups = '{{{collapseGroups}}}';
         var deviceNestingMode = '{{{deviceNesting}}}'; // 'off', 'optin', 'optout' or 'always'
         if ((deviceNestingMode != 'off') && (deviceNestingMode != 'optout') && (deviceNestingMode != 'always')) { deviceNestingMode = 'optin'; }
+        var deviceNestingMarker = '{{{deviceNestingMarker}}}'; // Marker in front of child devices: 'arrow', 'dash' or 'diamond'
+        if ((deviceNestingMarker != 'dash') && (deviceNestingMarker != 'diamond')) { deviceNestingMarker = 'arrow'; }
         var deviceNesting = false; // True when child devices are nested under their parent device in the device list
         var deviceNestExpanded = {}; // Parent devices that are expanded, by nodeid
         var deviceNestChildren = {}; // Number of displayed child devices for each displayed parent device, by nodeid
@@ -5614,7 +5616,7 @@
                 var expanded = (deviceNestExpanded[node._id] === true);
                 return ((view == 2)?'<div class=deviceNestCell>':'') + '<div class="deviceNestToggle' + ((view == 1)?' deviceNestToggleTile':'') + '" tabindex=0 onmouseup=haltEvent(event) onclick=\'return toggleNestedDevice("' + node._id + '",event)\' onkeypress="if (event.key==\'Enter\') toggleNestedDevice(\'' + node._id + '\',event)" title="' + (expanded ? "Collapse child devices" : "Expand child devices") + '">' + (expanded ? '&minus;' : '+') + '</div>' + ((view == 2)?'</div>':'');
             }
-            if (deviceNestParentOf[node._id] != null) { return '<div class="deviceNestBranch' + ((view == 1)?' deviceNestBranchTile':'') + '"></div>'; }
+            if (deviceNestParentOf[node._id] != null) { return '<div class="deviceNestBranch deviceNestMarker-' + deviceNestingMarker + ((view == 1)?' deviceNestBranchTile':'') + '"></div>'; }
             return '';
         }
 

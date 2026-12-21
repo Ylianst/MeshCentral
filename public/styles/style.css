@@ -953,7 +953,7 @@ body.night .icon-customization-modal .btn-close:hover,
     background-color: black;
 }
 
-/* Device nesting: expand/collapse box of a parent device and a small diamond in front of a child device */
+/* Device nesting: expand/collapse box of a parent device and a small marker in front of a child device */
 .deviceNestCell {
     float: left;
     width: 19px;
@@ -1020,11 +1020,40 @@ body.night .icon-customization-modal .btn-close:hover,
     height: 6px;
     margin-top: -3px;
     background-color: #8A8A8A;
+    color: #8A8A8A;
     transform: rotate(45deg);
 }
 
 .night .deviceNestBranch::after {
     background-color: #999;
+    color: #999;
+}
+
+.deviceNestBranch.deviceNestMarker-dash::after {
+    width: 8px;
+    height: 2px;
+    margin-top: -1px;
+    border-radius: 1px;
+    transform: none;
+}
+
+.deviceNestBranch.deviceNestMarker-arrow::after {
+    content: '\21B3';
+    top: 0;
+    left: 9px;
+    width: auto;
+    height: 18px;
+    margin-top: 0;
+    font-size: 14px;
+    line-height: 18px;
+    background-color: transparent;
+    transform: none;
+}
+
+.deviceNestBranchTile.deviceNestMarker-arrow::after {
+    top: 50%;
+    left: 2px;
+    margin-top: -9px;
 }
 
 .deviceNestTile > table {

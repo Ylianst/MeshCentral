@@ -222,6 +222,7 @@
       "_showNotesPanel": true,
       "_collapseGroups": true,
       "_deviceNesting": "optin",
+      "_deviceNestingMarker": "arrow",
       "_userSessionsSort": "Username",
       "_newAccounts": true,
       "_newAccountsUserGroups": [ "ugrp//xxxxxxxxxxxxxxxxx" ],
