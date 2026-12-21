@@ -62,57 +62,68 @@ MNG_KVM_DISPLAY_INFO = 82
 // Desktop multiplexor agent authentication.
 // The device agent is identified by a one-time nonce (mnonce) carried inside the server-encrypted rauth cookie that the server
 // puts in the tunnel command it sends to the agent. The 'browser' query flag is client controlled and is never trusted.
+// With multiple servers, a new nonce is sent to all peer servers before the tunnel command is routed to the agent, and a used
+// nonce is removed from all of them, so each nonce is accepted once in total. A restarted server has no pending nonces.
 const DESKTOP_MULTIPLEX_AGENT_NONCE_MS = 120000; // An agent must connect back within 2 minutes of the tunnel command.
+const DESKTOP_MULTIPLEX_MAX_PENDING_NONCES = 10; // Pending nonces kept per device, the oldest is dropped beyond this.
+
+// Add a pending agent nonce for a device. A nonce created on this server is also sent to the peer servers.
+function addDesktopMultiplexAgentNonce(parent, nodeid, nonce, fromPeer) {
+    if ((typeof nodeid != 'string') || (typeof nonce != 'string')) return;
+    if (parent.desktoprelays_mnonces == null) { parent.desktoprelays_mnonces = {}; }
+    if (parent.desktoprelays_mnonces[nodeid] == null) { parent.desktoprelays_mnonces[nodeid] = {}; }
+    const pending = parent.desktoprelays_mnonces[nodeid];
+    if (pending[nonce] != null) return;
+    // Drop the oldest pending nonces for this device if there are too many (objects keep insertion order).
+    const keys = Object.keys(pending);
+    for (var i = 0; i <= keys.length - DESKTOP_MULTIPLEX_MAX_PENDING_NONCES; i++) { try { clearTimeout(pending[keys[i]]); } catch (ex) { } delete pending[keys[i]]; }
+    // Expire a pending agent nonce after a short window if no agent connects back.
+    var timer = setTimeout(function () { removeDesktopMultiplexAgentNonce(parent, nodeid, nonce, true); }, DESKTOP_MULTIPLEX_AGENT_NONCE_MS);
+    if (timer.unref) { timer.unref(); }
+    pending[nonce] = timer;
+    if ((fromPeer !== true) && (parent.parent != null) && (parent.parent.multiServer != null)) {
+        parent.parent.multiServer.DispatchMessage({ action: 'desktopMultiplexNonce', op: 'add', nodeid: nodeid, nonce: nonce });
+    }
+}
+
+// Remove a pending agent nonce. Returns true if it was pending on this server.
+function removeDesktopMultiplexAgentNonce(parent, nodeid, nonce, fromPeer) {
+    if ((typeof nodeid != 'string') || (typeof nonce != 'string') || (parent.desktoprelays_mnonces == null) || (parent.desktoprelays_mnonces[nodeid] == null)) return false;
+    const pending = parent.desktoprelays_mnonces[nodeid];
+    if (pending[nonce] == null) return false;
+    try { clearTimeout(pending[nonce]); } catch (ex) { }
+    delete pending[nonce];
+    if (Object.keys(pending).length === 0) { delete parent.desktoprelays_mnonces[nodeid]; }
+    if ((fromPeer !== true) && (parent.parent != null) && (parent.parent.multiServer != null)) {
+        parent.parent.multiServer.DispatchMessage({ action: 'desktopMultiplexNonce', op: 'used', nodeid: nodeid, nonce: nonce });
+    }
+    return true;
+}
 
 // Register a one-time agent nonce for a desktop-multiplex tunnel command and return it.
 function registerDesktopMultiplexAgentNonce(parent, nodeid) {
-    if (parent.desktoprelays_mnonces == null) { parent.desktoprelays_mnonces = {}; }
     var nonce = parent.crypto.randomBytes(18).toString('base64');
-    if (parent.desktoprelays_mnonces[nodeid] == null) { parent.desktoprelays_mnonces[nodeid] = {}; }
-    // Expire a pending agent nonce after a short window if no agent connects back.
-    var timer = setTimeout(function () {
-        if ((parent.desktoprelays_mnonces != null) && (parent.desktoprelays_mnonces[nodeid] != null)) {
-            delete parent.desktoprelays_mnonces[nodeid][nonce];
-            if (Object.keys(parent.desktoprelays_mnonces[nodeid]).length === 0) { delete parent.desktoprelays_mnonces[nodeid]; }
-        }
-    }, DESKTOP_MULTIPLEX_AGENT_NONCE_MS);
-    if (timer.unref) { timer.unref(); }
-    parent.desktoprelays_mnonces[nodeid][nonce] = timer;
+    addDesktopMultiplexAgentNonce(parent, nodeid, nonce, false);
     return nonce;
 }
 
-// Remember that a nonce was used so it can't be presented a second time on this server.
-function markDesktopMultiplexAgentNonceUsed(parent, nonce) {
-    if (parent.desktoprelays_mnonces_used == null) { parent.desktoprelays_mnonces_used = {}; }
-    if (parent.desktoprelays_mnonces_used[nonce] != null) return false; // Already used
-    var timer = setTimeout(function () { if (parent.desktoprelays_mnonces_used != null) { delete parent.desktoprelays_mnonces_used[nonce]; } }, DESKTOP_MULTIPLEX_AGENT_NONCE_MS + 60000);
-    if (timer.unref) { timer.unref(); }
-    parent.desktoprelays_mnonces_used[nonce] = timer;
-    return true;
-}
-
-// Consume a pending multiplex-agent nonce registered on this server for a nodeid. Returns true only on a successful one-time match.
+// Consume a pending multiplex-agent nonce for a nodeid. Returns true only on a successful one-time match.
 function consumeDesktopMultiplexAgentNonce(parent, nodeid, nonce) {
-    if ((typeof nonce != 'string') || (parent.desktoprelays_mnonces == null) || (parent.desktoprelays_mnonces[nodeid] == null)) return false;
-    var timer = parent.desktoprelays_mnonces[nodeid][nonce];
-    if (timer == null) return false;
-    try { clearTimeout(timer); } catch (ex) { }
-    delete parent.desktoprelays_mnonces[nodeid][nonce];
-    if (Object.keys(parent.desktoprelays_mnonces[nodeid]).length === 0) { delete parent.desktoprelays_mnonces[nodeid]; }
-    markDesktopMultiplexAgentNonceUsed(parent, nonce);
-    return true;
+    return removeDesktopMultiplexAgentNonce(parent, nodeid, nonce, false);
 }
 
-// Decide if a peer presented a valid, unused agent credential for this nodeid.
-// Single server: the nonce must have been registered on this server and is consumed (single use).
-// Multi-server: the tunnel command may have been issued by a peer server, so the nonce can't be found locally. Accept it only if
-// the encrypted cookie is fresh (issued within DESKTOP_MULTIPLEX_AGENT_NONCE_MS) and the nonce was never used on this server.
-function acceptDesktopMultiplexAgentNonce(parent, nodeid, nonce, cookieNodeid, cookieAge) {
+// Decide if a peer presented a valid, unused agent credential for this nodeid. The nonce must be pending on this
+// server (created here or sent by a peer server) and is used up.
+function acceptDesktopMultiplexAgentNonce(parent, nodeid, nonce, cookieNodeid) {
     if ((typeof nonce != 'string') || (typeof nodeid != 'string') || (cookieNodeid !== nodeid)) return false;
-    if (consumeDesktopMultiplexAgentNonce(parent, nodeid, nonce)) return true;
-    if ((parent.parent == null) || (parent.parent.multiServer == null)) return false;
-    if ((typeof cookieAge != 'number') || (cookieAge < -60000) || (cookieAge > DESKTOP_MULTIPLEX_AGENT_NONCE_MS)) return false;
-    return markDesktopMultiplexAgentNonceUsed(parent, nonce);
+    return consumeDesktopMultiplexAgentNonce(parent, nodeid, nonce);
+}
+
+// Handle a nonce message from a peer server (multiserver.js).
+function handlePeerDesktopMultiplexNonce(parent, msg) {
+    if ((msg == null) || (typeof msg.nodeid != 'string') || (typeof msg.nonce != 'string')) return;
+    if (msg.op == 'add') { addDesktopMultiplexAgentNonce(parent, msg.nodeid, msg.nonce, true); }
+    else if (msg.op == 'used') { removeDesktopMultiplexAgentNonce(parent, msg.nodeid, msg.nonce, true); }
 }
 
 // Prepare a user-sent desktop tunnel command (meshuser.js 'msg'/'tunnel', p=2) for the desktop multiplexor.
@@ -140,6 +151,7 @@ module.exports.registerDesktopMultiplexAgentNonce = registerDesktopMultiplexAgen
 module.exports.consumeDesktopMultiplexAgentNonce = consumeDesktopMultiplexAgentNonce;
 module.exports.acceptDesktopMultiplexAgentNonce = acceptDesktopMultiplexAgentNonce;
 module.exports.prepareDesktopMultiplexAgentTunnel = prepareDesktopMultiplexAgentTunnel;
+module.exports.handlePeerDesktopMultiplexNonce = handlePeerDesktopMultiplexNonce;
 
 function CreateDesktopMultiplexor(parent, domain, nodeid, id, func) {
     var obj = {};
@@ -183,17 +195,19 @@ function CreateDesktopMultiplexor(parent, domain, nodeid, id, func) {
     // Accounting
     parent.trafficStats.desktopMultiplex.sessions++;
 
-    // Close this multiplexor if no agent has attached within a minute, so viewers aren't left waiting.
+    // Close this multiplexor if no agent has attached by the time its agent nonce expires, so viewers aren't left waiting.
     obj.agentJoinTimer = setTimeout(function () {
         obj.agentJoinTimer = null;
         if ((obj.viewers != null) && (obj.agent == null)) {
             parent.parent.debug('relay', 'DesktopRelay: No agent attached within timeout, disposing multiplexor');
             // Disconnect any viewers still waiting for the real agent.
-            try { for (var i in obj.viewers) { try { obj.viewers[i].close(); } catch (ex) { } } } catch (ex) { }
+            // Close from a copy, since closing a viewer removes it from obj.viewers.
+            var viewers = obj.viewers.slice();
+            for (var i = 0; i < viewers.length; i++) { try { viewers[i].close(); } catch (ex) { } }
             if (parent.desktoprelays && (parent.desktoprelays[obj.nodeid] === obj)) { delete parent.desktoprelays[obj.nodeid]; }
             try { dispose(); } catch (ex) { }
         }
-    }, 60000);
+    }, DESKTOP_MULTIPLEX_AGENT_NONCE_MS + 10000);
     if (obj.agentJoinTimer.unref) { obj.agentJoinTimer.unref(); }
 
     // Add an agent or viewer
@@ -205,7 +219,13 @@ function CreateDesktopMultiplexor(parent, domain, nodeid, id, func) {
         // A peer is only the device agent if it has no user session, is not a device-share guest, and presented a fresh, unused
         // server-issued agent nonce bound to this nodeid (see acceptDesktopMultiplexAgentNonce). Everyone else is a viewer.
         var hasAgentCredential = (peer.user == null) && (peer.guestName == null) && (peer.pid == null) && (typeof peer.magentNonce == 'string');
-        var isAgentPeer = hasAgentCredential && (!peer.req.query.browser) && acceptDesktopMultiplexAgentNonce(parent, obj.nodeid, peer.magentNonce, peer.magentNonceNodeid, peer.magentNonceAge);
+        var isAgentPeer = hasAgentCredential && (!peer.req.query.browser) && acceptDesktopMultiplexAgentNonce(parent, obj.nodeid, peer.magentNonce, peer.magentNonceNodeid);
+        if (hasAgentCredential && !isAgentPeer) {
+            // An agent nonce was presented but is expired, unknown or already used: disconnect, don't wait as a viewer.
+            parent.parent.debug('relay', 'DesktopRelay: Agent nonce not accepted, disconnecting');
+            try { peer.close(); } catch (ex) { }
+            return false;
+        }
         if (!isAgentPeer) {
             //console.log('addPeer-viewer', obj.nodeid);
 
@@ -1170,7 +1190,6 @@ function CreateMeshRelayEx2(parent, ws, req, domain, user, cookie) {
             obj.magentNonce = rcookie.mnonce;
             // Remember the nodeid the rauth cookie bound this mnonce to.
             if (rcookie.nodeid != null) { obj.magentNonceNodeid = rcookie.nodeid; }
-            obj.magentNonceAge = rcookie.dtime; // How long ago the server issued this cookie (milliseconds)
         }
     }
 

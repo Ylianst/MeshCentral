@@ -1083,6 +1083,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                             // would connect to that host and hand it the credential.
                             if (parent.meshDesktopMultiplexHandler.prepareDesktopMultiplexAgentTunnel(parent, command, user._id) !== true) {
                                 parent.parent.debug('relay', 'Refused desktop multiplex tunnel command with a non server-relative url from ' + user._id);
+                                if (command.responseid != null) { try { ws.send(JSON.stringify({ action: 'msg', result: 'Tunnel url must be server-relative', tag: command.tag, responseid: command.responseid })); } catch (ex) { } }
                                 break;
                             }
                         }
