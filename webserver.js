@@ -785,7 +785,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                                 db.Set(ugroup);
 
                                 // Notify user group change
-                                var event = { etype: 'ugrp', ugrpid: ugroup._id, name: ugroup.name, desc: ugroup.desc, action: 'usergroupchange', links: ugroup.links, msgid: 71, msgArgs: [user.name, ugroup.name], msg: 'Added user ' + user.name + ' to user group ' + ugroup.name, addUserDomain: domain.id };
+                                var event = { etype: 'ugrp', ugrpid: ugroup._id, name: ugroup.name, desc: ugroup.desc, action: 'usergroupchange', links: ugroup.links, msgid: 71, msgArgs: [user.name, ugroup.name], msg: 'Added user ' + user.name + ' to user group ' + ugroup.name, domain: ugroup._id.split('/')[1] };
                                 if (db.changeStream) { event.noact = 1; } // If DB change stream is active, don't use this event to change the user group. Another event will come.
                                 parent.DispatchEvent(['*', ugroup._id, user._id], obj, event);
                             }
@@ -1890,7 +1890,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                                             db.Set(ugroup);
 
                                             // Notify user group change
-                                            var event = { etype: 'ugrp', ugrpid: ugroup._id, name: ugroup.name, desc: ugroup.desc, action: 'usergroupchange', links: ugroup.links, msg: 'Added user ' + user.name + ' to user group ' + ugroup.name, addUserDomain: domain.id };
+                                            var event = { etype: 'ugrp', ugrpid: ugroup._id, name: ugroup.name, desc: ugroup.desc, action: 'usergroupchange', links: ugroup.links, msg: 'Added user ' + user.name + ' to user group ' + ugroup.name, domain: ugroup._id.split('/')[1] };
                                             if (db.changeStream) { event.noact = 1; } // If DB change stream is active, don't use this event to change the user group. Another event will come.
                                             parent.DispatchEvent(['*', ugroup._id, user._id], obj, event);
                                         }
@@ -2716,7 +2716,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
 
                                 // Notify user group change
                                 var change = 'Removed user ' + deluser.name + ' from user group ' + ugroup.name;
-                                var event = { etype: 'ugrp', userid: user._id, username: user.name, ugrpid: ugroup._id, name: ugroup.name, desc: ugroup.desc, action: 'usergroupchange', links: ugroup.links, msg: 'Removed user ' + deluser.name + ' from user group ' + ugroup.name, addUserDomain: domain.id };
+                                var event = { etype: 'ugrp', userid: user._id, username: user.name, ugrpid: ugroup._id, name: ugroup.name, desc: ugroup.desc, action: 'usergroupchange', links: ugroup.links, msg: 'Removed user ' + deluser.name + ' from user group ' + ugroup.name, domain: ugroup._id.split('/')[1] };
                                 if (db.changeStream) { event.noact = 1; } // If DB change stream is active, don't use this event to change the user group. Another event will come.
                                 parent.DispatchEvent(['*', ugroup._id, user._id, deluser._id], obj, event);
                             }
@@ -3030,7 +3030,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                                 db.Set(ugroup);
 
                                 // Notify user group change
-                                var event = { etype: 'ugrp', ugrpid: ugroup._id, name: ugroup.name, desc: ugroup.desc, action: 'usergroupchange', links: ugroup.links, msg: 'Added user ' + user.name + ' to user group ' + ugroup.name, addUserDomain: domain.id };
+                                var event = { etype: 'ugrp', ugrpid: ugroup._id, name: ugroup.name, desc: ugroup.desc, action: 'usergroupchange', links: ugroup.links, msg: 'Added user ' + user.name + ' to user group ' + ugroup.name, domain: ugroup._id.split('/')[1] };
                                 if (db.changeStream) { event.noact = 1; } // If DB change stream is active, don't use this event to change the user group. Another event will come.
                                 parent.DispatchEvent(['*', ugroup._id, user._id], obj, event);
                             }
@@ -3303,7 +3303,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                                 db.Set(ugroup);
 
                                 // Notify user group change
-                                var event = { etype: 'ugrp', ugrpid: ugroup._id, name: ugroup.name, desc: ugroup.desc, action: 'usergroupchange', links: ugroup.links, msg: 'Added user ' + user2.name + ' to user group ' + ugroup.name, addUserDomain: domain.id };
+                                var event = { etype: 'ugrp', ugrpid: ugroup._id, name: ugroup.name, desc: ugroup.desc, action: 'usergroupchange', links: ugroup.links, msg: 'Added user ' + user2.name + ' to user group ' + ugroup.name, domain: ugroup._id.split('/')[1] };
                                 if (db.changeStream) { event.noact = 1; } // If DB change stream is active, don't use this event to change the user group. Another event will come.
                                 parent.DispatchEvent(['*', ugroup._id, user2._id], obj, event);
                             }
@@ -10342,6 +10342,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         delete user2.hash;
         delete user2.passhint;
         delete user2.salt;
+        delete user2.oldpasswords;
         delete user2.type;
         delete user2.domain;
         delete user2.subscriptions;
@@ -11415,7 +11416,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 if (db.changeStream == false) { obj.userGroups[ugrpid] = ugrp; }
 
                 // Event the user group creation
-                var event = { etype: 'ugrp', ugrpid: ugrpid, name: ugrp.name, action: 'createusergroup', links: ugrp.links, msgid: 69, msgArgv: [ugrp.name], msg: 'User group created: ' + ugrp.name, ugrpdomain: domain.id };
+                var event = { etype: 'ugrp', ugrpid: ugrpid, name: ugrp.name, action: 'createusergroup', links: ugrp.links, msgid: 69, msgArgv: [ugrp.name], msg: 'User group created: ' + ugrp.name, domain: domain.id };
                 parent.DispatchEvent(['*', ugrpid, user._id], obj, event); // Even if DB change stream is active, this event must be acted upon.
 
                 // Log in the auth log
@@ -11441,7 +11442,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 db.Set(ugrp);
 
                 // Notify user group change
-                var event = { etype: 'ugrp', userid: user._id, username: user.name, ugrpid: ugrp._id, name: ugrp.name, desc: ugrp.desc, action: 'usergroupchange', links: ugrp.links, msgid: 71, msgArgs: [user.name, ugrp.name], msg: 'Added user(s) ' + user.name + ' to user group ' + ugrp.name, addUserDomain: domain.id };
+                var event = { etype: 'ugrp', userid: user._id, username: user.name, ugrpid: ugrp._id, name: ugrp.name, desc: ugrp.desc, action: 'usergroupchange', links: ugrp.links, msgid: 71, msgArgs: [user.name, ugrp.name], msg: 'Added user(s) ' + user.name + ' to user group ' + ugrp.name, domain: ugrp._id.split('/')[1] };
                 if (db.changeStream) { event.noact = 1; } // If DB change stream is active, don't use this event to change the user group. Another event will come.
                 parent.DispatchEvent(['*', ugrp._id, user._id], obj, event);
 
