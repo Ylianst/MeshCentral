@@ -2393,6 +2393,14 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         render(req, res, getRenderPage('invite', req, domain), getRenderArgs({ messageid: 100 }, req, domain)); // Bad invitation code
     }
 
+    // Return true if x only uses the alphabet of a cookie made by parent.encodeCookie(): base64 with '+' and '/' replaced by
+    // '@' and '$' (plus '-' and '_' for base64url) and up to two '=' of padding, or hex digits if "CookieEncoding" is "hex".
+    function isCookieString(x) {
+        if ((typeof x != 'string') || (x.length == 0) || (x.length > 8192)) return false;
+        if (obj.args.cookieencoding == 'hex') return /^[0-9a-fA-F]+$/.test(x);
+        return /^[A-Za-z0-9@$_\-]+={0,2}$/.test(x);
+    }
+
     // Called to render the MSTSC (RDP) or SSH web page
     function handleMSTSCRequest(req, res, page) {
         const domain = getDomain(req);
@@ -2429,6 +2437,10 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         if (obj.force2factorPending(domain, user, req)) { res.sendStatus(401); return; } // 2FA setup is still required for this account
 
         if (req.query.ws != null) {
+            // The relay cookie is placed in the page ('{{{cookie}}}' in views/mstsc.handlebars and views/ssh.handlebars), so only
+            // accept values made of the cookie alphabet.
+            if (isCookieString(req.query.ws) == false) { res.sendStatus(404); return; }
+
             // This is a query with a websocket relay cookie, check that the cookie is valid and use it.
             var rcookie = parent.decodeCookie(req.query.ws, parent.loginCookieEncryptionKey, 60); // Cookie with 1 hour timeout
             if ((rcookie != null) && (rcookie.domainid == domain.id) && (rcookie.nodeid != null) && (rcookie.tcpport != null)) {
