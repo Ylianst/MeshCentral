@@ -9231,7 +9231,7 @@
                     if ((nestParent != null) && (nestParent.meshid != node.meshid)) { nestParent = null; }
                     var nestParentStr = (nestParent != null) ? ('<a href=# onclick=\'return gotoDevice("' + nestParent._id + '",10)\'>' + EscapeHtml(nestParent.name) + '</a>') : ('<i>' + "None" + '</i>');
                     if ((meshrights & 4) != 0) {
-                        x += addDeviceAttribute('<span title="' + "Devices can be nested under a parent device in the device list. This is only used to organize the device list." + '">' + "Parent Device" + '</span>', nestParentStr + ' <img class=hoverButton style=cursor:pointer src="images/link5.png" onclick=\'p10showParentDeviceDialog(["' + node._id + '"])\' title="' + "Change the parent device" + '" />');
+                        x += addDeviceAttribute('<span title="' + "Devices can be nested under a parent device in the device list. This is only used to organize the device list." + '">' + "Parent Device" + '</span>', nestParentStr + ' <i class="fa-solid fa-pencil fa-xs" role="button" onclick=\'p10showParentDeviceDialog(["' + node._id + '"])\' title="' + "Change the parent device" + '"></i>');
                     } else if (nestParent != null) {
                         x += addDeviceAttribute("Parent Device", nestParentStr);
                     }
@@ -11061,7 +11061,7 @@
             var x = '', options = '<option value="">' + "None, show as a normal device" + '</option>';
             for (var i in candidates) { options += '<option value="' + candidates[i]._id + '"' + ((candidates[i]._id == current)?' selected':'') + '>' + EscapeHtml(candidates[i].name) + (selectedIds[candidates[i]._id]?(' (' + "selected" + ')'):'') + '</option>'; }
             if (selected.length == 1) {
-                x += format("Choose the device {0} is nested under in the device list. This is only used to organize the device list and does not change any rights.", '<b>' + EscapeHtml(selected[0].name) + '</b>') + '<br /><br />';
+                x += format("Choose the device {0} is nested under in the device list. This is only used to organize the device list and does not change any rights.", selected[0].name) + '<br /><br />';
             } else {
                 x += format("Choose the device the {0} selected devices are nested under in the device list. The parent device can be one of the selected devices. This is only used to organize the device list and does not change any rights.", selected.length) + '<br /><br />';
             }

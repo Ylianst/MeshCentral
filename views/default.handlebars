@@ -9746,7 +9746,7 @@
             var x = '', options = '<option value="">' + "None, show as a normal device" + '</option>';
             for (var i in candidates) { options += '<option value="' + candidates[i]._id + '"' + ((candidates[i]._id == current)?' selected':'') + '>' + EscapeHtml(candidates[i].name) + (selectedIds[candidates[i]._id]?(' (' + "selected" + ')'):'') + '</option>'; }
             if (selected.length == 1) {
-                x += format("Choose the device {0} is nested under in the device list. This is only used to organize the device list and does not change any rights.", '<b>' + EscapeHtml(selected[0].name) + '</b>') + '<br /><br />';
+                x += format("Choose the device {0} is nested under in the device list. This is only used to organize the device list and does not change any rights.", selected[0].name) + '<br /><br />';
             } else {
                 x += format("Choose the device the {0} selected devices are nested under in the device list. The parent device can be one of the selected devices. This is only used to organize the device list and does not change any rights.", selected.length) + '<br /><br />';
             }
