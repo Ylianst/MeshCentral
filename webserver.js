@@ -972,6 +972,16 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         return domain;
     }
 
+    // Returns true if a user is allowed to connect from this address. Unlike checkUserIpAddress(), the connection is left open.
+    function isUserIpAddressAllowed(req, domain) {
+        const settings = parent.config.settings;
+        if ((settings.userblockedip != null) && (checkIpAddressEx(req, null, settings.userblockedip, null) == true)) { return false; }
+        if ((settings.userallowedip != null) && (checkIpAddressEx(req, null, settings.userallowedip, null) == false)) { return false; }
+        if ((domain.userblockedip != null) && (checkIpAddressEx(req, null, domain.userblockedip, null) == true)) { return false; }
+        if ((domain.userallowedip != null) && (checkIpAddressEx(req, null, domain.userallowedip, null) == false)) { return false; }
+        return true;
+    }
+
     // Check if the source IP address is allowed, return domain if allowed
     // If there is a fail and null is returned, the request or connection is closed already.
     function checkAgentIpAddress(req, res) {
@@ -9476,6 +9486,15 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 if (domain == null) { parent.debug('web', 'WSERROR: Got no domain, user auth required.'); return; }
             }
 
+            // When authentication is optional, agents and device share guests can connect from any address, but users must still be in the allowed IP list.
+            const userIpAllowed = (noAuthOk != true) || isUserIpAddressAllowed(req, domain);
+            if ((userIpAllowed == false) && ((req.headers['x-meshauth'] != null) || ((req.query.user != null) && (req.query.pass != null)))) {
+                parent.debug('web', 'WSERROR: User login from an address that is not allowed.');
+                obj.blockedUsers++;
+                try { ws.send(JSON.stringify({ action: 'close', cause: 'noauth', msg: 'noauth-5' })); ws.close(); ws._socket.resume(); } catch (e) { }
+                return;
+            }
+
             // Check if inner authentication is requested
             if (req.headers['x-meshauth'] === '*') { func(ws, req, domain, null); return; }
 
@@ -9609,6 +9628,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 if ((cookie == null) && (obj.parent.multiServer != null)) { cookie = obj.parent.decodeCookie(req.query.auth, obj.parent.serverKey, 60); } // Try the server key
                 if ((cookie != null) && (checkAuthCookie(cookie, req) == false)) { cookie = null; } // Check the IP and session binding
                 if ((cookie != null) && (allowShareGuest !== true) && isDeviceShareGuestCookie(cookie)) { cookie = null; } // Device share guest cookies are for the shared device relay only
+                if ((cookie != null) && (userIpAllowed == false) && (isDeviceShareGuestCookie(cookie) == false)) { obj.blockedUsers++; cookie = null; } // User cookies are only accepted from an allowed address
                 if ((cookie != null) && (cookie.userid != null) && (obj.users[cookie.userid]) && (cookie.domainid == domain.id) && (cookie.userid.split('/')[1] == domain.id)) {
                     // Valid cookie, we are authenticated. Cookie of format { userid: 'user//name', domain: '' }
                     if ((cookie.x != null) && (req.session != null) && (req.session.x == null)) { req.session.x = cookie.x; } // Cookies issued over this connection stay bound to the same web session
@@ -9738,13 +9758,13 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 return;
             }
 
-            if (obj.args.user && obj.users['user/' + domain.id + '/' + obj.args.user.toLowerCase()]) {
+            if (userIpAllowed && obj.args.user && obj.users['user/' + domain.id + '/' + obj.args.user.toLowerCase()]) {
                 // A default user is active
                 func(ws, req, domain, obj.users['user/' + domain.id + '/' + obj.args.user.toLowerCase()]);
                 return;
             }
 
-            if (req.session && (req.session.userid != null) && (req.session.userid.split('/')[1] == domain.id) && (obj.users[req.session.userid])) {
+            if (userIpAllowed && req.session && (req.session.userid != null) && (req.session.userid.split('/')[1] == domain.id) && (obj.users[req.session.userid])) {
                 // This user is logged in using the ExpressJS session
                 func(ws, req, domain, obj.users[req.session.userid]);
                 return;
