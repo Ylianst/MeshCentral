@@ -240,6 +240,8 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
     function meshPathToRealPath(meshpath, user) {
         if (common.validateArray(meshpath, 1) == false) return null;
         var splitid = meshpath[0].split('/');
+        if (splitid.length != 3) return null; // The id must have exactly 3 '/'-separated parts
+        if (common.validateObjectIdSegment(splitid[2]) == false) return null; // The last part is used as a folder name
         if (splitid[0] == 'user') {
             // Check user access
             if (meshpath[0] != user._id) return null; // Only allow own user folder
@@ -8926,17 +8928,22 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
         var usersplit = user._id.split('/'), domainx = 'domain';
         if (usersplit[1].length > 0) domainx = 'domain-' + usersplit[1];
 
-        // Read all files recursively
-        try {
-            files.filetree.f[user._id].f = readFilesRec(parent.path.join(parent.filespath, domainx + '/user-' + usersplit[2]));
-        } catch (e) {
-            // TODO: We may want to fake this file structure until it's needed.
-            // Got an error, try to create all the folders and try again...
-            try { fs.mkdirSync(parent.filespath); } catch (e) { }
-            try { fs.mkdirSync(parent.path.join(parent.filespath, domainx)); } catch (e) { }
-            try { fs.mkdirSync(parent.path.join(parent.filespath, domainx + '/user-' + usersplit[2])); } catch (e) { }
-            try { fs.mkdirSync(parent.path.join(parent.filespath, domainx + '/user-' + usersplit[2] + '/Public')); } catch (e) { }
-            try { files.filetree.f[user._id].f = readFilesRec(parent.path.join(parent.filespath, domainx + '/user-' + usersplit[2])); } catch (e) { }
+        if ((usersplit.length != 3) || (common.validateObjectIdSegment(usersplit[2]) == false)) {
+            // This user id can't be mapped safely to a "My Files" folder, don't offer one. Device group files are still listed.
+            delete files.filetree.f[user._id];
+        } else {
+            // Read all files recursively
+            try {
+                files.filetree.f[user._id].f = readFilesRec(parent.path.join(parent.filespath, domainx + '/user-' + usersplit[2]));
+            } catch (e) {
+                // TODO: We may want to fake this file structure until it's needed.
+                // Got an error, try to create all the folders and try again...
+                try { fs.mkdirSync(parent.filespath); } catch (e) { }
+                try { fs.mkdirSync(parent.path.join(parent.filespath, domainx)); } catch (e) { }
+                try { fs.mkdirSync(parent.path.join(parent.filespath, domainx + '/user-' + usersplit[2])); } catch (e) { }
+                try { fs.mkdirSync(parent.path.join(parent.filespath, domainx + '/user-' + usersplit[2] + '/Public')); } catch (e) { }
+                try { files.filetree.f[user._id].f = readFilesRec(parent.path.join(parent.filespath, domainx + '/user-' + usersplit[2])); } catch (e) { }
+            }
         }
 
         // Add files for each mesh
