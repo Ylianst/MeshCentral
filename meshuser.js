@@ -5186,7 +5186,8 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                 // Do not allow this command when logged in using a login token
                 if (req.session.loginToken != null) break;
 
-                if ((user.siteadmin != SITERIGHT_ADMIN) || (typeof parent.parent.config.settings.autobackup.googledrive != 'object')) return;
+                // The Google Drive backup settings are server-wide, so they can only be changed by a full administrator of the default domain.
+                if ((user.siteadmin != SITERIGHT_ADMIN) || (domain.id != '') || (typeof parent.parent.config.settings.autobackup.googledrive != 'object')) return;
                 if (command.service == 'googleDrive') {
                     if (command.state == 0) {
                         parent.db.Remove('GoogleDriveBackup', function () { try { ws.send(JSON.stringify({ action: 'serverBackup', service: 'googleDrive', state: 1 })); } catch (ex) { } });
@@ -6913,10 +6914,17 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
     }
 
     function serverCommandServerBackuppassword(command) {
+        // The password set here is used by the next server backup or restore, whoever starts it, so only users who may back up
+        // (prepare === true) or restore (otherwise) the server from this domain can set it, or ask if a configured password exists.
+        const myserver = domain.myserver;
+        const mayBackup = ((user.siteadmin & SITERIGHT_SERVERBACKUP) != 0) && (myserver !== false) && ((myserver == null) || (myserver.backup === true));
+        const mayRestore = ((user.siteadmin & SITERIGHT_SERVERRESTORE) != 0) && (myserver !== false) && ((myserver == null) || (myserver.restore === true));
         if (command.check) {
+            if ((mayBackup == false) && (mayRestore == false)) return;
             //check for existing config.json password for requestercheckbox
             obj.send({ action: 'backuprestore', data: (Object.hasOwn(parent.parent.config.settings.autobackup, 'zippassword')), dialog: command.dialog });
-        } else {       
+        } else {
+            if ((command.prepare === true) ? (mayBackup == false) : (mayRestore == false)) return;
             parent.parent.config.settings.autobackup.zippasswordrequest = command.override ? parent.parent.config.settings.autobackup.zippassword : command.password;
             if (command.prepare === true) { prepareServerBackup(); }
         }
