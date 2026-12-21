@@ -9350,11 +9350,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                                                         // We are authenticated
                                                         ws._socket.pause();
                                                         ws.removeAllListeners(['message', 'close', 'error']);
-                                                        // If a login token was used, flag the session so account-change commands are refused and the socket is closed on token revocation.
-                                                        if ((req.session != null) && (loginOptions != null) && (loginOptions.tokenName != null) && (loginOptions.tokenUser != null)) {
-                                                            req.session.loginToken = loginOptions.tokenUser;
-                                                            if (loginOptions.expire != null) { req.session.expire = loginOptions.expire; }
-                                                        }
+                                                        markLoginTokenSession(req, loginOptions);
                                                         func(ws, req, domain, user, authData);
                                                     }
                                                 }
@@ -9372,11 +9368,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                                             // We are authenticated
                                             ws._socket.pause();
                                             ws.removeAllListeners(['message', 'close', 'error']);
-                                            // If a login token was used, flag the session so account-change commands are refused and the socket is closed on token revocation.
-                                            if ((req.session != null) && (loginOptions != null) && (loginOptions.tokenName != null) && (loginOptions.tokenUser != null)) {
-                                                req.session.loginToken = loginOptions.tokenUser;
-                                                if (loginOptions.expire != null) { req.session.expire = loginOptions.expire; }
-                                            }
+                                            markLoginTokenSession(req, loginOptions);
                                             func(ws, req, domain, user, twoFactorSkip);
                                         }
                                     }
@@ -9402,6 +9394,14 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
 
         // Resume the socket to perform inner authentication
         try { ws._socket.resume(); } catch (ex) { }
+    }
+
+    // If the login used a login token, mark the session as a login-token session: account-change commands are refused,
+    // and the session's sockets are closed when the token is removed or expires.
+    function markLoginTokenSession(req, loginOptions) {
+        if ((req == null) || (req.session == null) || (loginOptions == null) || (loginOptions.tokenName == null) || (loginOptions.tokenUser == null)) return;
+        req.session.loginToken = loginOptions.tokenUser;
+        if (loginOptions.expire != null) { req.session.expire = loginOptions.expire; }
     }
 
     // Cookies issued to a login-token session carry the token user (lt) and expiry (lte), so a WebSocket opened later with that
@@ -9570,11 +9570,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                                         } else {
                                             req.session.userid = user._id;
                                             req.session.ip = req.clientIp;
-                                            // If a login token was used, flag the session so account-change commands are refused and the socket is closed on token revocation.
-                                            if ((loginOptions != null) && (loginOptions.tokenName != null) && (loginOptions.tokenUser != null)) {
-                                                req.session.loginToken = loginOptions.tokenUser;
-                                                if (loginOptions.expire != null) { req.session.expire = loginOptions.expire; }
-                                            }
+                                            markLoginTokenSession(req, loginOptions);
                                             setSessionRandom(req);
                                             func(ws, req, domain, user, null, authData);
                                         }
@@ -9593,11 +9589,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                                 // We are authenticated
                                 req.session.userid = user._id;
                                 req.session.ip = req.clientIp;
-                                // If a login token was used, flag the session so account-change commands are refused and the socket is closed on token revocation.
-                                if ((loginOptions != null) && (loginOptions.tokenName != null) && (loginOptions.tokenUser != null)) {
-                                    req.session.loginToken = loginOptions.tokenUser;
-                                    if (loginOptions.expire != null) { req.session.expire = loginOptions.expire; }
-                                }
+                                markLoginTokenSession(req, loginOptions);
                                 setSessionRandom(req);
                                 func(ws, req, domain, user);
                             }
@@ -9629,10 +9621,19 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 if ((cookie != null) && (cookie.userid != null) && (obj.users[cookie.userid]) && (cookie.domainid == domain.id) && (cookie.userid.split('/')[1] == domain.id)) {
                     // Valid cookie, we are authenticated. Cookie of format { userid: 'user//name', domain: '' }
                     if ((cookie.x != null) && (req.session != null) && (req.session.x == null)) { req.session.x = cookie.x; } // Cookies issued over this connection stay bound to the same web session
-                    if ((typeof cookie.lt == 'string') && (req.session != null)) { // Cookie issued to a login-token session, keep the login-token restrictions
-                        if ((typeof cookie.lte == 'number') && (cookie.lte <= Date.now())) { parent.debug('web', 'WSERROR: Session expired.'); try { ws.send(JSON.stringify({ action: 'close', cause: 'expired', msg: 'expired-1' })); ws.close(); } catch (e) { } return; }
-                        req.session.loginToken = cookie.lt;
-                        if (typeof cookie.lte == 'number') { req.session.expire = cookie.lte; }
+                    if (typeof cookie.lt == 'string') {
+                        // Cookie issued to a login-token session: check that the token still exists and keep the login-token restrictions.
+                        if ((req.session == null) || ((typeof cookie.lte == 'number') && (cookie.lte <= Date.now()))) { parent.debug('web', 'WSERROR: Session expired.'); try { ws.send(JSON.stringify({ action: 'close', cause: 'expired', msg: 'expired-1' })); ws.close(); ws._socket.resume(); } catch (e) { } return; }
+                        obj.db.Get('logintoken-' + cookie.lt, function (err, docs) {
+                            const token = ((err == null) && (docs != null) && (docs.length == 1)) ? docs[0] : null;
+                            if ((token == null) || (token.tokenUser != cookie.lt) || (token.userid != cookie.userid) || ((token.expire != 0) && (token.expire < Date.now())) || (obj.users[cookie.userid] == null)) {
+                                parent.debug('web', 'WSERROR: Login token removed or expired.'); try { ws.send(JSON.stringify({ action: 'close', cause: 'expired', msg: 'expired-1' })); ws.close(); ws._socket.resume(); } catch (e) { } return;
+                            }
+                            req.session.loginToken = cookie.lt;
+                            if (typeof cookie.lte == 'number') { req.session.expire = cookie.lte; }
+                            func(ws, req, domain, obj.users[cookie.userid], cookie);
+                        });
+                        return;
                     }
                     func(ws, req, domain, obj.users[cookie.userid], cookie);
                     return;
@@ -9721,11 +9722,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                                             parent.debug('web', 'Invalid login, asking for email validation');
                                             try { ws.send(JSON.stringify({ action: 'close', cause: 'emailvalidation', msg: 'emailvalidationrequired', email2fa: email2fa, email2fasent: true, twoFactorCookieDays: twoFactorCookieDays })); ws.close(); } catch (e) { }
                                         } else {
-                                            // If a login token was used, flag the session as a login-token session.
-                                            if ((loginOptions != null) && (loginOptions.tokenName != null) && (loginOptions.tokenUser != null)) {
-                                                req.session.loginToken = loginOptions.tokenUser;
-                                                if (loginOptions.expire != null) { req.session.expire = loginOptions.expire; }
-                                            }
+                                            markLoginTokenSession(req, loginOptions);
                                             func(ws, req, domain, user, null, authData);
                                         }
                                     }
@@ -9743,9 +9740,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                                 if ((loginOptions != null) && (loginOptions.tokenName != null) && (loginOptions.tokenUser != null)) {
                                     req.session.tokenUser = loginOptions.tokenUser;
                                     req.session.tokenName = loginOptions.tokenName;
-                                    // Flag the session as a login-token session so account-change commands are refused and the socket is closed on token revocation.
-                                    req.session.loginToken = loginOptions.tokenUser;
-                                    if (loginOptions.expire != null) { req.session.expire = loginOptions.expire; }
+                                    markLoginTokenSession(req, loginOptions);
                                 }
                                 setSessionRandom(req);
                                 func(ws, req, domain, user);
