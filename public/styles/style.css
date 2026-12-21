@@ -953,6 +953,109 @@ body.night .icon-customization-modal .btn-close:hover,
     background-color: black;
 }
 
+/* Device nesting: expand/collapse box of a parent device and a small diamond in front of a child device */
+.deviceNestCell {
+    float: left;
+    width: 19px;
+    height: 18px;
+    background-color: white;
+}
+
+.night .deviceNestCell, .night .deviceNestBranch {
+    background-color: black;
+}
+
+.deviceNestToggle {
+    float: left;
+    box-sizing: border-box;
+    width: 13px;
+    height: 13px;
+    margin: 2px 4px 0 2px;
+    border: 1px solid #8A8A8A;
+    border-radius: 2px;
+    background-color: white;
+    color: #333;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 12px;
+    font-weight: bold;
+    line-height: 10px;
+    text-align: center;
+    cursor: pointer;
+    user-select: none;
+}
+
+.deviceNestToggle:hover {
+    border-color: #036;
+    color: #036;
+}
+
+.night .deviceNestToggle {
+    background-color: #222;
+    border-color: #888;
+    color: #DDD;
+}
+
+.deviceNestToggleTile {
+    position: absolute;
+    left: 3px;
+    bottom: 3px;
+    float: none;
+    margin: 0;
+}
+
+.deviceNestBranch {
+    float: left;
+    position: relative;
+    width: 26px;
+    height: 18px;
+    background-color: white;
+}
+
+.deviceNestBranch::after {
+    content: '';
+    position: absolute;
+    left: 12px;
+    top: 50%;
+    width: 6px;
+    height: 6px;
+    margin-top: -3px;
+    background-color: #8A8A8A;
+    transform: rotate(45deg);
+}
+
+.night .deviceNestBranch::after {
+    background-color: #999;
+}
+
+.deviceNestTile > table {
+    margin-left: 16px;
+    width: calc(100% - 16px) !important;
+}
+
+.deviceNestBranchTile {
+    position: absolute;
+    left: -16px;
+    top: 0;
+    width: 16px;
+    height: 100%;
+    float: none;
+    background-color: transparent !important;
+}
+
+.deviceNestBranchTile::after {
+    left: 5px;
+}
+
+.deviceNestCount {
+    margin-left: 4px;
+    color: #777;
+    font-size: 12px;
+}
+
+.night .deviceNestCount {
+    color: #AAA;
+}
+
 #devListToolbarViewIcons {
     float: right;
 }

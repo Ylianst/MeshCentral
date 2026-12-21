@@ -2979,6 +2979,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                             if (changeDeviceShareMeshIdNodeCount == 0) { changeDeviceShareMeshId(changeDeviceShareMeshIdNodeList, command.meshid); }
                             const oldMeshId = node.meshid;
                             node.meshid = command.meshid;
+                            delete node.parent; // Device nesting only works within a device group, so drop the parent device link
                             db.Set(parent.cleanDevice(node));
 
                             // If the device is connected on this server, switch it now.
@@ -3736,6 +3737,77 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
 
                         // Send response if required
                         if (command.responseid != null) { try { ws.send(JSON.stringify({ action: 'changedevice', responseid: command.responseid, result: 'ok' })); } catch (ex) { } }
+                    });
+                    break;
+                }
+            case 'setparentdevice':
+                {
+                    // Device nesting: set or clear the parent device of one or more devices.
+                    // This is only organizational, the parent device is used to nest devices in the device list and does not change any rights.
+                    // command.nodeids is the list of devices to change, command.parentid is the parent device or null/empty to remove the parent.
+                    var err = null;
+                    if ((domain.devicenesting === false) || (domain.devicenesting === 'off')) { err = "Device nesting is disabled"; }
+                    else if ((common.validateStrArray(command.nodeids, 1, 1024) == false) || (command.nodeids.length == 0)) { err = "Invalid nodeids"; }
+                    else if ((command.parentid != null) && (command.parentid !== '') && (common.validateString(command.parentid, 1, 1024) == false)) { err = "Invalid parentid"; }
+                    if (err == null) {
+                        if (command.nodeids.length > 10000) { err = "Too many devices"; }
+                        for (var i in command.nodeids) {
+                            if (command.nodeids[i].indexOf('/') == -1) { command.nodeids[i] = 'node/' + domain.id + '/' + command.nodeids[i]; }
+                            if ((command.nodeids[i].split('/').length != 3) || (command.nodeids[i].split('/')[1] != domain.id)) { err = "Invalid nodeid"; }
+                        }
+                        if ((typeof command.parentid == 'string') && (command.parentid != '')) {
+                            if (command.parentid.indexOf('/') == -1) { command.parentid = 'node/' + domain.id + '/' + command.parentid; }
+                            if ((command.parentid.split('/').length != 3) || (command.parentid.split('/')[1] != domain.id)) { err = "Invalid parentid"; }
+                            else if (command.nodeids.indexOf(command.parentid) >= 0) { err = "A device can't be its own parent"; }
+                        } else { command.parentid = null; }
+                    }
+
+                    const setParentDeviceResponse = function (result) { if (command.responseid != null) { try { ws.send(JSON.stringify({ action: 'setparentdevice', responseid: command.responseid, result: result })); } catch (ex) { } } }
+                    if (err != null) { setParentDeviceResponse(err); break; }
+
+                    // Change the parent of a list of devices. If parentNode is null, the parent is removed. meshNodes are all of the devices in the parent's device group.
+                    const setParentDeviceEx = function (parentNode, meshNodes) {
+                        var hasChildren = {}, changed = 0, pending = command.nodeids.length;
+                        if (meshNodes != null) { for (var i in meshNodes) { if (typeof meshNodes[i].parent == 'string') { hasChildren[meshNodes[i].parent] = true; } } }
+                        const done = function () { if (--pending == 0) { setParentDeviceResponse((changed > 0) ? 'ok' : 'No devices changed'); } }
+                        for (var i in command.nodeids) {
+                            parent.GetNodeWithRights(domain, user, command.nodeids[i], function (node, rights, visible) {
+                                if ((node == null) || ((rights & MESHRIGHT_MANAGECOMPUTERS) == 0)) { done(); return; }
+                                if (parentNode != null) {
+                                    if (node.meshid != parentNode.meshid) { done(); return; } // Parent and child must be in the same device group
+                                    if (hasChildren[node._id]) { done(); return; } // Only one level of nesting, a device with children can't become a child
+                                    if (node.parent == parentNode._id) { done(); return; } // No change
+                                    node.parent = parentNode._id;
+                                } else {
+                                    if (node.parent == null) { done(); return; } // No change
+                                    delete node.parent;
+                                }
+                                changed++;
+                                db.Set(parent.cleanDevice(node));
+
+                                // Event the node change
+                                var mesh = parent.meshes[node.meshid];
+                                var event = { etype: 'node', userid: user._id, username: user.name, action: 'changenode', nodeid: node._id, domain: domain.id };
+                                event.msg = 'Changed device ' + node.name + ' from group ' + (mesh ? mesh.name : '') + ': ' + ((parentNode != null) ? ('parent device set to ' + parentNode.name) : 'parent device removed');
+                                event.node = parent.CloneSafeNode(node);
+                                if ((user._id === req.session.userid) && (req.session.tokenUser != null) && (req.session.tokenName != null)) { event.tokenName = req.session.tokenName; event.tokenUser = req.session.tokenUser; }
+                                if (db.changeStream) { event.noact = 1; } // If DB change stream is active, don't use this event to change the node. Another event will come.
+                                parent.parent.DispatchEvent(parent.CreateNodeDispatchTargets(node.meshid, node._id, [user._id]), obj, event);
+                                done();
+                            });
+                        }
+                    }
+
+                    if (command.parentid == null) { setParentDeviceEx(null, null); break; }
+
+                    // Check the parent device: it must be visible to this user and must not itself have a parent
+                    parent.GetNodeWithRights(domain, user, command.parentid, function (parentNode, rights, visible) {
+                        if ((parentNode == null) || (visible == false)) { setParentDeviceResponse("Invalid parent device"); return; }
+                        if (parentNode.parent != null) { setParentDeviceResponse("The parent device is itself nested under another device"); return; }
+                        db.GetAllTypeNoTypeFieldMeshFiltered([parentNode.meshid], null, domain.id, 'node', null, 0, 100000, function (err, docs) { // All devices in the parent's device group
+                            if (err != null) { setParentDeviceResponse("Database error"); return; }
+                            setParentDeviceEx(parentNode, docs);
+                        });
                     });
                     break;
                 }

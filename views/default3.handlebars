@@ -601,6 +601,7 @@
                             <span id="p1searchcount" class="badge rounded-pill text-bg-secondary me-1">0 / 0</span>
                         </span>
                         <div class="form-check" title="Show devices operating system name"><input class="form-check-input me-1" type=checkbox id=RealNameCheckBox onclick=onRealNameCheckBox() /><label class="form-check-label" for="RealNameCheckBox">OS Name</label></div>
+                        <div class="form-check ms-2" id=NestCheckBoxLabel style="display:none" title="Show child devices nested under their parent device"><input class="form-check-input me-1" type=checkbox id=NestCheckBox onclick=onNestCheckBox() /><label class="form-check-label" for="NestCheckBox">Nested</label></div>
                         <label style="display:none"><input type=checkbox id=OnlineCheckBox class="form-check-input me-2" onclick=onOnlineCheckBox(event) /><span title="Only show devices that are online">Online</span></label>
                         <span id="devsCustomUIBar"></span>
                     </div>
@@ -2439,6 +2440,13 @@
         var goBackStack = [];
         var CollapsedGroups = {};
         var collapseGroups = '{{{collapseGroups}}}';
+        var deviceNestingMode = '{{{deviceNesting}}}'; // 'off', 'optin', 'optout' or 'always'
+        if ((deviceNestingMode != 'off') && (deviceNestingMode != 'optout') && (deviceNestingMode != 'always')) { deviceNestingMode = 'optin'; }
+        var deviceNesting = false; // True when child devices are nested under their parent device in the device list
+        var deviceNestExpanded = {}; // Parent devices that are expanded, by nodeid
+        var deviceNestChildren = {}; // Number of displayed child devices for each displayed parent device, by nodeid
+        var deviceNestParentOf = {}; // Parent nodeid of each displayed child device, by nodeid
+        try { deviceNestExpanded = JSON.parse(getstore('_nestExpand', '{}')); } catch (ex) { }
         try { CollapsedGroups = JSON.parse(getstore('_collapse', '{}')); } catch (ex) { }
         var deviceViewSettings = {};
         try { deviceViewSettings = JSON.parse(getstore('_deviceViewSettings', '{}')); } catch (ex) { }
@@ -2603,6 +2611,8 @@
             Q('KvmSearchInput').value = Q('SearchInput').value = getstore('_search', '');
             showRealNames = (getstore('showRealNames', 0) == 1);
             Q('RealNameCheckBox').checked = showRealNames;
+            deviceNesting = (deviceNestingMode == 'always') || ((deviceNestingMode != 'off') && (getstore('deviceNesting', (deviceNestingMode == 'optout') ? 1 : 0) == 1));
+            Q('NestCheckBox').checked = deviceNesting;
             Q('DevFilterSelect').value = getstore('devFilterSelect', 0);
             Q('viewselect').value = getstore('deviceView', 1);
             Q('DeskControl').checked = (getstore('DeskControl', 1) == 1);
@@ -3496,6 +3506,10 @@
 
         function onMessage(server, message) {
             switch (message.action) {
+                case 'setparentdevice': {
+                    if ((message.result != 'ok') && (message.result != 'No devices changed')) { messagebox("Parent Device", EscapeHtml(message.result)); }
+                    break;
+                }
                 case 'trace': {
                     serverTrace.unshift(message);
                     displayServerTrace();
@@ -4666,6 +4680,7 @@
                                 node.wifiloc = message.event.node.wifiloc;
                                 node.gpsloc = message.event.node.gpsloc;
                                 node.tags = message.event.node.tags;
+                                if (node.parent != message.event.node.parent) { if (message.event.node.parent != null) { node.parent = message.event.node.parent; } else { delete node.parent; } mainUpdate(4); }
                                 node.ssh = message.event.node.ssh;
                                 node.rdp = message.event.node.rdp;
                                 node.userloc = message.event.node.userloc;
@@ -5251,6 +5266,12 @@
             mainUpdate(7);
         }
 
+        function onNestCheckBox() {
+            deviceNesting = Q('NestCheckBox').checked;
+            putstore('deviceNesting', deviceNesting ? 1 : 0);
+            mainUpdate(4);
+        }
+
         function onOnlineCheckBox(e) {
             putstore('devFilterSelect', Q('DevFilterSelect').value);
             onDeviceSearchChanged(e);
@@ -5531,6 +5552,72 @@
         var deviceHeaderCount;
         var deviceHeaders = {};
         var oldviewmode = 0;
+
+        // Device nesting: returns the list of nodes in display order, with each child device placed right after its parent device.
+        // A device is shown nested only if its parent is displayed in the same section of the list and is not itself nested.
+        // Also fills deviceNestChildren and deviceNestParentOf for the current view.
+        function getNestedDisplayNodes(view) {
+            // Only show the "Nested" checkbox if users can choose and at least one device has a parent device
+            var anyParent = false;
+            if ((deviceNestingMode == 'optin') || (deviceNestingMode == 'optout')) { for (var i in nodes) { if (typeof nodes[i].parent == 'string') { anyParent = true; break; } } }
+            QV('NestCheckBoxLabel', anyParent);
+            deviceNestChildren = {};
+            deviceNestParentOf = {};
+            if ((deviceNesting !== true) || (deviceNestingMode == 'off') || (view == 4) || (sort == 3) || (sort == 4)) return nodes;
+            var nodesById = {}, children = {}, hasNested = false, r = [];
+            for (var i in nodes) { nodesById[nodes[i]._id] = nodes[i]; }
+            for (var i in nodes) {
+                var node = nodes[i], p = (typeof node.parent == 'string') ? nodesById[node.parent] : null;
+                if ((node.v == false) || (p == null) || (p == node) || (p.v == false) || (p.parent != null) || (p.meshid != node.meshid)) continue;
+                if ((sort == 1) && ((p.pwr ? p.pwr : 0) != (node.pwr ? node.pwr : 0))) continue; // Sorted by power state, parent and child must be in the same section
+                if (children[p._id] == null) { children[p._id] = []; }
+                children[p._id].push(node);
+                deviceNestParentOf[node._id] = p._id;
+                hasNested = true;
+            }
+            if (hasNested == false) return nodes;
+            for (var i in nodes) {
+                var node = nodes[i];
+                if (deviceNestParentOf[node._id] != null) continue;
+                r.push(node);
+                if (children[node._id] != null) {
+                    deviceNestChildren[node._id] = children[node._id].length;
+                    for (var j in children[node._id]) { r.push(children[node._id][j]); }
+                }
+            }
+            return r;
+        }
+
+        // Device nesting: expand or collapse the child devices of a parent device
+        function toggleNestedDevice(parentid, e) {
+            if (e) { haltEvent(e); }
+            var view = Q('viewselect').value, expand = (deviceNestExpanded[parentid] !== true);
+            if ((view != 1) && (view != 2)) return;
+            if (expand) { deviceNestExpanded[parentid] = true; } else { delete deviceNestExpanded[parentid]; }
+            putstore('_nestExpand', JSON.stringify(deviceNestExpanded));
+            var parentdiv = Q('xv' + view + parentid);
+            var parentVisible = (parentdiv != null) && (parentdiv.style.display != 'none');
+            var elements = document.getElementsByName('xxdevice' + view);
+            for (var i = 0; i < elements.length; i++) {
+                if (elements[i].getAttribute('nestparent') != parentid) continue;
+                elements[i].style.display = (expand && parentVisible) ? ((view == 1) ? 'inline-block' : '') : 'none';
+                if (expand == false) { elements[i].innerHTML = ''; }
+            }
+            if (parentdiv != null) { var node = getNodeFromId(parentid); if (node != null) { updateDeviceViewHtml(view, parentdiv, node); } }
+            onDevicesScrollEx();
+            return false;
+        }
+
+        // Device nesting: return the HTML of the expand/collapse box of a parent device, or the tree connector of a child device
+        function getDeviceNestHtml(node, view) {
+            if (deviceNestChildren[node._id] != null) {
+                var expanded = (deviceNestExpanded[node._id] === true);
+                return ((view == 2)?'<div class=deviceNestCell>':'') + '<div class="deviceNestToggle' + ((view == 1)?' deviceNestToggleTile':'') + '" tabindex=0 onmouseup=haltEvent(event) onclick=\'return toggleNestedDevice("' + node._id + '",event)\' onkeypress="if (event.key==\'Enter\') toggleNestedDevice(\'' + node._id + '\',event)" title="' + (expanded ? "Collapse child devices" : "Expand child devices") + '">' + (expanded ? '&minus;' : '+') + '</div>' + ((view == 2)?'</div>':'');
+            }
+            if (deviceNestParentOf[node._id] != null) { return '<div class="deviceNestBranch' + ((view == 1)?' deviceNestBranchTile':'') + '"></div>'; }
+            return '';
+        }
+
         function updateDevices() {
             if ((nodes == null) || (xxcurrentView != 1)) { return; }
             var r = '', c = 0, current = null, count = 0, scount = 0, displayedMeshes = {}, view = Q('viewselect').value, groups = {}, groupCount = {};
@@ -5597,11 +5684,15 @@
                     if (deviceViewSettings.devsCols.indexOf('desc') >= 0) { colcount--; } // Description is not an extra column.
                 }
 
+                // Device nesting: place child devices right after their parent device
+                var displayNodes = getNestedDisplayNodes(view);
+
                 // Go thru the list of nodes and display them
-                for (var i in nodes) {
-                    var node = nodes[i];
+                for (var i in displayNodes) {
+                    var node = displayNodes[i];
                     if (node.v == false) continue;
                     var mesh2 = meshes[node.meshid];
+                    var nestParentId = deviceNestParentOf[node._id], nestHidden = ((nestParentId != null) && (deviceNestExpanded[nestParentId] !== true) && (view < 3));
                     //if ((view == 3) && (mesh2.mtype == 1)) continue;
                     var meshrights = GetNodeRights(node);
                     if (sort == 0) {
@@ -5662,14 +5753,14 @@
                     count++;
                     if (view == 1) {
                         // Draw the device standin
-                        r += '<div name=xxdevice1 id=xv1' + node._id + ' style=display:inline-block;position:relative;width:' + deviceBoxWidth + 'px;height:50px;padding-top:1px;padding-bottom:1px></div>';
+                        r += '<div name=xxdevice1 id=xv1' + node._id + ((nestParentId != null)?(' nestparent="' + nestParentId + '" class=deviceNestTile'):'') + ' style=display:' + (nestHidden?'none':'inline-block') + ';position:relative;width:' + deviceBoxWidth + 'px;height:50px;padding-top:1px;padding-bottom:1px></div>';
                     } else if (view == 2) {
                         // Draw the device standin
                         var collapseName = node.meshid;
                         if (sort == 1) { collapseName = ('pwr:' + (node.pwr ? node.pwr : 0)); }
                         else if ((sort == 3) || (sort == 4)) { collapseName = 'tag:**xx**xx*TaG*xx**xx**'; }
                         var collapsed = (sort != 3) & (sort != 4) & CollapsedGroups[collapseName];
-                        r += '<tr name=xxdevice2 colname=DevxCol' + collapseName + ' style=height:20px' + (collapsed ? ';display:none' : '') + ' id=xv2' + node._id + '></tr>';
+                        r += '<tr name=xxdevice2 colname=DevxCol' + collapseName + ((nestParentId != null)?(' nestparent="' + nestParentId + '"'):'') + ' style=height:20px' + ((collapsed || nestHidden) ? ';display:none' : '') + ' id=xv2' + node._id + '></tr>';
                     } else if (((view == 3) || (view == 5)) && (node.conn & 1) && (((meshrights & 8) || (meshrights & 256)) != 0) && (node.agent) && ((node.agent.caps & 1) != 0)) { // Check if we have rights and agent is capable of KVM.
                         // Draw the device (TODO: See if we can replace this with a standin in the future)
                         if ((Object.keys(checkedNodeids).length == 0) || checkedNodeids[node._id]) {
@@ -5976,7 +6067,9 @@
             var name = EscapeHtml(node.name);
             if (showRealNames == true && node.rname != null) name = EscapeHtml(node.rname);
             if (name.length == 0) { name = '<i>' + "None" + '</i>'; }
-            if (((view == 1) && (div.parentNode.style['display'] == 'none')) || ((view == 2) && (div.style['display'] == 'none'))) { div.innerHTML = ''; return; } // If this section is collapsed, don't render
+            if (((view == 1) && ((div.parentNode.style['display'] == 'none') || (div.style['display'] == 'none'))) || ((view == 2) && (div.style['display'] == 'none'))) { div.innerHTML = ''; return; } // If this section or parent device is collapsed, don't render
+            var nestHtml = getDeviceNestHtml(node, view);
+            if (deviceNestChildren[node._id] != null) { name += ' <span class=deviceNestCount title="' + "Child devices" + '">(' + deviceNestChildren[node._id] + ')</span>'; }
 
             // Add device notification icons
             var devNotify = '', devNotifySub = '';
@@ -6054,7 +6147,7 @@
             if (((!node.conn) || (node.conn == 0)) && (node.mtype != 3)) { icon += ' gray'; }
 
             if (view == 1) {
-                div.innerHTML = '<table id=devs cmenu=devsContentMenu onmouseover=devMouseHover(this,1) onmouseout=devMouseHover(this,0) style=width:100%;height:100%><tr><td style=width:22px><input class="' + node.meshid + ' DeviceCheckbox form-check-input me-2" onchange=p1devcheck(event) value=devid_' + node._id + ' type=checkbox ' + (checkedNodeids[node._id] ? ' checked' : '') + '></td><td><table onmouseup=gotoDevice(\'' + node._id + '\',null,null,event) border=0 cellspacing=0 style=width:100%;height:100%;cursor:pointer><tr><td style=width:50px tabindex=0 onkeypress="if (event.key==\'Enter\') gotoDevice(\'' + node._id + '\',null,null,event)"><div class="i' + icon + '" style=width:50px></div></td><td class=g1t></td><td class=e2t><div class=e1t style=width:' + ((div.clientWidth) - 120) + 'px title="' + title + '">' + name + '</div><div>' + NodeStateStr(node) + '</div></td><td class=g2t></td></tr></table></td></tr></table>' + devNotify;
+                div.innerHTML = '<table id=devs cmenu=devsContentMenu onmouseover=devMouseHover(this,1) onmouseout=devMouseHover(this,0) style=width:100%;height:100%><tr><td style=width:22px' + ((nestHtml != '')?';position:relative':'') + '>' + nestHtml + '<input class="' + node.meshid + ' DeviceCheckbox form-check-input me-2" onchange=p1devcheck(event) value=devid_' + node._id + ' type=checkbox ' + (checkedNodeids[node._id] ? ' checked' : '') + '></td><td><table onmouseup=gotoDevice(\'' + node._id + '\',null,null,event) border=0 cellspacing=0 style=width:100%;height:100%;cursor:pointer><tr><td style=width:50px tabindex=0 onkeypress="if (event.key==\'Enter\') gotoDevice(\'' + node._id + '\',null,null,event)"><div class="i' + icon + '" style=width:50px></div></td><td class=g1t></td><td class=e2t><div class=e1t style=width:' + ((div.clientWidth) - 120) + 'px title="' + title + '">' + name + '</div><div>' + NodeStateStr(node) + '</div></td><td class=g2t></td></tr></table></td></tr></table>' + devNotify;
             } else if (view == 2) {
                 var states = [];
                 if (node.conn) {
@@ -6091,6 +6184,7 @@
                 var collapsed = (sort != 3) & (sort != 4) & CollapsedGroups[collapseName];
                 var r = '<td style=position:relative><div id=devs cmenu=devsContentMenu class=bar18 tabindex=0 onmouseover=devMouseHover(this,1) onmouseout=devMouseHover(this,0) style=height:18px;width:100%;font-size:medium onkeypress="if (event.key==\'Enter\') gotoDevice(\'' + node._id + '\',null,null,event)">';
                 r += '<div class=deviceBarCheckbox><input class="' + node.meshid + ' DeviceCheckbox form-check-input me-2" value=devid_' + node._id + ' type=checkbox onchange=p1devcheck(event) ' + (checkedNodeids[node._id] ? ' checked' : '') + '></div>';
+                r += nestHtml;
                 r += '<div class=deviceBarIcon onmouseup=gotoDevice(\'' + node._id + '\',null,null,event)><div class="j' + icon + '" style=width:16px;margin-top:1px;margin-left:2px;height:16px></div></div>';
                 r += '<div class=g1 style=height:18px;float:left></div><div class=g2 style=height:18px;float:right></div>';
                 r += '<div class="style10 d-flex align-items-center" style=cursor:pointer;font-size:14px;max-height:18px;text-overflow:ellipsis;overflow:hidden;white-space:nowrap title="' + title + '" onmouseup=gotoDevice(\'' + node._id + '\',null,null,event)>' + name + '</div></div>' + devNotify + '</td>';
@@ -6383,7 +6477,10 @@
                 for (var i = 0; i < xrows.length; i++) { if (xrows[i].attributes.colname.value.substring(7) == id2) { rows.push(xrows[i]); } }
                 var x = (rows[0].style['display'] == 'none');
                 if (x) { delete CollapsedGroups[id2]; } else { CollapsedGroups[id2] = true; }
-                for (var i = 0; i < rows.length; i++) { rows[i].style['display'] = (x ? '' : 'none'); }
+                for (var i = 0; i < rows.length; i++) {
+                    var nestparent = rows[i].getAttribute('nestparent'); // Child devices stay hidden if their parent device is collapsed
+                    rows[i].style['display'] = ((x && ((nestparent == null) || (deviceNestExpanded[nestparent] === true))) ? '' : 'none');
+                }
             } else {
                 // Simple DIV collapse
                 x = (QS('DevxCol' + id)['display'] == 'none');
@@ -7376,7 +7473,7 @@
                 if ((rights & 262144) && ((added & 4) == 0)) { added |= 4; addedOptions.push({ v: 4, name: "Sleep devices" }); addedOptions.push({ v: 3, name: "Reset devices" }); addedOptions.push({ v: 2, name: "Power off devices" }); }
                 if ((rights & 131072) && ((added & 16) == 0)) { added |= 16; addedOptions.push({ v: 106, name: "Run commands" }); }
                 if ((rights & 16384) && ((added & 32) == 0)) { added |= 32; addedOptions.push({ v: 108, name: "Device notification" }); }
-                if ((rights & 4) && ((added & 64) == 0)) { added |= 64; addedOptions.push({ v: 107, name: "Edit tags" }); }
+                if ((rights & 4) && ((added & 64) == 0)) { added |= 64; addedOptions.push({ v: 107, name: "Edit tags" }); if (deviceNestingMode != 'off') { addedOptions.push({ v: 113, name: "Set parent device" }); } }
                 if ((rights & 8) && ((added & 256) == 0)) { added |= 256; addedOptions.push({ v: 109, name: "Upload files" }); }
                 if ((rights & 32768) && ((added & 128) == 0)) { added |= 128; addedOptions.push({ v: 101, name: "Delete devices" }); }
                 if ((node.agent != null) && (features2 & 0x00000010) && (rights == 0xFFFFFFFF) && ((added & 512) == 0)) {
@@ -7448,6 +7545,9 @@
             } else if (op == 106) {
                 // Run commands
                 d2runCommandDialog({ nodeids: getCheckedDevices(), title: "Run commands on selected devices.", func: uncheckAllDevices });
+            } else if (op == 113) {
+                // Device nesting: set the parent device of the selected devices
+                p10showParentDeviceDialog(getCheckedDevices(), true);
             } else if (op == 107) {
                 // Edit tags
                 var x = "Perform batch device tag operation" + '<br /><br />';
@@ -9123,6 +9223,23 @@
                     x += addDeviceAttribute("Description", '<span onclick=showEditNodeValueDialog(2) style=cursor:pointer>' + description + ' <i class="fa-solid fa-pencil fa-xs" role="button"></i></span>');
                 } else {
                     x += addDeviceAttribute("Description", description);
+                }
+
+                // Attribute: Parent device and child devices (device nesting)
+                if (deviceNestingMode != 'off') {
+                    var nestParent = (typeof node.parent == 'string') ? getNodeFromId(node.parent) : null, nestChildren = getDeviceNestChildren(node._id);
+                    if ((nestParent != null) && (nestParent.meshid != node.meshid)) { nestParent = null; }
+                    var nestParentStr = (nestParent != null) ? ('<a href=# onclick=\'return gotoDevice("' + nestParent._id + '",10)\'>' + EscapeHtml(nestParent.name) + '</a>') : ('<i>' + "None" + '</i>');
+                    if ((meshrights & 4) != 0) {
+                        x += addDeviceAttribute('<span title="' + "Devices can be nested under a parent device in the device list. This is only used to organize the device list." + '">' + "Parent Device" + '</span>', nestParentStr + ' <img class=hoverButton style=cursor:pointer src="images/link5.png" onclick=\'p10showParentDeviceDialog(["' + node._id + '"])\' title="' + "Change the parent device" + '" />');
+                    } else if (nestParent != null) {
+                        x += addDeviceAttribute("Parent Device", nestParentStr);
+                    }
+                    if (nestChildren.length > 0) {
+                        var nestChildrenStr = [];
+                        for (var i in nestChildren) { nestChildrenStr.push('<a href=# onclick=\'return gotoDevice("' + nestChildren[i]._id + '",10)\'>' + EscapeHtml(nestChildren[i].name) + '</a>'); }
+                        x += addDeviceAttribute("Child Devices", nestChildrenStr.join(', '));
+                    }
                 }
 
                 // IP-KVM / PDU information
@@ -10905,6 +11022,77 @@
         var showEditNodeValueDialog_modes2 = ['name', 'host', 'desc', 'tags'];
         var showEditNodeValueDialog_modes3 = ['', '', '', "Tag1, Tag2, Tag3"];
         var showEditNodeValueDialog_modes4 = [64, 64, 64, 4096];
+        // Device nesting: return the child devices of a device, sorted by name
+        function getDeviceNestChildren(nodeid) {
+            var r = [], parent = getNodeFromId(nodeid);
+            if (parent == null) return r;
+            for (var i in nodes) { if ((nodes[i].parent == nodeid) && (nodes[i].meshid == parent.meshid) && (nodes[i]._id != nodeid)) { r.push(nodes[i]); } }
+            r.sort(deviceSort);
+            return r;
+        }
+
+        // Device nesting: set or remove the parent device of one or more devices
+        function p10showParentDeviceDialog(nodeids, groupAction) {
+            if (xxdialogMode) return false;
+            var selected = [], meshid = null, sameMesh = true, withChildren = [], current = null;
+            for (var i in nodeids) {
+                var node = getNodeFromId(nodeids[i]);
+                if ((node == null) || ((GetNodeRights(node) & 4) == 0)) continue;
+                if (meshid == null) { meshid = node.meshid; } else if (meshid != node.meshid) { sameMesh = false; }
+                if (getDeviceNestChildren(node._id).length > 0) { withChildren.push(node); }
+                selected.push(node);
+            }
+            if (selected.length == 0) { messagebox("Parent Device", "You don't have the rights to change the selected devices."); return false; }
+            if (sameMesh == false) { messagebox("Parent Device", "A parent device must be in the same device group as its child devices. Select devices from a single device group."); return false; }
+            if ((selected.length == 1) && (typeof selected[0].parent == 'string')) { current = selected[0].parent; }
+
+            // Possible parent devices: in the same device group, not nested themselves and not one of the selected devices.
+            // If several devices are selected, one of them can become the parent of the others.
+            var candidates = [], selectedIds = {};
+            for (var i in selected) { selectedIds[selected[i]._id] = true; }
+            for (var i in nodes) {
+                var n = nodes[i];
+                if ((n.meshid != meshid) || ((typeof n.parent == 'string') && (getNodeFromId(n.parent) != null) && (getNodeFromId(n.parent).meshid == n.meshid))) continue;
+                if ((selected.length == 1) && selectedIds[n._id]) continue;
+                candidates.push(n);
+            }
+            candidates.sort(deviceSort);
+
+            var x = '', options = '<option value="">' + "None, show as a normal device" + '</option>';
+            for (var i in candidates) { options += '<option value="' + candidates[i]._id + '"' + ((candidates[i]._id == current)?' selected':'') + '>' + EscapeHtml(candidates[i].name) + (selectedIds[candidates[i]._id]?(' (' + "selected" + ')'):'') + '</option>'; }
+            if (selected.length == 1) {
+                x += format("Choose the device {0} is nested under in the device list. This is only used to organize the device list and does not change any rights.", '<b>' + EscapeHtml(selected[0].name) + '</b>') + '<br /><br />';
+            } else {
+                x += format("Choose the device the {0} selected devices are nested under in the device list. The parent device can be one of the selected devices. This is only used to organize the device list and does not change any rights.", selected.length) + '<br /><br />';
+            }
+            x += addHtmlFormFloating("Parent Device", '<select id=d2nestparent class="form-select" onchange=p10showParentDeviceDialogValidate()>' + options + '</select>');
+            x += '<div id=d2nestwarn class="text-danger mt-2" style=display:none></div>';
+            var tag = { nodeids: Object.keys(selectedIds), withChildren: withChildren, groupAction: (groupAction === true) };
+            p10ParentDeviceDialogTag = tag;
+            setModalContent('xxAddAgent', "Parent Device", x);
+            showModal('xxAddAgentModal', 'idx_dlgOkButton', () => p10showParentDeviceDialogEx(3, tag));
+            p10showParentDeviceDialogValidate();
+            return false;
+        }
+
+        var p10ParentDeviceDialogTag = null;
+        function p10showParentDeviceDialogValidate() {
+            var tag = p10ParentDeviceDialogTag, parentid = Q('d2nestparent').value, blocked = [];
+            if (parentid != '') { for (var i in tag.withChildren) { if (tag.withChildren[i]._id != parentid) { blocked.push(tag.withChildren[i].name); } } }
+            QV('d2nestwarn', blocked.length > 0);
+            QH('d2nestwarn', (blocked.length > 0) ? EscapeHtml(format("Only one level of nesting is supported. These devices have child devices and will not be nested: {0}", blocked.join(', '))) : '');
+        }
+
+        function p10showParentDeviceDialogEx(b, tag) {
+            var parentid = Q('d2nestparent').value, nodeids = [];
+            for (var i in tag.nodeids) { if (tag.nodeids[i] != parentid) { nodeids.push(tag.nodeids[i]); } }
+            if (nodeids.length == 0) return;
+            meshserver.send({ action: 'setparentdevice', nodeids: nodeids, parentid: ((parentid == '') ? null : parentid), responseid: 'setparentdevice' });
+            if (parentid != '') { deviceNestExpanded[parentid] = true; putstore('_nestExpand', JSON.stringify(deviceNestExpanded)); } // Show the new child devices
+            if (tag.groupAction) { uncheckAllDevices(); p1updateInfo(); } // Clear the selection used by the group action
+            if ((parentid != '') && (deviceNesting == false) && (deviceNestingMode != 'off')) { Q('NestCheckBox').checked = true; onNestCheckBox(); } // Turn on nested display so the change is visible
+        }
+
         function showEditNodeValueDialog(mode) {
             if (xxdialogMode) return;
             var x = '';
