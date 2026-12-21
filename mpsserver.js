@@ -570,8 +570,12 @@ module.exports.CreateMpsServer = function (parent, db, args, certificates) {
     function checkDeviceMpsPassword(node, password) {
         if ((node == null) || (node.intelamt == null) || (typeof node.intelamt.mpspass != 'string') || (node.intelamt.mpspass.length == 0)) return 'none';
         if (typeof password != 'string') return 'mismatch';
-        const a = mpsCrypto.createHash('sha384').update(Buffer.from(password, 'binary')).digest();
-        const b = mpsCrypto.createHash('sha384').update(Buffer.from(node.intelamt.mpspass, 'utf8')).digest();
+        // Compare the raw bytes. The APF parser gives the password as a binary string (one character per received byte),
+        // so 'binary' turns it back into the bytes the device sent. The stored password is a normal string, and the device
+        // was given its UTF-8 bytes, so 'utf8' gives the same bytes for the same password.
+        const a = Buffer.from(password, 'binary');
+        const b = Buffer.from(node.intelamt.mpspass, 'utf8');
+        if (a.length != b.length) return 'mismatch';
         return mpsCrypto.timingSafeEqual(a, b) ? 'match' : 'mismatch';
     }
 
