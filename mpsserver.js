@@ -29,6 +29,7 @@ module.exports.CreateMpsServer = function (parent, db, args, certificates) {
     const common = require('./common.js');
     const net = require('net');
     const tls = require('tls');
+    const mpsCrypto = require('crypto');
     const MAX_IDLE = 90000;         // 90 seconds max idle time, higher than the typical KEEP-ALIVE periode of 60 seconds
     const KEEPALIVE_INTERVAL = 30;  // 30 seconds is typical keepalive interval for AMT CIRA connection
 
@@ -148,6 +149,8 @@ module.exports.CreateMpsServer = function (parent, db, args, certificates) {
     var channelOpenFailCount = 0;
     var channelCloseCount = 0;
     var disconnectCommandCount = 0;
+    var badDevicePasswordCount = 0;
+    var legacyCrossGroupBindCount = 0;
     var socketClosedCount = 0;
     var socketErrorCount = 0;
     var maxDomainDevicesReached = 0;
@@ -233,6 +236,8 @@ module.exports.CreateMpsServer = function (parent, db, args, certificates) {
             ciraTimeoutCount: ciraTimeoutCount,
             protocolVersionCount: protocolVersionCount,
             badUserNameLengthCount: badUserNameLengthCount,
+            badDevicePasswordCount: badDevicePasswordCount,
+            legacyCrossGroupBindCount: legacyCrossGroupBindCount,
             channelOpenCount: channelOpenCount,
             channelOpenConfirmCount: channelOpenConfirmCount,
             channelOpenFailCount: channelOpenFailCount,
@@ -559,6 +564,36 @@ module.exports.CreateMpsServer = function (parent, db, args, certificates) {
         });
     }
 
+    // Check a CIRA password against the per-device MPS password that the Intel AMT manager generated and stored
+    // for this device when it configured CIRA (node.intelamt.mpspass). The CIRA username names a device group, not a device.
+    // Returns 'match', 'mismatch', or 'none' when the device has no stored per-device password (legacy CIRA setup).
+    function checkDeviceMpsPassword(node, password) {
+        if ((node == null) || (node.intelamt == null) || (typeof node.intelamt.mpspass != 'string') || (node.intelamt.mpspass.length == 0)) return 'none';
+        if (typeof password != 'string') return 'mismatch';
+        const a = mpsCrypto.createHash('sha384').update(Buffer.from(password, 'binary')).digest();
+        const b = mpsCrypto.createHash('sha384').update(Buffer.from(node.intelamt.mpspass, 'utf8')).digest();
+        return mpsCrypto.timingSafeEqual(a, b) ? 'match' : 'mismatch';
+    }
+
+    // Reject a CIRA login whose password does not match the device's stored per-device MPS password.
+    function rejectDeviceMpsPassword(socket, nodeid, username) {
+        badDevicePasswordCount++;
+        socket.ControlMsg({ action: 'console', msg: 'Invalid login username/password' });
+        parent.debug('mps', 'CIRA per-device password mismatch', nodeid, username);
+        parent.authLog('mps', 'Rejected CIRA connection for device ' + nodeid + ' from ' + socket.remoteAddr + ': per-device MPS password mismatch');
+        SendUserAuthFail(socket);
+        obj.close(socket);
+    }
+
+    // Log a CIRA login bound to a device in another device group than the CIRA username names. This is allowed only
+    // for devices with no stored per-device MPS password (legacy CIRA setups), to keep devices that were moved to
+    // another group working. Such devices can be secured by letting the Intel AMT manager reconfigure CIRA.
+    function logLegacyCrossGroupBind(socket, node, initialMesh) {
+        legacyCrossGroupBindCount++;
+        parent.debug('mps', 'CIRA legacy cross-group bind (no per-device MPS password)', node._id, node.meshid, initialMesh._id);
+        parent.authLog('mps', 'CIRA connection from ' + socket.remoteAddr + ' bound to device ' + node._id + ' in another device group than its CIRA username, allowed because the device has no per-device MPS password');
+    }
+
     // Process one APF command
     function ProcessCommand(socket) {
         var cmd = socket.tag.accumulator.charCodeAt(0);
@@ -767,6 +802,13 @@ module.exports.CreateMpsServer = function (parent, db, args, certificates) {
                         } else {
                             // Node is already present
                             var node = nodes[0];
+                            // Use the device's stored per-device MPS password when it has one, since the username only
+                            // names a device group.
+                            // A matching password binds the device whatever group it is in now (devices moved to another
+                            // group keep the CIRA username of their original group).
+                            const pwState = checkDeviceMpsPassword(node, password);
+                            if (pwState == 'mismatch') { rejectDeviceMpsPassword(socket, node._id, username); return; }
+                            if ((pwState == 'none') && (node.meshid !== initialMesh._id)) { logLegacyCrossGroupBind(socket, node, initialMesh); }
                             socket.tag.meshid = node.meshid;
                             socket.tag.name = node.name;
                             if ((node.intelamt != null) && (node.intelamt.state == 2)) { socket.tag.host = node.intelamt.host; }
@@ -872,14 +914,25 @@ module.exports.CreateMpsServer = function (parent, db, args, certificates) {
                             return;
                         }
 
-                        // Looking at nodes that match this UUID, select one in the same domain and mesh type.
-                        var node = null;
+                        // Looking at nodes that match this UUID in the same domain and mesh type, select the device.
+                        // A device with a stored per-device MPS password is selected only if the password matches,
+                        // whatever group it is in now (so moved devices keep working). Devices without one (legacy CIRA
+                        // setups) keep the previous behaviour, preferring a device in the group the username names.
+                        var node = null, legacyNode = null, mismatchCount = 0;
                         for (var i in nodes) {
-                            if (initialMesh.domain == nodes[i].domain) {
-                                var nodemesh = obj.parent.webserver.meshes[nodes[i].meshid];
-                                if ((nodemesh != null) && (nodemesh.mtype == 2)) { node = nodes[i]; }
-                            }
+                            if (initialMesh.domain != nodes[i].domain) continue;
+                            var nodemesh = obj.parent.webserver.meshes[nodes[i].meshid];
+                            if ((nodemesh == null) || (nodemesh.mtype != 2)) continue;
+                            const pwState = checkDeviceMpsPassword(nodes[i], password);
+                            if (pwState == 'match') { node = nodes[i]; break; }
+                            if (pwState == 'mismatch') { mismatchCount++; continue; }
+                            if ((legacyNode == null) || (legacyNode.meshid !== initialMesh._id)) { legacyNode = nodes[i]; }
                         }
+                        if ((node == null) && (legacyNode != null)) {
+                            node = legacyNode;
+                            if (node.meshid !== initialMesh._id) { logLegacyCrossGroupBind(socket, node, initialMesh); }
+                        }
+                        if ((node == null) && (mismatchCount > 0)) { rejectDeviceMpsPassword(socket, socket.tag.SystemId, username); return; }
 
                         if (node == null) {
                             // New CIRA connection for unknown node, disconnect.
