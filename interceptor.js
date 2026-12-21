@@ -31,6 +31,7 @@ module.exports.CreateHttpInterceptor = function (args) {
     obj.amt = { acc: '', mode: 0, count: 0, error: false };  // mode: 0:Header, 1:LengthBody, 2:ChunkedBody, 3:UntilClose
     obj.ws = { acc: '', mode: 0, count: 0, error: false, authCNonce: obj.randomValueHex(10), authCNonceCount: 1 };
     obj.blockAmtStorage = false;
+    obj.browserReplies = []; // Responses to send back to the browser for requests that were refused (args.allowWsmanRequest)
 
     // Private method
     obj.Debug = function (msg) { console.log(msg); };
@@ -133,6 +134,12 @@ module.exports.CreateHttpInterceptor = function (args) {
             // Decode the HTTP header
             headerend = obj.ws.acc.indexOf('\r\n\r\n');
             if (headerend < 0) return '';
+            if (typeof obj.args.allowWsmanRequest == 'function') {
+                // A policy is set for this user: wait for the whole request, then check the WS-Man action before injecting credentials.
+                var gate = obj.checkWsmanRequest(headerend);
+                if (gate == 0) return ''; // Need more data
+                if (gate == 2) { return obj.processBrowserDataEx(); } // Request refused and removed, process what follows
+            }
             var headerlines = obj.ws.acc.substring(0, headerend).split('\r\n');
             obj.ws.acc = obj.ws.acc.substring(headerend + 4);
             obj.ws.directive = headerlines[0].split(' ');
@@ -197,7 +204,7 @@ module.exports.CreateHttpInterceptor = function (args) {
         } else if (obj.ws.mode == 1) { // Length Body Mode
             // Send the body of content-length size
             var rl = obj.ws.count;
-            if (rl < obj.ws.acc.length) rl = obj.ws.acc.length;
+            if (rl > obj.ws.acc.length) rl = obj.ws.acc.length; // Send at most the rest of this body, never the start of the next request
             r = obj.ws.acc.substring(0, rl);
             obj.ws.acc = obj.ws.acc.substring(rl);
             obj.ws.count -= rl;
@@ -239,6 +246,51 @@ module.exports.CreateHttpInterceptor = function (args) {
         return '';
     };
 
+    // Check a complete browser request against args.allowWsmanRequest. Returns 0 if more data is needed, 1 if the
+    // request may be relayed, 2 if it was refused (removed from the accumulator and a 403 queued for the browser).
+    obj.checkWsmanRequest = function (headerend) {
+        var header = obj.ws.acc.substring(0, headerend), bodylen = 0, chunked = false;
+        var lines = header.split('\r\n');
+        for (var i = 1; i < lines.length; i++) {
+            var j = lines[i].indexOf(':');
+            if (j <= 0) continue;
+            var k = lines[i].substring(0, j).trim().toLowerCase(), v = lines[i].substring(j + 1).trim();
+            if (k == 'content-length') { bodylen = parseInt(v); if (isNaN(bodylen) || (bodylen < 0)) { bodylen = -1; } }
+            if ((k == 'transfer-encoding') && (v.toLowerCase().indexOf('chunked') >= 0)) { chunked = true; }
+        }
+        var allowed = false, total = headerend + 4, directive = lines[0].split(' '), method = directive[0], urlpath = (directive.length > 1) ? directive[1].split('?')[0] : '';
+        if ((chunked == false) && (bodylen >= 0) && (bodylen <= 1048576)) {
+            total += bodylen;
+            if (obj.ws.acc.length < total) return 0;
+            var body = obj.ws.acc.substring(headerend + 4, total);
+            if (((method == 'GET') || (method == 'HEAD')) && (bodylen == 0)) {
+                allowed = true; // Page and file reads
+            } else if ((method == 'POST') && (urlpath.toLowerCase() == '/wsman')) {
+                // Only WS-Man posts are checked by action; other posts (for example the Intel AMT web UI forms) are refused.
+                var action = obj.getXmlValue(body, 'Action'), resource = obj.getXmlValue(body, 'ResourceURI');
+                // Refuse anything ambiguous: repeated elements, XML entities or markup in the values.
+                if ((action !== false) && (resource !== false)) { allowed = (obj.args.allowWsmanRequest(action, resource) === true); }
+            }
+        } else {
+            total = obj.ws.acc.length; // Can't frame this request safely, drop everything received
+        }
+        if (allowed) return 1;
+        obj.ws.acc = obj.ws.acc.substring(total);
+        obj.browserReplies.push('HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain\r\nContent-Length: 13\r\n\r\nAccess denied');
+        return 2;
+    };
+
+    // Get the text value of the XML element with this local name (any namespace prefix), ignoring comments and CDATA.
+    // Returns null if absent, false if the element appears more than once or its value is not a plain string.
+    obj.getXmlValue = function (xml, name) {
+        xml = xml.replace(/<!--[\s\S]*?(-->|$)/g, '').replace(/<!\[CDATA\[[\s\S]*?(\]\]>|$)/g, '');
+        var re = new RegExp('<(?:[A-Za-z0-9_\\-\\.]+:)?' + name + '(?:\\s[^>]*)?>([^<]*)<', 'g'), m, r = null, count = 0;
+        while ((m = re.exec(xml)) != null) { count++; r = m[1].trim(); }
+        if (count > 1) return false;
+        if ((r != null) && (r.indexOf('&') >= 0)) return false;
+        return r;
+    };
+
     // Parse authentication values from the HTTP header
     obj.GetAuthArgs = function (authheader) {
         var authargs = {};
@@ -275,6 +327,9 @@ module.exports.CreateRedirInterceptor = function (args) {
     obj.args = args;
     obj.amt = { acc: '', mode: 0, count: 0, error: false, direct: false };
     obj.ws = { acc: '', mode: 0, count: 0, error: false, direct: false, authCNonce: obj.randomValueHex(10), authCNonceCount: 1 };
+    obj.blocked = false;   // Set when the browser asked for a redirection session type this user may not use (args.allowRedirProtocol)
+    obj.protocol = null;   // 'SOL ', 'KVMR' or 'IDER' once the session is started
+    obj.kvmFilter = null;  // RFB input filter for view-only / limited-input KVM sessions (args.kvmInputMode)
 
     obj.RedirectCommands = { StartRedirectionSession: 0x10, StartRedirectionSessionReply: 0x11, EndRedirectionSession: 0x12, AuthenticateSession: 0x13, AuthenticateSessionReply: 0x14 };
     obj.StartRedirectionSessionReplyStatus = { SUCCESS: 0, TYPE_UNKNOWN: 1, BUSY: 2, UNSUPPORTED: 3, ERROR: 0xFF };
@@ -354,7 +409,8 @@ module.exports.CreateRedirInterceptor = function (args) {
 
     // Process data coming from the Browser
     obj.processBrowserData = function (data) {
-        if ((obj.ws.direct == true) && (obj.ws.acc == '')) { return data; } // Interceptor fast path
+        if (obj.blocked == true) { return Buffer.alloc(0); }
+        if ((obj.ws.direct == true) && (obj.ws.acc == '') && (obj.kvmFilter == null)) { return data; } // Interceptor fast path
         obj.ws.acc += data.toString('binary'); // Add data to accumulator
         data = '';
         var datalen = 0;
@@ -369,11 +425,17 @@ module.exports.CreateRedirInterceptor = function (args) {
         if (obj.ws.direct == true) {
             var data = obj.ws.acc;
             obj.ws.acc = '';
+            if (obj.kvmFilter != null) { data = obj.kvmFilter.process(data); if (obj.kvmFilter.error) { obj.blocked = true; obj.ws.error = true; } }
             return data;
         } else {
             switch (obj.ws.acc.charCodeAt(0)) {
                 case obj.RedirectCommands.StartRedirectionSession: {
                     if (obj.ws.acc.length < 8) return '';
+                    obj.protocol = obj.ws.acc.substring(4, 8);
+                    if ((typeof obj.args.allowRedirProtocol == 'function') && (obj.args.allowRedirProtocol(obj.protocol) !== true)) {
+                        obj.blocked = true; obj.ws.error = true; obj.ws.acc = ''; return ''; // Refused, the relay closes the session
+                    }
+                    if ((obj.protocol == 'KVMR') && ((obj.args.kvmInputMode == 'viewonly') || (obj.args.kvmInputMode == 'limited'))) { obj.kvmFilter = module.exports.CreateRfbInputFilter(obj.args.kvmInputMode); }
                     r = obj.ws.acc.substring(0, 8);
                     obj.ws.acc = obj.ws.acc.substring(8);
                     return r;
@@ -456,5 +518,59 @@ module.exports.CreateRedirInterceptor = function (args) {
         return crypto.createHash('md5').update(ha1 + ':' + nonce + ':' + nc + ':' + cnonce + ':' + qop + ':' + ha2).digest('hex');
     };
 
+    return obj;
+};
+
+// Filter the browser to Intel AMT side of an RFB (KVM) session. Used for users restricted to view-only or limited input,
+// since the stream is otherwise relayed with the server's AMT admin credentials. mode: 'viewonly' or 'limited'.
+// view-only: drops all keyboard, mouse and clipboard messages. limited: same key set as the RDP relay (letters, digits,
+// enter, backspace), mouse allowed, clipboard dropped. The 16 byte "KvmDataChannel" keep-alive is always allowed.
+// Unknown message types set error, and the relay closes the session.
+module.exports.CreateRfbInputFilter = function (mode) {
+    var obj = { mode: mode, state: 0, acc: '', error: false };
+    const KEEPALIVE = '\0KvmDataChannel\0';
+    function u16(s, i) { return (s.charCodeAt(i) << 8) + s.charCodeAt(i + 1); }
+    function u32(s, i) { return ((s.charCodeAt(i) << 24) >>> 0) + (s.charCodeAt(i + 1) << 16) + (s.charCodeAt(i + 2) << 8) + s.charCodeAt(i + 3); }
+    function limitedKeyOk(k) { return ((k >= 0x30) && (k <= 0x39)) || ((k >= 0x41) && (k <= 0x5A)) || ((k >= 0x61) && (k <= 0x7A)) || (k == 0xFF0D) || (k == 0xFF08); }
+
+    // Process binary string data, returns the binary string to forward.
+    obj.process = function (data) {
+        if (obj.error) return '';
+        obj.acc += data;
+        var out = '', len;
+        while (obj.acc.length > 0) {
+            if (obj.state == 0) { len = 12; } // ProtocolVersion
+            else if ((obj.state == 1) || (obj.state == 2)) { len = 1; } // Security type, then ClientInit shared flag
+            else {
+                var keep = true;
+                switch (obj.acc.charCodeAt(0)) {
+                    case 0: len = 20; break; // SetPixelFormat
+                    case 2: if (obj.acc.length < 4) return out; len = 4 + (4 * u16(obj.acc, 2)); break; // SetEncodings
+                    case 3: len = 10; break; // FramebufferUpdateRequest
+                    case 4: len = 8; if (obj.acc.length < 8) return out; keep = (obj.mode == 'limited') && limitedKeyOk(u32(obj.acc, 4)); break; // KeyEvent
+                    case 5: len = 6; keep = (obj.mode == 'limited'); break; // PointerEvent
+                    case 6: { // ClientCutText (also carries Intel KVM data channel messages)
+                        if (obj.acc.length < 8) return out;
+                        var tl = u32(obj.acc, 4);
+                        if (tl > 1048576) { obj.error = true; obj.acc = ''; return out; }
+                        len = 8 + tl;
+                        if (obj.acc.length < len) return out;
+                        keep = (obj.acc.substring(8, len) == KEEPALIVE);
+                        break;
+                    }
+                    default: obj.error = true; obj.acc = ''; return out;
+                }
+                if (obj.acc.length < len) return out;
+                if (keep) { out += obj.acc.substring(0, len); }
+                obj.acc = obj.acc.substring(len);
+                continue;
+            }
+            if (obj.acc.length < len) return out;
+            out += obj.acc.substring(0, len);
+            obj.acc = obj.acc.substring(len);
+            obj.state++;
+        }
+        return out;
+    };
     return obj;
 };
