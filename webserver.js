@@ -1412,6 +1412,16 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         if ((xusername == null) && (xpassword == null) && (req.body.token != null)) {
             const sec = parent.decryptSessionData(req.session.e);
             xusername = sec.tuser; xpassword = sec.tpass;
+        } else {
+            // A fresh username/password was submitted. Clear any pending login state left by an earlier login in this
+            // session, so a "password change pending" (loginmode 6, sec.rt*) or "2FA pending" (sec.tuser/tpass) state
+            // set for a different user cannot be reused with the account being logged in now.
+            delete req.session.loginmode;
+            const sec = parent.decryptSessionData(req.session.e);
+            if ((sec != null) && ((sec.rtuser != null) || (sec.rtpass != null) || (sec.rtreset != null) || (sec.tuserid != null) || (sec.tuser != null) || (sec.tpass != null))) {
+                delete sec.rtuser; delete sec.rtpass; delete sec.rtreset; delete sec.tuserid; delete sec.tuser; delete sec.tpass;
+                req.session.e = parent.encryptSessionData(sec);
+            }
         }
 
         // Check if the user is locked out
@@ -1446,8 +1456,9 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 // Check if two factor can be skipped
                 const twoFactorSkip = checkUserOneTimePasswordSkip(domain, user, req, loginOptions);
 
-                // Check if this user has 2-step login active
-                if ((twoFactorSkip == null) && (req.session.loginmode != 6) && checkUserOneTimePasswordRequired(domain, user, req, loginOptions)) {
+                // Check if this user has 2-step login active. The loginmode session value is not used here, since it
+                // is not tied to the user that reached this point.
+                if ((twoFactorSkip == null) && checkUserOneTimePasswordRequired(domain, user, req, loginOptions)) {
                     if ((req.body.hwtoken == '**timeout**')) {
                         delete req.session; // Clear the session
                         res.redirect(domain.url + getQueryPortion(req));
