@@ -522,6 +522,17 @@ function windows_execve(name, agentfilename, sessionid) {
     libc._wexecve(cmd, args, 0);
 }
 
+// The agent shows the certificate of its current control channel connection, before the server is authenticated on it
+// and none while it reconnects, so it only proves the server's identity while the control channel is authenticated.
+function isControlChannelCert(cert) {
+    if (require('MeshAgent').isControlChannelConnected != true) return false;
+    var serverInfo = require('MeshAgent').ServerInfo;
+    if ((serverInfo == null) || (serverInfo.ControlChannelCertificate == null)) return false;
+    if (serverInfo.ControlChannelCertificate.digest == cert.digest) return true; // Control channel certificate matches using full cert hash
+    if ((cert.fingerprint != null) && (serverInfo.ControlChannelCertificate.fingerprint == cert.fingerprint)) return true; // Control channel certificate matches using public key hash
+    return false;
+}
+
 // Start a JavaScript based Agent Self-Update
 function agentUpdate_Start(updateurl, updateoptions) {
     // If this value is null
@@ -603,12 +614,11 @@ function agentUpdate_Start(updateurl, updateoptions) {
             options.rejectUnauthorized = false;
             options.checkServerIdentity = function checkServerIdentity(certs) {
                 // If the tunnel certificate matches the control channel certificate, accept the connection
-                try { if (require('MeshAgent').ServerInfo.ControlChannelCertificate.digest == certs[0].digest) return; } catch (ex) { }
-                try { if (require('MeshAgent').ServerInfo.ControlChannelCertificate.fingerprint == certs[0].fingerprint) return; } catch (ex) { }
+                if (isControlChannelCert(certs[0])) return;
 
                 // Check that the certificate is the one expected by the server, fail if not.
                 if (checkServerIdentity.servertlshash == null) {
-                    if (require('MeshAgent').ServerInfo == null || require('MeshAgent').ServerInfo.ControlChannelCertificate == null) { return; }
+                    if (require('MeshAgent').ServerInfo == null || require('MeshAgent').ServerInfo.ControlChannelCertificate === undefined) { return; }
                     sendConsoleText('Self Update failed, because the url cannot be verified: ' + updateurl, sessionid);
                     sendAgentMessage('Self Update failed, because the url cannot be verified: ' + updateurl, 3);
                     throw new Error('BadCert');
@@ -977,10 +987,10 @@ require('MeshAgent').AddCommandHandler(function (data)
                                         woptions.perMessageDeflate = false;
                                         woptions.checkServerIdentity = function checkServerIdentity(certs) {
                                             // If the tunnel certificate matches the control channel certificate, accept the connection
-                                            try { if (require('MeshAgent').ServerInfo.ControlChannelCertificate.digest == certs[0].digest) return; } catch (ex) { }
-                                            try { if (require('MeshAgent').ServerInfo.ControlChannelCertificate.fingerprint == certs[0].fingerprint) return; } catch (ex) { }
+                                            if (isControlChannelCert(certs[0])) return;
 
                                             // Check that the certificate is the one expected by the server, fail if not.
+                                            if (checkServerIdentity.servertlshash == null) { if (require('MeshAgent').ServerInfo == null || require('MeshAgent').ServerInfo.ControlChannelCertificate === undefined) return; throw new Error('BadCert'); }
                                             if ((checkServerIdentity.servertlshash != null) && (checkServerIdentity.servertlshash.toLowerCase() != certs[0].digest.split(':').join('').toLowerCase())) { throw new Error('BadCert') }
                                         }
                                         woptions.checkServerIdentity.servertlshash = data.servertlshash;
