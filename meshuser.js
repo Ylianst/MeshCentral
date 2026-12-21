@@ -80,6 +80,28 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
     const SITERIGHT_NONEWDEVICES        = 0x00001000; // 4096
     const SITERIGHT_ADMIN               = 0xFFFFFFFF;
 
+    // Site rights that give power beyond the account that holds them: server backup (full database download), user management,
+    // server restore and server update (replace server data or code), user group management (can link users and groups to
+    // device groups), recordings (every recorded session) and all events. A user manager (SITERIGHT_MANAGEUSERS) who does not
+    // hold one of these rights can't reset, edit or delete an account that does. Restriction flags (locked, no new groups, no tools, lock
+    // settings, no new devices) and Server Files (the account's own file storage) are not privileges and are ignored. The
+    // edituser site rights mask below already stops a user manager from granting rights it does not hold.
+    const SITERIGHT_PRIVILEGED = SITERIGHT_SERVERBACKUP | SITERIGHT_MANAGEUSERS | SITERIGHT_SERVERRESTORE | SITERIGHT_SERVERUPDATE | SITERIGHT_USERGROUPS | SITERIGHT_RECORDINGS | SITERIGHT_ALLEVENTS;
+
+    // Return true if the target account holds a privileged site right that this (non full administrator) user does not hold.
+    function targetHasPrivilegesWeLack(target) {
+        if ((target == null) || (user.siteadmin === SITERIGHT_ADMIN)) return false;
+        if (target.siteadmin === SITERIGHT_ADMIN) return true;
+        const targetRights = (typeof target.siteadmin == 'number') ? target.siteadmin : 0;
+        const ourRights = (typeof user.siteadmin == 'number') ? user.siteadmin : 0;
+        return ((targetRights & ~ourRights & SITERIGHT_PRIVILEGED) != 0);
+    }
+
+    // Tell the browser that an action on an account was refused because the account has site rights this user does not have.
+    function notifyPrivilegeRefused(title, target) {
+        try { ws.send(JSON.stringify({ action: 'msg', type: 'notify', id: Math.random(), tag: 'ServerNotify', title: title, value: "Permission denied, " + ((target && target.name) ? target.name : "this account") + " has server rights that you do not have." })); } catch (ex) { }
+    }
+
     // Protocol Numbers
     const PROTOCOL_TERMINAL             = 1;
     const PROTOCOL_DESKTOP              = 2;
@@ -1304,7 +1326,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
             case 'deleteuser':
                 {
                     // Delete a user account
-                    var err = null, delusersplit, deluserid, deluser, deluserdomain;
+                    var err = null, delusersplit, deluserid, deluser, deluserdomain, privilegeRefused = false;
                     try {
                         if ((user.siteadmin & 2) == 0) { err = 'Permission denied'; }
                         else if (common.validateString(command.userid, 1, 2048) == false) { err = 'Invalid userid'; }
@@ -1316,6 +1338,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                             if (deluser == null) { err = 'User does not exists'; }
                             else if ((obj.crossDomain !== true) && ((delusersplit.length != 3) || (delusersplit[1] != domain.id))) { err = 'Invalid domain'; } // Invalid domain, operation only valid for current domain
                             else if ((deluser.siteadmin === SITERIGHT_ADMIN) && (user.siteadmin != SITERIGHT_ADMIN)) { err = 'Permission denied'; } // Need full admin to remote another administrator
+                            else if (targetHasPrivilegesWeLack(deluser)) { err = 'Permission denied'; privilegeRefused = true; } // Can't act on a target that holds server-level site rights we don't have
                             else if ((obj.crossDomain !== true) && (user.groups != null) && (user.groups.length > 0) && ((deluser.groups == null) || (findOne(deluser.groups, user.groups) == false))) { err = 'Invalid user group'; } // Can only perform this operation on other users of our group.
                         }
                     } catch (ex) { err = 'Validation exception: ' + ex; }
@@ -1328,6 +1351,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     // Handle any errors
                     if (err != null) {
                         if (command.responseid != null) { try { ws.send(JSON.stringify({ action: 'deleteuser', responseid: command.responseid, result: err })); } catch (ex) { } }
+                        else if (privilegeRefused) { notifyPrivilegeRefused("Delete User", deluser); }
                         break;
                     }
 
@@ -1479,7 +1503,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     if ((typeof command.id == 'string') && (command.userid == null)) { command.userid = command.id; }
 
                     // Edit a user account
-                    var err = null, editusersplit, edituserid, edituser, edituserdomain;
+                    var err = null, editusersplit, edituserid, edituser, edituserdomain, privilegeRefused = false;
                     try {
                         if ((user.siteadmin & 2) == 0) { err = 'Permission denied'; }
                         else if (common.validateString(command.userid, 1, 2048) == false) { err = 'Invalid userid'; }
@@ -1491,6 +1515,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                             if (edituser == null) { err = 'User does not exists'; }
                             else if ((obj.crossDomain !== true) && ((editusersplit.length != 3) || (editusersplit[1] != domain.id))) { err = 'Invalid domain'; } // Invalid domain, operation only valid for current domain
                             else if ((edituser.siteadmin === SITERIGHT_ADMIN) && (user.siteadmin != SITERIGHT_ADMIN)) { err = 'Permission denied'; } // Need full admin to remote another administrator
+                            else if (targetHasPrivilegesWeLack(edituser)) { err = 'Permission denied'; privilegeRefused = true; } // Can't act on a target that holds server-level site rights we don't have
                             else if ((obj.crossDomain !== true) && (user.groups != null) && (user.groups.length > 0) && ((edituser.groups == null) || (findOne(edituser.groups, user.groups) == false))) { err = 'Invalid user group'; } // Can only perform this operation on other users of our group.
                         }
                     } catch (ex) { err = 'Validation exception: ' + ex; }
@@ -1499,7 +1524,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     if (err != null) {
                         if (command.responseid != null) {
                             try { ws.send(JSON.stringify({ action: 'edituser', responseid: command.responseid, result: err })); } catch (ex) { }
-                        }
+                        } else if (privilegeRefused) { notifyPrivilegeRefused("Edit User", edituser); }
                         break;
                     }
 
@@ -1509,6 +1534,9 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     if (chguser) {
                         // If the target user is admin and we are not admin, no changes can be made.
                         if ((chguser.siteadmin === SITERIGHT_ADMIN) && (user.siteadmin != SITERIGHT_ADMIN)) return;
+
+                        // If we are not full administrator, we can't change a user that holds server-level site rights we don't have.
+                        if (targetHasPrivilegesWeLack(chguser)) return;
 
                         // Can only perform this operation on other users of our group.
                         if (user.siteadmin != SITERIGHT_ADMIN) {
@@ -2095,6 +2123,12 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         if ((obj.crossDomain !== true) && (chguser.domain != domain.id)) break; // Operation only valid for current domain
                         // If we are not full administrator, we can't change anything on a different full administrator
                         if ((user.siteadmin != SITERIGHT_ADMIN) & (chguser.siteadmin === SITERIGHT_ADMIN)) break;
+                        // If we are not full administrator, we can't change a user that holds server-level site rights we don't have.
+                        if (targetHasPrivilegesWeLack(chguser)) {
+                            if (command.responseid != null) { try { ws.send(JSON.stringify({ action: 'changeuserpass', responseid: command.responseid, result: 'Permission denied' })); } catch (ex) { } }
+                            else { notifyPrivilegeRefused("Change Password", chguser); }
+                            break;
+                        }
 
                         // Can only perform this operation on other users of our group.
                         if ((user.groups != null) && (user.groups.length > 0) && ((chguser.groups == null) || (findOne(chguser.groups, user.groups) == false))) break;
