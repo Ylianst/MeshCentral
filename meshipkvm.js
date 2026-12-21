@@ -147,6 +147,7 @@ function CreateIPKVMManager(parent) {
                     parent.db.Get(nodeid, function (err, nodes) {
                         if ((err != null) || (nodes == null)) return;
                         const mesh = parent.webserver.meshes[sender.meshid];
+                        if (mesh == null) return; // The device group was removed while the database lookup was pending
                         if (nodes.length == 0) {
                             // The device does not exist, create it
                             const device = { type: 'node', mtype: 4, _id: nodeid, icon: 4, meshid: sender.meshid, name: port.Name, rname: port.Name, domain: sender.domainid, portid: port.PortId, portnum: port.PortNumber, porttype: 'PDU' };
@@ -183,6 +184,7 @@ function CreateIPKVMManager(parent) {
                     parent.db.Get(nodeid, function (err, nodes) {
                         if ((err != null) || (nodes == null)) return;
                         const mesh = parent.webserver.meshes[sender.meshid];
+                        if (mesh == null) return; // The device group was removed while the database lookup was pending
                         if (nodes.length == 0) {
                             // The device does not exist, create it
                             const device = { type: 'node', mtype: 4, _id: nodeid, icon: 1, meshid: sender.meshid, name: port.Name, rname: port.Name, domain: sender.domainid, porttype: port.Type, portid: port.PortId, portnum: port.PortNumber };
@@ -242,11 +244,11 @@ function CreateIPKVMManager(parent) {
                         parent.db.Remove('nt' + nodeid);                          // Remove notes
                         parent.db.Remove('lc' + nodeid);                          // Remove last connect time
                         parent.db.Remove('al' + nodeid);                          // Remove error log last time
-                        parent.db.RemoveAllNodeEvents(nodeid);                    // Remove all events for this node
+                        parent.db.RemoveAllNodeEvents(sender.domainid, nodeid);   // Remove all events for this node
                         parent.db.removeAllPowerEventsForNode(nodeid);            // Remove all power events for this node
 
                         // Event node deletion
-                        parent.parent.DispatchEvent(parent.CreateMeshDispatchTargets(sender.meshid, [nodeid]), obj, { etype: 'node', action: 'removenode', nodeid: nodeid, domain: domain.id, nolog: 1 });
+                        parent.DispatchEvent(parent.webserver.CreateMeshDispatchTargets(sender.meshid, [nodeid]), obj, { etype: 'node', action: 'removenode', nodeid: nodeid, domain: sender.domainid, nolog: 1 });
                     }
 
                     // Remove the managed port
