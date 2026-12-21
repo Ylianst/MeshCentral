@@ -6279,6 +6279,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         if (domain == null) { return; }
         if ((domain.loginkey != null) && (domain.loginkey.indexOf(req.query.key) == -1)) { res.sendStatus(404); return; } // Check 3FA URL key
         if ((!req.session) || (req.session == null) || (!req.session.userid)) { res.sendStatus(401); return; }
+        if (req.session.userid.split('/')[1] != domain.id) { res.sendStatus(401); return; } // Session must belong to the request's domain
         if ((domain.myserver === false) || ((domain.myserver != null) && (domain.myserver.backup !== true))) { res.sendStatus(401); return; }
 
         var user = obj.users[req.session.userid];
@@ -6320,7 +6321,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         if ((domain.myserver === false) || ((domain.myserver != null) && (domain.myserver.restore !== true))) { res.sendStatus(401); return; }
 
         var authUserid = null;
-        if ((req.session != null) && (typeof req.session.userid == 'string')) { authUserid = req.session.userid; }
+        if ((req.session != null) && (typeof req.session.userid == 'string') && (req.session.userid.split('/')[1] == domain.id)) { authUserid = req.session.userid; } // Session must belong to the request's domain
         const multiparty = require('multiparty');
         const form = new multiparty.Form();
         form.parse(req, function (err, fields, files) {
@@ -6332,9 +6333,10 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 if ((loginCookie != null) && (domain.id == loginCookie.domainid)) { authUserid = loginCookie.userid; } // Use cookie authentication
             }
             if (authUserid == null) { res.sendStatus(401); return; }
+            if (typeof authUserid != 'string' || authUserid.split('/')[1] != domain.id) { res.sendStatus(401); return; } // Authenticated user must belong to the request's domain
 
             // Get the user
-            const user = obj.users[req.session.userid];
+            const user = obj.users[authUserid];
             if ((user == null) || ((user.siteadmin & 4) == 0)) { res.sendStatus(401); return; } // Check if we have server restore rights
 
             res.set('Content-Type', 'text/html');
