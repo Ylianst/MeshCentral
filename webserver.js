@@ -2906,6 +2906,12 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
 
     // Called when a strategy login occurred
     // This is called after a successful Oauth to Twitter, Google, GitHub...
+    // Reduce the Azure (Microsoft Graph) or Google (Cloud Identity) group lookup response to the
+    // list of group identifiers used for authorization. Display names are not unique, so they are
+    // not used for the 'azure' and 'google' presets: list groups by object id (Azure) or resource
+    // name / groupKey.id (Google). See module.exports.reduceOidcPresetGroups.
+    obj.reduceOidcPresetGroups = module.exports.reduceOidcPresetGroups;
+
     function handleStrategyLogin(req, res) {
         const domain = checkUserIpAddress(req, res);
         if (domain == null) { return; }
@@ -3042,7 +3048,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                         if (groups.syncEnabled === true) {
                             // Set groupType to the preset name if it exists, otherwise use the strategy name
                             const groupType = domain.authstrategies[req.user.strategy].custom?.preset ? domain.authstrategies[req.user.strategy].custom.preset : req.user.strategy;
-                            syncExternalUserGroups(domain, user, groups.syncMemberships, groupType);
+                            syncExternalUserGroups(domain, user, groups.syncMemberships, groupType, req.user.groupNames);
                         }
                         // See if the user is a member of the site admin group.
                         if (groups.grantAdmin === true) {
@@ -3086,7 +3092,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 if (groups.enabled === true) {
                     // Sync the user groups if enabled
                     if (groups.syncEnabled === true) {
-                        syncExternalUserGroups(domain, user, groups.syncMemberships, req.user.strategy)
+                        syncExternalUserGroups(domain, user, groups.syncMemberships, req.user.strategy, req.user.groupNames)
                     }
                     // See if the user is a member of the site admin group.
                     if (groups.siteAdminEnabled === true) {
@@ -8805,6 +8811,15 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 console.warn(error)
             }
 
+            // The azure and google presets match groups by identifier only, warn about configured values that can never match
+            const groupValuesNotIds = module.exports.oidcGroupValuesNotIds(preset, strategy.groups);
+            if (groupValuesNotIds.length > 0) {
+                const groupWarning = `OIDC: PRESET: ${preset.toUpperCase()}: GROUPS: These configured group values are not group ${(preset == 'azure') ? 'object ids' : 'resource names or emails'} and will never match: "${groupValuesNotIds.join('", "')}". Groups are matched by identifier, not by display name. Update groups.siteadmin, groups.required and groups.sync.filter.`;
+                parent.authLog('setupDomainAuthStrategy', groupWarning);
+                console.warn(groupWarning);
+                if (typeof parent.addServerWarning == 'function') { parent.addServerWarning(groupWarning); }
+            }
+
             // Setup Strategy Options
             strategy.custom.scope = obj.common.convertStrArray(strategy.custom.scope, ' ')
             if (strategy.custom.scope.length > 0) {
@@ -9157,12 +9172,12 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                                 if (preset == 'google') {
                                     data = data.groups;
                                 }
-                                let groups = []
-                                for (var i in data) {
-                                    if ((data[i] != null) && (typeof data[i].displayName == 'string')) {
-                                        groups.push(data[i].displayName);
-                                    }
-                                }
+                                // Build the memberships list. For the 'azure' and 'google' presets use group identifiers
+                                // (Azure group object id GUID, Google Cloud Identity resource name and groupKey id), since
+                                // display names are not unique. groups.siteadmin / groups.required / groups.sync.filter
+                                // are configured by those identifiers for these presets.
+                                let groups = obj.reduceOidcPresetGroups(preset, data);
+                                user.groupNames = module.exports.oidcPresetGroupNames(preset, data); // Labels for synced user groups only
                                 if (groups.length == 0) {
                                     let warn = new Error('OIDC: GROUPS: No groups returned from API.');
                                     parent.authLog('getGroups', `WARN: ${warn.message} DATA: ${data}`);
@@ -11391,7 +11406,8 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
 
     // Sync an account with an external user group.
     // Return true if the user was changed
-    function syncExternalUserGroups(domain, user, userMemberships, userMembershipType) {
+    // membershipNames optionally maps a membership identifier to a display label for groups created here.
+    function syncExternalUserGroups(domain, user, userMemberships, userMembershipType, membershipNames) {
         var userChanged = false;
         if (user.links == null) { user.links = {}; }
 
@@ -11409,6 +11425,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             if (ugrp == null) {
                 // This user group does not exist, create it
                 ugrp = { type: 'ugrp', _id: ugrpid, name: membership, domain: domain.id, membershipType: userMembershipType, links: {} };
+                if ((membershipNames != null) && (typeof membershipNames[membership] == 'string') && (membershipNames[membership] != membership)) { ugrp.name = membershipNames[membership]; ugrp.desc = membership; }
 
                 // Save the new group
                 db.Set(ugrp);
@@ -11488,4 +11505,63 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
     }
 
     return obj;
+};
+
+// Pure helper used by the OIDC 'azure' and 'google' presets to reduce the Microsoft Graph or
+// Google Cloud Identity group response to group identifiers only.
+module.exports.reduceOidcPresetGroups = function (preset, data) {
+    const groups = [];
+    if (!Array.isArray(data)) { return groups; }
+    for (var i = 0; i < data.length; i++) {
+        const entry = data[i];
+        if (entry == null) { continue; }
+        if (preset === 'azure') {
+            if (entry['@odata.type'] != null && entry['@odata.type'] !== '#microsoft.graph.group') { continue; }
+            if (typeof entry.id === 'string' && entry.id.length > 0) { groups.push(entry.id); }
+        } else if (preset === 'google') {
+            if (typeof entry.name === 'string' && entry.name.length > 0) { groups.push(entry.name); }
+            if (entry.groupKey != null && typeof entry.groupKey.id === 'string' && entry.groupKey.id.length > 0) { groups.push(entry.groupKey.id); }
+        } else if (typeof entry.displayName === 'string') {
+            groups.push(entry.displayName);
+        }
+    }
+    return groups;
+};
+
+// For the 'azure' and 'google' presets, map each group identifier returned by reduceOidcPresetGroups to the group's
+// display name. Used only to label user groups created by group sync, never to authorize.
+module.exports.oidcPresetGroupNames = function (preset, data) {
+    const names = {};
+    if (!Array.isArray(data) || ((preset !== 'azure') && (preset !== 'google'))) { return names; }
+    for (var i = 0; i < data.length; i++) {
+        const entry = data[i];
+        if ((entry == null) || (typeof entry.displayName !== 'string') || (entry.displayName.length == 0)) { continue; }
+        if (preset === 'azure') {
+            if (entry['@odata.type'] != null && entry['@odata.type'] !== '#microsoft.graph.group') { continue; }
+            if (typeof entry.id === 'string' && entry.id.length > 0) { names[entry.id] = entry.displayName; }
+        } else {
+            if (typeof entry.name === 'string' && entry.name.length > 0) { names[entry.name] = entry.displayName; }
+            if (entry.groupKey != null && typeof entry.groupKey.id === 'string' && entry.groupKey.id.length > 0) { names[entry.groupKey.id] = entry.displayName; }
+        }
+    }
+    return names;
+};
+
+// Return the configured OIDC group values (groups.siteadmin, groups.required, groups.sync.filter) that do not look like a
+// group identifier for the 'azure' (object id GUID) or 'google' (resource name 'groups/...' or group email) presets.
+// Those presets only match identifiers, so such values never match and are most likely display names from an older config.
+module.exports.oidcGroupValuesNotIds = function (preset, groupsConfig) {
+    const bad = [];
+    if (((preset !== 'azure') && (preset !== 'google')) || (groupsConfig == null) || (typeof groupsConfig != 'object')) { return bad; }
+    const values = [].concat(groupsConfig.siteadmin || [], groupsConfig.required || [], ((groupsConfig.sync != null) && (typeof groupsConfig.sync == 'object')) ? (groupsConfig.sync.filter || []) : []);
+    for (var i = 0; i < values.length; i++) {
+        const v = values[i];
+        var isId = false;
+        if (typeof v == 'string') {
+            if (preset === 'azure') { isId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v); }
+            else { isId = /^groups\/[A-Za-z0-9]+$/.test(v) || /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v); }
+        }
+        if ((isId == false) && (bad.indexOf(v) < 0)) { bad.push(v); }
+    }
+    return bad;
 };
