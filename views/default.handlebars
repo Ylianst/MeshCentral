@@ -15419,7 +15419,7 @@
         function server_showRestoreDlgUpdate(configPassword) {
             if (xxdialogMode) return false;
             var x = "Restore the server using a backup," + ' <span style=color:red>' + "this will delete the existing server data." + '</span> ' + "Only do this if you know what you are doing." + '<br /><br />';
-            x += '<form action="/restoreserver.ashx' + ((urlargs.key)?('?key=' + urlargs.key):'') + '" enctype="multipart/form-data" method="post"><div>';
+            x += '<form action="{{{domainurl}}}restoreserver.ashx' + ((urlargs.key)?('?key=' + urlargs.key):'') + '" enctype="multipart/form-data" method="post"><div>';
             x += '<input type=hidden name=auth value=' + authCookie + '>';
             x += '<input id=account_dlgFileInput type=file name=datafile style=width:100% accept=".zip,application/octet-stream,application/zip,application/x-zip,application/x-zip-compressed" onchange=account_validateServerRestore()><br /><br />';
             x += '<tr><tr><td align=left>' + nobreak("Backup Password: ") + '</td><td><input id=drestore_password style=width:200px maxlength=256 type=password name=restore_password autocomplete=off/> <b></b></td></tr><br />';
