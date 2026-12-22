@@ -24,11 +24,12 @@ var ConfigEditor = (function () {
     var invalid = {};       // Fields with a value that can't be used, path -> message
     var root = null;        // Modal DOM element
     var saving = false;
+    var pendingRestart = false; // config.json on disk is newer than the running server, a restart is needed to use it
 
     // Sections shown on the left, in this order. Domains are listed after domaindefaults.
     var SECTIONS = [
         { key: 'settings', title: 'Server settings' },
-        { key: 'domaindefaults', title: 'Domain defaults' },
+        { key: 'domaindefaults', title: 'All domains (defaults)' }, // Listed at the top of the Domains part of the menu
         { key: 'domains' },
         { key: 'letsEncrypt', title: "Let's Encrypt" },
         { key: 'smtp', title: 'SMTP email' },
@@ -63,7 +64,41 @@ var ConfigEditor = (function () {
     function isObj(x) { return (x != null) && (typeof x == 'object') && !Array.isArray(x); }
     function same(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
     function pathId(path) { return path.join('\u0001'); }
-    function pathText(path) { return path.map(function (p) { return (p === '') ? '(default domain)' : p; }).join(' › '); }
+    function pathText(path) { return path.map(function (p) { return (p === '') ? '(main domain)' : p; }).join(' › '); }
+    function domainTitle(d) { return (d === '') ? 'Main domain' : d; }
+    function domainNames() {
+        var domains = getAt(config, ['domains']);
+        var names = isObj(domains) ? Object.keys(domains).filter(function (d) { return d[0] != '_'; }) : [];
+        if (names.indexOf('') < 0) { names.unshift(''); }
+        return names;
+    }
+
+    // MeshCentral copies each top level key of "domaindefaults" into every domain that does not set that key itself,
+    // when the server starts. Whole values are copied, objects are not merged.
+    // For a domain setting that the domain leaves unset, returns { value } from domaindefaults, or null.
+    // With evenIfSet, also for a key the domain sets itself: the value it would get by going back to Inherit.
+    function inheritedFrom(path, evenIfSet) {
+        if (path[0] !== 'domains' || path.length < 3) return null;
+        if (hasAt(config, path.slice(0, 3)) && !(evenIfSet && path.length == 3)) return null; // The domain sets this key (or the object it is in) itself
+        var dpath = ['domaindefaults'].concat(path.slice(2));
+        if (!hasAt(config, dpath)) return null;
+        return { value: getAt(config, dpath) };
+    }
+
+    // For a domaindefaults setting, the domains that set the key themselves and so don't use the default
+    function overriddenBy(path) {
+        if (path[0] !== 'domaindefaults' || path.length < 2) return [];
+        return domainNames().filter(function (d) { return hasAt(config, ['domains', d, path[1]]); });
+    }
+
+    // Schema with the default replaced by the inherited value, so controls show what the domain really gets
+    function withInherited(s, path) {
+        var inh = inheritedFrom(path, true);
+        if (inh == null) return s;
+        var c = {}; for (var k in s) { c[k] = s[k]; }
+        c['default'] = inh.value; c['x-inherited'] = true;
+        return c;
+    }
 
     // Keys in config.json are not case sensitive, MeshCentral lower cases them when loading. Find the key as it's spelled in the file.
     function findKey(obj, name) {
@@ -250,6 +285,7 @@ var ConfigEditor = (function () {
         fileName = m.file || 'config.json';
         fileHash = m.hash;
         readOnly = m.readonly || null;
+        pendingRestart = (m.restartNeeded === true);
         invalid = {};
         var match = /\n([ \t]+)\S/.exec(m.text || '');
         indent = match ? ((match[1][0] == '\t') ? '\t' : match[1].length) : 2;
@@ -269,6 +305,9 @@ var ConfigEditor = (function () {
         config = clone(original);
         if (section == null || typeof section == 'string') { section = { kind: 'section', key: 'settings' }; }
         render();
+        if (pendingRestart && !readOnly) {
+            showNotice([el('span', { text: fileName + ' was changed after the server started, so the running server is not using those changes yet. ' }), button('Restart server', restartServer, 'mce-small')]);
+        }
     }
 
     function onSaved(m) {
@@ -283,6 +322,7 @@ var ConfigEditor = (function () {
             return;
         }
         original = clone(config);
+        pendingRestart = true;
         fileHash = m.hash;
         section = { kind: 'section', key: 'settings' };
         setBody([el('div', { cls: 'mce-message' }, [
@@ -380,7 +420,7 @@ var ConfigEditor = (function () {
 
     function setFooter(buttons) {
         var b = Q('mce-buttons'); b.innerHTML = '';
-        for (var i = 0; i < buttons.length; i++) { b.appendChild(buttons[i]); b.appendChild(document.createTextNode(' ')); }
+        for (var i = 0; i < buttons.length; i++) { if (buttons[i] == null) continue; b.appendChild(buttons[i]); b.appendChild(document.createTextNode(' ')); }
     }
 
     function setStatus(text) { Q('mce-status').textContent = text; }
@@ -405,7 +445,9 @@ var ConfigEditor = (function () {
         setStatus(readOnly ? readOnly : ((bad > 0) ? (bad + ' value(s) need fixing') : (changes > 0 ? (changes + ' change(s) not saved') : 'No changes')));
         var saveBtn = button('Save', save, 'mce-primary');
         saveBtn.disabled = (readOnly != null) || (changes == 0) || saving;
+        if (pendingRestart && !readOnly && changes == 0 && bad == 0) { setStatus('Restart the server to use the saved config.json, the running server still uses the configuration it started with.'); }
         setFooter([
+            pendingRestart ? button('Restart server', restartServer, 'mce-restart') : null,
             button('Review changes', function () { section = 'review'; render(); }),
             button('Discard changes', function () { if (confirm('Discard all changes?')) { config = clone(original); invalid = {}; render(); } }),
             saveBtn
@@ -441,14 +483,19 @@ var ConfigEditor = (function () {
         if (config == null) return;
         for (var i = 0; i < SECTIONS.length; i++) {
             var s = SECTIONS[i];
+            if (s.key == 'domaindefaults') continue;
             if (s.key == 'domains') {
                 nav.appendChild(el('div', { cls: 'mce-navhead', text: 'Domains' }));
-                var domains = getAt(config, ['domains']);
-                var names = isObj(domains) ? Object.keys(domains).filter(function (d) { return d[0] != '_'; }) : [];
-                if (names.indexOf('') < 0) { names.unshift(''); }
-                names.forEach(function (d) {
+                var selDefaults = { kind: 'section', key: 'domaindefaults' };
+                var dd = navItem('All domains (defaults)', selDefaults, ['domaindefaults'], isActive(selDefaults));
+                dd.title = 'Settings every domain uses unless the domain sets its own value';
+                nav.appendChild(dd);
+                domainNames().forEach(function (d) {
                     var sel = { kind: 'domain', key: d };
-                    nav.appendChild(navItem((d === '') ? 'Default domain' : d, sel, ['domains', d], isActive(sel)));
+                    var item = navItem(domainTitle(d), sel, ['domains', d], isActive(sel));
+                    item.classList.add('mce-navdomain');
+                    if (d === '') { item.title = 'The main web site of the server (the "" domain)'; }
+                    nav.appendChild(item);
                 });
                 nav.appendChild(el('div', { cls: 'mce-navitem mce-navadd', tabindex: '0', role: 'button', text: '+ Add domain', onclick: addDomain }));
                 nav.appendChild(el('div', { cls: 'mce-navhead', text: 'Other sections' }));
@@ -506,13 +553,16 @@ var ConfigEditor = (function () {
         }
         var title, path, s;
         if (section.kind == 'domain') {
-            title = (section.key === '') ? 'Default domain' : ('Domain: ' + section.key);
+            title = (section.key === '') ? 'Main domain' : ('Domain: ' + section.key);
             path = ['domains', section.key];
             s = resolve(schema.properties.domains.additionalProperties);
             var head = el('div', { cls: 'mce-sectiontitle' }, [title]);
             if (section.key !== '') { head.appendChild(el('span', { cls: 'mce-sectionactions' }, [button('Remove domain', function () { removeDomain(section.key); })])); }
             main.appendChild(head);
-            main.appendChild(el('p', { cls: 'mce-muted', text: (section.key === '') ? 'The default domain is the main web site of the server.' : ('Values not set here come from Domain defaults.') }));
+            main.appendChild(el('div', { cls: 'mce-intro' }, [
+                el('p', { text: ((section.key === '') ? 'The main web site of the server (the "" domain in config.json). ' : 'Reached at /' + section.key + '/ unless it has its own dns name. ') + 'Settings set here apply to this domain only and win over All domains (defaults).' }),
+                el('p', { text: 'A setting left at Inherit uses the value from All domains (defaults) when that sets one, otherwise the built-in default. The inherited value is shown next to each setting.' })
+            ]));
         } else if (section.kind == 'unknown') {
             main.appendChild(el('div', { cls: 'mce-sectiontitle', text: 'Top level keys not in the schema' }));
             main.appendChild(el('p', { cls: 'mce-muted', text: 'These keys are kept as they are. Keys starting with _ are ignored by the server.' }));
@@ -524,7 +574,13 @@ var ConfigEditor = (function () {
             path = [section.key];
             s = resolve(schema.properties[section.key]);
             main.appendChild(el('div', { cls: 'mce-sectiontitle', text: title }));
-            if (s.description) { main.appendChild(el('p', { cls: 'mce-muted', text: s.description })); }
+            if (section.key == 'domaindefaults') {
+                var n = domainNames();
+                main.appendChild(el('div', { cls: 'mce-intro' }, [
+                    el('p', { text: 'Settings here apply to every domain, the ' + n.length + ' existing one' + (n.length == 1 ? '' : 's') + ' (' + n.map(domainTitle).join(', ') + ') and any added later, for each setting the domain does not set itself.' }),
+                    el('p', { text: 'A value set on a domain always wins, even Off. When a domain sets its own value, the setting here shows which domains do not use it. Changes take effect after a server restart.' })
+                ]));
+            } else if (s.description) { main.appendChild(el('p', { cls: 'mce-muted', text: s.description })); }
             var sectionKey = findKey(config, section.key);
             if (sectionKey == null && findKey(config, '_' + section.key) != null) {
                 main.appendChild(commentedNotice(config, section.key, function () { render(); }));
@@ -541,11 +597,12 @@ var ConfigEditor = (function () {
     function forEachSection(fn) {
         for (var i = 0; i < SECTIONS.length; i++) {
             var s = SECTIONS[i];
+            if (s.key == 'domaindefaults') continue;
             if (s.key == 'domains') {
-                var domains = getAt(config, ['domains']);
-                var names = isObj(domains) ? Object.keys(domains).filter(function (d) { return d[0] != '_'; }) : [];
-                if (names.indexOf('') < 0) { names.unshift(''); }
-                for (var j = 0; j < names.length; j++) { fn((names[j] === '') ? 'Default domain' : ('Domain: ' + names[j]), ['domains', names[j]], resolve(schema.properties.domains.additionalProperties)); }
+                var ds = resolve(schema.properties.domains.additionalProperties);
+                fn('All domains (defaults), used by every domain that does not set its own value', ['domaindefaults'], ds);
+                var names = domainNames();
+                for (var j = 0; j < names.length; j++) { fn(((names[j] === '') ? 'Main domain' : ('Domain: ' + names[j])) + ', wins over All domains', ['domains', names[j]], ds); }
                 continue;
             }
             fn(s.title, [s.key], resolve(schema.properties[s.key]));
@@ -671,6 +728,21 @@ var ConfigEditor = (function () {
             if (s.description && s.description.length > firstSentence(s.description).length) { group.appendChild(el('p', { cls: 'mce-muted', text: s.description.substring(firstSentence(s.description).length).trim() })); }
             var parent = getAt(config, path.slice(0, -1));
             if (!isSet && isObj(parent) && findKey(parent, '_' + name) != null) { group.appendChild(commentedNotice(parent, name, renderMain)); }
+            if (path[0] === 'domains' && path.length == 3 && hasAt(config, ['domaindefaults', name])) {
+                // MeshCentral copies the whole object from domaindefaults or none of it, the two are never combined
+                var dval = getAt(config, ['domaindefaults', name]);
+                if (!isSet) {
+                    group.querySelector('summary').appendChild(el('span', { cls: 'mce-inherit', text: ' inherited from All domains' }));
+                    group.appendChild(el('div', { cls: 'mce-warn' }, [
+                        el('span', { text: 'This domain uses ' + name + ' from All domains (defaults) as a whole. Setting anything below gives the domain its own ' + name + ' with only what is set here, the values from All domains are not combined with it. ' }),
+                        button('Copy from All domains', function () { setAt(config, path, clone(dval)); changed(); renderMain(); }, 'mce-small')
+                    ]));
+                } else {
+                    group.appendChild(el('div', { cls: 'mce-warn', text: 'This domain sets its own ' + name + ', so ' + name + ' from All domains (defaults) is not used at all. Anything not set here uses the built-in default, not the value from All domains.' }));
+                }
+            }
+            var overGroup = overriddenBy(path);
+            if (path.length == 2 && overGroup.length > 0) { group.appendChild(el('div', { cls: 'mce-warn', text: 'Not used by ' + overGroup.map(domainTitle).join(', ') + ': ' + ((overGroup.length == 1) ? 'that domain sets' : 'those domains set') + ' its own ' + name + '.' })); }
             var inner = el('div', { cls: 'mce-groupbody' });
             var subctx = { filter: selfMatch ? '' : ctx.filter, onlySet: ctx.onlySet, count: 0 };
             // Build the body when the group is first opened, there are hundreds of settings
@@ -747,15 +819,23 @@ var ConfigEditor = (function () {
                 warning = 'The value in config.json is ' + valueType(value) + ', the schema expects ' + choices[0] + '.';
                 control = jsonControl(path, s, name);
             } else {
-                control = controlFor(kindFor(s, choices[0]), s, path, name);
+                control = controlFor(kindFor(s, choices[0]), withInherited(s, path), path, name);
             }
         } else {
-            control = multiTypeControl(s, path, name, choices);
+            control = multiTypeControl(withInherited(s, path), path, name, choices);
         }
-        if (isSet) { label.appendChild(resetButton(path, false)); } else if (s['default'] !== undefined && s['default'] !== null && s['default'] !== '') { label.appendChild(el('span', { cls: 'mce-default', text: 'default: ' + preview(s['default']) })); }
+        var inh = inheritedFrom(path);
+        if (isSet) { label.appendChild(resetButton(path, false)); }
+        else if (inh) { label.appendChild(el('span', { cls: 'mce-inherit', title: 'This domain does not set it, so the value from All domains (defaults) is used', text: 'inherits ' + preview(inh.value) + ' from All domains' })); }
+        else if (s['default'] !== undefined && s['default'] !== null && s['default'] !== '') { label.appendChild(el('span', { cls: 'mce-default', text: 'default: ' + preview(s['default']) })); }
+        if (isSet && path[0] === 'domains' && path.length == 3 && hasAt(config, ['domaindefaults', name]) && !same(getAt(config, ['domaindefaults', name]), value)) {
+            label.appendChild(el('span', { cls: 'mce-default', text: 'overrides ' + preview(getAt(config, ['domaindefaults', name])) + ' from All domains' }));
+        }
         wrap.appendChild(control);
         if (warning) { wrap.appendChild(el('div', { cls: 'mce-warn', text: warning })); }
         if (s.description) { wrap.appendChild(el('div', { cls: 'mce-desc', text: s.description })); }
+        var over = (path.length == 2) ? overriddenBy(path) : []; // Nested values: the note is on the group
+        if (over.length > 0) { wrap.appendChild(el('div', { cls: 'mce-warn', text: 'Not used by ' + over.map(domainTitle).join(', ') + ': ' + ((over.length == 1) ? 'that domain sets' : 'those domains set') + ' its own value. Set it to Inherit on the domain to use the value here.' })); }
         var parent = getAt(config, path.slice(0, -1));
         if (!isSet && isObj(parent) && findKey(parent, '_' + name) != null) { wrap.appendChild(commentedNotice(parent, name, renderMain)); }
         var err = invalid[pathId(path)];
@@ -801,8 +881,10 @@ var ConfigEditor = (function () {
                 // Three states: not set (the default applies), explicitly on, explicitly off
                 var state = (value === true) ? 'on' : ((value === false) ? 'off' : 'unset');
                 var tri = el('div', { cls: 'mce-tri', role: 'radiogroup', 'aria-label': name });
-                [['unset', 'Default (' + ((def === true) ? 'on' : 'off') + ')', undefined], ['on', 'On', true], ['off', 'Off', false]].forEach(function (o) {
-                    var b = el('button', { type: 'button', cls: 'mce-tribtn' + ((state == o[0]) ? ' mce-on' : ''), role: 'radio', 'aria-checked': String(state == o[0]), text: o[1], title: (o[0] == 'unset') ? 'Leave this out of config.json so the default applies' : ('Set to ' + o[2] + ' in config.json') });
+                var unsetText = (s['x-inherited'] ? 'Inherit (' : 'Default (') + ((def === true) ? 'on' : 'off') + ')';
+                var unsetTitle = s['x-inherited'] ? 'Leave this out of the domain so the value from All domains (defaults) is used' : 'Leave this out of config.json so the default applies';
+                [['unset', unsetText, undefined], ['on', 'On', true], ['off', 'Off', false]].forEach(function (o) {
+                    var b = el('button', { type: 'button', cls: 'mce-tribtn' + ((state == o[0]) ? ' mce-on' : ''), role: 'radio', 'aria-checked': String(state == o[0]), text: o[1], title: (o[0] == 'unset') ? unsetTitle : ('Set to ' + o[2] + ' in config.json') });
                     b.addEventListener('click', function () { if (state == o[0]) return; setValue(path, o[2]); refreshField(b); });
                     tri.appendChild(b);
                 });
@@ -810,7 +892,7 @@ var ConfigEditor = (function () {
             }
             case 'enum': {
                 var sel = el('select', { cls: 'mce-input', 'aria-label': name });
-                sel.appendChild(el('option', { value: '', text: '— not set' + ((def != null && def !== '') ? (', default ' + JSON.stringify(def)) : '') + ' —' }));
+                sel.appendChild(el('option', { value: '', text: '— ' + (s['x-inherited'] ? ('inherit ' + JSON.stringify(def) + ' from All domains') : ('not set' + ((def != null && def !== '') ? (', default ' + JSON.stringify(def)) : ''))) + ' —' }));
                 s.enum.forEach(function (v, i) { sel.appendChild(el('option', { value: String(i), text: (v === '') ? '(empty)' : String(v), selected: same(v, value) })); });
                 if (value !== undefined && !s.enum.some(function (v) { return same(v, value); })) {
                     sel.appendChild(el('option', { value: 'keep', text: String(value) + ' (not in the list)', selected: true }));
@@ -912,7 +994,7 @@ var ConfigEditor = (function () {
         var value = getAt(config, path);
         var wrap = el('div', { cls: 'mce-multitype' });
         var sel = el('select', { cls: 'mce-input mce-typepick', 'aria-label': name + ' type' });
-        var options = [{ id: '', text: '— not set' + ((s['default'] != null) ? (', default ' + preview(s['default'])) : '') + ' —' }];
+        var options = [{ id: '', text: '— ' + (s['x-inherited'] ? ('inherit ' + preview(s['default']) + ' from All domains') : ('not set' + ((s['default'] != null) ? (', default ' + preview(s['default'])) : ''))) + ' —' }];
         choices.forEach(function (t) {
             if (t == 'boolean') { options.push({ id: 'true', text: 'true' }); options.push({ id: 'false', text: 'false' }); }
             else if (t == 'object') { options.push({ id: 'object', text: s.properties ? 'Custom options' : 'Object (JSON)' }); }
@@ -1261,6 +1343,11 @@ var ConfigEditor = (function () {
         '.mce-label code,.mce-group summary code{font-weight:bold;font-size:13px}',
         '.mce-path{color:var(--mce-muted);font-size:12px}',
         '.mce-default{color:var(--mce-muted);font-size:12px}',
+        '.mce-inherit{font-size:12px;color:var(--mce-accent);font-weight:normal}',
+        '.mce-intro{background:var(--mce-soft);border:1px solid var(--mce-line);border-radius:6px;padding:4px 12px;margin:6px 0 12px}',
+        '.mce-intro p{margin:6px 0}',
+        '.mce-navdomain{padding-left:22px}',
+        '.mce-btn.mce-restart{background:var(--mce-warnbg);color:var(--mce-warnfg);border-color:var(--mce-warnfg)}',
         '.mce-desc{color:var(--mce-muted);font-size:12px;margin-top:4px;line-height:1.4}',
         '.mce-input{box-sizing:border-box;padding:5px 7px;border:1px solid var(--mce-line);border-radius:4px;background:var(--mce-bg);color:var(--mce-fg);font-size:13px;max-width:100%}',
         'input.mce-input,select.mce-input{width:420px}',

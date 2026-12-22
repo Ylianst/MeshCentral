@@ -52,6 +52,8 @@ function load(parent, callback) {
             } else {
                 result.text = stripBom(text);
                 result.hash = hashText(text);
+                // Changes to config.json are only used once the server restarts. Tell the editor when the file is newer than this server process.
+                try { result.restartNeeded = (fs.statSync(filePath).mtimeMs > (Date.now() - (process.uptime() * 1000))); } catch (ex) { }
             }
             callback(result);
         });
