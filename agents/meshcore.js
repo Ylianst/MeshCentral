@@ -1348,7 +1348,20 @@ function tunnel_finalized()
 {
     console.info1('Tunnel Request Finalized');
 }
-function tunnel_checkServerIdentity(certs)
+
+// The agent shows the certificate of its current control channel connection, before the server is authenticated on it
+// and none while it reconnects, so it only proves the server's identity while the control channel is authenticated.
+function isControlChannelCert(cert)
+{
+    if (require('MeshAgent').isControlChannelConnected != true) return false;
+    var serverInfo = require('MeshAgent').ServerInfo;
+    if ((serverInfo == null) || (serverInfo.ControlChannelCertificate == null)) return false;
+    if (serverInfo.ControlChannelCertificate.digest == cert.digest) return true; // Control channel certificate matches using full cert hash
+    if ((cert.fingerprint != null) && (serverInfo.ControlChannelCertificate.fingerprint == cert.fingerprint)) return true; // Control channel certificate matches using public key hash
+    return false;
+}
+
+function tunnel_checkServerIdentity(certs, servertlshash)
 {
     /*
     try { sendConsoleText("certs[0].digest: " + certs[0].digest); } catch (ex) { sendConsoleText(ex); }
@@ -1358,14 +1371,19 @@ function tunnel_checkServerIdentity(certs)
     */
 
     // Check if this is an old agent, no certificate checks are possible in this situation. Display a warning.
-    if ((require('MeshAgent').ServerInfo == null) || (require('MeshAgent').ServerInfo.ControlChannelCertificate == null) || (certs[0].digest == null)) { sendAgentMessage("This agent is using insecure tunnels, consider updating.", 3, 119, true); return; }
+    // Agents that have the control channel certificate report it as null while disconnected, which is not an old agent.
+    if ((require('MeshAgent').ServerInfo == null) || (require('MeshAgent').ServerInfo.ControlChannelCertificate === undefined) || (certs[0].digest == null)) { sendAgentMessage("This agent is using insecure tunnels, consider updating.", 3, 119, true); return; }
 
     // If the tunnel certificate matches the control channel certificate, accept the connection
-    if (require('MeshAgent').ServerInfo.ControlChannelCertificate.digest == certs[0].digest) return; // Control channel certificate matches using full cert hash
-    if ((certs[0].fingerprint != null) && (require('MeshAgent').ServerInfo.ControlChannelCertificate.fingerprint == certs[0].fingerprint)) return; // Control channel certificate matches using public key hash
+    if (isControlChannelCert(certs[0])) return;
 
-    // Check that the certificate is the one expected by the server, fail if not.
-    if ((tunnel_checkServerIdentity.servertlshash != null) && (tunnel_checkServerIdentity.servertlshash.toLowerCase() != certs[0].digest.split(':').join('').toLowerCase())) { throw new Error('BadCert') }
+    // Check that the certificate is the one expected by the server
+    if ((servertlshash != null) && (servertlshash.toLowerCase() == certs[0].digest.split(':').join('').toLowerCase())) return;
+
+    // With ignoreAgentHashCheck the server does not check the control channel certificate either, so accept any certificate
+    if (obj.serverInfo.ignoreAgentHashCheck === true) return;
+
+    throw new Error('BadCert');
 }
 
 function tunnel_onError()
@@ -1411,7 +1429,7 @@ function handleServerCommand(data) {
 
                                 // Perform manual server TLS certificate checking based on the certificate hash given by the server.
                                 woptions.rejectUnauthorized = 0;
-                                woptions.checkServerIdentity = tunnel_checkServerIdentity;
+                                woptions.checkServerIdentity = function checkServerIdentity(certs) { tunnel_checkServerIdentity(certs, checkServerIdentity.servertlshash); }
                                 woptions.checkServerIdentity.servertlshash = data.servertlshash;
 
                                 //sendConsoleText(JSON.stringify(woptions));
@@ -2278,10 +2296,9 @@ function downloadFile(downloadoptions) {
     options.rejectUnauthorized = false;
     options.checkServerIdentity = function checkServerIdentity(certs) {
         // If the tunnel certificate matches the control channel certificate, accept the connection
-        try { if (require('MeshAgent').ServerInfo.ControlChannelCertificate.digest == certs[0].digest) return; } catch (ex) { }
-        try { if (require('MeshAgent').ServerInfo.ControlChannelCertificate.fingerprint == certs[0].fingerprint) return; } catch (ex) { }
+        if (isControlChannelCert(certs[0])) return;
         // Check that the certificate is the one expected by the server, fail if not.
-        if (checkServerIdentity.servertlshash == null) { if (require('MeshAgent').ServerInfo == null || require('MeshAgent').ServerInfo.ControlChannelCertificate == null) return; throw new Error('BadCert'); }
+        if (checkServerIdentity.servertlshash == null) { if (require('MeshAgent').ServerInfo == null || require('MeshAgent').ServerInfo.ControlChannelCertificate === undefined) return; throw new Error('BadCert'); }
         if (certs[0].digest == null) return;
         if ((checkServerIdentity.servertlshash != null) && (checkServerIdentity.servertlshash.toLowerCase() != certs[0].digest.split(':').join('').toLowerCase())) { throw new Error('BadCert') }
     }
@@ -2329,13 +2346,7 @@ function serverFetchFile() {
 
     // Perform manual server TLS certificate checking based on the certificate hash given by the server.
     agentFileHttpOptions.rejectUnauthorized = 0;
-    agentFileHttpOptions.checkServerIdentity = function checkServerIdentity(certs) {
-        // If the tunnel certificate matches the control channel certificate, accept the connection
-        try { if (require('MeshAgent').ServerInfo.ControlChannelCertificate.digest == certs[0].digest) return; } catch (ex) { }
-        try { if (require('MeshAgent').ServerInfo.ControlChannelCertificate.fingerprint == certs[0].fingerprint) return; } catch (ex) { }
-        // Check that the certificate is the one expected by the server, fail if not.
-        if ((checkServerIdentity.servertlshash != null) && (checkServerIdentity.servertlshash.toLowerCase() != certs[0].digest.split(':').join('').toLowerCase())) { throw new Error('BadCert') }
-    }
+    agentFileHttpOptions.checkServerIdentity = function checkServerIdentity(certs) { tunnel_checkServerIdentity(certs, checkServerIdentity.servertlshash); }
     agentFileHttpOptions.checkServerIdentity.servertlshash = data.servertlshash;
 
     if (agentFileHttpAgent == null) {
@@ -4396,8 +4407,8 @@ function onTunnelData(data)
                     }
                 case 'findfile':
                     {
-                        // Search for files
-                        var r = require('file-search').find('"' + cmd.path + '"', cmd.filter);
+                        // Search for files, the quotes are only for the PowerShell command line used on Windows
+                        var r = require('file-search').find((process.platform == 'win32') ? ('"' + cmd.path + '"') : cmd.path, cmd.filter);
                         if (!r.cancel) { r.cancel = function cancel() { this.child.kill(); }; }
                         this._search = r;
                         r.socket = this;
@@ -7366,12 +7377,11 @@ function agentUpdate_Start(updateurl, updateoptions) {
             options.rejectUnauthorized = false;
             options.checkServerIdentity = function checkServerIdentity(certs) {
                 // If the tunnel certificate matches the control channel certificate, accept the connection
-                try { if (require('MeshAgent').ServerInfo.ControlChannelCertificate.digest == certs[0].digest) return; } catch (ex) { }
-                try { if (require('MeshAgent').ServerInfo.ControlChannelCertificate.fingerprint == certs[0].fingerprint) return; } catch (ex) { }
+                if (isControlChannelCert(certs[0])) return;
 
                 // Check that the certificate is the one expected by the server, fail if not.
                 if (checkServerIdentity.servertlshash == null) {
-                    if (require('MeshAgent').ServerInfo == null || require('MeshAgent').ServerInfo.ControlChannelCertificate == null) { return; }
+                    if (require('MeshAgent').ServerInfo == null || require('MeshAgent').ServerInfo.ControlChannelCertificate === undefined) { return; }
                     sendConsoleText('Self Update failed, because the url cannot be verified: ' + updateurl, sessionid);
                     sendAgentMessage('Self Update failed, because the url cannot be verified: ' + updateurl, 3);
                     throw new Error('BadCert');

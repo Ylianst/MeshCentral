@@ -36,6 +36,23 @@ module.exports.IsFilenameValid = (function () { var x1 = /^[^\\/:\*\?"<>\|]+$/, 
 module.exports.makeFilename = function (v) { return v.split('\\').join('').split('/').join('').split(':').join('').split('*').join('').split('?').join('').split('"').join('').split('<').join('').split('>').join('').split('|').join('').split(' ').join('').split('\'').join(''); }
 module.exports.joinPath = function (base, path_) { return path.isAbsolute(path_) ? path_ : path.join(base, path_); }
 
+// Remove an optional port from an IPv4 or bracketed IPv6 address.
+module.exports.removeIpPort = function (ip) {
+    if (typeof ip != 'string') return ip;
+    ip = ip.trim();
+    if ((ip.length > 0) && (ip[0] == '[')) {
+        const endIndex = ip.indexOf(']');
+        if (endIndex > 0) {
+            const remainder = ip.substring(endIndex + 1);
+            if ((remainder.length == 0) || /^:\d+$/.test(remainder)) return ip.substring(1, endIndex);
+        }
+        return ip;
+    }
+    const ipSplit = ip.split(':');
+    if ((ipSplit.length == 2) && /^\d+$/.test(ipSplit[1]) && (require('net').isIP(ipSplit[0]) == 4)) return ipSplit[0];
+    return ip;
+};
+
 // express.static answers a path the file system refuses with a 500 that is logged and, unless NODE_ENV is production, shows the full
 // path. Any client can send such paths to a Windows server (NTFS attribute names like folder::$DATA fail with EPERM): treat them as missing files.
 module.exports.serveStatic = function (express, folder) {
@@ -212,7 +229,36 @@ module.exports.validateArray = function (array, minlen, maxlen) { return ((array
 module.exports.validateStrArray = function (array, minlen, maxlen) { if (((array != null) && Array.isArray(array)) == false) return false; for (var i in array) { if ( (typeof array[i] != 'string') || ((minlen != null) && (array[i].length < minlen)) || ((maxlen != null) && (array[i].length > maxlen))) return false; } return true; };
 module.exports.validateObject = function (obj) { return ((obj != null) && (typeof obj == 'object')); };
 module.exports.validateEmail = function (email, minlen, maxlen) { if (module.exports.validateString(email, minlen, maxlen) == false) return false; var emailReg = /^(([^<>()\[\]\\.,;:\s@"]+(\.[^<>()\[\]\\.,;:\s@"]+)*)|(".+"))@((\[[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}])|(([a-zA-Z\-0-9]+\.)+[a-zA-Z]{2,}))$/; return emailReg.test(email); };
-module.exports.validateUsername = function (username, minlen, maxlen) { return (module.exports.validateString(username, minlen, maxlen) && (username.indexOf(' ') == -1) && (username.indexOf('"') == -1) && (username.indexOf(',') == -1)); };
+// Check the last part of a 'user/domain/name' or 'mesh/domain/id' identifier before it is used as a folder name (as 'user-name').
+// SSO identifiers like '~oidc:xxx' must stay valid, so this is not IsFilenameValid(): it only rejects empty, '.', '..', path separators and NUL.
+module.exports.validateObjectIdSegment = function (x) { return ((typeof x == 'string') && (x.length > 0) && (x != '.') && (x != '..') && (x.indexOf('/') == -1) && (x.indexOf('\\') == -1) && (x.indexOf('\0') == -1)); };
+module.exports.validateUsername = function (username, minlen, maxlen) { return (module.exports.validateString(username, minlen, maxlen) && (username.indexOf(' ') == -1) && (username.indexOf('"') == -1) && (username.indexOf(',') == -1) && (username.indexOf('/') == -1) && (username.indexOf('\\') == -1)); };
+// Notification text is shown as is by the agent, so keep it on one line and use typographic look-alikes for quotes, backquotes, dollar signs and backslashes.
+module.exports.plainNotificationText = function (str, maxlen) {
+    const wide = function (c) { return String.fromCharCode(c.charCodeAt(0) + 0xFEE0); }; // Full width version of an ASCII character
+    str = str.replace(/[\u0000-\u001F\u007F-\u009F\u2028\u2029]+/g, ' ').trim();
+    str = str.replace(/'/g, '\u2019').replace(/"/g, '\u201D').replace(/`/g, '\u2018').replace(/[$\\]/g, wide).replace(/^[;&|<>()]/, wide);
+    const chars = Array.from(str); // Split by code point so that an emoji is never cut in half
+    return (chars.length > maxlen) ? (chars.slice(0, maxlen - 1).join('') + '\u2026') : str;
+};
+// Takes a JSON command about to be sent to an agent. If the agent will show a notification because of it, return the command with plain notification text.
+// Tunnel commands are included since the agent builds the "user started a remote session" notifications from the names and texts they carry.
+module.exports.plainNotificationCommand = function (data) {
+    if ((data.startsWith('{') == false) || ((data.indexOf('"toast"') == -1) && (data.indexOf('"tunnel"') == -1))) return data;
+    var command = null;
+    try { command = JSON.parse(data); } catch (ex) { return data; }
+    const clean = function (obj, key, maxlen) { if (obj[key] != null) { obj[key] = module.exports.plainNotificationText(String(obj[key]), maxlen); } };
+    if (command.action == 'toast') {
+        clean(command, 'title', 256);
+        clean(command, 'msg', 1024);
+    } else if ((command.action == 'msg') && (command.type == 'tunnel')) {
+        for (const key of ['username', 'realname', 'guestname']) { clean(command, key, 256); }
+        if ((command.soptions != null) && (typeof command.soptions == 'object')) {
+            for (const key in command.soptions) { if (/^(consent|notify)(Title|Msg)/.test(key)) { clean(command.soptions, key, 1024); } }
+        }
+    } else { return data; }
+    return JSON.stringify(command);
+};
 module.exports.isAlphaNumeric = function (str) { return (str.match(/^[A-Za-z0-9]+$/) != null); };
 module.exports.validateAlphaNumericArray = function (array, minlen, maxlen) { if (((array != null) && Array.isArray(array)) == false) return false; for (var i in array) { if ((typeof array[i] != 'string') || (module.exports.isAlphaNumeric(array[i]) == false) || ((minlen != null) && (array[i].length < minlen)) || ((maxlen != null) && (array[i].length > maxlen)) ) return false; } return true; };
 module.exports.getEmailDomain = function(email) {
