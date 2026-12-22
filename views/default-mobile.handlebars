@@ -3366,6 +3366,9 @@
             // Check power state
             var onlineOnly = Q('OnlineCheckBox').checked;
             if (onlineOnly) { for (var d in nodes) { if ((nodes[d].conn == null) || (nodes[d].conn == 0)) { nodes[d].v = false; } } }
+
+            // Search / filter counter (issue #8469)
+            p2updateSearchCountBadge();
             mainUpdate(4);
         }
 
