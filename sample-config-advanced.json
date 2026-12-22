@@ -223,6 +223,7 @@
       "_collapseGroups": true,
       "_deviceNesting": "optin",
       "_deviceNestingMarker": "arrow",
+      "_deviceNestingFocus": false,
       "_userSessionsSort": "Username",
       "_newAccounts": true,
       "_newAccountsUserGroups": [ "ugrp//xxxxxxxxxxxxxxxxx" ],

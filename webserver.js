@@ -3555,7 +3555,8 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                     webrtcconfig: webRtcConfig,
                     collapseGroups: (domain.collapsegroups ? 'true' : 'false'),
                     deviceNesting: getDeviceNestingMode(domain),
-                    deviceNestingMarker: getDeviceNestingMarker(domain)
+                    deviceNestingMarker: getDeviceNestingMarker(domain),
+                    deviceNestingFocus: (domain.devicenestingfocus === true) ? 'true' : 'false'
                 }, dbGetFunc.req, domain, uiViewMode), user);
             }
             xdbGetFunc.req = req;

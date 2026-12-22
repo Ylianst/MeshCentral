@@ -2156,6 +2156,11 @@
             "default": "arrow",
             "description": "The small marker shown in front of child devices when device nesting is used."
           },
+          "deviceNestingFocus": {
+            "type": "boolean",
+            "default": false,
+            "description": "When enabled, expanding a parent device in the device list blurs the other devices so the open parent device and its child devices stand out. Pointing at a blurred device shows it normally, collapsing the parent device or pressing Escape removes the blur."
+          },
           "terminalUserVariable": {
             "type": "string",
             "enum": [

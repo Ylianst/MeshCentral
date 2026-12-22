@@ -957,15 +957,35 @@ body {
 }
 
 /* Device nesting: expand/collapse box of a parent device and a small marker in front of a child device */
+/* In the list view these sit inside .deviceBarIcon, so they use the background a theme gives the device icon */
 .deviceNestCell {
     float: left;
+    display: flex;
+    align-items: center;
     width: 19px;
     height: 18px;
-    background-color: white;
 }
 
-.night .deviceNestCell, .night .deviceNestBranch {
-    background-color: black;
+.deviceBarIcon.deviceNestIcon {
+    width: auto !important;
+}
+
+.deviceBarIcon.deviceNestIcon > div:last-child {
+    float: left;
+}
+
+#devs .deviceBarIcon > .deviceNestCell {
+    width: 19px !important;
+    height: 100% !important;
+    flex-shrink: 0;
+    margin: 0 !important;
+}
+
+#devs .deviceBarIcon > .deviceNestBranch {
+    width: 31px !important;
+    height: 100% !important;
+    flex-shrink: 0;
+    margin: 0 !important;
 }
 
 .deviceNestToggle {
@@ -973,10 +993,10 @@ body {
     box-sizing: border-box;
     width: 13px;
     height: 13px;
-    margin: 2px 4px 0 2px;
+    margin: 0 4px 0 2px;
     border: 1px solid #8A8A8A;
     border-radius: 2px;
-    background-color: white;
+    background-color: transparent;
     color: #333;
     font-family: Arial, Helvetica, sans-serif;
     font-size: 12px;
@@ -993,7 +1013,6 @@ body {
 }
 
 .night .deviceNestToggle {
-    background-color: #222;
     border-color: #888;
     color: #DDD;
 }
@@ -1009,15 +1028,14 @@ body {
 .deviceNestBranch {
     float: left;
     position: relative;
-    width: 26px;
+    width: 31px;
     height: 18px;
-    background-color: white;
 }
 
 .deviceNestBranch::after {
     content: '';
     position: absolute;
-    left: 12px;
+    left: 19px;
     top: 50%;
     width: 6px;
     height: 6px;
@@ -1042,11 +1060,11 @@ body {
 
 .deviceNestBranch.deviceNestMarker-arrow::after {
     content: '\21B3';
-    top: 0;
-    left: 9px;
+    top: 50%;
+    left: 5px;
     width: auto;
     height: 18px;
-    margin-top: 0;
+    margin-top: -9px;
     font-size: 14px;
     line-height: 18px;
     background-color: transparent;
@@ -1080,12 +1098,145 @@ body {
 
 .deviceNestCount {
     margin-left: 4px;
+    margin-right: auto; /* Keeps the count next to the name when a theme spreads the name cell out */
     color: #777;
     font-size: 12px;
 }
 
 .night .deviceNestCount {
     color: #AAA;
+}
+
+/* Device nesting: when enabled with deviceNestingFocus, blur the other devices while a parent device is open */
+#xdevices.deviceNestFocusOn [name=xxdevice1]:not(.deviceNestFocused),
+#xdevices.deviceNestFocusOn [name=xxdevice2]:not(.deviceNestFocused) > td {
+    filter: blur(1.5px);
+    opacity: 0.4;
+    transition: filter 0.15s ease, opacity 0.15s ease;
+}
+
+#xdevices.deviceNestFocusOn [name=xxdevice1]:not(.deviceNestFocused):hover,
+#xdevices.deviceNestFocusOn [name=xxdevice2]:not(.deviceNestFocused):hover > td {
+    filter: none;
+    opacity: 1;
+}
+
+#xdevices.deviceNestFocusOn .DevSt {
+    opacity: 0.4;
+}
+
+/* Device nesting: searchable device list in the parent device and child devices dialogs */
+.deviceNestPick {
+    height: 230px;
+    overflow-y: auto;
+    margin-top: 6px;
+    border: 1px solid #BBB;
+    border-radius: 3px;
+    background-color: white;
+    color: black;
+    text-align: left;
+}
+
+.night .deviceNestPick {
+    background-color: #222;
+    border-color: #555;
+    color: #DDD;
+}
+
+.deviceNestPickItem {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 6px;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.deviceNestPickItem:hover {
+    background-color: #E6EEF8;
+}
+
+.night .deviceNestPickItem:hover {
+    background-color: #333;
+}
+
+.deviceNestPickItem.deviceNestPickSel,
+.night .deviceNestPickItem.deviceNestPickSel {
+    background-color: #036;
+    color: white;
+}
+
+.deviceNestPickItem input {
+    margin: 0;
+    pointer-events: none;
+}
+
+.deviceNestPickName {
+    flex-shrink: 0;
+    max-width: 70%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.deviceNestPickNone .deviceNestPickName {
+    font-style: italic;
+}
+
+.deviceNestPickTag {
+    flex-shrink: 0;
+    padding: 0 6px;
+    border-radius: 8px;
+    font-size: 11px;
+    background-color: #DDE8F5;
+    color: #036;
+}
+
+.night .deviceNestPickTag {
+    background-color: #2A3F57;
+    color: #CDE;
+}
+
+.deviceNestPickSel .deviceNestPickTag {
+    background-color: rgba(255, 255, 255, 0.25);
+    color: white;
+}
+
+.deviceNestPickNote {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-left: auto;
+    padding-left: 8px;
+    font-size: 11px;
+    opacity: 0.7;
+}
+
+.deviceNestPickDisabled {
+    cursor: default;
+    opacity: 0.5;
+}
+
+.deviceNestPickDisabled:hover {
+    background-color: transparent !important;
+}
+
+.deviceNestPickMore {
+    padding: 4px 6px;
+    font-style: italic;
+    opacity: 0.7;
+}
+
+.deviceNestPickBar {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    margin-top: 4px;
+    font-size: 12px;
+}
+
+.deviceNestPickBar span {
+    margin-left: auto;
+    opacity: 0.8;
 }
 
 #devListToolbarViewIcons {
