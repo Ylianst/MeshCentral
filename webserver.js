@@ -394,6 +394,23 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
 
     function EscapeHtml(x) { if (typeof x == 'string') return x.replace(/&/g, '&amp;').replace(/>/g, '&gt;').replace(/</g, '&lt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;'); if (typeof x == 'boolean') return x; if (typeof x == 'number') return x; }
     //function EscapeHtmlBreaks(x) { if (typeof x == "string") return x.replace(/&/g, '&amp;').replace(/>/g, '&gt;').replace(/</g, '&lt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;').replace(/\r/g, '<br />').replace(/\n/g, '').replace(/\t/g, '&nbsp;&nbsp;'); if (typeof x == "boolean") return x; if (typeof x == "number") return x; }
+
+    // Normalize a phone number that comes from an external directory (LDAP). Returns the trimmed number, or null if it
+    // does not look like a phone number. Accepts the common directory formats: optional leading '+', digits, spaces,
+    // '-', '.', '(' and ')', and an optional extension ("x123", "ext 123", "ext. 123"). Between 7 and 20 digits before
+    // the extension, 40 characters at most. Anything else is rejected.
+    function getDirectoryPhoneNumber(x) {
+        if (Array.isArray(x)) { x = x[0]; } // Multi-valued LDAP attribute, use the first value like we do for email
+        if (typeof x != 'string') return null;
+        x = x.trim();
+        if ((x.length == 0) || (x.length > 40)) return null;
+        var m = /^(\+?[0-9 ().\-]+?)(?:\s*(?:x|ext\.?)\s*[0-9]{1,6})?$/i.exec(x);
+        if (m == null) return null;
+        var digits = m[1].replace(/[^0-9]/g, '').length;
+        if ((digits < 7) || (digits > 20)) return null;
+        return x;
+    }
+
     // Fetch all users from the database, keep this in memory
     obj.db.GetAllType('user', function (err, docs) {
         obj.common.unEscapeAllLinksFieldName(docs);
@@ -727,8 +744,8 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
 
                 // Get the phone number for this LDAP user
                 var phonenumber = null;
-                if (domain.ldapuserphonenumber) { phonenumber = xxuser[domain.ldapuserphonenumber]; }
-                else { if (typeof xxuser['telephoneNumber'] == 'string') { phonenumber = xxuser['telephoneNumber']; } }
+                if (domain.ldapuserphonenumber) { phonenumber = xxuser[domain.ldapuserphonenumber]; } else { phonenumber = xxuser['telephoneNumber']; }
+                phonenumber = getDirectoryPhoneNumber(phonenumber); // Validate the directory value, null if it is not a phone number
 
                 // Work on getting the image of this LDAP user
                 var userimage = null, userImageBuffer = null;
@@ -785,7 +802,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                                 db.Set(ugroup);
 
                                 // Notify user group change
-                                var event = { etype: 'ugrp', ugrpid: ugroup._id, name: ugroup.name, desc: ugroup.desc, action: 'usergroupchange', links: ugroup.links, msgid: 71, msgArgs: [user.name, ugroup.name], msg: 'Added user ' + user.name + ' to user group ' + ugroup.name, addUserDomain: domain.id };
+                                var event = { etype: 'ugrp', ugrpid: ugroup._id, name: ugroup.name, desc: ugroup.desc, action: 'usergroupchange', links: ugroup.links, msgid: 71, msgArgs: [user.name, ugroup.name], msg: 'Added user ' + user.name + ' to user group ' + ugroup.name, domain: ugroup._id.split('/')[1] };
                                 if (db.changeStream) { event.noact = 1; } // If DB change stream is active, don't use this event to change the user group. Another event will come.
                                 parent.DispatchEvent(['*', ugroup._id, user._id], obj, event);
                             }
@@ -838,7 +855,8 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                     if (realname != user.realname) { user.realname = realname; userChanged = true; }
 
                     // Check the user phone number
-                    if (phonenumber != user.phone) { user.phone = phonenumber; userChanged = true; }
+                    // phonenumber was validated by getDirectoryPhoneNumber() above, it is null if the directory value is missing or not a phone number.
+                    if (phonenumber != user.phone) { if (phonenumber) { user.phone = phonenumber; } else { delete user.phone; } userChanged = true; }
 
                     // Check the user image flag
                     if ((userimage != null) && ((user.flags == null) || ((user.flags & 1) == 0))) { if (user.flags == null) { user.flags = 1; } else { user.flags += 1; } userChanged = true; }
@@ -970,6 +988,16 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         if ((domain.userblockedip != null) && (checkIpAddressEx(req, res, domain.userblockedip, true, domain.ipblockeduserredirect) == true)) { obj.blockedUsers++; return null; }
         if ((domain.userallowedip != null) && (checkIpAddressEx(req, res, domain.userallowedip, false, domain.ipblockeduserredirect) == false)) { obj.blockedUsers++; return null; }
         return domain;
+    }
+
+    // Returns true if a user is allowed to connect from this address. Unlike checkUserIpAddress(), the connection is left open.
+    function isUserIpAddressAllowed(req, domain) {
+        const settings = parent.config.settings;
+        if ((settings.userblockedip != null) && (checkIpAddressEx(req, null, settings.userblockedip, null) == true)) { return false; }
+        if ((settings.userallowedip != null) && (checkIpAddressEx(req, null, settings.userallowedip, null) == false)) { return false; }
+        if ((domain.userblockedip != null) && (checkIpAddressEx(req, null, domain.userblockedip, null) == true)) { return false; }
+        if ((domain.userallowedip != null) && (checkIpAddressEx(req, null, domain.userallowedip, null) == false)) { return false; }
+        return true;
     }
 
     // Check if the source IP address is allowed, return domain if allowed
@@ -1412,6 +1440,16 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         if ((xusername == null) && (xpassword == null) && (req.body.token != null)) {
             const sec = parent.decryptSessionData(req.session.e);
             xusername = sec.tuser; xpassword = sec.tpass;
+        } else {
+            // A fresh username/password was submitted. Clear any pending login state left by an earlier login in this
+            // session, so a "password change pending" (loginmode 6, sec.rt*) or "2FA pending" (sec.tuser/tpass) state
+            // set for a different user cannot be reused with the account being logged in now.
+            delete req.session.loginmode;
+            const sec = parent.decryptSessionData(req.session.e);
+            if ((sec != null) && ((sec.rtuser != null) || (sec.rtpass != null) || (sec.rtreset != null) || (sec.tuserid != null) || (sec.tuser != null) || (sec.tpass != null))) {
+                delete sec.rtuser; delete sec.rtpass; delete sec.rtreset; delete sec.tuserid; delete sec.tuser; delete sec.tpass;
+                req.session.e = parent.encryptSessionData(sec);
+            }
         }
 
         // Check if the user is locked out
@@ -1446,8 +1484,9 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 // Check if two factor can be skipped
                 const twoFactorSkip = checkUserOneTimePasswordSkip(domain, user, req, loginOptions);
 
-                // Check if this user has 2-step login active
-                if ((twoFactorSkip == null) && (req.session.loginmode != 6) && checkUserOneTimePasswordRequired(domain, user, req, loginOptions)) {
+                // Check if this user has 2-step login active. The loginmode session value is not used here, since it
+                // is not tied to the user that reached this point.
+                if ((twoFactorSkip == null) && checkUserOneTimePasswordRequired(domain, user, req, loginOptions)) {
                     if ((req.body.hwtoken == '**timeout**')) {
                         delete req.session; // Clear the session
                         res.redirect(domain.url + getQueryPortion(req));
@@ -1503,6 +1542,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                         // Decrypt any session data
                         const sec = parent.decryptSessionData(req.session.e);
                         sec.duostate = client.generateState();
+                        if ((req.body.remembertoken === 'on') && ((domain.twofactorcookiedurationdays == null) || (domain.twofactorcookiedurationdays > 0))) { sec.duoremember = 1; } else { delete sec.duoremember; } // Keep the "remember this device" choice until we return from Duo
                         req.session.e = parent.encryptSessionData(sec);
                         parent.debug('web', 'Redirecting user ' + user._id + ' to Duo');
                         res.redirect(client.createAuthUrl(user._id.split('/')[2], sec.duostate));
@@ -1889,7 +1929,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                                             db.Set(ugroup);
 
                                             // Notify user group change
-                                            var event = { etype: 'ugrp', ugrpid: ugroup._id, name: ugroup.name, desc: ugroup.desc, action: 'usergroupchange', links: ugroup.links, msg: 'Added user ' + user.name + ' to user group ' + ugroup.name, addUserDomain: domain.id };
+                                            var event = { etype: 'ugrp', ugrpid: ugroup._id, name: ugroup.name, desc: ugroup.desc, action: 'usergroupchange', links: ugroup.links, msg: 'Added user ' + user.name + ' to user group ' + ugroup.name, domain: ugroup._id.split('/')[1] };
                                             if (db.changeStream) { event.noact = 1; } // If DB change stream is active, don't use this event to change the user group. Another event will come.
                                             parent.DispatchEvent(['*', ugroup._id, user._id], obj, event);
                                         }
@@ -2392,6 +2432,14 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         render(req, res, getRenderPage('invite', req, domain), getRenderArgs({ messageid: 100 }, req, domain)); // Bad invitation code
     }
 
+    // Return true if x only uses the alphabet of a cookie made by parent.encodeCookie(): base64 with '+' and '/' replaced by
+    // '@' and '$' (plus '-' and '_' for base64url) and up to two '=' of padding, or hex digits if "CookieEncoding" is "hex".
+    function isCookieString(x) {
+        if ((typeof x != 'string') || (x.length == 0) || (x.length > 8192)) return false;
+        if (obj.args.cookieencoding == 'hex') return /^[0-9a-fA-F]+$/.test(x);
+        return /^[A-Za-z0-9@$_\-]+={0,2}$/.test(x);
+    }
+
     // Called to render the MSTSC (RDP) or SSH web page
     function handleMSTSCRequest(req, res, page) {
         const domain = getDomain(req);
@@ -2428,6 +2476,10 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         if (obj.force2factorPending(domain, user, req)) { res.sendStatus(401); return; } // 2FA setup is still required for this account
 
         if (req.query.ws != null) {
+            // The relay cookie is placed in the page ('{{{cookie}}}' in views/mstsc.handlebars and views/ssh.handlebars), so only
+            // accept values made of the cookie alphabet.
+            if (isCookieString(req.query.ws) == false) { res.sendStatus(404); return; }
+
             // This is a query with a websocket relay cookie, check that the cookie is valid and use it.
             var rcookie = parent.decodeCookie(req.query.ws, parent.loginCookieEncryptionKey, 60); // Cookie with 1 hour timeout
             if ((rcookie != null) && (rcookie.domainid == domain.id) && (rcookie.nodeid != null) && (rcookie.tcpport != null)) {
@@ -2584,6 +2636,15 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             // The MeshId is specified in the query string, use that
             var mesh = obj.meshes['mesh/' + domain.id + '/' + req.query.m.toLowerCase()];
             if (mesh == null) { res.sendStatus(404); return; }
+
+            // Restrict agent invite links to users who can manage the device group
+            var sessionUser = (req.session && typeof req.session.userid == 'string') ? obj.users[req.session.userid] : null;
+            if ((sessionUser == null) || (obj.IsMeshViewable(sessionUser, mesh) == false) ||
+                ((obj.GetMeshRights(sessionUser, mesh) & (MESHRIGHT_EDITMESH | MESHRIGHT_MANAGECOMPUTERS)) == 0)) {
+                res.sendStatus(403);
+                return;
+            }
+
             var installflags = 0;
             if (req.query.f) { installflags = parseInt(req.query.f); }
             if (typeof installflags != 'number') { installflags = 0; }
@@ -2647,6 +2708,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         if (req.body.authcookie) {
             // If a authentication cookie is provided, decode it here
             var loginCookie = obj.parent.decodeCookie(req.body.authcookie, obj.parent.loginCookieEncryptionKey, 60); // 60 minute timeout
+            if ((loginCookie != null) && isDeviceShareGuestCookie(loginCookie)) { loginCookie = null; } // Device share guest cookies are for relay sessions only.
             if ((loginCookie != null) && (domain.id == loginCookie.domainid)) { user = obj.users[loginCookie.userid]; }
         } else {
             // Check if the user is logged and we have all required parameters
@@ -2705,7 +2767,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
 
                                 // Notify user group change
                                 var change = 'Removed user ' + deluser.name + ' from user group ' + ugroup.name;
-                                var event = { etype: 'ugrp', userid: user._id, username: user.name, ugrpid: ugroup._id, name: ugroup.name, desc: ugroup.desc, action: 'usergroupchange', links: ugroup.links, msg: 'Removed user ' + deluser.name + ' from user group ' + ugroup.name, addUserDomain: domain.id };
+                                var event = { etype: 'ugrp', userid: user._id, username: user.name, ugrpid: ugroup._id, name: ugroup.name, desc: ugroup.desc, action: 'usergroupchange', links: ugroup.links, msg: 'Removed user ' + deluser.name + ' from user group ' + ugroup.name, domain: ugroup._id.split('/')[1] };
                                 if (db.changeStream) { event.noact = 1; } // If DB change stream is active, don't use this event to change the user group. Another event will come.
                                 parent.DispatchEvent(['*', ugroup._id, user._id, deluser._id], obj, event);
                             }
@@ -3019,7 +3081,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                                 db.Set(ugroup);
 
                                 // Notify user group change
-                                var event = { etype: 'ugrp', ugrpid: ugroup._id, name: ugroup.name, desc: ugroup.desc, action: 'usergroupchange', links: ugroup.links, msg: 'Added user ' + user.name + ' to user group ' + ugroup.name, addUserDomain: domain.id };
+                                var event = { etype: 'ugrp', ugrpid: ugroup._id, name: ugroup.name, desc: ugroup.desc, action: 'usergroupchange', links: ugroup.links, msg: 'Added user ' + user.name + ' to user group ' + ugroup.name, domain: ugroup._id.split('/')[1] };
                                 if (db.changeStream) { event.noact = 1; } // If DB change stream is active, don't use this event to change the user group. Another event will come.
                                 parent.DispatchEvent(['*', ugroup._id, user._id], obj, event);
                             }
@@ -3352,7 +3414,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                                 db.Set(ugroup);
 
                                 // Notify user group change
-                                var event = { etype: 'ugrp', ugrpid: ugroup._id, name: ugroup.name, desc: ugroup.desc, action: 'usergroupchange', links: ugroup.links, msg: 'Added user ' + user2.name + ' to user group ' + ugroup.name, addUserDomain: domain.id };
+                                var event = { etype: 'ugrp', ugrpid: ugroup._id, name: ugroup.name, desc: ugroup.desc, action: 'usergroupchange', links: ugroup.links, msg: 'Added user ' + user2.name + ' to user group ' + ugroup.name, domain: ugroup._id.split('/')[1] };
                                 if (db.changeStream) { event.noact = 1; } // If DB change stream is active, don't use this event to change the user group. Another event will come.
                                 parent.DispatchEvent(['*', ugroup._id, user2._id], obj, event);
                             }
@@ -3436,7 +3498,8 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 if (dbGetFunc.req.session.currentNode) {
                     currentNode = dbGetFunc.req.session.currentNode;
                     delete dbGetFunc.req.session.currentNode;
-                } else if (dbGetFunc.req.query.node) {
+                } else if ((typeof dbGetFunc.req.query.node == 'string') && (/^[A-Za-z0-9@$]{1,256}$/.test(dbGetFunc.req.query.node))) {
+					// only accept the characters a node identifier can contain, this value is rendered into the page script
                     currentNode = 'node/' + domain.id + '/' + dbGetFunc.req.query.node;
                 }
                 var logoutcontrols = {};
@@ -3674,7 +3737,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         if (domain.clipboardset == false) { features2 += 0x00001000; } // Disable clipboard set
         if ((typeof domain.desktop == 'object') && (domain.desktop.viewonly == true)) { features2 += 0x00002000; } // Indicates remote desktop is viewonly
         if (domain.mailserver != null) { features2 += 0x00004000; } // Indicates email server is active
-        if (domain.devicesearchbarserverandclientname) { features2 += 0x00008000; } // Search bar will find both server name and client name
+        if (domain.devicesearchbarserverandclientname !== false) { features2 += 0x00008000; } // Search bar will find both server name and client name
         if (domain.ipkvm) { features2 += 0x00010000; } // Indicates support for IP KVM device groups
         if ((domain.passwordrequirements) && (domain.passwordrequirements.otp2factor == false)) { features2 += 0x00020000; } // Indicates support for OTP 2FA is disabled
         if ((typeof domain.passwordrequirements == 'object') && (domain.passwordrequirements.backupcode2factor === false)) { features2 += 0x00040000; } // Indicates 2FA backup codes are disabled
@@ -4589,8 +4652,8 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                                     if (!Number.isInteger(command.size) || !Number.isInteger(command.ptr) || (command.size < 0) || (command.size > 1048576) || (command.ptr < 0)) break;
                                     try {
                                         const buffer = Buffer.alloc(8 + command.size);
-                                        //buffer.writeUInt32BE((command.ptr >> 32), 0);
-                                        buffer.writeUInt32BE((command.ptr & 0xFFFFFFFF), 4);
+                                        buffer.writeUInt32BE(Math.floor(command.ptr / 0x100000000), 0);
+                                        buffer.writeUInt32BE(command.ptr % 0x100000000, 4);
                                         obj.fs.read(fd, buffer, 8, command.size, command.ptr, function (err, bytesRead, buffer) { if (err != null) return; if (bytesRead > (buffer.length - 8)) { buffer = buffer.slice(0, bytesRead + 8); } ws.send(buffer); });
                                     } catch (ex) { }
                                     break;
@@ -4723,6 +4786,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                     // Include cf so these cookies match the device-share guest shape used elsewhere.
                     const authCookieData = { userid: c.uid, domainid: domain.id, nid: c.nid, ip: req.clientIp, p: c.p, gn: c.gn, cf: (typeof c.cf == 'number') ? c.cf : 0, r: 8, expire: c.expire, pid: c.pid, port: c.port };
                     if ((authCookieData.userid == null) && (authCookieData.pid.startsWith('AS:node/'))) { authCookieData.nouser = 1; }
+                    if (c.k != null) { authCookieData.k = c.k; }
                     const authCookie = obj.parent.encodeCookie(authCookieData, obj.parent.loginCookieEncryptionKey);
 
                     // Redirect to a URL
@@ -4777,6 +4841,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
     obj.getServerFilePath = function (user, domain, path) {
         var splitpath = path.split('/'), serverpath = obj.path.join(obj.filespath, 'domain'), filename = '';
         if ((splitpath.length < 3) || (splitpath[0] != 'user' && splitpath[0] != 'mesh') || (splitpath[1] != domain.id)) return null; // Basic validation
+        if (obj.common.validateObjectIdSegment(splitpath[2]) == false) return null; // The user or mesh id is used as a folder name
         var objid = splitpath[0] + '/' + splitpath[1] + '/' + splitpath[2];
         if (splitpath[0] == 'user' && (objid != user._id)) return null; // User validation, only self allowed
         if (splitpath[0] == 'mesh') { if ((obj.GetMeshRights(user, objid) & 32) == 0) { return null; } } // Check mesh server file rights
@@ -4857,6 +4922,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             if ((fields != null) && (fields.auth != null) && (fields.auth.length == 1) && (typeof fields.auth[0] == 'string')) {
                 var loginCookie = obj.parent.decodeCookie(fields.auth[0], obj.parent.loginCookieEncryptionKey, 60); // 60 minute timeout
                 if ((loginCookie != null) && (checkAuthCookie(loginCookie, req) == false)) { loginCookie = null; } // Check cookie IP and session binding.
+                if ((loginCookie != null) && isDeviceShareGuestCookie(loginCookie)) { loginCookie = null; } // Device share guest cookies are for relay sessions only.
                 if ((loginCookie != null) && (domain.id == loginCookie.domainid)) { authUserid = loginCookie.userid; } // Use cookie authentication
             }
             if (authUserid == null) { res.sendStatus(401); return; }
@@ -4903,6 +4969,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             if ((fields != null) && (fields.auth != null) && (fields.auth.length == 1) && (typeof fields.auth[0] == 'string')) {
                 var loginCookie = obj.parent.decodeCookie(fields.auth[0], obj.parent.loginCookieEncryptionKey, 60); // 60 minute timeout
                 if ((loginCookie != null) && (checkAuthCookie(loginCookie, req) == false)) { loginCookie = null; } // Check cookie IP and session binding.
+                if ((loginCookie != null) && isDeviceShareGuestCookie(loginCookie)) { loginCookie = null; } // Device share guest cookies are for relay sessions only.
                 if ((loginCookie != null) && (domain.id == loginCookie.domainid)) { authUserid = loginCookie.userid; } // Use cookie authentication
             }
             if (authUserid == null) { res.sendStatus(401); return; }
@@ -5239,6 +5306,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             if ((fields != null) && (fields.auth != null) && (fields.auth.length == 1) && (typeof fields.auth[0] == 'string')) {
                 var loginCookie = obj.parent.decodeCookie(fields.auth[0], obj.parent.loginCookieEncryptionKey, 60); // 60 minute timeout
                 if ((loginCookie != null) && (checkAuthCookie(loginCookie, req) == false)) { loginCookie = null; } // Check cookie IP and session binding.
+                if ((loginCookie != null) && isDeviceShareGuestCookie(loginCookie)) { loginCookie = null; } // Device share guest cookies are for relay sessions only.
                 if ((loginCookie != null) && (domain.id == loginCookie.domainid)) { authUserid = loginCookie.userid; } // Use cookie authentication
             }
             if (authUserid == null) { res.sendStatus(401); return; }
@@ -5352,6 +5420,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             if ((fields != null) && (fields.auth != null) && (fields.auth.length == 1) && (typeof fields.auth[0] == 'string')) {
                 var loginCookie = obj.parent.decodeCookie(fields.auth[0], obj.parent.loginCookieEncryptionKey, 60); // 60 minute timeout
                 if ((loginCookie != null) && (checkAuthCookie(loginCookie, req) == false)) { loginCookie = null; } // Check cookie IP and session binding.
+                if ((loginCookie != null) && isDeviceShareGuestCookie(loginCookie)) { loginCookie = null; } // Device share guest cookies are for relay sessions only.
                 if ((loginCookie != null) && (domain.id == loginCookie.domainid)) { authUserid = loginCookie.userid; } // Use cookie authentication
             }
             if (authUserid == null) { res.sendStatus(401); return; }
@@ -6324,6 +6393,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         if (domain == null) { return; }
         if ((domain.loginkey != null) && (domain.loginkey.indexOf(req.query.key) == -1)) { res.sendStatus(404); return; } // Check 3FA URL key
         if ((!req.session) || (req.session == null) || (!req.session.userid)) { res.sendStatus(401); return; }
+        if (req.session.userid.split('/')[1] != domain.id) { res.sendStatus(401); return; } // Session must belong to the request's domain
         if ((domain.myserver === false) || ((domain.myserver != null) && (domain.myserver.backup !== true))) { res.sendStatus(401); return; }
 
         var user = obj.users[req.session.userid];
@@ -6365,7 +6435,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         if ((domain.myserver === false) || ((domain.myserver != null) && (domain.myserver.restore !== true))) { res.sendStatus(401); return; }
 
         var authUserid = null;
-        if ((req.session != null) && (typeof req.session.userid == 'string')) { authUserid = req.session.userid; }
+        if ((req.session != null) && (typeof req.session.userid == 'string') && (req.session.userid.split('/')[1] == domain.id)) { authUserid = req.session.userid; } // Session must belong to the request's domain
         const multiparty = require('multiparty');
         const form = new multiparty.Form();
         form.parse(req, function (err, fields, files) {
@@ -6373,12 +6443,14 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             if ((fields != null) && (fields.auth != null) && (fields.auth.length == 1) && (typeof fields.auth[0] == 'string')) {
                 var loginCookie = obj.parent.decodeCookie(fields.auth[0], obj.parent.loginCookieEncryptionKey, 60); // 60 minute timeout
                 if ((loginCookie != null) && (checkAuthCookie(loginCookie, req) == false)) { loginCookie = null; } // Check cookie IP and session binding.
+                if ((loginCookie != null) && isDeviceShareGuestCookie(loginCookie)) { loginCookie = null; } // Device share guest cookies are for relay sessions only.
                 if ((loginCookie != null) && (domain.id == loginCookie.domainid)) { authUserid = loginCookie.userid; } // Use cookie authentication
             }
             if (authUserid == null) { res.sendStatus(401); return; }
+            if (typeof authUserid != 'string' || authUserid.split('/')[1] != domain.id) { res.sendStatus(401); return; } // Authenticated user must belong to the request's domain
 
             // Get the user
-            const user = obj.users[req.session.userid];
+            const user = obj.users[authUserid];
             if ((user == null) || ((user.siteadmin & 4) == 0)) { res.sendStatus(401); return; } // Check if we have server restore rights
 
             res.set('Content-Type', 'text/html');
@@ -6465,7 +6537,8 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 if (argentInfo.mtime != null) { res.setHeader('Last-Modified', argentInfo.mtime.toUTCString()); }
                 if (req.query.zip == 1) { if (argentInfo.zdata != null) { setContentDispositionHeader(res, 'application/octet-stream', meshagentFilename + '.zip', null, 'meshagent.zip'); res.send(argentInfo.zdata); } else { try { res.sendStatus(404); } catch (ex) { } } return; } // Send compressed agent
                 setContentDispositionHeader(res, 'application/octet-stream', meshagentFilename, null, 'meshagent');
-                if (argentInfo.data == null) { res.sendFile(argentInfo.path); } else { res.send(argentInfo.data); }
+                // The copy in memory can carry a random msh in its certificate table, raw=1 asks for the file as signed
+                if ((argentInfo.data == null) || (req.query.raw == 1)) { res.sendFile(argentInfo.path); } else { res.send(argentInfo.data); }
                 return;
             } else {
                 // Check if the meshid is a time limited, encrypted cookie
@@ -7127,6 +7200,55 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         res.send(meshsettings);
     };
 
+    // SHA-384 of an agent file as raw=1 serves it, computed again when the file changes
+    function getAgentFileHash(agentInfo) {
+        if ((agentInfo == null) || (agentInfo.path == null)) return '';
+        try {
+            const stats = obj.fs.statSync(agentInfo.path), tag = agentInfo.path + '/' + stats.size + '/' + stats.mtimeMs;
+            if (agentInfo.rawHashTag != tag) { agentInfo.rawHash = obj.crypto.createHash('sha384').update(obj.fs.readFileSync(agentInfo.path)).digest('hex'); agentInfo.rawHashTag = tag; }
+            return agentInfo.rawHash;
+        } catch (ex) { return ''; }
+    }
+
+    // Handle a request for the Windows install script of a device group, made to be run with "irm <url> | iex"
+    obj.handleMeshInstallScriptRequest = function (req, res) {
+        const domain = getDomain(req);
+        if (domain == null) { return; }
+        if ((domain.loginkey != null) && (domain.loginkey.indexOf(req.query.key) == -1)) { res.sendStatus(404); return; } // Check 3FA URL key
+
+        // getMshFromRequest() replaces an invitation cookie in req.query.id with the group id, the script needs the value as given
+        const meshId = req.query.id;
+        if ((typeof meshId != 'string') || (getMshFromRequest(req, res, domain) == null)) { res.sendStatus(401); return; }
+
+        // Every value goes into a single-quoted PowerShell string, so none of them may hold a quote
+        const urlValue = function (v) { return encodeURIComponent(v).split('\'').join('%27'); };
+        var xdomain = (domain.dns == null) ? domain.id : '';
+        if (xdomain != '') xdomain += '/';
+        const httpsPort = ((obj.args.aliasport == null) ? obj.args.port : obj.args.aliasport); // Use HTTPS alias port is specified
+        const server = 'https://' + obj.getWebServerName(domain, req) + ((httpsPort != 443) ? (':' + httpsPort) : '') + '/' + xdomain;
+        if (/^[A-Za-z0-9.:\/\[\]_-]+$/.test(server) == false) { res.sendStatus(500); return; }
+
+        var settingsQuery = 'id=' + urlValue(meshId);
+        if ((typeof req.query.tag == 'string') && (obj.common.isAlphaNumeric(req.query.tag) == true)) { settingsQuery += '&tag=' + req.query.tag; }
+        if ((req.query.installflags != null) && (req.query.installflags != 0) && (parseInt(req.query.installflags) == req.query.installflags)) { settingsQuery += '&installflags=' + parseInt(req.query.installflags); }
+        const keyQuery = (typeof req.query.key == 'string') ? ('&key=' + urlValue(req.query.key)) : '';
+        const action = (['install', 'connect', 'uninstall'].indexOf(req.query.action) >= 0) ? req.query.action : '';
+        const prompt = (req.query.prompt == 1) ? '1' : '';
+
+        var script = null;
+        try { script = obj.fs.readFileSync(obj.path.join(__dirname, 'agents', 'meshinstall-windows.ps1'), 'utf8'); } catch (ex) { }
+        if (script == null) { res.sendStatus(404); return; }
+        script = script.split('{{SERVER}}').join(server).split('{{SETTINGSQUERY}}').join(settingsQuery).split('{{KEYQUERY}}').join(keyQuery).split('{{ACTION}}').join(action).split('{{PROMPT}}').join(prompt);
+        const archs = [3, 4, 43];
+        for (var i in archs) {
+            const agentInfo = (domain.meshAgentBinaries && domain.meshAgentBinaries[archs[i]]) ? domain.meshAgentBinaries[archs[i]] : obj.parent.meshAgentBinaries[archs[i]];
+            script = script.split('{{HASH' + archs[i] + '}}').join(getAgentFileHash(agentInfo));
+        }
+
+        res.set({ 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+        res.send(script);
+    };
+
     // Handle a request for power events
     obj.handleDevicePowerEvents = function (req, res) {
         const domain = checkUserIpAddress(req, res);
@@ -7469,9 +7591,8 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                     req.clientIp = ipex;
                 }
 
-                // If there is a port number, remove it. This will only work for IPv4, but nice for people that have a bad reverse proxy config.
-                const clientIpSplit = req.clientIp.split(':');
-                if (clientIpSplit.length == 2) { req.clientIp = clientIpSplit[0]; }
+                // If there is a port number, remove it. This is useful for reverse proxies that include one.
+                req.clientIp = obj.common.removeIpPort(req.clientIp);
 
                 // Get server host
                 if (req.headers['x-forwarded-host']) { xforwardedhost = req.headers['x-forwarded-host'].split(',')[0]; } // If multiple hosts are specified with a comma, take the first one.
@@ -7481,15 +7602,18 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
 
             // If this is a web relay connection, handle it here.
             if ((obj.webRelayRouter != null) && (obj.args.relaydns.indexOf(req.hostname) >= 0)) {
-                if (['GET', 'POST', 'PUT', 'HEAD', 'DELETE', 'OPTIONS'].indexOf(req.method) >= 0) { return obj.webRelayRouter(req, res); } else { res.sendStatus(404); return; }
+                if (['GET', 'POST', 'PUT', 'HEAD', 'DELETE', 'OPTIONS'].indexOf(req.method) >= 0) { return obj.webRelayRouter(req, res, next); } else { res.sendStatus(404); return; }
             }
 
             // Get the domain for this request
             const domain = req.xdomain = getDomain(req);
             parent.debug('webrequest', '(' + req.clientIp + ') ' + req.url);
 
-            // Skip the rest if this is an agent connection
-            if ((req.url.indexOf('/meshrelay.ashx/.websocket') >= 0) || (req.url.indexOf('/agent.ashx/.websocket') >= 0) || (req.url.indexOf('/localrelay.ashx/.websocket') >= 0)) { next(); return; }
+            // Check the session if bound to the external IP address. This is done before the agent connection check below, so it also applies to WebSocket relays.
+            if ((req.session != null) && (req.session.ip != null) && (req.clientIp != null) && !checkCookieIp(req.session.ip, req.clientIp)) { req.session = {}; }
+
+            // Skip the rest if this is an agent connection. Only the path is checked, not the query string.
+            if (req.path.endsWith('/meshrelay.ashx/.websocket') || req.path.endsWith('/agent.ashx/.websocket') || req.path.endsWith('/localrelay.ashx/.websocket')) { next(); return; }
 
             // Setup security headers
             const geourl = (domain.geolocation ? ' *.openstreetmap.org' : '');
@@ -7546,9 +7670,6 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             }
             res.set(headers);
 
-            // Check the session if bound to the external IP address
-            if ((req.session.ip != null) && (req.clientIp != null) && !checkCookieIp(req.session.ip, req.clientIp)) { req.session = {}; }
-
             // Extend the session time by forcing a change to the session every minute.
             if (req.session.userid != null) { req.session.t = Math.floor(Date.now() / 60e3); } else { delete req.session.t; }
 
@@ -7603,6 +7724,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 } else {
                     req.clientIp = ipex;
                 }
+                req.clientIp = obj.common.removeIpPort(req.clientIp);
 
                 // Get the domain for this request
                 const domain = req.xdomain = getDomain(req);
@@ -7615,7 +7737,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         // Setup all sharing domains and check if auth strategies need setup
         var setupSSO = false
         for (var i in parent.config.domains) {
-            if ((parent.config.domains[i].dns == null) && (parent.config.domains[i].share != null)) { obj.app.use(parent.config.domains[i].url, obj.express.static(parent.config.domains[i].share)); }
+            if ((parent.config.domains[i].dns == null) && (parent.config.domains[i].share != null)) { obj.app.use(parent.config.domains[i].url, obj.common.serveStatic(obj.express, parent.config.domains[i].share)); }
             if (typeof parent.config.domains[i].authstrategies == 'object') { setupSSO = true };
         }
 
@@ -7680,6 +7802,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 obj.app.get(url + 'messenger.png', handleMessengerImageRequest);
                 obj.app.get(url + 'meshosxagent', obj.handleMeshOsxAgentRequest);
                 obj.app.get(url + 'meshsettings', obj.handleMeshSettingsRequest);
+                obj.app.get(url + 'meshinstall.ps1', obj.handleMeshInstallScriptRequest);
                 obj.app.get(url + 'devicepowerevents.ashx', obj.handleDevicePowerEvents);
                 obj.app.get(url + 'downloadfile.ashx', handleDownloadFile);
                 obj.app.get(url + 'commander.ashx', handleMeshCommander);
@@ -7712,12 +7835,6 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                             return;
                         }
                         PerformWSSessionAuth(ws, req, true, function (ws1, req1, domain, user, cookie, authData) {
-                            // Device share guest cookies are for relay sessions only, not control.ashx
-                            if (isDeviceShareGuestCookie(cookie)) {
-                                try { ws.send(JSON.stringify({ action: 'close', cause: 'noauth', msg: 'noauth' })); } catch (ex) { }
-                                try { ws.close(); } catch (ex) { }
-                                return;
-                            }
                             if (user == null) { // User is not authenticated, perform inner server authentication
                                 if (req.headers['x-meshauth'] === '*') {
                                     PerformWSSessionInnerAuth(ws, req, domain, function (ws1, req1, domain, user) { obj.meshUserHandler.CreateMeshUser(obj, obj.db, ws1, req1, obj.args, domain, user, authData); }); // User is authenticated
@@ -7754,7 +7871,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                         } else {
                             obj.meshRelayHandler.CreateMeshRelay(obj, ws1, req1, domain, user, cookie); // Normal relay 1-to-1
                         }
-                    });
+                    }, true);
                 });
                 if (obj.args.wanonly != true) { // If the server is not in WAN mode, allow server relayed connections.
                     obj.app.ws(url + 'localrelay.ashx', function (ws, req) {
@@ -7921,19 +8038,26 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                     }
 
                     // Setup OpenID Connect URLs
-                    if ((domain.authstrategies.authStrategyFlags & domainAuthStrategyConsts.oidc) != 0) {
+                    if (typeof domain.authstrategies.oidc == 'object') {
                         let authURL = url + 'auth-oidc'
                         parent.authLog('setupHTTPHandlers', `OIDC: Authorization URL: ${authURL}`);
                         obj.app.get(authURL, function (req, res, next) {
                             var domain = getDomain(req);
                             if (domain.passport == null) { next(); return; }
+                            if (domain.authstrategies.oidc.setupComplete !== true) {
+                                parent.authLog('setupHTTPHandlers', 'OIDC: Login requested before issuer discovery completed.');
+                                if (typeof req.flash == 'function') { req.flash('error', 'OpenID Connect is not ready yet. Please try again.'); }
+                                res.redirect(domain.url);
+                                return;
+                            }
                             domain.passport.authenticate(`oidc-${domain.id}`, { failureRedirect: domain.url, failureFlash: true })(req, res, next);
                         });
                         let redirectPath;
-                        if (typeof domain.authstrategies.oidc.client.redirect_uri == 'string') {
-                            redirectPath = (new URL(domain.authstrategies.oidc.client.redirect_uri)).pathname;
-                        } else if (Array.isArray(domain.authstrategies.oidc.client.redirect_uris)) {
-                            redirectPath = (new URL(domain.authstrategies.oidc.client.redirect_uris[0])).pathname;
+                        const oidcClient = domain.authstrategies.oidc.client || {};
+                        if (typeof oidcClient.redirect_uri == 'string') {
+                            redirectPath = (new URL(oidcClient.redirect_uri)).pathname;
+                        } else if (Array.isArray(oidcClient.redirect_uris)) {
+                            redirectPath = (new URL(oidcClient.redirect_uris[0])).pathname;
                         } else {
                             redirectPath = url + 'auth-oidc-callback';
                         }
@@ -7941,6 +8065,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                         obj.app.get(redirectPath, obj.bodyParser.urlencoded({ extended: false }), function (req, res, next) {
                             var domain = getDomain(req);
                             if (domain.passport == null) { next(); return; }
+                            if (domain.authstrategies.oidc.setupComplete !== true) { res.redirect(domain.url); return; }
                             if (req.session && req.session.userid) { next(); return; } // already logged in so dont authenticate just carry on
                             if (typeof req.query.error == 'string') { // The identity provider refused the login, for example when the user has no application role assigned.
                                 parent.authLog('oidcCallback', `OIDC: LOGIN FAILED: Identity provider returned an error: ${req.query.error}${(typeof req.query.error_description == 'string') ? ' - ' + req.query.error_description : ''}`);
@@ -8090,7 +8215,16 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                                             delete sec.duostate;
                                             delete sec.tuser;
                                             delete sec.tpass;
+                                            const duoRemember = ((sec.duoremember == 1) && ((domain.twofactorcookiedurationdays == null) || (domain.twofactorcookiedurationdays > 0))); // "Remember this device" choice made before the Duo redirect
+                                            delete sec.duoremember;
                                             req.session.e = parent.encryptSessionData(sec);
+                                            if (duoRemember) {
+                                                // Set the two-factor cookie to remember this device, same as the token login flow
+                                                var maxCookieAge = domain.twofactorcookiedurationdays;
+                                                if (typeof maxCookieAge != 'number') { maxCookieAge = 30; }
+                                                const twoFactorCookie = obj.parent.encodeCookie({ userid: userid, expire: maxCookieAge * 24 * 60 /*, ip: req.clientIp*/ }, obj.parent.loginCookieEncryptionKey);
+                                                res.cookie('twofactor', twoFactorCookie, { maxAge: (maxCookieAge * 24 * 60 * 60 * 1000), httpOnly: true, sameSite: parent.config.settings.sessionsamesite, secure: true });
+                                            }
                                             obj.parent.authLog('https', 'Accepted Duo authentication for ' + userid + ' from ' + req.clientIp + ':' + req.connection.remotePort, { useragent: req.headers['user-agent'], sessionid: req.session.x });
                                             // Notify account login
                                             var targets = ['*', 'server-users', user._id];
@@ -8138,7 +8272,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                                 clientId: domain.duo2factor.integrationkey,
                                 clientSecret: domain.duo2factor.secretkey,
                                 apiHost: domain.duo2factor.apihostname,
-                                redirectUrl: obj.generateBaseURL(domain, req) + 'auth-duo' + (domain.loginkey != null ? ('&key=' + domain.loginkey) : '')
+                                redirectUrl: obj.generateBaseURL(domain, req) + 'auth-duo' + (domain.loginkey != null ? ('?key=' + domain.loginkey) : '')
                             });
 
                             // Setup the Duo configuration
@@ -8211,7 +8345,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
 
                 // Setup any .well-known folders
                 var p = obj.parent.path.join(obj.parent.datapath, '.well-known' + ((parent.config.domains[i].id == '') ? '' : ('-' + parent.config.domains[i].id)));
-                if (obj.parent.fs.existsSync(p)) { obj.app.use(url + '.well-known', obj.express.static(p)); }
+                if (obj.parent.fs.existsSync(p)) { obj.app.use(url + '.well-known', obj.common.serveStatic(obj.express, p)); }
 
                 // Setup the alternative agent-only port
                 if (obj.agentapp) {
@@ -8231,7 +8365,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                             } else {
                                 obj.meshRelayHandler.CreateMeshRelay(obj, ws1, req1, domain, user, cookie); // Normal relay 1-to-1
                             }
-                        });
+                        }, true);
                     });
 
                     // Allows agents to transfer files
@@ -8293,6 +8427,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                             if ((req.session.userid == null) || (req.session.x == null) || (req.query.n == null) || (req.query.p == null) || (parent.webserver.destroyedSessions[webSessionId] != null) || ((req.query.appid != 1) && (req.query.appid != 2))) { res.redirect('/'); return; }
                             if ((domain == null) || obj.force2factorPending(domain, obj.users[userid], req)) { res.redirect('/'); return; } // 2FA setup is still required for this account
                         } else if (urlCookie.r == 8) {
+                            if ((urlCookie.p != 8) && (urlCookie.p != 16)) { res.sendStatus(404); return; }
                             // This is a guest user, figure out what our web relay will be.
                             userid = urlCookie.userid;
                             domainid = userid.split('/')[1];
@@ -8353,7 +8488,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                         }
 
                         // Check that the user has rights to access this device
-                        parent.webserver.GetNodeWithRights(domain, userid, nodeid, function (node, rights, visible) {
+                        getWebRelayNodeWithRights(domain, userid, nodeid, publicid, urlCookie.k, function (node, rights, visible) {
                             // If there is no remote control or relay rights, reject this web relay
                             if ((rights & 0x00200008) == 0) { res.sendStatus(404); return; } // MESHRIGHT_REMOTECONTROL or MESHRIGHT_RELAY
 
@@ -8446,26 +8581,71 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
 
                     obj.fs.stat(themeFilePath, function (err, stats) {
                         if (err || !stats.isFile()) return next();
-                        res.sendFile(themeFilePath);
+                        // folder::$BITMAP stats as a file on Windows but cannot be opened: treat that as a missing file (see common.serveStatic),
+                        // and handle everything else as express does without a callback.
+                        res.sendFile(themeFilePath, function (err) {
+                            if ((err == null) || (err.code == 'ECONNABORTED') || (err.syscall == 'write')) return;
+                            next(((err.syscall != null) && !res.headersSent) ? null : err);
+                        });
                     });
                 } else {
                     next();
                 }
             });
 
+                // Minified file fallback. When "minify" is enabled, templates request
+                // "<file>-min.js" (or third-party "<file>.min.js"). If that minified file
+                // was never generated, fall back to the normal "<file>.js" version instead
+                // of returning a 404. Only affects minified JS/CSS requests.
+                obj.app.use(url, function (req, res, next) {
+                    if ((req.method !== 'GET') && (req.method !== 'HEAD')) { return next(); }
+                    var requestPath = (typeof req.path === 'string') ? req.path : '';
+                    var minMatch = requestPath.match(/[-.]min(\.js|\.css)$/i);
+                    if (minMatch == null) { return next(); } // Not a minified file, carry on.
+
+                    // Public directories that may serve this request, in priority order.
+                    var domain = getDomain(req);
+                    var candidates = [];
+                    if ((domain != null) && (domain.webpublicpath != null)) { candidates.push(domain.webpublicpath); }
+                    if (obj.parent.webPublicOverridePath != null) { candidates.push(obj.parent.webPublicOverridePath); }
+                    if (obj.parent.webPublicPath != null) { candidates.push(obj.parent.webPublicPath); }
+
+                    // If the requested minified file exists somewhere, serve it as-is.
+                    for (var i = 0; i < candidates.length; i++) {
+                        if (obj.fs.existsSync(obj.path.join(candidates[i], requestPath))) { return next(); }
+                    }
+
+                    // Otherwise, rewrite the request to the non-minified version if it exists.
+                    var fallbackPath = requestPath.replace(/[-.]min(\.js|\.css)$/i, '$1');
+                    var query = '';
+                    var urlPath = req.url;
+                    var qIndex = urlPath.indexOf('?');
+                    if (qIndex >= 0) { query = urlPath.substring(qIndex); urlPath = urlPath.substring(0, qIndex); }
+                    var newUrlPath = urlPath.replace(/[-.]min(\.js|\.css)$/i, '$1');
+                    for (var j = 0; j < candidates.length; j++) {
+                        if (obj.fs.existsSync(obj.path.join(candidates[j], fallbackPath))) {
+                            req.url = newUrlPath + query;
+                            return next();
+                        }
+                    }
+
+                    // Nothing available, let normal 404 handling proceed.
+                    return next();
+                });
+
                 // Indicates to ExpressJS that the override public folder should be used to serve static files.
                 obj.app.use(url, function(req, res, next){
                     var domain = getDomain(req);
                     if (domain.webpublicpath != null) { // Use domain public path
-                        obj.express.static(domain.webpublicpath)(req, res, next);
+                        obj.common.serveStatic(obj.express, domain.webpublicpath)(req, res, next);
                     } else if (obj.parent.webPublicOverridePath != null) { // Use override path
-                        obj.express.static(obj.parent.webPublicOverridePath)(req, res, next);
+                        obj.common.serveStatic(obj.express, obj.parent.webPublicOverridePath)(req, res, next);
                     } else { // carry on and use default public path
                         next();
                     }
                 });
                 // Indicates to ExpressJS that the default public folder should be used to serve static files.
-                obj.app.use(url, obj.express.static(obj.parent.webPublicPath));
+                obj.app.use(url, obj.common.serveStatic(obj.express, obj.parent.webPublicPath));
 
                 // Start regular disconnection list flush every 2 minutes.
                 obj.wsagentsDisconnectionsTimer = setInterval(function () { obj.wsagentsDisconnections = {}; }, 120000);
@@ -8777,86 +8957,136 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 strategy.obj.openidClient.custom.setHttpOptionsDefaults({ agent: obj.httpsProxyAgent });
             }
             // Discover additional information if available, use endpoints from config if present
-            let issuer;
+            async function completeOidcSetup(discoveredIssuer) {
+                if ((discoveredIssuer == null) || (discoveredIssuer.metadata == null)) { throw new Error('OIDC discovery did not return issuer metadata.'); }
+                let issuer = discoveredIssuer;
+                if (Object.keys(strategy.issuer).length > 1) {
+                    parent.authLog('setupDomainAuthStrategy', `OIDC: Adding Issuer Metadata: ${JSON.stringify(strategy.issuer)}`);
+                    issuer = new strategy.obj.openidClient.Issuer(Object.assign(issuer.metadata, strategy.issuer));
+                }
+                strategy.issuer = issuer.metadata;
+                strategy.obj.issuer = issuer;
+
+                var httpport = ((args.aliasport != null) ? args.aliasport : args.port);
+                var origin = 'https://' + (domain.dns ? domain.dns : parent.certificates.CommonName);
+                if (httpport != 443) { origin += ':' + httpport; }
+
+                // Make sure redirect_uri and post_logout_redirect_uri exist before continuing
+                if (!strategy.client.redirect_uri) {
+                    strategy.client.redirect_uri = origin + url + 'auth-oidc-callback';
+                }
+                if (!strategy.client.post_logout_redirect_uri && strategy.client.post_logout_redirect_uri !== false) {
+                    strategy.client.post_logout_redirect_uri = origin + url + 'login';
+                }
+
+                // Create client and overwrite in options
+                let client = new issuer.Client(strategy.client)
+                strategy.options = Object.assign(strategy.options, { 'client': client, sessionKey: 'oidc-' + domain.id });
+                strategy.client = client.metadata
+                strategy.obj.client = client
+
+                // Validate OIDC Icon Url once and null it if it fails validation
+                if (obj.common.validateObject(strategy.custom) && obj.common.validateString(strategy.custom.buttoniconurl)) {
+                    if (obj.common.validateUrl(strategy.custom.buttoniconurl)){
+                        if (await obj.common.validateRemoteImage(strategy.custom.buttoniconurl, { agent: obj.httpsProxyAgent })) {
+                            parent.debug('verbose', 'OIDC: Validated Icon URL and Image: ' + strategy.custom.buttoniconurl);
+                        } else {
+                            parent.debug('warning', 'OIDC: Icon URL and Image validation failed: ' + strategy.custom.buttoniconurl);
+                            strategy.custom.buttoniconurl = null;
+                        }
+                    } else {
+                        parent.debug('warning', 'OIDC: Invalid Icon URL: ' + strategy.custom.buttoniconurl);
+                        strategy.custom.buttoniconurl = null;
+                    }
+                }
+                // Validate OIDC 2x Icon Url once and null it if it fails validation
+                if (obj.common.validateObject(strategy.custom) && obj.common.validateString(strategy.custom.buttoniconurl2x)) {
+                    if (obj.common.validateUrl(strategy.custom.buttoniconurl2x)){
+                        if (await obj.common.validateRemoteImage(strategy.custom.buttoniconurl2x, { agent: obj.httpsProxyAgent })) {
+                            parent.debug('verbose', 'OIDC: Validated 2x Icon URL and Image: ' + strategy.custom.buttoniconurl2x);
+                        } else {
+                            parent.debug('warning', 'OIDC: 2x Icon URL and Image validation failed: ' + strategy.custom.buttoniconurl2x);
+                            strategy.custom.buttoniconurl2x = null;
+                        }
+                    } else {
+                        parent.debug('warning', 'OIDC: Invalid 2x Icon URL: ' + strategy.custom.buttoniconurl2x);
+                        strategy.custom.buttoniconurl2x = null;
+                    }
+                }
+
+                // Setup strategy and save configs for later
+                passport.use('oidc-' + domain.id, new strategy.obj.openidClient.Strategy(strategy.options, oidcCallback));
+                strategy.setupComplete = true;
+                parent.config.domains[domain.id].authstrategies.oidc = strategy;
+                parent.debug('verbose', 'OIDC: Saved Configuration: ' + obj.common.StringifyRedacted(strategy));
+                if (preset) { parent.authLog('setupDomainAuthStrategy', 'OIDC: ' + preset.toUpperCase() + ': Setup Complete'); }
+                else { parent.authLog('setupDomainAuthStrategy', 'OIDC: Setup Complete'); }
+            }
+
+            function enableOidcForDomain() {
+                domain.authstrategies.authStrategyFlags |= domainAuthStrategyConsts.oidc;
+                if ((domain.dns != null) && (parent.config.domains[''] != null) && (typeof parent.config.domains[''].authstrategies == 'object')) {
+                    parent.config.domains[''].authstrategies.authStrategyFlags |= domainAuthStrategyConsts.oidc;
+                }
+            }
+
+            const oidcDiscoveryRetryDelay = 30000;
+            function scheduleOidcDiscoveryRetry() {
+                strategy.obj.discoveryRetryTimer = setTimeout(async function () {
+                    strategy.obj.discoveryRetryTimer = null;
+                    try {
+                        parent.authLog('setupDomainAuthStrategy', `OIDC: Retrying issuer discovery: ${strategy.issuer.issuer}`);
+                        const retryIssuer = await strategy.obj.openidClient.Issuer.discover(strategy.issuer.issuer);
+                        await completeOidcSetup(retryIssuer);
+                        enableOidcForDomain();
+                    } catch (err) {
+                        parent.authLog('setupDomainAuthStrategy', `OIDC: Discovery retry failed. Retrying in ${oidcDiscoveryRetryDelay / 1000} seconds... Error: ${err.message}`);
+                        scheduleOidcDiscoveryRetry();
+                    }
+                }, oidcDiscoveryRetryDelay);
+                if (typeof strategy.obj.discoveryRetryTimer.unref == 'function') { strategy.obj.discoveryRetryTimer.unref(); }
+            }
+
+            function startOidcDiscoveryRetry() {
+                if (strategy.obj.discoveryRetryTimer != null) { return; }
+                scheduleOidcDiscoveryRetry();
+            }
+
+            let issuer = null;
             let attempts = 0;
+            let lastError = null;
             const maxAttempts = 3;
-            while (attempts < maxAttempts) {
+            while ((attempts < maxAttempts) && (issuer == null)) {
                 try {
                     parent.authLog('setupDomainAuthStrategy', `OIDC: Discovering Issuer Endpoints: ${strategy.issuer.issuer} (Attempt ${attempts + 1}/${maxAttempts})`);
                     issuer = await strategy.obj.openidClient.Issuer.discover(strategy.issuer.issuer);
-                    break; // Success!
                 } catch (err) {
                     attempts++;
+                    lastError = err;
                     if (attempts < maxAttempts) {
                         parent.authLog('setupDomainAuthStrategy', `OIDC: Discovery failed. Retrying in 5 seconds... Error: ${err.message}`);
                         console.log(`OIDC: Discovery failed. Retrying in 5 seconds... Error: ${err.message}`);
                         await new Promise(resolve => setTimeout(resolve, 5000));
-                    } else {
-                        parent.authLog('setupDomainAuthStrategy', `OIDC: Discovery failed after ${maxAttempts} attempts. OIDC will be disabled for this domain. Error: ${err.message} ISSUER_URI: ${strategy.issuer.issuer}`);
-                        parent.addServerWarning(`OIDC: Discovery failed. OIDC has been disabled for this domain. Error: ${err.message}`);
-                        return authStrategyFlags;
                     }
                 }
             }
-            if (Object.keys(strategy.issuer).length > 1) {
-                parent.authLog('setupDomainAuthStrategy', `OIDC: Adding Issuer Metadata: ${JSON.stringify(strategy.issuer)}`);
-                issuer = new strategy.obj.openidClient.Issuer(Object.assign(issuer?.metadata, strategy.issuer));
-            }
-            strategy.issuer = issuer?.metadata;
-            strategy.obj.issuer = issuer;
 
-            var httpport = ((args.aliasport != null) ? args.aliasport : args.port);
-            var origin = 'https://' + (domain.dns ? domain.dns : parent.certificates.CommonName);
-            if (httpport != 443) { origin += ':' + httpport; }
-
-            // Make sure redirect_uri and post_logout_redirect_uri exist before continuing
-            if (!strategy.client.redirect_uri) {
-                strategy.client.redirect_uri = origin + url + 'auth-oidc-callback';
-            }
-            if (!strategy.client.post_logout_redirect_uri && strategy.client.post_logout_redirect_uri !== false) {
-                strategy.client.post_logout_redirect_uri = origin + url + 'login';
+            if (issuer == null) {
+                const discoveryError = (lastError != null) ? lastError.message : 'Unknown error';
+                parent.authLog('setupDomainAuthStrategy', `OIDC: Discovery failed after ${maxAttempts} attempts. OIDC is temporarily unavailable for this domain and setup will retry in the background. Error: ${discoveryError} ISSUER_URI: ${strategy.issuer.issuer}`);
+                parent.addServerWarning(`OIDC: Discovery failed. OIDC is temporarily unavailable for this domain and setup will retry in the background. Error: ${discoveryError}`);
+                startOidcDiscoveryRetry();
+                return authStrategyFlags;
             }
 
-            // Create client and overwrite in options
-            let client = new issuer.Client(strategy.client)
-            strategy.options = Object.assign(strategy.options, { 'client': client, sessionKey: 'oidc-' + domain.id });
-            strategy.client = client.metadata
-            strategy.obj.client = client
-            
-            // Validate OIDC Icon Url once and null it if it fails validation
-            if (obj.common.validateObject(strategy.custom) && obj.common.validateString(strategy.custom.buttoniconurl)) {
-                if (obj.common.validateUrl(strategy.custom.buttoniconurl)){
-                    if (await obj.common.validateRemoteImage(strategy.custom.buttoniconurl, { agent: obj.httpsProxyAgent })) {
-                        parent.debug('verbose', 'OIDC: Validated Icon URL and Image: ' + strategy.custom.buttoniconurl);
-                    } else {
-                        parent.debug('warning', 'OIDC: Icon URL and Image validation failed: ' + strategy.custom.buttoniconurl);
-                        strategy.custom.buttoniconurl = null;
-                    }
-                } else {
-                    parent.debug('warning', 'OIDC: Invalid Icon URL: ' + strategy.custom.buttoniconurl);
-                    strategy.custom.buttoniconurl = null;
-                }
+            try {
+                await completeOidcSetup(issuer);
+            } catch (err) {
+                parent.authLog('setupDomainAuthStrategy', `OIDC: Setup failed. OIDC is temporarily unavailable for this domain and setup will retry in the background. Error: ${err.message}`);
+                parent.addServerWarning(`OIDC: Setup failed. OIDC is temporarily unavailable for this domain and setup will retry in the background. Error: ${err.message}`);
+                startOidcDiscoveryRetry();
+                return authStrategyFlags;
             }
-            // Validate OIDC 2x Icon Url once and null it if it fails validation
-            if (obj.common.validateObject(strategy.custom) && obj.common.validateString(strategy.custom.buttoniconurl2x)) {
-                if (obj.common.validateUrl(strategy.custom.buttoniconurl2x)){
-                    if (await obj.common.validateRemoteImage(strategy.custom.buttoniconurl2x, { agent: obj.httpsProxyAgent })) {
-                        parent.debug('verbose', 'OIDC: Validated 2x Icon URL and Image: ' + strategy.custom.buttoniconurl2x);
-                    } else {
-                        parent.debug('warning', 'OIDC: 2x Icon URL and Image validation failed: ' + strategy.custom.buttoniconurl2x);
-                        strategy.custom.buttoniconurl2x = null;
-                    }
-                } else {
-                    parent.debug('warning', 'OIDC: Invalid 2x Icon URL: ' + strategy.custom.buttoniconurl2x);
-                    strategy.custom.buttoniconurl2x = null;
-                }
-            }
-            // Setup strategy and save configs for later
-            passport.use('oidc-' + domain.id, new strategy.obj.openidClient.Strategy(strategy.options, oidcCallback));
-            parent.config.domains[domain.id].authstrategies.oidc = strategy;
-            parent.debug('verbose', 'OIDC: Saved Configuration: ' + obj.common.StringifyRedacted(strategy));
-            if (preset) { parent.authLog('setupDomainAuthStrategy', 'OIDC: ' + preset.toUpperCase() + ': Setup Complete'); }
-            else { parent.authLog('setupDomainAuthStrategy', 'OIDC: Setup Complete'); }
 
             authStrategyFlags |= domainAuthStrategyConsts.oidc
 
@@ -9343,17 +9573,29 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
     function isDeviceShareGuestCookie(cookie) {
         return ((cookie != null) && (cookie.nid != null) && (typeof cookie.r == 'number') && (typeof cookie.p == 'number') && (typeof cookie.gn == 'string'));
     }
+    obj.isDeviceShareGuestCookie = isDeviceShareGuestCookie;
+
+    // Get a device and the user's rights to it for a web relay. Guest sessions also need the device share to still exist.
+    function getWebRelayNodeWithRights(domain, userid, nodeid, publicid, extrakey, func) {
+        if (publicid == null) { obj.GetNodeWithRights(domain, userid, nodeid, func); return; }
+        obj.db.GetAllTypeNodeFiltered([nodeid], domain.id, 'deviceshare', null, function (err, docs) {
+            if ((err != null) || !Array.isArray(docs) || !docs.some(function (share) { return (share.publicid === publicid) && ((share.extrakey == null) || (share.extrakey === extrakey)); })) { func(null, 0, false); return; }
+            obj.GetNodeWithRights(domain, userid, nodeid, func);
+        });
+    }
+    obj.getWebRelayNodeWithRights = getWebRelayNodeWithRights;
 
     // Authenticates a relay session, refused while force2factor still requires this user to set up 2FA. control.ashx stays open so the account page can do that.
-    function PerformWSRelayAuth(ws, req, noAuthOk, func) {
+    // Device share guest cookies are only accepted when allowShareGuest is set, that is for the shared device relay (meshrelay.ashx).
+    function PerformWSRelayAuth(ws, req, noAuthOk, func, allowShareGuest) {
         PerformWSSessionAuth(ws, req, noAuthOk, function (ws1, req1, domain, user, cookie, authData) {
             if (obj.force2factorPending(domain, user, req1)) { parent.debug('web', 'WSERROR: 2FA setup required.'); try { ws1.send(JSON.stringify({ action: 'close', cause: 'noauth', msg: '2farequired' })); ws1.close(); ws1._socket.resume(); } catch (e) { } return; } // Resume the paused socket so the close handshake completes
             func(ws1, req1, domain, user, cookie, authData);
-        });
+        }, allowShareGuest);
     }
 
-    // Authenticates a session and forwards
-    function PerformWSSessionAuth(ws, req, noAuthOk, func) {
+    // Authenticates a session and forwards. Device share guest cookies are ignored unless allowShareGuest is true.
+    function PerformWSSessionAuth(ws, req, noAuthOk, func, allowShareGuest) {
         // Check if the session expired
         if ((req.session != null) && (typeof req.session.expire == 'number') && (req.session.expire <= Date.now())) {
             parent.debug('web', 'WSERROR: Session expired.'); try { ws.send(JSON.stringify({ action: 'close', cause: 'expired', msg: 'expired-1' })); ws.close(); } catch (e) { } return;
@@ -9393,6 +9635,15 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 // If authentication is required, enforce IP address filtering.
                 domain = checkUserIpAddress(ws, req);
                 if (domain == null) { parent.debug('web', 'WSERROR: Got no domain, user auth required.'); return; }
+            }
+
+            // When authentication is optional, agents and device share guests can connect from any address, but users must still be in the allowed IP list.
+            const userIpAllowed = (noAuthOk != true) || isUserIpAddressAllowed(req, domain);
+            if ((userIpAllowed == false) && ((req.headers['x-meshauth'] != null) || ((req.query.user != null) && (req.query.pass != null)))) {
+                parent.debug('web', 'WSERROR: User login from an address that is not allowed.');
+                obj.blockedUsers++;
+                try { ws.send(JSON.stringify({ action: 'close', cause: 'noauth', msg: 'noauth-5' })); ws.close(); ws._socket.resume(); } catch (e) { }
+                return;
             }
 
             // Check if inner authentication is requested
@@ -9527,6 +9778,8 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 var cookie = obj.parent.decodeCookie(req.query.auth, obj.parent.loginCookieEncryptionKey, 60); // Cookie with 1 hour timeout
                 if ((cookie == null) && (obj.parent.multiServer != null)) { cookie = obj.parent.decodeCookie(req.query.auth, obj.parent.serverKey, 60); } // Try the server key
                 if ((cookie != null) && (checkAuthCookie(cookie, req) == false)) { cookie = null; } // Check the IP and session binding
+                if ((cookie != null) && (allowShareGuest !== true) && isDeviceShareGuestCookie(cookie)) { cookie = null; } // Device share guest cookies are for the shared device relay only
+                if ((cookie != null) && (userIpAllowed == false) && (isDeviceShareGuestCookie(cookie) == false)) { obj.blockedUsers++; cookie = null; } // User cookies are only accepted from an allowed address
                 if ((cookie != null) && (cookie.userid != null) && (obj.users[cookie.userid]) && (cookie.domainid == domain.id) && (cookie.userid.split('/')[1] == domain.id)) {
                     // Valid cookie, we are authenticated. Cookie of format { userid: 'user//name', domain: '' }
                     if ((cookie.x != null) && (req.session != null) && (req.session.x == null)) { req.session.x = cookie.x; } // Cookies issued over this connection stay bound to the same web session
@@ -9656,13 +9909,13 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 return;
             }
 
-            if (obj.args.user && obj.users['user/' + domain.id + '/' + obj.args.user.toLowerCase()]) {
+            if (userIpAllowed && obj.args.user && obj.users['user/' + domain.id + '/' + obj.args.user.toLowerCase()]) {
                 // A default user is active
                 func(ws, req, domain, obj.users['user/' + domain.id + '/' + obj.args.user.toLowerCase()]);
                 return;
             }
 
-            if (req.session && (req.session.userid != null) && (req.session.userid.split('/')[1] == domain.id) && (obj.users[req.session.userid])) {
+            if (userIpAllowed && req.session && (req.session.userid != null) && (req.session.userid.split('/')[1] == domain.id) && (obj.users[req.session.userid])) {
                 // This user is logged in using the ExpressJS session
                 func(ws, req, domain, obj.users[req.session.userid]);
                 return;
@@ -10273,6 +10526,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         delete user2.hash;
         delete user2.passhint;
         delete user2.salt;
+        delete user2.oldpasswords;
         delete user2.type;
         delete user2.domain;
         delete user2.subscriptions;
@@ -10333,6 +10587,33 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             }
         }
         return r;
+    }
+
+    const userSessionTypes = ['kvm', 'multidesk', 'terminal', 'files', 'registry', 'tcp', 'udp'];
+    obj.GetSessionNames = function (sessions) {
+        if ((sessions == null) || (typeof sessions != 'object') || (obj.users == null)) return null;
+        var names = null;
+        for (var i = 0; i < userSessionTypes.length; i++) {
+            var sessionMap = sessions[userSessionTypes[i]];
+            if ((sessionMap == null) || (typeof sessionMap != 'object')) continue;
+            for (var userid in sessionMap) {
+                if (!Object.prototype.hasOwnProperty.call(sessionMap, userid)) continue;
+                if ((typeof userid != 'string') || (userid.startsWith('user/') == false)) continue;
+                var useridsplit = userid.split('/');
+                if (useridsplit.length < 3) continue;
+                var userid2 = useridsplit[0] + '/' + useridsplit[1] + '/' + useridsplit[2];
+                if ((names != null) && Object.prototype.hasOwnProperty.call(names, userid2)) continue;
+                if (!Object.prototype.hasOwnProperty.call(obj.users, userid2)) continue;
+                var sessionUser = obj.users[userid2];
+                if (sessionUser == null) continue;
+                var displayName = (sessionUser.realname) ? sessionUser.realname : sessionUser.name;
+                if ((typeof displayName == 'string') && (displayName != '')) {
+                    if (names == null) { names = {}; }
+                    names[userid2] = displayName;
+                }
+            }
+        }
+        return names;
     }
 
     // Filter the user web site and only output state that we need to keep
@@ -11346,7 +11627,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 if (db.changeStream == false) { obj.userGroups[ugrpid] = ugrp; }
 
                 // Event the user group creation
-                var event = { etype: 'ugrp', ugrpid: ugrpid, name: ugrp.name, action: 'createusergroup', links: ugrp.links, msgid: 69, msgArgv: [ugrp.name], msg: 'User group created: ' + ugrp.name, ugrpdomain: domain.id };
+                var event = { etype: 'ugrp', ugrpid: ugrpid, name: ugrp.name, action: 'createusergroup', links: ugrp.links, msgid: 69, msgArgv: [ugrp.name], msg: 'User group created: ' + ugrp.name, domain: domain.id };
                 parent.DispatchEvent(['*', ugrpid, user._id], obj, event); // Even if DB change stream is active, this event must be acted upon.
 
                 // Log in the auth log
@@ -11372,7 +11653,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 db.Set(ugrp);
 
                 // Notify user group change
-                var event = { etype: 'ugrp', userid: user._id, username: user.name, ugrpid: ugrp._id, name: ugrp.name, desc: ugrp.desc, action: 'usergroupchange', links: ugrp.links, msgid: 71, msgArgs: [user.name, ugrp.name], msg: 'Added user(s) ' + user.name + ' to user group ' + ugrp.name, addUserDomain: domain.id };
+                var event = { etype: 'ugrp', userid: user._id, username: user.name, ugrpid: ugrp._id, name: ugrp.name, desc: ugrp.desc, action: 'usergroupchange', links: ugrp.links, msgid: 71, msgArgs: [user.name, ugrp.name], msg: 'Added user(s) ' + user.name + ' to user group ' + ugrp.name, domain: ugrp._id.split('/')[1] };
                 if (db.changeStream) { event.noact = 1; } // If DB change stream is active, don't use this event to change the user group. Another event will come.
                 parent.DispatchEvent(['*', ugrp._id, user._id], obj, event);
 
