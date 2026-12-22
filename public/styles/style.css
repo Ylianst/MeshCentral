@@ -1122,6 +1122,16 @@ body.night .icon-customization-modal .btn-close:hover,
     opacity: 0.4;
 }
 
+/* Device nesting: drop target while dragging a device onto another device or onto its device group header */
+.deviceNestDropTarget {
+    outline: 2px dashed #036 !important;
+    outline-offset: -2px;
+}
+
+.night .deviceNestDropTarget {
+    outline-color: #8AB4F8 !important;
+}
+
 /* Device nesting: searchable device list in the parent device and child devices dialogs */
 .deviceNestPick {
     height: 230px;

@@ -5729,7 +5729,7 @@
                             if (meshes[node.meshid] && (meshes[node.meshid].mtype == 3)) { if (meshes[node.meshid].relayid) { extra = '<span class=devHeaderx>' + ", Relayed Devices" + '</span>'; } else { extra = '<span class=devHeaderx>' + ", Local Devices" + '</span>'; } }
                             if ((view == 1) && (current != null)) { if (c == 2) { r += '<td><div style=width:301px></div></td>'; } if (r != '') { r += '</tr></table>'; } }
                             if (view == 2) { r += '<div>'; }
-                            r += '<div class=DevSt style=width:100%;padding-top:4px><span style=float:right>';
+                            r += '<div class=DevSt style=width:100%;padding-top:4px' + ((deviceNestingMode != 'off') ? (' ondragover="deviceNestDragOver(event,null,\'' + node.meshid + '\')" ondragleave="deviceNestDragLeave(event)" ondrop="deviceNestDrop(event,null,\'' + node.meshid + '\')"') : '') + '><span style=float:right>';
                             r += '<span id=DevxHeader' + deviceHeaderId + ' class=devHeaderx></span>' + extra;
                             r += '</span>';
                             if ((view == 1) || (view == 2) || (view == 3) || (view == 5)) {
@@ -6171,7 +6171,7 @@
             if (((!node.conn) || (node.conn == 0)) && (node.mtype != 3)) { icon += ' gray'; }
 
             if (view == 1) {
-                div.innerHTML = '<table id=devs cmenu=devsContentMenu onmouseover=devMouseHover(this,1) onmouseout=devMouseHover(this,0) style=width:100%;height:100%><tr><td style=width:22px' + ((nestHtml != '')?';position:relative':'') + '>' + nestHtml + '<input class="' + node.meshid + ' DeviceCheckbox form-check-input me-2" onchange=p1devcheck(event) value=devid_' + node._id + ' type=checkbox ' + (checkedNodeids[node._id] ? ' checked' : '') + '></td><td><table onmouseup=gotoDevice(\'' + node._id + '\',null,null,event) border=0 cellspacing=0 style=width:100%;height:100%;cursor:pointer><tr><td style=width:50px tabindex=0 onkeypress="if (event.key==\'Enter\') gotoDevice(\'' + node._id + '\',null,null,event)"><div class="i' + icon + '" style=width:50px></div></td><td class=g1t></td><td class=e2t><div class=e1t style=width:' + ((div.clientWidth) - 120) + 'px title="' + title + '">' + name + '</div><div>' + NodeStateStr(node) + '</div></td><td class=g2t></td></tr></table></td></tr></table>' + devNotify;
+                div.innerHTML = '<table id=devs cmenu=devsContentMenu' + getDeviceNestDragAttrs(node) + ' onmouseover=devMouseHover(this,1) onmouseout=devMouseHover(this,0) style=width:100%;height:100%><tr><td style=width:22px' + ((nestHtml != '')?';position:relative':'') + '>' + nestHtml + '<input class="' + node.meshid + ' DeviceCheckbox form-check-input me-2" onchange=p1devcheck(event) value=devid_' + node._id + ' type=checkbox ' + (checkedNodeids[node._id] ? ' checked' : '') + '></td><td><table onmouseup=gotoDevice(\'' + node._id + '\',null,null,event) border=0 cellspacing=0 style=width:100%;height:100%;cursor:pointer><tr><td style=width:50px tabindex=0 onkeypress="if (event.key==\'Enter\') gotoDevice(\'' + node._id + '\',null,null,event)"><div class="i' + icon + '" style=width:50px></div></td><td class=g1t></td><td class=e2t><div class=e1t style=width:' + ((div.clientWidth) - 120) + 'px title="' + title + '">' + name + '</div><div>' + NodeStateStr(node) + '</div></td><td class=g2t></td></tr></table></td></tr></table>' + devNotify;
             } else if (view == 2) {
                 var states = [];
                 if (node.conn) {
@@ -6206,7 +6206,7 @@
                 if (sort == 1) { collapseName = ('pwr:' + (node.pwr ? node.pwr : 0)); }
                 else if ((sort == 3) || (sort == 4)) { collapseName = 'tag:**xx**xx*TaG*xx**xx**'; }
                 var collapsed = (sort != 3) & (sort != 4) & CollapsedGroups[collapseName];
-                var r = '<td style=position:relative><div id=devs cmenu=devsContentMenu class=bar18 tabindex=0 onmouseover=devMouseHover(this,1) onmouseout=devMouseHover(this,0) style=height:18px;width:100%;font-size:medium onkeypress="if (event.key==\'Enter\') gotoDevice(\'' + node._id + '\',null,null,event)">';
+                var r = '<td style=position:relative><div id=devs cmenu=devsContentMenu class=bar18' + getDeviceNestDragAttrs(node) + ' tabindex=0 onmouseover=devMouseHover(this,1) onmouseout=devMouseHover(this,0) style=height:18px;width:100%;font-size:medium onkeypress="if (event.key==\'Enter\') gotoDevice(\'' + node._id + '\',null,null,event)">';
                 r += '<div class=deviceBarCheckbox><input class="' + node.meshid + ' DeviceCheckbox form-check-input me-2" value=devid_' + node._id + ' type=checkbox onchange=p1devcheck(event) ' + (checkedNodeids[node._id] ? ' checked' : '') + '></div>';
                 r += '<div class="deviceBarIcon' + ((nestHtml != '') ? ' deviceNestIcon' : '') + '" onmouseup=gotoDevice(\'' + node._id + '\',null,null,event)>' + nestHtml + '<div class="j' + icon + '" style=width:16px;margin-top:1px;margin-left:2px;height:16px></div></div>';
                 r += '<div class=g1 style=height:18px;float:left></div><div class=g2 style=height:18px;float:right></div>';
@@ -11190,6 +11190,74 @@
             }
             if (remove.length > 0) { meshserver.send({ action: 'setparentdevice', nodeids: remove, parentid: null, responseid: 'setparentdevice' }); }
             if (add.length > 0) { meshserver.send({ action: 'setparentdevice', nodeids: add, parentid: d.parentid, responseid: 'setparentdevice' }); deviceNestShowChanges(d.parentid); }
+        }
+
+        // Device nesting: drag a device onto another device to nest it there, or onto its device group header to remove its parent device.
+        // If the dragged device is checked, all checked devices are moved. Dropping on a child device nests under that child's parent device.
+        var deviceNestDrag = null;
+        function getDeviceNestDragAttrs(node) {
+            if ((deviceNestingMode == 'off') || ((GetNodeRights(node) & 4) == 0)) return '';
+            return ' draggable=true ondragstart="deviceNestDragStart(event,\'' + node._id + '\')" ondragend="deviceNestDragEnd()" ondragover="deviceNestDragOver(event,\'' + node._id + '\',null)" ondragleave="deviceNestDragLeave(event)" ondrop="deviceNestDrop(event,\'' + node._id + '\',null)"';
+        }
+
+        function deviceNestDragStart(e, nodeid) {
+            var index = getDeviceNestIndex(), node = index.byId[nodeid];
+            if (node == null) return;
+            var ids = [nodeid], checked = getCheckedDevices();
+            if (checked.indexOf(nodeid) >= 0) { ids = []; for (var i in checked) { var n = index.byId[checked[i]]; if ((n != null) && (n.meshid == node.meshid) && ((GetNodeRights(n) & 4) != 0)) { ids.push(n._id); } } }
+            var hasParent = false;
+            for (var i in ids) { if (getDeviceNestParent(index, index.byId[ids[i]]) != null) { hasParent = true; } }
+            deviceNestDrag = { ids: ids, meshid: node.meshid, index: index, hasParent: hasParent };
+            try { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', (ids.length == 1) ? node.name : format("{0} devices", ids.length)); } catch (ex) { }
+        }
+
+        function deviceNestDragEnd() {
+            deviceNestDrag = null;
+            var x = document.getElementsByClassName('deviceNestDropTarget');
+            while (x.length > 0) { x[0].classList.remove('deviceNestDropTarget'); }
+        }
+
+        // Return the device the dragged devices would be nested under when dropped on a device, or null if they can't be dropped there.
+        // With a meshid, return true if the dragged devices can be removed from their parent device by dropping them on that device group.
+        function getDeviceNestDropTarget(nodeid, meshid) {
+            var d = deviceNestDrag;
+            if (d == null) return null;
+            if (meshid != null) { return ((meshid == d.meshid) && d.hasParent) ? true : null; }
+            var t = d.index.byId[nodeid];
+            if (t == null) return null;
+            var p = getDeviceNestParent(d.index, t);
+            if (p != null) { t = p; }
+            if ((t.meshid != d.meshid) || (d.ids.indexOf(t._id) >= 0)) return null;
+            var any = false;
+            for (var i in d.ids) { var n = d.index.byId[d.ids[i]]; if ((d.index.childCount[n._id] == null) && (n.parent != t._id)) { any = true; } }
+            return any ? t : null;
+        }
+
+        function deviceNestDragOver(e, nodeid, meshid) {
+            if (getDeviceNestDropTarget(nodeid, meshid) == null) return;
+            e.preventDefault();
+            try { e.dataTransfer.dropEffect = 'move'; } catch (ex) { }
+            e.currentTarget.classList.add('deviceNestDropTarget');
+        }
+
+        function deviceNestDragLeave(e) {
+            if ((e.relatedTarget != null) && e.currentTarget.contains(e.relatedTarget)) return;
+            e.currentTarget.classList.remove('deviceNestDropTarget');
+        }
+
+        function deviceNestDrop(e, nodeid, meshid) {
+            var target = getDeviceNestDropTarget(nodeid, meshid), d = deviceNestDrag;
+            e.preventDefault();
+            deviceNestDragEnd();
+            if (target == null) return;
+            if (target === true) {
+                meshserver.send({ action: 'setparentdevice', nodeids: d.ids, parentid: null, responseid: 'setparentdevice' });
+            } else {
+                var ids = [];
+                for (var i in d.ids) { if (d.ids[i] != target._id) { ids.push(d.ids[i]); } }
+                meshserver.send({ action: 'setparentdevice', nodeids: ids, parentid: target._id, responseid: 'setparentdevice' });
+                deviceNestShowChanges(target._id);
+            }
         }
 
         // Device nesting: expand a parent device and turn on nested display, so that changes are visible
