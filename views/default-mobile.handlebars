@@ -1095,6 +1095,17 @@
                                     <!--<input type="button" id="DeskSpecialKeys" value="Keys" onkeypress="return false" onkeydown="return false" onclick="sendSpecialKeys()" style="height:28px">-->
                                     <input type="button" id="DeskScreens" value="Screens" onkeypress="return false" onkeydown="return false" onclick="deskSelectScreens()" style="display:none;height:28px">
                                     <label><span id="DeskControlSpan" style="display:none"><input id="DeskControl" type="checkbox" onkeypress="return false" onkeydown="return false">Input</span></label>
+                                    <span id="DeskAndroidNavigation" style="display:none">
+                                        <input type="button" style="height:28px" value="Back" onkeypress="return false" onkeydown="return false" onclick="sendAndroidNavigationKey(27)" />
+                                        <input type="button" style="height:28px" value="Home" onkeypress="return false" onkeydown="return false" onclick="sendAndroidNavigationKey(36)" />
+                                        <input type="button" style="height:28px" value="Recents" onkeypress="return false" onkeydown="return false" onclick="sendAndroidNavigationKey(93)" />
+                                        <input type="button" style="height:28px" value="Apps" onkeypress="return false" onkeydown="return false" onclick="sendAndroidNavigationKey(200)" />
+                                        <input type="button" style="height:28px" value="Notifications" onkeypress="return false" onkeydown="return false" onclick="sendAndroidNavigationKey(201)" />
+                                        <input type="button" style="height:28px" value="Quick settings" onkeypress="return false" onkeydown="return false" onclick="sendAndroidNavigationKey(202)" />
+                                        <input type="button" style="height:28px" value="Lock screen" onkeypress="return false" onkeydown="return false" onclick="sendAndroidNavigationKey(203)" />
+                                        <input type="button" style="height:28px" value="Power menu" onkeypress="return false" onkeydown="return false" onclick="sendAndroidNavigationKey(204)" />
+                                        <input type="button" style="height:28px" value="Type" onclick="showAndroidTextDialog()" />
+                                    </span>
                                 </div>
                             </div>
                         </div>
@@ -2312,7 +2323,7 @@
                                 node.pwr = message.event.pwr;
 
                                 // Clear sesssion information if needed
-                                if ((node.conn & 1) == 0) { delete node.sessions; }
+                                if ((node.conn & 1) == 0) { delete node.sessions; delete node.sessionNames; }
 
                                 refreshDevice(node._id);
                                 updateDeviceViewDevice(node);
@@ -2351,6 +2362,7 @@
                                 for (var i in node.sessions) { if (Object.keys(node.sessions[i]).length == 0) { delete node.sessions[i]; } }
                                 if (Object.keys(node.sessions).length == 0) { delete node.sessions; }
                             }
+                            if ((node.sessions != null) && (message.event.sessionNames != null)) { node.sessionNames = message.event.sessionNames; } else { delete node.sessionNames; }
 
                             refreshDevice(message.event.nodeid);
                             updateDeviceViewDevice(node);
@@ -2591,7 +2603,7 @@
             var x;
             if (userinfo.phone != null) {
                 x = '<table style=width:100%><tr><td style=width:56px><img src="images/phone80.png" style=padding:8px>';
-                x += '<td style=text-align:center><div style=padding:6px>' + "Verified phone number" + '</div><div style=font-size:20px>' + userinfo.phone + '</div>';
+                x += '<td style=text-align:center><div style=padding:6px>' + "Verified phone number" + '</div><div style=font-size:20px>' + EscapeHtml(userinfo.phone) + '</div>';
                 x += '<div style=margin:10px><label><input id=d2delPhone type=checkbox onclick=account_managePhoneRemoveValidate() />' + "Remove phone number" + '</label></div>';
                 setDialogMode(2, "Phone Notifications", 3, account_managePhoneRemove, x);
                 account_managePhoneRemoveValidate();
@@ -3397,7 +3409,7 @@
                 for (var d in nodes) { if ((nodes[d].ip != null) && (nodes[d].ip.indexOf(ipSearch) >= 0)) { r.push(d); } }
             } else if (groupSearch != null) {
                 // Group filter
-                for (var d in nodes) { if (meshes[nodes[d].meshid].name.toLowerCase().indexOf(groupSearch) >= 0) { r.push(d); } }
+                for (var d in nodes) { if (meshes[nodes[d].meshid] && (meshes[nodes[d].meshid].name.toLowerCase().indexOf(groupSearch) >= 0)) { r.push(d); } }
             } else if (tagSearch != null) {
                 // Tag filter
                 for (var d in nodes) {
@@ -3439,16 +3451,16 @@
                     for (var d in nodes) {
                         if (features2 & 0x00008000) {
                             if(features2 & 0x10000000){
-                                if ((rx.test(nodes[d].name.toLowerCase())) || (rx.test(meshes[nodes[d].meshid].name.toLowerCase())) || ((nodes[d].rnamel != null) && rx.test(nodes[d].rnamel.toLowerCase()))) { r.push(d); }
+                                if ((rx.test(nodes[d].name.toLowerCase())) || (meshes[nodes[d].meshid] && rx.test(meshes[nodes[d].meshid].name.toLowerCase())) || ((nodes[d].rnamel != null) && rx.test(nodes[d].rnamel.toLowerCase()))) { r.push(d); }
                             }else {
                                 if ((rx.test(nodes[d].name.toLowerCase())) || ((nodes[d].rnamel != null) && rx.test(nodes[d].rnamel.toLowerCase()))) { r.push(d); }
                             }
                         } else {
                             if(features2 & 0x10000000){
                                 if (showRealNames) {
-                                    if (((nodes[d].rnamel != null) && rx.test(nodes[d].rnamel.toLowerCase())) || ((deviceServerFilter != '') && rx.test(nodes[d].name.toLowerCase())) || (rx.test(meshes[nodes[d].meshid].name.toLowerCase()))) { r.push(d); }
+                                    if (((nodes[d].rnamel != null) && rx.test(nodes[d].rnamel.toLowerCase())) || ((deviceServerFilter != '') && rx.test(nodes[d].name.toLowerCase())) || (meshes[nodes[d].meshid] && rx.test(meshes[nodes[d].meshid].name.toLowerCase()))) { r.push(d); }
                                 } else {
-                                    if (rx.test(nodes[d].name.toLowerCase()) || (rx.test(meshes[nodes[d].meshid].name.toLowerCase()))) { r.push(d); }
+                                    if (rx.test(nodes[d].name.toLowerCase()) || (meshes[nodes[d].meshid] && rx.test(meshes[nodes[d].meshid].name.toLowerCase()))) { r.push(d); }
                                 }
                             }else{
                                 if (showRealNames) {
@@ -3537,6 +3549,9 @@
             // Check power state
             var onlineOnly = Q('OnlineCheckBox').checked;
             if (onlineOnly) { for (var d in nodes) { if ((nodes[d].conn == null) || (nodes[d].conn == 0)) { nodes[d].v = false; } } }
+
+            // Search / filter counter (issue #8469)
+            p2updateSearchCountBadge();
             mainUpdate(4);
         }
 
@@ -3904,7 +3919,7 @@
                         if (j.startsWith('user/')) {
                             var trash = '';
                             if ((j == userinfo._id) || (GetNodeRights(node) == 0xFFFFFFFF)) { trash = ' <a href=# onclick=\'return endDeviceSession("kvm", "' + encodeURIComponentEx(node._id) + '", "' + encodeURIComponentEx(j) + '")\' title="' + "Disconnect this session" + '" style=cursor:pointer><img src=images/trash.png border=0 height=10 width=10></a>'; }
-                            x += addHtmlValue4(getUserName(j), ((node.sessions.kvm[j] == 1) ? "1 session" : nobreak(format("{0} sessions", node.sessions.kvm[j]))) + trash);
+                            x += addHtmlValue4(getUserName(j, node), ((node.sessions.kvm[j] == 1) ? "1 session" : nobreak(format("{0} sessions", node.sessions.kvm[j]))) + trash);
                         } else if (j == 'busy') {
                             x += addHtmlValue2("Device is busy", ((node.sessions.kvm[j] == 1) ? "1 session" : nobreak(format("{0} sessions", node.sessions.kvm[j]))));
                         }
@@ -3914,42 +3929,42 @@
                     for (var j in node.sessions.multidesk) {
                         var trash = '';
                         if ((j == userinfo._id) || (GetNodeRights(node) == 0xFFFFFFFF)) { trash = ' <a href=# onclick=\'return endDeviceSession("multidesk", "' + encodeURIComponentEx(node._id) + '", "' + encodeURIComponentEx(j) + '")\' title="' + "Disconnect this session" + '" style=cursor:pointer><img src=images/trash.png border=0 height=10 width=10></a>'; }
-                        x += addHtmlValue4(getUserName(j), ((node.sessions.multidesk[j] == 1) ? "1 session" : nobreak(format("{0} sessions", node.sessions.multidesk[j]))) + trash);
+                        x += addHtmlValue4(getUserName(j, node), ((node.sessions.multidesk[j] == 1) ? "1 session" : nobreak(format("{0} sessions", node.sessions.multidesk[j]))) + trash);
                     }
                 } else if (i == 'terminal') {
                     x += '<u>' + "Terminal" + '</u>';
                     for (var j in node.sessions.terminal) {
                         var trash = '';
                         if ((j == userinfo._id) || (GetNodeRights(node) == 0xFFFFFFFF)) { trash = ' <a href=# onclick=\'return endDeviceSession("terminal", "' + encodeURIComponentEx(node._id) + '", "' + encodeURIComponentEx(j) + '")\' title="' + "Disconnect this session" + '" style=cursor:pointer><img src=images/trash.png border=0 height=10 width=10></a>'; }
-                        x += addHtmlValue4(getUserName(j), ((node.sessions.terminal[j] == 1) ? "1 session" : nobreak(format("{0} sessions", node.sessions.terminal[j]))) + trash);
+                        x += addHtmlValue4(getUserName(j, node), ((node.sessions.terminal[j] == 1) ? "1 session" : nobreak(format("{0} sessions", node.sessions.terminal[j]))) + trash);
                     }
                 } else if (i == 'files') {
                     x += '<u>' + "Files" + '</u>';
                     for (var j in node.sessions.files) {
                         var trash = '';
                         if ((j == userinfo._id) || (GetNodeRights(node) == 0xFFFFFFFF)) { trash = ' <a href=# onclick=\'return endDeviceSession("files", "' + encodeURIComponentEx(node._id) + '", "' + encodeURIComponentEx(j) + '")\' title="' + "Disconnect this session" + '" style=cursor:pointer><img src=images/trash.png border=0 height=10 width=10></a>'; }
-                        x += addHtmlValue4(getUserName(j), ((node.sessions.files[j] == 1) ? "1 session" : nobreak(format("{0} sessions", node.sessions.files[j]))) + trash);
+                        x += addHtmlValue4(getUserName(j, node), ((node.sessions.files[j] == 1) ? "1 session" : nobreak(format("{0} sessions", node.sessions.files[j]))) + trash);
                     }
                 } else if (i == 'registry') {
                     x += '<u>' + "Registry" + '</u>';
                     for (var j in node.sessions.registry) {
                         var trash = '';
                         if ((j == userinfo._id) || (GetNodeRights(node) == 0xFFFFFFFF)) { trash = ' <a href=# onclick=\'return endDeviceSession("registry", "' + encodeURIComponentEx(node._id) + '", "' + encodeURIComponentEx(j) + '")\' title="' + "Disconnect this session" + '" style=cursor:pointer><img src=images/trash.png border=0 height=10 width=10></a>'; }
-                        x += addHtmlValue4(getUserName(j), ((node.sessions.registry[j] == 1) ? "1 session" : nobreak(format("{0} sessions", node.sessions.registry[j]))) + trash);
+                        x += addHtmlValue4(getUserName(j, node), ((node.sessions.registry[j] == 1) ? "1 session" : nobreak(format("{0} sessions", node.sessions.registry[j]))) + trash);
                     }
                 } else if (i == 'tcp') {
                     x += '<u>' + "TCP Routing" + '</u>';
                     for (var j in node.sessions.tcp) {
                         var trash = '';
                         if ((j == userinfo._id) || (GetNodeRights(node) == 0xFFFFFFFF)) { trash = ' <a href=# onclick=\'return endDeviceSession("tcp", "' + encodeURIComponentEx(node._id) + '", "' + encodeURIComponentEx(j) + '")\' title="' + "Disconnect this session" + '" style=cursor:pointer><img src=images/trash.png border=0 height=10 width=10></a>'; }
-                        x += addHtmlValue4(getUserName(j), ((node.sessions.tcp[j] == 1) ? "1 session" : nobreak(format("{0} sessions", node.sessions.tcp[j]))) + trash);
+                        x += addHtmlValue4(getUserName(j, node), ((node.sessions.tcp[j] == 1) ? "1 session" : nobreak(format("{0} sessions", node.sessions.tcp[j]))) + trash);
                     }
                 } else if (i == 'udp') {
                     x += '<u>' + "UDP Routing" + '</u>';
                     for (var j in node.sessions.udp) {
                         var trash = '';
                         if ((j == userinfo._id) || (GetNodeRights(node) == 0xFFFFFFFF)) { trash = ' <a href=# onclick=\'return endDeviceSession("udp", "' + encodeURIComponentEx(node._id) + '", "' + encodeURIComponentEx(j) + '")\' title="' + "Disconnect this session" + '" style=cursor:pointer><img src=images/trash.png border=0 height=10 width=10></a>'; }
-                        x += addHtmlValue4(getUserName(j), ((node.sessions.udp[j] == 1) ? "1 session" : nobreak(format("{0} sessions", node.sessions.udp[j]))) + trash);
+                        x += addHtmlValue4(getUserName(j, node), ((node.sessions.udp[j] == 1) ? "1 session" : nobreak(format("{0} sessions", node.sessions.udp[j]))) + trash);
                     }
                 }
             }
@@ -4990,7 +5005,17 @@
             QV('DeskToastButton', ((meshrights & 16384) != 0) && (currentNode.agent) && (currentNode.agent.id < 5) && (meshrights & 8));
             //QE('DeskToastButton', online);
             QV('deskActionsBtn', meshrights & 8);
-            Q('DeskControl').checked = ((meshrights & 8) != 0);
+            var isAndroid = currentNode.agent && currentNode.agent.id == 14;
+            var androidTouchAllowed = isAndroid && canControlAndroidTouch(meshrights);
+            QV('DeskControlSpan', androidTouchAllowed);
+            if (!isAndroid) QE('DeskControl', true);
+            QV('DeskAndroidNavigation', androidTouchAllowed && deskState == 3 && desktop.contype == 1);
+            if (isAndroid) {
+                QE('DeskControl', androidTouchAllowed);
+                if (!androidTouchAllowed) Q('DeskControl').checked = false;
+            } else {
+                Q('DeskControl').checked = ((meshrights & 8) != 0);
+            }
             if (online == false) QV('DeskTools', false);
         }
 
@@ -5009,6 +5034,7 @@
             QV('p11DeskSessionSelector', false);
             p11clearConsoleMsg();
             if (desktop == null) {
+                if (currentNode.agent && currentNode.agent.id == 14) Q('DeskControl').checked = true;
                 desktopNode = currentNode;
                 if (contype == 2) {
                     // Setup the Intel AMT remote desktop
@@ -5030,6 +5056,7 @@
                 } else if ((contype == null) || (contype == 1) || ((contype == 3) && (currentNode.agent.id > 4))) {
                     // Setup the Mesh Agent remote desktop
                     desktop = CreateAgentRedirect(meshserver, CreateAgentRemoteDesktop('Desk'), serverPublicNamePort, authCookie, authRelayCookie, domainUrl);
+                    desktop.m.androidDevice = !!desktopNode.agent && desktopNode.agent.id == 14;
                     desktop.m.UseExtendedKeyFlag = isWindowsNode(desktopNode);
                     desktop.debugmode = debugmode;
                     desktop.m.debugmode = debugmode;
@@ -5597,10 +5624,47 @@
             QV('DeskScreens', displayCount > 1);
         }
 
-        function dmousedown(e) { setSessionActivity(); if ((!xxdialogMode && desktop != null)) { if (fullscreen) { e.addx = Q('p10desktop').scrollLeft * (1 / fullscreenzoom); e.addy = Q('p10desktop').scrollTop * (1 / fullscreenzoom); } desktop.m.mousedown(e); } }
-        function dmouseup(e) { setSessionActivity(); if ((!xxdialogMode && desktop != null)) { if (fullscreen) { e.addx = Q('p10desktop').scrollLeft * (1 / fullscreenzoom); e.addy = Q('p10desktop').scrollTop * (1 / fullscreenzoom); } desktop.m.mouseup(e); } }
-        function dmousemove(e) { setSessionActivity(); if ((!xxdialogMode && desktop != null)) { if (fullscreen) { e.addx = Q('p10desktop').scrollLeft * (1 / fullscreenzoom); e.addy = Q('p10desktop').scrollTop * (1 / fullscreenzoom); } desktop.m.mousemove(e); } }
-        function dmousewheel(e) { setSessionActivity(); if ((!xxdialogMode && desktop != null) && desktop.m.mousewheel) { if (fullscreen) { e.addx = Q('p10desktop').scrollLeft * (1 / fullscreenzoom); e.addy = Q('p10desktop').scrollTop * (1 / fullscreenzoom); } desktop.m.mousewheel(e); haltEvent(e); return true; } return false; }
+        function canSendAndroidInput() {
+            if (!desktop || desktop.State != 3 || desktop.contype != 1 || !desktop.m.androidDevice ||
+                !desktopNode || !currentNode || desktopNode._id != currentNode._id || !Q('DeskControl').checked ||
+                desktop.m.stopInput) return false;
+            var rights = GetNodeRights(currentNode);
+            return ((features2 & 0x2000) == 0) &&
+                (rights == 0xFFFFFFFF || ((rights & 8) != 0 && (rights & 0x11100) == 0));
+        }
+
+        function sendAndroidNavigationKey(key) {
+            if (!canSendAndroidInput()) return;
+            desktop.m.SendKeyMsgKC(1, key);
+            desktop.m.SendKeyMsgKC(2, key);
+        }
+
+        function sendAndroidText(text) {
+            if (canSendAndroidInput() && text.length > 0) {
+                desktop.m.SendMessage('android-text:' + encodeURIComponent(text.slice(0, 4096).replace(/[\uD800-\uDBFF]$/, '')));
+            }
+        }
+
+        function showAndroidTextDialog() {
+            if (!canSendAndroidInput() || xxdialogMode) return;
+            setDialogMode(2, "Type on Android", 3, function () { sendAndroidText(Q('androidRemoteText').value); },
+                '<textarea id="androidRemoteText" maxlength="4096" rows="4" style="width:100%"></textarea>');
+        }
+
+        function canControlAndroidTouch(rights) {
+            return ((features2 & 0x2000) == 0) &&
+                ((rights == 0xFFFFFFFF) || ((rights & 8) != 0 && (rights & 0x11100) == 0));
+        }
+
+        function canSendDesktopPointer() {
+            return !desktop.m.androidDevice ||
+                (Q('DeskControl').checked && canControlAndroidTouch(GetNodeRights(currentNode)));
+        }
+
+        function dmousedown(e) { setSessionActivity(); if ((!xxdialogMode && desktop != null && canSendDesktopPointer())) { if (fullscreen) { e.addx = Q('p10desktop').scrollLeft * (1 / fullscreenzoom); e.addy = Q('p10desktop').scrollTop * (1 / fullscreenzoom); } desktop.m.mousedown(e); } }
+        function dmouseup(e) { setSessionActivity(); if ((!xxdialogMode && desktop != null && canSendDesktopPointer())) { if (fullscreen) { e.addx = Q('p10desktop').scrollLeft * (1 / fullscreenzoom); e.addy = Q('p10desktop').scrollTop * (1 / fullscreenzoom); } desktop.m.mouseup(e); } }
+        function dmousemove(e) { setSessionActivity(); if ((!xxdialogMode && desktop != null && canSendDesktopPointer())) { if (fullscreen) { e.addx = Q('p10desktop').scrollLeft * (1 / fullscreenzoom); e.addy = Q('p10desktop').scrollTop * (1 / fullscreenzoom); } desktop.m.mousemove(e); } }
+        function dmousewheel(e) { setSessionActivity(); if ((!xxdialogMode && desktop != null && canSendDesktopPointer()) && desktop.m.mousewheel) { if (fullscreen) { e.addx = Q('p10desktop').scrollLeft * (1 / fullscreenzoom); e.addy = Q('p10desktop').scrollTop * (1 / fullscreenzoom); } desktop.m.mousewheel(e); haltEvent(e); return true; } return false; }
         function drotate(x) { if (!xxdialogMode && desktop != null) { desktop.m.setRotation(desktop.m.rotation + x); deskAdjust(); } }
 
         //
@@ -8206,7 +8270,7 @@
                         var node = getNodeFromId(n.nodeid);
                         if (node != null) {
                             icon = node.icon;
-                            if (notifySettings & 16) { t = '<b>' + EscapeHtml(meshes[node.meshid].name) + ' / ' + EscapeHtml(node.name) + '</b>: '; } else { t = '<b>' + EscapeHtml(node.name) + '</b>: '; } // Display with or without group name
+                            if ((notifySettings & 16) && meshes[node.meshid]) { t = '<b>' + EscapeHtml(meshes[node.meshid].name) + ' / ' + EscapeHtml(node.name) + '</b>: '; } else { t = '<b>' + EscapeHtml(node.name) + '</b>: '; } // Display with or without group name
                         }
                     }
 
@@ -8338,7 +8402,7 @@
                 if (n.nodeid) {
                     var node = getNodeFromId(n.nodeid);
                     if (node) {
-                        if (notifySettings & 16) { // Notify with group name
+                        if ((notifySettings & 16) && meshes[node.meshid]) { // Notify with group name
                             notification = new Notification(decodeURIComponent('{{{extitle}}}') + ' - ' + meshes[node.meshid].name + ' - ' + node.name, { tag: n.tag, body: text, icon: '/images/notify/icons128-' + node.icon + '.png' });
                         } else {
                             notification = new Notification(decodeURIComponent('{{{extitle}}}') + ' - ' + node.name, { tag: n.tag, body: text, icon: '/images/notify/icons128-' + node.icon + '.png' });
@@ -8618,15 +8682,17 @@
         function printTimer(d) { return EscapeHtml(zeroPad(Math.floor(d / 3600), 2) + ':' + zeroPad((Math.floor(d / 60) % 60), 2) + ':' + zeroPad((d % 60), 2)); }
         function format(format) { var args = Array.prototype.slice.call(arguments, 1); return EscapeHtml(format.replace(/{(\d+)}/g, function (match, number) { return typeof args[number] != 'undefined' ? args[number] : match; })); };
         function nobreak(x) { return x.split(' ').join('&nbsp;'); }
-        function getUserName(userid) { 
+        function getUserName(userid, node) {
             var useridsplit = userid.split('/'), userid2 = useridsplit[0] + '/' + useridsplit[1] + '/' + useridsplit[2], guestname = '';
             if ((useridsplit.length == 4) && (useridsplit[3].startsWith('guest:'))) { guestname = ' - ' + EscapeHtml(decode_utf8(atob(useridsplit[3].substring(6)))); }
             if (users && users[userid2] != null) { if (users[userid2].realname != null) return (EscapeHtml(users[userid2].realname) + guestname); else return (EscapeHtml(users[userid2].name) + guestname); }
+            if (node && node.sessionNames && (typeof node.sessionNames[userid2] == 'string')) { return (EscapeHtml(node.sessionNames[userid2]) + guestname); }
+            if (currentNode && currentNode.sessionNames && (typeof currentNode.sessionNames[userid2] == 'string')) { return (EscapeHtml(currentNode.sessionNames[userid2]) + guestname); }
             if (currentNode && currentNode.links && currentNode.links[userid] && currentNode.links[userid].name != null) { return (EscapeHtml(currentNode.links[userid].name) + guestname); }
-            if (userid == userinfo._id) { return (EscapeHtml(userinfo.name) + guestname); }
-            if (nodes) { for (var a in nodes) { if (nodes[a].links) { for (var b in nodes[a].links) { if (nodes[a].links[b].name && b == userid) return (EscapeHtml(nodes[a].links[b].name) + guestname); } } } }
+            if (userinfo && (userid2 == userinfo._id)) { return (EscapeHtml(userinfo.realname ? userinfo.realname : userinfo.name) + guestname); }
+            if (nodes) { for (var a in nodes) { if (nodes[a].sessionNames && (typeof nodes[a].sessionNames[userid2] == 'string')) return (EscapeHtml(nodes[a].sessionNames[userid2]) + guestname); if (nodes[a].links) { for (var b in nodes[a].links) { if (nodes[a].links[b].name && b == userid) return (EscapeHtml(nodes[a].links[b].name) + guestname); } } } }
             if (meshes) { for (var a in meshes) { if (meshes[a].links) { for (var b in meshes[a].links) { if (meshes[a].links[b].name && b == userid) return (EscapeHtml(meshes[a].links[b].name) + guestname); } } } }
-            return (EscapeHtml(useridsplit[2]) + guestname);
+            return (EscapeHtml((useridsplit.length >= 3) ? useridsplit[2] : userid) + guestname);
         }
         function addDetailItem(title, value, state) { return '<table style=width:100%><td>' + nobreak(title) + '<td style=text-align:right' + (state === true ? ';word-break:break-all' : '') + '>' + value + '</table>'; }
         function isPrivateIP(a) { if (a.indexOf(':') != a.lastIndexOf(':')) { return /^(::1?$|f[cd]|fe[89ab])/i.test(a); } return /^(10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.)/.test(a); }

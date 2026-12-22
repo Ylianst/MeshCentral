@@ -425,23 +425,9 @@ function linux_identifiers()
 
     // Linux Last Boot Up Time
     try {
-        child = require('child_process').execFile('/usr/bin/uptime', ['', '-s']); // must include blank value at begining for some reason?
-        child.stdout.str = ''; child.stdout.on('data', function (c) { this.str += c.toString(); });
-        child.stderr.on('data', function () { });
-        child.waitExit();
-        var regex = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
-        if (regex.test(child.stdout.str.trim())) {
-            values.linux.LastBootUpTime = child.stdout.str.trim();
-        } else {
-            child = require('child_process').execFile('/bin/sh', ['sh']);
-            child.stdout.str = ''; child.stdout.on('data', function (c) { this.str += c.toString(); });
-            child.stdin.write('date -d "@$(( $(date +%s) - $(awk \'{print int($1)}\' /proc/uptime) ))" "+%Y-%m-%d %H:%M:%S"\nexit\n');
-            child.waitExit();
-            if (regex.test(child.stdout.str.trim())) {
-                values.linux.LastBootUpTime = child.stdout.str.trim();
-            }
-        }
-        child = null;
+        // Whole seconds, so the value stays the same from one run to the next
+        var uptime = parseFloat(require('fs').readFileSync('/proc/uptime').toString());
+        if (uptime > 0) { values.linux.LastBootUpTime = new Date(Math.floor(Date.now() / 1000 - uptime) * 1000).toISOString(); }
     } catch (ex) { }
 
     // Linux TPM

@@ -1126,6 +1126,12 @@ function CreateMeshRelayEx2(parent, ws, req, domain, user, cookie) {
         var splitnodeid = command.nodeid.split('/');
         // Check that we are in the same domain and the user has rights over this node.
         if ((splitnodeid[0] == 'node') && (splitnodeid[1] == domainid)) {
+            // Add server TLS cert hash
+            if ((command.type == 'tunnel') && ((parent.parent.args.ignoreagenthashcheck == null) || (parent.parent.args.ignoreagenthashcheck === false))) {
+                const tlsCertHash = parent.webCertificateFullHashs[domainid];
+                if (tlsCertHash != null) { command.servertlshash = Buffer.from(tlsCertHash, 'binary').toString('hex'); }
+            }
+
             // Get the user object
             // See if the node is connected
             var agent = parent.wsagents[command.nodeid];
