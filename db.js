@@ -276,7 +276,7 @@ module.exports.CreateDB = function (parent, func) {
 
                                                     // Notify user change
                                                     var targets = ['*', 'server-users', cusergroup._id];
-                                                    var event = { etype: 'ugrp', ugrpid: cusergroup._id, name: cusergroup.name, desc: cusergroup.desc, action: 'usergroupchange', links: cusergroup.links, msgid: 163, msgArgs: [node.name, cusergroup.name], msg: 'Removed device ' + node.name + ' from user group ' + cusergroup.name };
+                                                    var event = { etype: 'ugrp', ugrpid: cusergroup._id, name: cusergroup.name, desc: cusergroup.desc, action: 'usergroupchange', links: cusergroup.links, msgid: 163, msgArgs: [node.name, cusergroup.name], msg: 'Removed device ' + node.name + ' from user group ' + cusergroup.name, domain: cusergroup._id.split('/')[1] };
                                                     if (obj.changeStream) { event.noact = 1; } // If DB change stream is active, don't use this event to change the user. Another event will come.
                                                     parent.DispatchEvent(targets, obj, event);
                                                 }
@@ -4566,7 +4566,7 @@ module.exports.CreateDB = function (parent, func) {
 
     function dbMergeSqlArray(arr) {
         var x = '';
-        for (var i in arr) { if (x != '') { x += ','; } x += '\'' + arr[i] + '\''; }
+        for (var i in arr) { if (x != '') { x += ','; } x += '\'' + String(arr[i]).replace(/'/g, '\'\'') + '\''; }
         return x;
     }
 

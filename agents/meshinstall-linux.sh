@@ -80,6 +80,12 @@ CheckInstallAgent() {
         machineid=$4
       else
         # echo "Detecting computer type..."
+        # musl systems (Alpine) need the musl agents. Check ldd, glibc systems can have the musl loader too.
+        libc='glibc'
+        if ldd --version 2>&1 | grep -q musl
+        then
+          libc='musl'
+        fi
         if [ $machinetype == 'x86_64' ] || [ $machinetype == 'amd64' ]
         then
           if [ $starttype -eq 5 ]
@@ -93,6 +99,10 @@ CheckInstallAgent() {
             then
                 # 32 bit OS
                 machineid=5
+            elif [ $libc == 'musl' ]
+            then
+                # 64 bit OS with musl
+                machineid=36
             else
                 # 64 bit OS
                 machineid=6
@@ -117,8 +127,14 @@ CheckInstallAgent() {
         fi
         if [ $machinetype == 'aarch64' ]
         then
-          # RaspberryPi 3B+ running Ubuntu 64 (aarch64)
-          machineid=26
+          if [ $libc == 'musl' ]
+          then
+            # ARM 64 bit with musl
+            machineid=41
+          else
+            # RaspberryPi 3B+ running Ubuntu 64 (aarch64)
+            machineid=26
+          fi
         fi
         if [ $machinetype == 'riscv64' ]
         then

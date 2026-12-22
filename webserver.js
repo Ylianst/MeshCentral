@@ -394,6 +394,23 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
 
     function EscapeHtml(x) { if (typeof x == 'string') return x.replace(/&/g, '&amp;').replace(/>/g, '&gt;').replace(/</g, '&lt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;'); if (typeof x == 'boolean') return x; if (typeof x == 'number') return x; }
     //function EscapeHtmlBreaks(x) { if (typeof x == "string") return x.replace(/&/g, '&amp;').replace(/>/g, '&gt;').replace(/</g, '&lt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;').replace(/\r/g, '<br />').replace(/\n/g, '').replace(/\t/g, '&nbsp;&nbsp;'); if (typeof x == "boolean") return x; if (typeof x == "number") return x; }
+
+    // Normalize a phone number that comes from an external directory (LDAP). Returns the trimmed number, or null if it
+    // does not look like a phone number. Accepts the common directory formats: optional leading '+', digits, spaces,
+    // '-', '.', '(' and ')', and an optional extension ("x123", "ext 123", "ext. 123"). Between 7 and 20 digits before
+    // the extension, 40 characters at most. Anything else is rejected.
+    function getDirectoryPhoneNumber(x) {
+        if (Array.isArray(x)) { x = x[0]; } // Multi-valued LDAP attribute, use the first value like we do for email
+        if (typeof x != 'string') return null;
+        x = x.trim();
+        if ((x.length == 0) || (x.length > 40)) return null;
+        var m = /^(\+?[0-9 ().\-]+?)(?:\s*(?:x|ext\.?)\s*[0-9]{1,6})?$/i.exec(x);
+        if (m == null) return null;
+        var digits = m[1].replace(/[^0-9]/g, '').length;
+        if ((digits < 7) || (digits > 20)) return null;
+        return x;
+    }
+
     // Fetch all users from the database, keep this in memory
     obj.db.GetAllType('user', function (err, docs) {
         obj.common.unEscapeAllLinksFieldName(docs);
@@ -727,8 +744,8 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
 
                 // Get the phone number for this LDAP user
                 var phonenumber = null;
-                if (domain.ldapuserphonenumber) { phonenumber = xxuser[domain.ldapuserphonenumber]; }
-                else { if (typeof xxuser['telephoneNumber'] == 'string') { phonenumber = xxuser['telephoneNumber']; } }
+                if (domain.ldapuserphonenumber) { phonenumber = xxuser[domain.ldapuserphonenumber]; } else { phonenumber = xxuser['telephoneNumber']; }
+                phonenumber = getDirectoryPhoneNumber(phonenumber); // Validate the directory value, null if it is not a phone number
 
                 // Work on getting the image of this LDAP user
                 var userimage = null, userImageBuffer = null;
@@ -785,7 +802,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                                 db.Set(ugroup);
 
                                 // Notify user group change
-                                var event = { etype: 'ugrp', ugrpid: ugroup._id, name: ugroup.name, desc: ugroup.desc, action: 'usergroupchange', links: ugroup.links, msgid: 71, msgArgs: [user.name, ugroup.name], msg: 'Added user ' + user.name + ' to user group ' + ugroup.name, addUserDomain: domain.id };
+                                var event = { etype: 'ugrp', ugrpid: ugroup._id, name: ugroup.name, desc: ugroup.desc, action: 'usergroupchange', links: ugroup.links, msgid: 71, msgArgs: [user.name, ugroup.name], msg: 'Added user ' + user.name + ' to user group ' + ugroup.name, domain: ugroup._id.split('/')[1] };
                                 if (db.changeStream) { event.noact = 1; } // If DB change stream is active, don't use this event to change the user group. Another event will come.
                                 parent.DispatchEvent(['*', ugroup._id, user._id], obj, event);
                             }
@@ -838,7 +855,8 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                     if (realname != user.realname) { user.realname = realname; userChanged = true; }
 
                     // Check the user phone number
-                    if (phonenumber != user.phone) { user.phone = phonenumber; userChanged = true; }
+                    // phonenumber was validated by getDirectoryPhoneNumber() above, it is null if the directory value is missing or not a phone number.
+                    if (phonenumber != user.phone) { if (phonenumber) { user.phone = phonenumber; } else { delete user.phone; } userChanged = true; }
 
                     // Check the user image flag
                     if ((userimage != null) && ((user.flags == null) || ((user.flags & 1) == 0))) { if (user.flags == null) { user.flags = 1; } else { user.flags += 1; } userChanged = true; }
@@ -970,6 +988,16 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         if ((domain.userblockedip != null) && (checkIpAddressEx(req, res, domain.userblockedip, true, domain.ipblockeduserredirect) == true)) { obj.blockedUsers++; return null; }
         if ((domain.userallowedip != null) && (checkIpAddressEx(req, res, domain.userallowedip, false, domain.ipblockeduserredirect) == false)) { obj.blockedUsers++; return null; }
         return domain;
+    }
+
+    // Returns true if a user is allowed to connect from this address. Unlike checkUserIpAddress(), the connection is left open.
+    function isUserIpAddressAllowed(req, domain) {
+        const settings = parent.config.settings;
+        if ((settings.userblockedip != null) && (checkIpAddressEx(req, null, settings.userblockedip, null) == true)) { return false; }
+        if ((settings.userallowedip != null) && (checkIpAddressEx(req, null, settings.userallowedip, null) == false)) { return false; }
+        if ((domain.userblockedip != null) && (checkIpAddressEx(req, null, domain.userblockedip, null) == true)) { return false; }
+        if ((domain.userallowedip != null) && (checkIpAddressEx(req, null, domain.userallowedip, null) == false)) { return false; }
+        return true;
     }
 
     // Check if the source IP address is allowed, return domain if allowed
@@ -1412,6 +1440,16 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         if ((xusername == null) && (xpassword == null) && (req.body.token != null)) {
             const sec = parent.decryptSessionData(req.session.e);
             xusername = sec.tuser; xpassword = sec.tpass;
+        } else {
+            // A fresh username/password was submitted. Clear any pending login state left by an earlier login in this
+            // session, so a "password change pending" (loginmode 6, sec.rt*) or "2FA pending" (sec.tuser/tpass) state
+            // set for a different user cannot be reused with the account being logged in now.
+            delete req.session.loginmode;
+            const sec = parent.decryptSessionData(req.session.e);
+            if ((sec != null) && ((sec.rtuser != null) || (sec.rtpass != null) || (sec.rtreset != null) || (sec.tuserid != null) || (sec.tuser != null) || (sec.tpass != null))) {
+                delete sec.rtuser; delete sec.rtpass; delete sec.rtreset; delete sec.tuserid; delete sec.tuser; delete sec.tpass;
+                req.session.e = parent.encryptSessionData(sec);
+            }
         }
 
         // Check if the user is locked out
@@ -1446,8 +1484,9 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 // Check if two factor can be skipped
                 const twoFactorSkip = checkUserOneTimePasswordSkip(domain, user, req, loginOptions);
 
-                // Check if this user has 2-step login active
-                if ((twoFactorSkip == null) && (req.session.loginmode != 6) && checkUserOneTimePasswordRequired(domain, user, req, loginOptions)) {
+                // Check if this user has 2-step login active. The loginmode session value is not used here, since it
+                // is not tied to the user that reached this point.
+                if ((twoFactorSkip == null) && checkUserOneTimePasswordRequired(domain, user, req, loginOptions)) {
                     if ((req.body.hwtoken == '**timeout**')) {
                         delete req.session; // Clear the session
                         res.redirect(domain.url + getQueryPortion(req));
@@ -1890,7 +1929,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                                             db.Set(ugroup);
 
                                             // Notify user group change
-                                            var event = { etype: 'ugrp', ugrpid: ugroup._id, name: ugroup.name, desc: ugroup.desc, action: 'usergroupchange', links: ugroup.links, msg: 'Added user ' + user.name + ' to user group ' + ugroup.name, addUserDomain: domain.id };
+                                            var event = { etype: 'ugrp', ugrpid: ugroup._id, name: ugroup.name, desc: ugroup.desc, action: 'usergroupchange', links: ugroup.links, msg: 'Added user ' + user.name + ' to user group ' + ugroup.name, domain: ugroup._id.split('/')[1] };
                                             if (db.changeStream) { event.noact = 1; } // If DB change stream is active, don't use this event to change the user group. Another event will come.
                                             parent.DispatchEvent(['*', ugroup._id, user._id], obj, event);
                                         }
@@ -2393,6 +2432,14 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         render(req, res, getRenderPage('invite', req, domain), getRenderArgs({ messageid: 100 }, req, domain)); // Bad invitation code
     }
 
+    // Return true if x only uses the alphabet of a cookie made by parent.encodeCookie(): base64 with '+' and '/' replaced by
+    // '@' and '$' (plus '-' and '_' for base64url) and up to two '=' of padding, or hex digits if "CookieEncoding" is "hex".
+    function isCookieString(x) {
+        if ((typeof x != 'string') || (x.length == 0) || (x.length > 8192)) return false;
+        if (obj.args.cookieencoding == 'hex') return /^[0-9a-fA-F]+$/.test(x);
+        return /^[A-Za-z0-9@$_\-]+={0,2}$/.test(x);
+    }
+
     // Called to render the MSTSC (RDP) or SSH web page
     function handleMSTSCRequest(req, res, page) {
         const domain = getDomain(req);
@@ -2429,6 +2476,10 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         if (obj.force2factorPending(domain, user, req)) { res.sendStatus(401); return; } // 2FA setup is still required for this account
 
         if (req.query.ws != null) {
+            // The relay cookie is placed in the page ('{{{cookie}}}' in views/mstsc.handlebars and views/ssh.handlebars), so only
+            // accept values made of the cookie alphabet.
+            if (isCookieString(req.query.ws) == false) { res.sendStatus(404); return; }
+
             // This is a query with a websocket relay cookie, check that the cookie is valid and use it.
             var rcookie = parent.decodeCookie(req.query.ws, parent.loginCookieEncryptionKey, 60); // Cookie with 1 hour timeout
             if ((rcookie != null) && (rcookie.domainid == domain.id) && (rcookie.nodeid != null) && (rcookie.tcpport != null)) {
@@ -2716,7 +2767,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
 
                                 // Notify user group change
                                 var change = 'Removed user ' + deluser.name + ' from user group ' + ugroup.name;
-                                var event = { etype: 'ugrp', userid: user._id, username: user.name, ugrpid: ugroup._id, name: ugroup.name, desc: ugroup.desc, action: 'usergroupchange', links: ugroup.links, msg: 'Removed user ' + deluser.name + ' from user group ' + ugroup.name, addUserDomain: domain.id };
+                                var event = { etype: 'ugrp', userid: user._id, username: user.name, ugrpid: ugroup._id, name: ugroup.name, desc: ugroup.desc, action: 'usergroupchange', links: ugroup.links, msg: 'Removed user ' + deluser.name + ' from user group ' + ugroup.name, domain: ugroup._id.split('/')[1] };
                                 if (db.changeStream) { event.noact = 1; } // If DB change stream is active, don't use this event to change the user group. Another event will come.
                                 parent.DispatchEvent(['*', ugroup._id, user._id, deluser._id], obj, event);
                             }
@@ -3030,7 +3081,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                                 db.Set(ugroup);
 
                                 // Notify user group change
-                                var event = { etype: 'ugrp', ugrpid: ugroup._id, name: ugroup.name, desc: ugroup.desc, action: 'usergroupchange', links: ugroup.links, msg: 'Added user ' + user.name + ' to user group ' + ugroup.name, addUserDomain: domain.id };
+                                var event = { etype: 'ugrp', ugrpid: ugroup._id, name: ugroup.name, desc: ugroup.desc, action: 'usergroupchange', links: ugroup.links, msg: 'Added user ' + user.name + ' to user group ' + ugroup.name, domain: ugroup._id.split('/')[1] };
                                 if (db.changeStream) { event.noact = 1; } // If DB change stream is active, don't use this event to change the user group. Another event will come.
                                 parent.DispatchEvent(['*', ugroup._id, user._id], obj, event);
                             }
@@ -3303,7 +3354,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                                 db.Set(ugroup);
 
                                 // Notify user group change
-                                var event = { etype: 'ugrp', ugrpid: ugroup._id, name: ugroup.name, desc: ugroup.desc, action: 'usergroupchange', links: ugroup.links, msg: 'Added user ' + user2.name + ' to user group ' + ugroup.name, addUserDomain: domain.id };
+                                var event = { etype: 'ugrp', ugrpid: ugroup._id, name: ugroup.name, desc: ugroup.desc, action: 'usergroupchange', links: ugroup.links, msg: 'Added user ' + user2.name + ' to user group ' + ugroup.name, domain: ugroup._id.split('/')[1] };
                                 if (db.changeStream) { event.noact = 1; } // If DB change stream is active, don't use this event to change the user group. Another event will come.
                                 parent.DispatchEvent(['*', ugroup._id, user2._id], obj, event);
                             }
@@ -4728,6 +4779,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
     obj.getServerFilePath = function (user, domain, path) {
         var splitpath = path.split('/'), serverpath = obj.path.join(obj.filespath, 'domain'), filename = '';
         if ((splitpath.length < 3) || (splitpath[0] != 'user' && splitpath[0] != 'mesh') || (splitpath[1] != domain.id)) return null; // Basic validation
+        if (obj.common.validateObjectIdSegment(splitpath[2]) == false) return null; // The user or mesh id is used as a folder name
         var objid = splitpath[0] + '/' + splitpath[1] + '/' + splitpath[2];
         if (splitpath[0] == 'user' && (objid != user._id)) return null; // User validation, only self allowed
         if (splitpath[0] == 'mesh') { if ((obj.GetMeshRights(user, objid) & 32) == 0) { return null; } } // Check mesh server file rights
@@ -6279,6 +6331,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         if (domain == null) { return; }
         if ((domain.loginkey != null) && (domain.loginkey.indexOf(req.query.key) == -1)) { res.sendStatus(404); return; } // Check 3FA URL key
         if ((!req.session) || (req.session == null) || (!req.session.userid)) { res.sendStatus(401); return; }
+        if (req.session.userid.split('/')[1] != domain.id) { res.sendStatus(401); return; } // Session must belong to the request's domain
         if ((domain.myserver === false) || ((domain.myserver != null) && (domain.myserver.backup !== true))) { res.sendStatus(401); return; }
 
         var user = obj.users[req.session.userid];
@@ -6320,7 +6373,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         if ((domain.myserver === false) || ((domain.myserver != null) && (domain.myserver.restore !== true))) { res.sendStatus(401); return; }
 
         var authUserid = null;
-        if ((req.session != null) && (typeof req.session.userid == 'string')) { authUserid = req.session.userid; }
+        if ((req.session != null) && (typeof req.session.userid == 'string') && (req.session.userid.split('/')[1] == domain.id)) { authUserid = req.session.userid; } // Session must belong to the request's domain
         const multiparty = require('multiparty');
         const form = new multiparty.Form();
         form.parse(req, function (err, fields, files) {
@@ -6332,9 +6385,10 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 if ((loginCookie != null) && (domain.id == loginCookie.domainid)) { authUserid = loginCookie.userid; } // Use cookie authentication
             }
             if (authUserid == null) { res.sendStatus(401); return; }
+            if (typeof authUserid != 'string' || authUserid.split('/')[1] != domain.id) { res.sendStatus(401); return; } // Authenticated user must belong to the request's domain
 
             // Get the user
-            const user = obj.users[req.session.userid];
+            const user = obj.users[authUserid];
             if ((user == null) || ((user.siteadmin & 4) == 0)) { res.sendStatus(401); return; } // Check if we have server restore rights
 
             res.set('Content-Type', 'text/html');
@@ -7475,9 +7529,8 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                     req.clientIp = ipex;
                 }
 
-                // If there is a port number, remove it. This will only work for IPv4, but nice for people that have a bad reverse proxy config.
-                const clientIpSplit = req.clientIp.split(':');
-                if (clientIpSplit.length == 2) { req.clientIp = clientIpSplit[0]; }
+                // If there is a port number, remove it. This is useful for reverse proxies that include one.
+                req.clientIp = obj.common.removeIpPort(req.clientIp);
 
                 // Get server host
                 if (req.headers['x-forwarded-host']) { xforwardedhost = req.headers['x-forwarded-host'].split(',')[0]; } // If multiple hosts are specified with a comma, take the first one.
@@ -7609,6 +7662,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 } else {
                     req.clientIp = ipex;
                 }
+                req.clientIp = obj.common.removeIpPort(req.clientIp);
 
                 // Get the domain for this request
                 const domain = req.xdomain = getDomain(req);
@@ -7922,19 +7976,26 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                     }
 
                     // Setup OpenID Connect URLs
-                    if ((domain.authstrategies.authStrategyFlags & domainAuthStrategyConsts.oidc) != 0) {
+                    if (typeof domain.authstrategies.oidc == 'object') {
                         let authURL = url + 'auth-oidc'
                         parent.authLog('setupHTTPHandlers', `OIDC: Authorization URL: ${authURL}`);
                         obj.app.get(authURL, function (req, res, next) {
                             var domain = getDomain(req);
                             if (domain.passport == null) { next(); return; }
+                            if (domain.authstrategies.oidc.setupComplete !== true) {
+                                parent.authLog('setupHTTPHandlers', 'OIDC: Login requested before issuer discovery completed.');
+                                if (typeof req.flash == 'function') { req.flash('error', 'OpenID Connect is not ready yet. Please try again.'); }
+                                res.redirect(domain.url);
+                                return;
+                            }
                             domain.passport.authenticate(`oidc-${domain.id}`, { failureRedirect: domain.url, failureFlash: true })(req, res, next);
                         });
                         let redirectPath;
-                        if (typeof domain.authstrategies.oidc.client.redirect_uri == 'string') {
-                            redirectPath = (new URL(domain.authstrategies.oidc.client.redirect_uri)).pathname;
-                        } else if (Array.isArray(domain.authstrategies.oidc.client.redirect_uris)) {
-                            redirectPath = (new URL(domain.authstrategies.oidc.client.redirect_uris[0])).pathname;
+                        const oidcClient = domain.authstrategies.oidc.client || {};
+                        if (typeof oidcClient.redirect_uri == 'string') {
+                            redirectPath = (new URL(oidcClient.redirect_uri)).pathname;
+                        } else if (Array.isArray(oidcClient.redirect_uris)) {
+                            redirectPath = (new URL(oidcClient.redirect_uris[0])).pathname;
                         } else {
                             redirectPath = url + 'auth-oidc-callback';
                         }
@@ -7942,6 +8003,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                         obj.app.get(redirectPath, obj.bodyParser.urlencoded({ extended: false }), function (req, res, next) {
                             var domain = getDomain(req);
                             if (domain.passport == null) { next(); return; }
+                            if (domain.authstrategies.oidc.setupComplete !== true) { res.redirect(domain.url); return; }
                             if (req.session && req.session.userid) { next(); return; } // already logged in so dont authenticate just carry on
                             if (typeof req.query.error == 'string') { // The identity provider refused the login, for example when the user has no application role assigned.
                                 parent.authLog('oidcCallback', `OIDC: LOGIN FAILED: Identity provider returned an error: ${req.query.error}${(typeof req.query.error_description == 'string') ? ' - ' + req.query.error_description : ''}`);
@@ -8833,86 +8895,136 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 strategy.obj.openidClient.custom.setHttpOptionsDefaults({ agent: obj.httpsProxyAgent });
             }
             // Discover additional information if available, use endpoints from config if present
-            let issuer;
+            async function completeOidcSetup(discoveredIssuer) {
+                if ((discoveredIssuer == null) || (discoveredIssuer.metadata == null)) { throw new Error('OIDC discovery did not return issuer metadata.'); }
+                let issuer = discoveredIssuer;
+                if (Object.keys(strategy.issuer).length > 1) {
+                    parent.authLog('setupDomainAuthStrategy', `OIDC: Adding Issuer Metadata: ${JSON.stringify(strategy.issuer)}`);
+                    issuer = new strategy.obj.openidClient.Issuer(Object.assign(issuer.metadata, strategy.issuer));
+                }
+                strategy.issuer = issuer.metadata;
+                strategy.obj.issuer = issuer;
+
+                var httpport = ((args.aliasport != null) ? args.aliasport : args.port);
+                var origin = 'https://' + (domain.dns ? domain.dns : parent.certificates.CommonName);
+                if (httpport != 443) { origin += ':' + httpport; }
+
+                // Make sure redirect_uri and post_logout_redirect_uri exist before continuing
+                if (!strategy.client.redirect_uri) {
+                    strategy.client.redirect_uri = origin + url + 'auth-oidc-callback';
+                }
+                if (!strategy.client.post_logout_redirect_uri && strategy.client.post_logout_redirect_uri !== false) {
+                    strategy.client.post_logout_redirect_uri = origin + url + 'login';
+                }
+
+                // Create client and overwrite in options
+                let client = new issuer.Client(strategy.client)
+                strategy.options = Object.assign(strategy.options, { 'client': client, sessionKey: 'oidc-' + domain.id });
+                strategy.client = client.metadata
+                strategy.obj.client = client
+
+                // Validate OIDC Icon Url once and null it if it fails validation
+                if (obj.common.validateObject(strategy.custom) && obj.common.validateString(strategy.custom.buttoniconurl)) {
+                    if (obj.common.validateUrl(strategy.custom.buttoniconurl)){
+                        if (await obj.common.validateRemoteImage(strategy.custom.buttoniconurl, { agent: obj.httpsProxyAgent })) {
+                            parent.debug('verbose', 'OIDC: Validated Icon URL and Image: ' + strategy.custom.buttoniconurl);
+                        } else {
+                            parent.debug('warning', 'OIDC: Icon URL and Image validation failed: ' + strategy.custom.buttoniconurl);
+                            strategy.custom.buttoniconurl = null;
+                        }
+                    } else {
+                        parent.debug('warning', 'OIDC: Invalid Icon URL: ' + strategy.custom.buttoniconurl);
+                        strategy.custom.buttoniconurl = null;
+                    }
+                }
+                // Validate OIDC 2x Icon Url once and null it if it fails validation
+                if (obj.common.validateObject(strategy.custom) && obj.common.validateString(strategy.custom.buttoniconurl2x)) {
+                    if (obj.common.validateUrl(strategy.custom.buttoniconurl2x)){
+                        if (await obj.common.validateRemoteImage(strategy.custom.buttoniconurl2x, { agent: obj.httpsProxyAgent })) {
+                            parent.debug('verbose', 'OIDC: Validated 2x Icon URL and Image: ' + strategy.custom.buttoniconurl2x);
+                        } else {
+                            parent.debug('warning', 'OIDC: 2x Icon URL and Image validation failed: ' + strategy.custom.buttoniconurl2x);
+                            strategy.custom.buttoniconurl2x = null;
+                        }
+                    } else {
+                        parent.debug('warning', 'OIDC: Invalid 2x Icon URL: ' + strategy.custom.buttoniconurl2x);
+                        strategy.custom.buttoniconurl2x = null;
+                    }
+                }
+
+                // Setup strategy and save configs for later
+                passport.use('oidc-' + domain.id, new strategy.obj.openidClient.Strategy(strategy.options, oidcCallback));
+                strategy.setupComplete = true;
+                parent.config.domains[domain.id].authstrategies.oidc = strategy;
+                parent.debug('verbose', 'OIDC: Saved Configuration: ' + obj.common.StringifyRedacted(strategy));
+                if (preset) { parent.authLog('setupDomainAuthStrategy', 'OIDC: ' + preset.toUpperCase() + ': Setup Complete'); }
+                else { parent.authLog('setupDomainAuthStrategy', 'OIDC: Setup Complete'); }
+            }
+
+            function enableOidcForDomain() {
+                domain.authstrategies.authStrategyFlags |= domainAuthStrategyConsts.oidc;
+                if ((domain.dns != null) && (parent.config.domains[''] != null) && (typeof parent.config.domains[''].authstrategies == 'object')) {
+                    parent.config.domains[''].authstrategies.authStrategyFlags |= domainAuthStrategyConsts.oidc;
+                }
+            }
+
+            const oidcDiscoveryRetryDelay = 30000;
+            function scheduleOidcDiscoveryRetry() {
+                strategy.obj.discoveryRetryTimer = setTimeout(async function () {
+                    strategy.obj.discoveryRetryTimer = null;
+                    try {
+                        parent.authLog('setupDomainAuthStrategy', `OIDC: Retrying issuer discovery: ${strategy.issuer.issuer}`);
+                        const retryIssuer = await strategy.obj.openidClient.Issuer.discover(strategy.issuer.issuer);
+                        await completeOidcSetup(retryIssuer);
+                        enableOidcForDomain();
+                    } catch (err) {
+                        parent.authLog('setupDomainAuthStrategy', `OIDC: Discovery retry failed. Retrying in ${oidcDiscoveryRetryDelay / 1000} seconds... Error: ${err.message}`);
+                        scheduleOidcDiscoveryRetry();
+                    }
+                }, oidcDiscoveryRetryDelay);
+                if (typeof strategy.obj.discoveryRetryTimer.unref == 'function') { strategy.obj.discoveryRetryTimer.unref(); }
+            }
+
+            function startOidcDiscoveryRetry() {
+                if (strategy.obj.discoveryRetryTimer != null) { return; }
+                scheduleOidcDiscoveryRetry();
+            }
+
+            let issuer = null;
             let attempts = 0;
+            let lastError = null;
             const maxAttempts = 3;
-            while (attempts < maxAttempts) {
+            while ((attempts < maxAttempts) && (issuer == null)) {
                 try {
                     parent.authLog('setupDomainAuthStrategy', `OIDC: Discovering Issuer Endpoints: ${strategy.issuer.issuer} (Attempt ${attempts + 1}/${maxAttempts})`);
                     issuer = await strategy.obj.openidClient.Issuer.discover(strategy.issuer.issuer);
-                    break; // Success!
                 } catch (err) {
                     attempts++;
+                    lastError = err;
                     if (attempts < maxAttempts) {
                         parent.authLog('setupDomainAuthStrategy', `OIDC: Discovery failed. Retrying in 5 seconds... Error: ${err.message}`);
                         console.log(`OIDC: Discovery failed. Retrying in 5 seconds... Error: ${err.message}`);
                         await new Promise(resolve => setTimeout(resolve, 5000));
-                    } else {
-                        parent.authLog('setupDomainAuthStrategy', `OIDC: Discovery failed after ${maxAttempts} attempts. OIDC will be disabled for this domain. Error: ${err.message} ISSUER_URI: ${strategy.issuer.issuer}`);
-                        parent.addServerWarning(`OIDC: Discovery failed. OIDC has been disabled for this domain. Error: ${err.message}`);
-                        return authStrategyFlags;
                     }
                 }
             }
-            if (Object.keys(strategy.issuer).length > 1) {
-                parent.authLog('setupDomainAuthStrategy', `OIDC: Adding Issuer Metadata: ${JSON.stringify(strategy.issuer)}`);
-                issuer = new strategy.obj.openidClient.Issuer(Object.assign(issuer?.metadata, strategy.issuer));
-            }
-            strategy.issuer = issuer?.metadata;
-            strategy.obj.issuer = issuer;
 
-            var httpport = ((args.aliasport != null) ? args.aliasport : args.port);
-            var origin = 'https://' + (domain.dns ? domain.dns : parent.certificates.CommonName);
-            if (httpport != 443) { origin += ':' + httpport; }
-
-            // Make sure redirect_uri and post_logout_redirect_uri exist before continuing
-            if (!strategy.client.redirect_uri) {
-                strategy.client.redirect_uri = origin + url + 'auth-oidc-callback';
-            }
-            if (!strategy.client.post_logout_redirect_uri && strategy.client.post_logout_redirect_uri !== false) {
-                strategy.client.post_logout_redirect_uri = origin + url + 'login';
+            if (issuer == null) {
+                const discoveryError = (lastError != null) ? lastError.message : 'Unknown error';
+                parent.authLog('setupDomainAuthStrategy', `OIDC: Discovery failed after ${maxAttempts} attempts. OIDC is temporarily unavailable for this domain and setup will retry in the background. Error: ${discoveryError} ISSUER_URI: ${strategy.issuer.issuer}`);
+                parent.addServerWarning(`OIDC: Discovery failed. OIDC is temporarily unavailable for this domain and setup will retry in the background. Error: ${discoveryError}`);
+                startOidcDiscoveryRetry();
+                return authStrategyFlags;
             }
 
-            // Create client and overwrite in options
-            let client = new issuer.Client(strategy.client)
-            strategy.options = Object.assign(strategy.options, { 'client': client, sessionKey: 'oidc-' + domain.id });
-            strategy.client = client.metadata
-            strategy.obj.client = client
-            
-            // Validate OIDC Icon Url once and null it if it fails validation
-            if (obj.common.validateObject(strategy.custom) && obj.common.validateString(strategy.custom.buttoniconurl)) {
-                if (obj.common.validateUrl(strategy.custom.buttoniconurl)){
-                    if (await obj.common.validateRemoteImage(strategy.custom.buttoniconurl, { agent: obj.httpsProxyAgent })) {
-                        parent.debug('verbose', 'OIDC: Validated Icon URL and Image: ' + strategy.custom.buttoniconurl);
-                    } else {
-                        parent.debug('warning', 'OIDC: Icon URL and Image validation failed: ' + strategy.custom.buttoniconurl);
-                        strategy.custom.buttoniconurl = null;
-                    }
-                } else {
-                    parent.debug('warning', 'OIDC: Invalid Icon URL: ' + strategy.custom.buttoniconurl);
-                    strategy.custom.buttoniconurl = null;
-                }
+            try {
+                await completeOidcSetup(issuer);
+            } catch (err) {
+                parent.authLog('setupDomainAuthStrategy', `OIDC: Setup failed. OIDC is temporarily unavailable for this domain and setup will retry in the background. Error: ${err.message}`);
+                parent.addServerWarning(`OIDC: Setup failed. OIDC is temporarily unavailable for this domain and setup will retry in the background. Error: ${err.message}`);
+                startOidcDiscoveryRetry();
+                return authStrategyFlags;
             }
-            // Validate OIDC 2x Icon Url once and null it if it fails validation
-            if (obj.common.validateObject(strategy.custom) && obj.common.validateString(strategy.custom.buttoniconurl2x)) {
-                if (obj.common.validateUrl(strategy.custom.buttoniconurl2x)){
-                    if (await obj.common.validateRemoteImage(strategy.custom.buttoniconurl2x, { agent: obj.httpsProxyAgent })) {
-                        parent.debug('verbose', 'OIDC: Validated 2x Icon URL and Image: ' + strategy.custom.buttoniconurl2x);
-                    } else {
-                        parent.debug('warning', 'OIDC: 2x Icon URL and Image validation failed: ' + strategy.custom.buttoniconurl2x);
-                        strategy.custom.buttoniconurl2x = null;
-                    }
-                } else {
-                    parent.debug('warning', 'OIDC: Invalid 2x Icon URL: ' + strategy.custom.buttoniconurl2x);
-                    strategy.custom.buttoniconurl2x = null;
-                }
-            }
-            // Setup strategy and save configs for later
-            passport.use('oidc-' + domain.id, new strategy.obj.openidClient.Strategy(strategy.options, oidcCallback));
-            parent.config.domains[domain.id].authstrategies.oidc = strategy;
-            parent.debug('verbose', 'OIDC: Saved Configuration: ' + obj.common.StringifyRedacted(strategy));
-            if (preset) { parent.authLog('setupDomainAuthStrategy', 'OIDC: ' + preset.toUpperCase() + ': Setup Complete'); }
-            else { parent.authLog('setupDomainAuthStrategy', 'OIDC: Setup Complete'); }
 
             authStrategyFlags |= domainAuthStrategyConsts.oidc
 
@@ -9463,6 +9575,15 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 if (domain == null) { parent.debug('web', 'WSERROR: Got no domain, user auth required.'); return; }
             }
 
+            // When authentication is optional, agents and device share guests can connect from any address, but users must still be in the allowed IP list.
+            const userIpAllowed = (noAuthOk != true) || isUserIpAddressAllowed(req, domain);
+            if ((userIpAllowed == false) && ((req.headers['x-meshauth'] != null) || ((req.query.user != null) && (req.query.pass != null)))) {
+                parent.debug('web', 'WSERROR: User login from an address that is not allowed.');
+                obj.blockedUsers++;
+                try { ws.send(JSON.stringify({ action: 'close', cause: 'noauth', msg: 'noauth-5' })); ws.close(); ws._socket.resume(); } catch (e) { }
+                return;
+            }
+
             // Check if inner authentication is requested
             if (req.headers['x-meshauth'] === '*') { func(ws, req, domain, null); return; }
 
@@ -9596,6 +9717,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 if ((cookie == null) && (obj.parent.multiServer != null)) { cookie = obj.parent.decodeCookie(req.query.auth, obj.parent.serverKey, 60); } // Try the server key
                 if ((cookie != null) && (checkAuthCookie(cookie, req) == false)) { cookie = null; } // Check the IP and session binding
                 if ((cookie != null) && (allowShareGuest !== true) && isDeviceShareGuestCookie(cookie)) { cookie = null; } // Device share guest cookies are for the shared device relay only
+                if ((cookie != null) && (userIpAllowed == false) && (isDeviceShareGuestCookie(cookie) == false)) { obj.blockedUsers++; cookie = null; } // User cookies are only accepted from an allowed address
                 if ((cookie != null) && (cookie.userid != null) && (obj.users[cookie.userid]) && (cookie.domainid == domain.id) && (cookie.userid.split('/')[1] == domain.id)) {
                     // Valid cookie, we are authenticated. Cookie of format { userid: 'user//name', domain: '' }
                     if ((cookie.x != null) && (req.session != null) && (req.session.x == null)) { req.session.x = cookie.x; } // Cookies issued over this connection stay bound to the same web session
@@ -9725,13 +9847,13 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 return;
             }
 
-            if (obj.args.user && obj.users['user/' + domain.id + '/' + obj.args.user.toLowerCase()]) {
+            if (userIpAllowed && obj.args.user && obj.users['user/' + domain.id + '/' + obj.args.user.toLowerCase()]) {
                 // A default user is active
                 func(ws, req, domain, obj.users['user/' + domain.id + '/' + obj.args.user.toLowerCase()]);
                 return;
             }
 
-            if (req.session && (req.session.userid != null) && (req.session.userid.split('/')[1] == domain.id) && (obj.users[req.session.userid])) {
+            if (userIpAllowed && req.session && (req.session.userid != null) && (req.session.userid.split('/')[1] == domain.id) && (obj.users[req.session.userid])) {
                 // This user is logged in using the ExpressJS session
                 func(ws, req, domain, obj.users[req.session.userid]);
                 return;
@@ -10342,6 +10464,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         delete user2.hash;
         delete user2.passhint;
         delete user2.salt;
+        delete user2.oldpasswords;
         delete user2.type;
         delete user2.domain;
         delete user2.subscriptions;
@@ -10402,6 +10525,33 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             }
         }
         return r;
+    }
+
+    const userSessionTypes = ['kvm', 'multidesk', 'terminal', 'files', 'registry', 'tcp', 'udp'];
+    obj.GetSessionNames = function (sessions) {
+        if ((sessions == null) || (typeof sessions != 'object') || (obj.users == null)) return null;
+        var names = null;
+        for (var i = 0; i < userSessionTypes.length; i++) {
+            var sessionMap = sessions[userSessionTypes[i]];
+            if ((sessionMap == null) || (typeof sessionMap != 'object')) continue;
+            for (var userid in sessionMap) {
+                if (!Object.prototype.hasOwnProperty.call(sessionMap, userid)) continue;
+                if ((typeof userid != 'string') || (userid.startsWith('user/') == false)) continue;
+                var useridsplit = userid.split('/');
+                if (useridsplit.length < 3) continue;
+                var userid2 = useridsplit[0] + '/' + useridsplit[1] + '/' + useridsplit[2];
+                if ((names != null) && Object.prototype.hasOwnProperty.call(names, userid2)) continue;
+                if (!Object.prototype.hasOwnProperty.call(obj.users, userid2)) continue;
+                var sessionUser = obj.users[userid2];
+                if (sessionUser == null) continue;
+                var displayName = (sessionUser.realname) ? sessionUser.realname : sessionUser.name;
+                if ((typeof displayName == 'string') && (displayName != '')) {
+                    if (names == null) { names = {}; }
+                    names[userid2] = displayName;
+                }
+            }
+        }
+        return names;
     }
 
     // Filter the user web site and only output state that we need to keep
@@ -11415,7 +11565,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 if (db.changeStream == false) { obj.userGroups[ugrpid] = ugrp; }
 
                 // Event the user group creation
-                var event = { etype: 'ugrp', ugrpid: ugrpid, name: ugrp.name, action: 'createusergroup', links: ugrp.links, msgid: 69, msgArgv: [ugrp.name], msg: 'User group created: ' + ugrp.name, ugrpdomain: domain.id };
+                var event = { etype: 'ugrp', ugrpid: ugrpid, name: ugrp.name, action: 'createusergroup', links: ugrp.links, msgid: 69, msgArgv: [ugrp.name], msg: 'User group created: ' + ugrp.name, domain: domain.id };
                 parent.DispatchEvent(['*', ugrpid, user._id], obj, event); // Even if DB change stream is active, this event must be acted upon.
 
                 // Log in the auth log
@@ -11441,7 +11591,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 db.Set(ugrp);
 
                 // Notify user group change
-                var event = { etype: 'ugrp', userid: user._id, username: user.name, ugrpid: ugrp._id, name: ugrp.name, desc: ugrp.desc, action: 'usergroupchange', links: ugrp.links, msgid: 71, msgArgs: [user.name, ugrp.name], msg: 'Added user(s) ' + user.name + ' to user group ' + ugrp.name, addUserDomain: domain.id };
+                var event = { etype: 'ugrp', userid: user._id, username: user.name, ugrpid: ugrp._id, name: ugrp.name, desc: ugrp.desc, action: 'usergroupchange', links: ugrp.links, msgid: 71, msgArgs: [user.name, ugrp.name], msg: 'Added user(s) ' + user.name + ' to user group ' + ugrp.name, domain: ugrp._id.split('/')[1] };
                 if (db.changeStream) { event.noact = 1; } // If DB change stream is active, don't use this event to change the user group. Another event will come.
                 parent.DispatchEvent(['*', ugrp._id, user._id], obj, event);
 
