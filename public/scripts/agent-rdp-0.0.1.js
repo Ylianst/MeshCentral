@@ -215,12 +215,7 @@ var CreateRDPDesktop = function (canvasid, domainUrl) {
         var m = getMousePosition(e);
         if ((m.x < 0) || (m.y < 0) || (m.x > obj.ScreenWidth) || (m.y > obj.ScreenHeight)) return;
         if (obj.mouseNagleTimer != null) { clearTimeout(obj.mouseNagleTimer); obj.mouseNagleTimer = null; }
-        var delta = 0;
-        if (e.detail) { delta = (e.detail * 120); } else if (e.wheelDelta) { delta = (e.wheelDelta * 3); }
-        if (obj.m.ReverseMouseWheel) { delta = -1 * delta; } // Reverse the mouse wheel
-        if (delta != 0) { obj.socket.send(JSON.stringify(['wheel', m.x, m.y, delta, false, false])); }
-        e.preventDefault();
-        return false;
+        return MstscClient.sendWheel(obj, e, m.x, m.y, obj.m.ReverseMouseWheel);
     }
     obj.m.SendStringUnicode = function (txt) {
         if (!obj.socket || (obj.State != 3)) return;
