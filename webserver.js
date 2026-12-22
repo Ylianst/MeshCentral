@@ -3694,6 +3694,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         if (domain.sitestyle === 3) { features2 |= 0x80000000; } // Indicates that Modern UI is forced (siteStyle = 3)
         if ((typeof domain.desktop == 'object') && (domain.desktop.disableconnectall == true)) { features3 += 0x00000001; } // Disable "Connect All" button when multiple sessions are active on a device
         if (domain.upninsteadofuser === true) { features3 += 0x00000002; } // Show UPN instead of username in General tab
+        if (obj.isRemotePrintingAllowed(domain)) { features3 += 0x00000004; } // Remote printing is allowed
         return { features: features, features2: features2, features3: features3 };
     }
 
@@ -10527,6 +10528,11 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         return r;
     }
 
+    // Remote printing is off unless the domain has "remotePrinting": true or "remotePrinting": { "enabled": true, ... }
+    obj.isRemotePrintingAllowed = function (domain) {
+        return (domain.remoteprinting === true) || ((domain.remoteprinting != null) && (typeof domain.remoteprinting == 'object') && (domain.remoteprinting.enabled === true));
+    }
+
     const userSessionTypes = ['kvm', 'multidesk', 'terminal', 'files', 'registry', 'tcp', 'udp'];
     obj.GetSessionNames = function (sessions) {
         if ((sessions == null) || (typeof sessions != 'object') || (obj.users == null)) return null;
@@ -10559,7 +10565,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
     const acceptableUserWebStateDesktopStrings = [
         'encoding', 'showfocus', 'showmouse', 'quality', 'scaling', 'framerate', 'agentencoding', 'swapmouse',
         'rmw', 'remotekeymap', 'autoclipboard', 'autolock', 'localkeymap', 'kvmrmw', 'rdpsize', 'rdpsmb',
-        'rdprmw', 'rdpautoclipboard', 'rdpflags'
+        'rdprmw', 'rdpautoclipboard', 'rdpflags', 'remoteprint'
     ];
     obj.filterUserWebState = function (state) {
         if (typeof state == 'string') { try { state = JSON.parse(state); } catch (ex) { return null; } }
