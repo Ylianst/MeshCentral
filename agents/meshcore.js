@@ -1361,7 +1361,7 @@ function isControlChannelCert(cert)
     return false;
 }
 
-function tunnel_checkServerIdentity(certs)
+function tunnel_checkServerIdentity(certs, servertlshash)
 {
     /*
     try { sendConsoleText("certs[0].digest: " + certs[0].digest); } catch (ex) { sendConsoleText(ex); }
@@ -1377,8 +1377,13 @@ function tunnel_checkServerIdentity(certs)
     // If the tunnel certificate matches the control channel certificate, accept the connection
     if (isControlChannelCert(certs[0])) return;
 
-    // Check that the certificate is the one expected by the server, fail if not.
-    if ((tunnel_checkServerIdentity.servertlshash == null) || (tunnel_checkServerIdentity.servertlshash.toLowerCase() != certs[0].digest.split(':').join('').toLowerCase())) { throw new Error('BadCert') }
+    // Check that the certificate is the one expected by the server
+    if ((servertlshash != null) && (servertlshash.toLowerCase() == certs[0].digest.split(':').join('').toLowerCase())) return;
+
+    // With ignoreAgentHashCheck the server does not check the control channel certificate either, so accept any certificate
+    if (obj.serverInfo.ignoreAgentHashCheck === true) return;
+
+    throw new Error('BadCert');
 }
 
 function tunnel_onError()
@@ -1424,7 +1429,7 @@ function handleServerCommand(data) {
 
                                 // Perform manual server TLS certificate checking based on the certificate hash given by the server.
                                 woptions.rejectUnauthorized = 0;
-                                woptions.checkServerIdentity = tunnel_checkServerIdentity;
+                                woptions.checkServerIdentity = function checkServerIdentity(certs) { tunnel_checkServerIdentity(certs, checkServerIdentity.servertlshash); }
                                 woptions.checkServerIdentity.servertlshash = data.servertlshash;
 
                                 //sendConsoleText(JSON.stringify(woptions));
@@ -2341,13 +2346,7 @@ function serverFetchFile() {
 
     // Perform manual server TLS certificate checking based on the certificate hash given by the server.
     agentFileHttpOptions.rejectUnauthorized = 0;
-    agentFileHttpOptions.checkServerIdentity = function checkServerIdentity(certs) {
-        // If the tunnel certificate matches the control channel certificate, accept the connection
-        if (isControlChannelCert(certs[0])) return;
-        // Check that the certificate is the one expected by the server, fail if not.
-        if (checkServerIdentity.servertlshash == null) { if (require('MeshAgent').ServerInfo == null || require('MeshAgent').ServerInfo.ControlChannelCertificate === undefined) return; throw new Error('BadCert'); }
-        if ((checkServerIdentity.servertlshash != null) && (checkServerIdentity.servertlshash.toLowerCase() != certs[0].digest.split(':').join('').toLowerCase())) { throw new Error('BadCert') }
-    }
+    agentFileHttpOptions.checkServerIdentity = function checkServerIdentity(certs) { tunnel_checkServerIdentity(certs, checkServerIdentity.servertlshash); }
     agentFileHttpOptions.checkServerIdentity.servertlshash = data.servertlshash;
 
     if (agentFileHttpAgent == null) {
