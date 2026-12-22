@@ -1187,6 +1187,8 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
         }
         // Enable agent self guest sharing if allowed
         if (domain.agentselfguestsharing) { serverInfo.agentSelfGuestSharing = true; }
+        // The certificate this agent sees is not checked, so the core accepts any tunnel certificate
+        if (isIgnoreHashCheck()) { serverInfo.ignoreAgentHashCheck = true; }
         obj.send(JSON.stringify(serverInfo));
 
         // Plug in handler
@@ -1973,6 +1975,8 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
 
         // Event the new sessions, this will notify everyone that agent sessions have changed
         var event = { etype: 'node', action: 'devicesessions', nodeid: obj.dbNodeKey, domain: domain.id, sessions: obj.sessions, nolog: 1 };
+        var sessionNames = parent.GetSessionNames(obj.sessions);
+        if (sessionNames != null) { event.sessionNames = sessionNames; }
         parent.parent.DispatchEvent(parent.CreateMeshDispatchTargets(obj.dbMeshKey, [obj.dbNodeKey]), obj, event);
     }
 
