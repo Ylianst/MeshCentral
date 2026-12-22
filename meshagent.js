@@ -74,8 +74,14 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
         ws._socket.bytesWrittenEx = ws._socket.bytesWritten;
     }
 
+    // Return true if this agent is known to run on Windows
+    function isWindowsAgent() {
+        const arch = (obj.agentInfo != null) ? parent.parent.meshAgentsArchitectureNumbers[obj.agentInfo.agentId] : null;
+        return (arch != null) && (arch.platform == 'win32');
+    }
+
     // Send a message to the mesh agent
-    obj.send = function (data, func) { try { if (typeof data == 'string') { ws.send(Buffer.from(data), func); } else { ws.send(data, func); } } catch (e) { } };
+    obj.send = function (data, func) { try { if (typeof data == 'string') { ws.send(Buffer.from(isWindowsAgent() ? data : common.plainNotificationCommand(data)), func); } else { ws.send(data, func); } } catch (e) { } };
     obj.sendBinary = function (data, func) { try { if (typeof data == 'string') { ws.send(Buffer.from(data, 'binary'), func); } else { ws.send(data, func); } } catch (e) { } };
 
     // Disconnect this agent

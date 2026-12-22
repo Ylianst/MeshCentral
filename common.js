@@ -216,6 +216,32 @@ module.exports.validateEmail = function (email, minlen, maxlen) { if (module.exp
 // SSO identifiers like '~oidc:xxx' must stay valid, so this is not IsFilenameValid(): it only rejects empty, '.', '..', path separators and NUL.
 module.exports.validateObjectIdSegment = function (x) { return ((typeof x == 'string') && (x.length > 0) && (x != '.') && (x != '..') && (x.indexOf('/') == -1) && (x.indexOf('\\') == -1) && (x.indexOf('\0') == -1)); };
 module.exports.validateUsername = function (username, minlen, maxlen) { return (module.exports.validateString(username, minlen, maxlen) && (username.indexOf(' ') == -1) && (username.indexOf('"') == -1) && (username.indexOf(',') == -1) && (username.indexOf('/') == -1) && (username.indexOf('\\') == -1)); };
+// Notification text is shown as is by the agent, so keep it on one line and use typographic look-alikes for quotes, backquotes, dollar signs and backslashes.
+module.exports.plainNotificationText = function (str, maxlen) {
+    const wide = function (c) { return String.fromCharCode(c.charCodeAt(0) + 0xFEE0); }; // Full width version of an ASCII character
+    str = str.replace(/[\u0000-\u001F\u007F-\u009F\u2028\u2029]+/g, ' ').trim();
+    str = str.replace(/'/g, '\u2019').replace(/"/g, '\u201D').replace(/`/g, '\u2018').replace(/[$\\]/g, wide).replace(/^[;&|<>()]/, wide);
+    const chars = Array.from(str); // Split by code point so that an emoji is never cut in half
+    return (chars.length > maxlen) ? (chars.slice(0, maxlen - 1).join('') + '\u2026') : str;
+};
+// Takes a JSON command about to be sent to an agent. If the agent will show a notification because of it, return the command with plain notification text.
+// Tunnel commands are included since the agent builds the "user started a remote session" notifications from the names and texts they carry.
+module.exports.plainNotificationCommand = function (data) {
+    if ((data.startsWith('{') == false) || ((data.indexOf('"toast"') == -1) && (data.indexOf('"tunnel"') == -1))) return data;
+    var command = null;
+    try { command = JSON.parse(data); } catch (ex) { return data; }
+    const clean = function (obj, key, maxlen) { if (obj[key] != null) { obj[key] = module.exports.plainNotificationText(String(obj[key]), maxlen); } };
+    if (command.action == 'toast') {
+        clean(command, 'title', 256);
+        clean(command, 'msg', 1024);
+    } else if ((command.action == 'msg') && (command.type == 'tunnel')) {
+        for (const key of ['username', 'realname', 'guestname']) { clean(command, key, 256); }
+        if ((command.soptions != null) && (typeof command.soptions == 'object')) {
+            for (const key in command.soptions) { if (/^(consent|notify)(Title|Msg)/.test(key)) { clean(command.soptions, key, 1024); } }
+        }
+    } else { return data; }
+    return JSON.stringify(command);
+};
 module.exports.isAlphaNumeric = function (str) { return (str.match(/^[A-Za-z0-9]+$/) != null); };
 module.exports.validateAlphaNumericArray = function (array, minlen, maxlen) { if (((array != null) && Array.isArray(array)) == false) return false; for (var i in array) { if ((typeof array[i] != 'string') || (module.exports.isAlphaNumeric(array[i]) == false) || ((minlen != null) && (array[i].length < minlen)) || ((maxlen != null) && (array[i].length > maxlen)) ) return false; } return true; };
 module.exports.getEmailDomain = function(email) {
