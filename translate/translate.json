@@ -80866,6 +80866,36 @@
       ]
     },
     {
+      "bs": "Preglednik blokira čitanje međuspremnika za ovu stranicu. Dozvolite ga u dozvolama stranice ili koristite dugme Clipboard.",
+      "ca": "El navegador bloqueja la lectura del porta-retalls per a aquest lloc. Permeteu-la als permisos del lloc o utilitzeu el botó Porta-retalls.",
+      "cs": "Prohlížeč blokuje čtení schránky pro tento web. Povolte ho v oprávněních webu nebo použijte tlačítko Schránka.",
+      "da": "Browseren blokerer læsning af udklipsholderen for dette websted. Tillad det i webstedets tilladelser, eller brug knappen Udklipsholder.",
+      "de": "Der Browser blockiert das Lesen der Zwischenablage für diese Website. Erlauben Sie es in den Website-Berechtigungen oder verwenden Sie die Schaltfläche Zwischenablage.",
+      "en": "The browser blocks reading the clipboard for this site. Allow it in the site permissions, or use the Clipboard button.",
+      "es": "El navegador bloquea la lectura del portapapeles para este sitio. Permítala en los permisos del sitio o use el botón Portapapeles.",
+      "fi": "Selain estää leikepöydän lukemisen tällä sivustolla. Salli se sivuston käyttöoikeuksissa tai käytä Leikepöytä-painiketta.",
+      "fr": "Le navigateur bloque la lecture du presse-papiers pour ce site. Autorisez-la dans les autorisations du site ou utilisez le bouton Presse-papiers.",
+      "hi": "ब्राउज़र इस साइट के लिए क्लिपबोर्ड पढ़ने को रोक रहा है। साइट अनुमतियों में इसकी अनुमति दें, या क्लिपबोर्ड बटन का उपयोग करें।",
+      "hu": "A böngésző letiltja a vágólap olvasását ezen a webhelyen. Engedélyezze a webhely engedélyeinél, vagy használja a Vágólap gombot.",
+      "it": "Il browser blocca la lettura degli appunti per questo sito. Consentila nelle autorizzazioni del sito oppure usa il pulsante Appunti.",
+      "ja": "ブラウザがこのサイトでのクリップボードの読み取りをブロックしています。サイトの権限で許可するか、クリップボードボタンを使用してください。",
+      "ko": "브라우저가 이 사이트의 클립보드 읽기를 차단하고 있습니다. 사이트 권한에서 허용하거나 클립보드 버튼을 사용하십시오.",
+      "nl": "De browser blokkeert het lezen van het klembord voor deze site. Sta het toe in de sitemachtigingen of gebruik de knop Klembord.",
+      "pl": "Przeglądarka blokuje odczyt schowka dla tej witryny. Zezwól na to w uprawnieniach witryny lub użyj przycisku Schowek.",
+      "pt": "O navegador bloqueia a leitura da área de transferência para este site. Permita-a nas permissões do site ou use o botão Área de transferência.",
+      "pt-br": "O navegador bloqueia a leitura da área de transferência para este site. Permita-a nas permissões do site ou use o botão Área de Transferência.",
+      "ru": "Браузер блокирует чтение буфера обмена для этого сайта. Разрешите его в разрешениях сайта или используйте кнопку Буфер обмена.",
+      "sv": "Webbläsaren blockerar läsning av urklipp för den här webbplatsen. Tillåt det i webbplatsens behörigheter eller använd knappen Urklipp.",
+      "tr": "Tarayıcı bu site için panonun okunmasını engelliyor. Site izinlerinden izin verin veya Pano düğmesini kullanın.",
+      "uk": "Браузер блокує читання буфера обміну для цього сайту. Дозвольте його в дозволах сайту або скористайтеся кнопкою Буфер Обміну.",
+      "zh-chs": "浏览器阻止此网站读取剪贴板。请在网站权限中允许，或使用剪贴板按钮。",
+      "zh-cht": "瀏覽器封鎖此網站讀取剪貼板。請在網站權限中允許，或使用剪貼板按鈕。",
+      "xloc": [
+        "default.handlebars->121->69",
+        "default3.handlebars->123->69"
+      ]
+    },
+    {
       "bs": "Trenutna verzija je zadržana.",
       "ca": "La versió actual es manté.",
       "cs": "Aktuální verze je zachována.",
@@ -81388,6 +81418,36 @@
       "xloc": [
         "default.handlebars->121->2876",
         "default3.handlebars->123->2882"
+      ]
+    },
+    {
+      "bs": "Ovaj preglednik ne dozvoljava da Automatski međuspremnik pošalje vaš lokalni međuspremnik na uređaj. Za to koristite dugmad za međuspremnik. Kopiranje sa uređaja i dalje radi, ali je možda prvo potreban klik na stranici.",
+      "ca": "Aquest navegador no permet que Porta-retalls automàtic enviï el vostre porta-retalls local al dispositiu. Utilitzeu els botons del porta-retalls per fer-ho. Copiar des del dispositiu continua funcionant, però pot caldre fer clic primer a la pàgina.",
+      "cs": "Tento prohlížeč nedovoluje, aby Automatická schránka odeslala vaši místní schránku do zařízení. Použijte k tomu tlačítka schránky. Kopírování ze zařízení stále funguje, ale může být nejprve potřeba kliknout na stránku.",
+      "da": "Denne browser tillader ikke, at Automatisk Udklipsholder sender din lokale udklipsholder til enheden. Brug knapperne til udklipsholderen til det. Kopiering fra enheden virker stadig, men kan kræve et klik på siden først.",
+      "de": "Dieser Browser lässt nicht zu, dass Automatische Zwischenablage Ihre lokale Zwischenablage an das Gerät sendet. Verwenden Sie dafür die Schaltflächen für die Zwischenablage. Das Kopieren vom Gerät funktioniert weiterhin, erfordert aber möglicherweise zuerst einen Klick auf die Seite.",
+      "en": "This browser doesn't let Automatic Clipboard send your local clipboard to the device. Use the clipboard buttons for that. Copying from the device still works, but may need a click in the page first.",
+      "es": "Este navegador no permite que Portapapeles Automático envíe su portapapeles local al dispositivo. Use para ello los botones del portapapeles. Copiar desde el dispositivo sigue funcionando, pero puede requerir antes un clic en la página.",
+      "fi": "Tämä selain ei salli, että Automaattinen leikepöytä lähettää paikallisen leikepöytäsi laitteelle. Käytä siihen leikepöydän painikkeita. Kopiointi laitteelta toimii edelleen, mutta saattaa vaatia ensin napsautuksen sivulla.",
+      "fr": "Ce navigateur ne permet pas à Presse-papier automatique d'envoyer votre presse-papiers local vers l'appareil. Utilisez pour cela les boutons du presse-papiers. La copie depuis l'appareil fonctionne toujours, mais peut nécessiter d'abord un clic dans la page.",
+      "hi": "यह ब्राउज़र स्वचालित क्लिपबोर्ड को आपका स्थानीय क्लिपबोर्ड डिवाइस पर भेजने की अनुमति नहीं देता। इसके लिए क्लिपबोर्ड बटनों का उपयोग करें। डिवाइस से कॉपी करना अब भी काम करता है, लेकिन पहले पेज पर क्लिक करना पड़ सकता है।",
+      "hu": "Ez a böngésző nem engedi, hogy az Automatikus vágólap elküldje a helyi vágólapot az eszközre. Ehhez használja a vágólap gombjait. Az eszközről való másolás továbbra is működik, de előbb szükség lehet egy kattintásra az oldalon.",
+      "it": "Questo browser non permette ad Appunti automatici di inviare gli appunti locali al dispositivo. Usa i pulsanti degli appunti per farlo. La copia dal dispositivo funziona ancora, ma potrebbe richiedere prima un clic nella pagina.",
+      "ja": "このブラウザでは、自動クリップボードでローカルのクリップボードをデバイスに送信できません。送信するにはクリップボードのボタンを使用してください。デバイスからのコピーは引き続き機能しますが、先にページ内のクリックが必要な場合があります。",
+      "ko": "이 브라우저에서는 자동 클립보드가 로컬 클립보드를 장치로 보낼 수 없습니다. 보내려면 클립보드 버튼을 사용하십시오. 장치에서 복사하는 기능은 계속 작동하지만 먼저 페이지를 클릭해야 할 수 있습니다.",
+      "nl": "Deze browser staat niet toe dat Automatisch klembord je lokale klembord naar het apparaat stuurt. Gebruik daarvoor de klembordknoppen. Kopiëren vanaf het apparaat werkt wel, maar soms is eerst een klik in de pagina nodig.",
+      "pl": "Ta przeglądarka nie pozwala, aby Automatyczny schowek wysyłał lokalny schowek do urządzenia. Użyj do tego przycisków schowka. Kopiowanie z urządzenia nadal działa, ale może najpierw wymagać kliknięcia na stronie.",
+      "pt": "Este navegador não permite que a Prancheta Automática envie a sua área de transferência local para o dispositivo. Use os botões da área de transferência para isso. Copiar do dispositivo continua a funcionar, mas pode exigir primeiro um clique na página.",
+      "pt-br": "Este navegador não permite que a Área de Transferência Automática envie sua área de transferência local para o dispositivo. Use os botões da área de transferência para isso. Copiar do dispositivo continua funcionando, mas pode exigir primeiro um clique na página.",
+      "ru": "Этот браузер не позволяет функции Автоматический буфер обмена отправлять локальный буфер обмена на устройство. Используйте для этого кнопки буфера обмена. Копирование с устройства по-прежнему работает, но сначала может потребоваться щелчок на странице.",
+      "sv": "Den här webbläsaren tillåter inte att Automatisk Urklipp skickar ditt lokala urklipp till enheten. Använd urklippsknapparna för det. Kopiering från enheten fungerar fortfarande, men kan kräva ett klick på sidan först.",
+      "tr": "Bu tarayıcı, Otomatik Pano özelliğinin yerel panonuzu cihaza göndermesine izin vermiyor. Bunun için pano düğmelerini kullanın. Cihazdan kopyalama çalışmaya devam eder, ancak önce sayfada bir tıklama gerekebilir.",
+      "uk": "Цей браузер не дозволяє функції Автоматичний буфер обміну надсилати локальний буфер обміну на пристрій. Використовуйте для цього кнопки буфера обміну. Копіювання з пристрою й надалі працює, але спочатку може знадобитися клік на сторінці.",
+      "zh-chs": "此浏览器不允许自动剪贴板将您的本地剪贴板发送到设备。请使用剪贴板按钮来发送。从设备复制仍然有效，但可能需要先在页面中点击一下。",
+      "zh-cht": "此瀏覽器不允許自動剪貼板將您的本機剪貼板傳送到裝置。請使用剪貼板按鈕來傳送。從裝置複製仍然有效，但可能需要先在頁面中點擊一下。",
+      "xloc": [
+        "default.handlebars->121->68",
+        "default3.handlebars->123->68"
       ]
     },
     {
