@@ -75,6 +75,9 @@ module.exports.CreateMeshDeviceFile = function (parent, ws, res, req, domain, us
     // If there is no authentication, drop this connection
     if ((obj.id == null) || ((obj.user == null) && (obj.ruserid == null))) { try { obj.close(); parent.parent.debug('relay', 'FileRelay: Connection with no authentication (' + obj.req.clientIp + ')'); } catch (e) { console.log(e); } return; }
 
+    // Reject relay ids that collide with other relay subsystems (for example MeshMessenger). Device-file relays use a server generated random id.
+    if ((typeof obj.id == 'string') && obj.id.startsWith('meshmessenger/')) { try { obj.close(); parent.parent.debug('relay', 'FileRelay: Rejected reserved id prefix: ' + obj.id + ' (' + obj.req.clientIp + ')'); } catch (e) { console.log(e); } return; }
+
     obj.sendAgentMessage = function (command, user, domainid) {
         var rights, mesh;
         if (command.nodeid == null) return false;
@@ -132,6 +135,16 @@ module.exports.CreateMeshDeviceFile = function (parent, ws, res, req, domain, us
             if (relayinfo) {
                 if (relayinfo.state == 1) {
 
+                    // Only pair with another device-file relay entry, not one from a different relay type (for example meshrelay) with the same id.
+                    if (relayinfo.relayType != 'devicefile') {
+                        try { obj.close(); } catch (ex) { } // Closes the websocket, or answers a waiting HTTP download with 404.
+                        parent.parent.debug('relay', 'FileRelay type-mismatch: ' + obj.id + ' (' + obj.req.clientIp + ')');
+                        delete obj.id;
+                        delete obj.ws;
+                        delete obj.peer;
+                        return;
+                    }
+
                     // Check that at least one connection is authenticated
                     if ((obj.authenticated != true) && (relayinfo.peer1.authenticated != true)) {
                         if (ws) { ws.close(); }
@@ -177,7 +190,7 @@ module.exports.CreateMeshDeviceFile = function (parent, ws, res, req, domain, us
                 }
             } else {
                 // Wait for other relay connection
-                parent.wsrelays[obj.id] = { peer1: obj, state: 1, timeout: setTimeout(closeBothSides, 30000) };
+                parent.wsrelays[obj.id] = { peer1: obj, state: 1, relayType: 'devicefile', timeout: setTimeout(closeBothSides, 30000) };
                 parent.parent.debug('relay', 'FileRelay holding: ' + obj.id + ' (' + obj.req.clientIp + ') ' + (obj.authenticated ? 'Authenticated' : ''));
                 if (obj.ws != null) {
                     // Websocket connection
