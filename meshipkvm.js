@@ -147,6 +147,7 @@ function CreateIPKVMManager(parent) {
                     parent.db.Get(nodeid, function (err, nodes) {
                         if ((err != null) || (nodes == null)) return;
                         const mesh = parent.webserver.meshes[sender.meshid];
+                        if (mesh == null) return; // The device group was removed while the database lookup was pending
                         if (nodes.length == 0) {
                             // The device does not exist, create it
                             const device = { type: 'node', mtype: 4, _id: nodeid, icon: 4, meshid: sender.meshid, name: port.Name, rname: port.Name, domain: sender.domainid, portid: port.PortId, portnum: port.PortNumber, porttype: 'PDU' };
@@ -183,6 +184,7 @@ function CreateIPKVMManager(parent) {
                     parent.db.Get(nodeid, function (err, nodes) {
                         if ((err != null) || (nodes == null)) return;
                         const mesh = parent.webserver.meshes[sender.meshid];
+                        if (mesh == null) return; // The device group was removed while the database lookup was pending
                         if (nodes.length == 0) {
                             // The device does not exist, create it
                             const device = { type: 'node', mtype: 4, _id: nodeid, icon: 1, meshid: sender.meshid, name: port.Name, rname: port.Name, domain: sender.domainid, porttype: port.Type, portid: port.PortId, portnum: port.PortNumber };
@@ -242,11 +244,11 @@ function CreateIPKVMManager(parent) {
                         parent.db.Remove('nt' + nodeid);                          // Remove notes
                         parent.db.Remove('lc' + nodeid);                          // Remove last connect time
                         parent.db.Remove('al' + nodeid);                          // Remove error log last time
-                        parent.db.RemoveAllNodeEvents(nodeid);                    // Remove all events for this node
+                        parent.db.RemoveAllNodeEvents(sender.domainid, nodeid);   // Remove all events for this node
                         parent.db.removeAllPowerEventsForNode(nodeid);            // Remove all power events for this node
 
                         // Event node deletion
-                        parent.parent.DispatchEvent(parent.CreateMeshDispatchTargets(sender.meshid, [nodeid]), obj, { etype: 'node', action: 'removenode', nodeid: nodeid, domain: domain.id, nolog: 1 });
+                        parent.DispatchEvent(parent.webserver.CreateMeshDispatchTargets(sender.meshid, [nodeid]), obj, { etype: 'node', action: 'removenode', nodeid: nodeid, domain: sender.domainid, nolog: 1 });
                     }
 
                     // Remove the managed port
@@ -262,6 +264,7 @@ function CreateIPKVMManager(parent) {
     }
 
     // Parse an incoming HTTP request URL
+    // Format: <prefix>/ipkvm.ashx/<64 char nid>[/~t<access token>]/<device path>
     function parseIpKvmUrl(domain, url) {
         const q = new URL(url, 'http://localhost');
         const i = q.pathname.indexOf('/ipkvm.ashx/');
@@ -275,9 +278,42 @@ function CreateIPKVMManager(parent) {
         const kvmmanager = obj.managedGroups[kvmport.meshid];
         if (kvmmanager == null) return null;
         urlargs.shift();
+        var token = null;
+        if ((urlargs.length > 0) && urlargs[0].startsWith(IPKVM_TOKEN_PREFIX)) { token = urlargs.shift().substring(IPKVM_TOKEN_PREFIX.length); }
         var relurl = '/' + urlargs.join('/');
         if (relurl.endsWith('/.websocket')) { relurl = relurl.substring(0, relurl.length - 11); }
-        return { domain: domain.id, relurl: relurl, preurl: q.path.substring(0, i + 76), nodeid: nodeid, nid: nid, kvmmanager: kvmmanager, kvmport: kvmport };
+        const basepath = q.pathname.substring(0, i + 76); // <prefix>/ipkvm.ashx/<nid>
+        return { domain: domain.id, relurl: relurl, basepath: basepath, preurl: basepath, search: q.search, urltoken: token, nodeid: nodeid, nid: nid, kvmmanager: kvmmanager, kvmport: kvmport };
+    }
+
+    // Device content is served with a CSP "sandbox" so it runs in an opaque origin, separate from the
+    // MeshCentral page (no same-origin requests, Origin: null is refused by control.ashx). Sandboxed
+    // pages do not send the SameSite session cookie on sub-requests, so their URLs carry an access token
+    // bound to the user, the KVM port and the web session instead.
+    const IPKVM_TOKEN_PREFIX = '~t';
+    const IPKVM_TOKEN_MINUTES = 480;
+    function makeIpKvmToken(req, nodeid) {
+        return parent.encodeCookie({ a: 'ipkvm', kvmu: req.session.userid, kvmn: nodeid, kvmx: req.session.x }, parent.loginCookieEncryptionKey);
+    }
+
+    // Find the user for this request, from the web session or from the URL access token. Returns null if not authorized.
+    function getIpKvmUser(req, reqinfo) {
+        var userid = null;
+        if ((req.session != null) && (typeof req.session.userid == 'string')) {
+            userid = req.session.userid;
+            reqinfo.sessionauth = true;
+        } else if (reqinfo.urltoken != null) {
+            const t = parent.decodeCookie(reqinfo.urltoken, parent.loginCookieEncryptionKey, IPKVM_TOKEN_MINUTES);
+            if ((t == null) || (t.a !== 'ipkvm') || (t.kvmn !== reqinfo.nodeid) || (typeof t.kvmu != 'string')) return null;
+            if ((t.kvmx != null) && (parent.webserver.destroyedSessions != null) && (parent.webserver.destroyedSessions[t.kvmu + '/' + t.kvmx] != null)) return null; // The web session logged out
+            userid = t.kvmu;
+        }
+        if (userid == null) return null;
+        const user = parent.webserver.users[userid];
+        if (user == null) return null;
+        const rights = parent.webserver.GetNodeRights(user, reqinfo.kvmmanager.meshid, reqinfo.nodeid);
+        if ((rights & MESHRIGHT_REMOTECONTROL) == 0) return null;
+        return user;
     }
 
     // Handle a IP-KVM HTTP get request
@@ -287,11 +323,21 @@ function CreateIPKVMManager(parent) {
         if (reqinfo == null) { next(); return; }
 
         // Check node rights
-        if ((req.session == null) || (req.session.userid == null)) { next(); return; }
-        const user = parent.webserver.users[req.session.userid];
+        const user = getIpKvmUser(req, reqinfo);
         if (user == null) { next(); return; }
-        const rights = parent.webserver.GetNodeRights(user, reqinfo.kvmmanager.meshid, reqinfo.nodeid);
-        if ((rights & MESHRIGHT_REMOTECONTROL) == 0) { next(); return; }
+
+        // A logged in browser always works from a URL that carries a fresh access token, so the sandboxed page
+        // and everything it loads (scripts, images, the KVM websocket) keep working without cookies.
+        if (reqinfo.sessionauth === true) {
+            const token = makeIpKvmToken(req, reqinfo.nodeid);
+            if (token == null) { next(); return; }
+            if (reqinfo.urltoken == null) {
+                res.redirect(reqinfo.basepath + '/' + IPKVM_TOKEN_PREFIX + token + ((reqinfo.relurl == '/') ? '/jsclient/Client.asp' : reqinfo.relurl) + reqinfo.search);
+                return;
+            }
+            reqinfo.urltoken = token;
+        }
+        reqinfo.preurl = reqinfo.basepath + '/' + IPKVM_TOKEN_PREFIX + reqinfo.urltoken;
 
         // Process the request
         reqinfo.kvmmanager.handleIpKvmGet(domain, reqinfo, req, res, next);
@@ -303,16 +349,13 @@ function CreateIPKVMManager(parent) {
         const reqinfo = parseIpKvmUrl(domain, req.url);
         if (reqinfo == null) { try { ws.close(); } catch (ex) { } return; }
 
-        // Check node rights
-        if ((req.session == null) || (req.session.userid == null)) { try { ws.close(); } catch (ex) { } return; }
-        const user = parent.webserver.users[req.session.userid];
+        // Check node rights, from the web session or the URL access token
+        const user = getIpKvmUser(req, reqinfo);
         if (user == null) { try { ws.close(); } catch (ex) { } return; }
-        const rights = parent.webserver.GetNodeRights(user, reqinfo.kvmmanager.meshid, reqinfo.nodeid);
-        if ((rights & MESHRIGHT_REMOTECONTROL) == 0) { try { ws.close(); } catch (ex) { } return; }
 
         // Add more logging data to the request information
         reqinfo.clientIp = req.clientIp;
-        reqinfo.userid = req.session.userid;
+        reqinfo.userid = user._id;
         reqinfo.username = user.name;
 
         // Process the request
@@ -325,6 +368,14 @@ function CreateIPKVMManager(parent) {
 
 
 // Create Raritan Dominion KX III Manager
+// CSP for content proxied from a KVM device. "sandbox" without allow-same-origin gives the page an opaque origin:
+// it cannot read MeshCentral responses, its requests carry no SameSite session cookie and control.ashx refuses
+// its "Origin: null" websocket. Inside that sandbox the device client may use inline script.
+const IPKVM_DEVICE_CSP = "sandbox allow-scripts allow-forms allow-modals allow-popups allow-pointer-lock allow-downloads; default-src 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob:; connect-src 'self'; worker-src 'self' blob:; frame-src 'self'; frame-ancestors 'self'; base-uri 'self'; form-action 'self'; object-src 'none'";
+
+// In an opaque origin, touching sessionStorage, localStorage or document.cookie throws. Give the device client in-memory stand-ins.
+const IPKVM_STORAGE_SHIM = "(function(){function m(){var d={};return{getItem:function(k){return Object.prototype.hasOwnProperty.call(d,k)?d[k]:null},setItem:function(k,v){d[k]=String(v)},removeItem:function(k){delete d[k]},clear:function(){d={}},key:function(i){var k=Object.keys(d);return(i<k.length)?k[i]:null},get length(){return Object.keys(d).length}}}['sessionStorage','localStorage'].forEach(function(n){try{window[n].length}catch(e){try{Object.defineProperty(window,n,{value:m(),configurable:true})}catch(e2){}}});try{document.cookie}catch(e){try{Object.defineProperty(document,'cookie',{get:function(){return''},set:function(){},configurable:true})}catch(e2){}}})();";
+
 function CreateRaritanKX3Manager(parent, hostname, port, username, password) {
     const https = require('https');
     const obj = {};
@@ -442,63 +493,74 @@ function CreateRaritanKX3Manager(parent, hostname, port, username, password) {
 
     function fetchInitialInformation() {
         obj.fetch('/webs_cron.asp?_portsstatushash=&_devicesstatushash=&webs_job=sidebarupdates', null, null, function (server, tag, data) {
-            data = data.toString();
-            const parsed = parseJsScript(data);
-            for (var i in parsed['updateSidebarPanel']) {
-                if (parsed['updateSidebarPanel'][i][0] == "cron_device") {
-                    obj.firmwareVersion = getSubString(parsed['updateSidebarPanel'][i][1], "Firmware:  ", "<");
-                    obj.deviceModel = getSubString(parsed['updateSidebarPanel'][i][1], "<div class=\"device-model\">", "<");
-                }
-            }
-            obj.fetch('/sidebar.asp', null, null, function (server, tag, data) {
+            try {
                 data = data.toString();
-                var dataBlock = getSubString(data, "updateKVMLinkHintOnContainer();", "devices.resetDevicesNew(1);");
-                if (dataBlock == null) { setState(0); return; }
-                const parsed = parseJsScript(dataBlock);
-                obj.portCount = parseInt(parsed['updatePortStatus'][0][0]) - 2;
-                obj.portHash = parsed['updatePortStatus'][0][1];
-                obj.deviceCount = parseInt(parsed['updateDeviceStatus'][0][0]);
-                obj.deviceHash = parsed['updateDeviceStatus'][0][1];
-                var updatedPorts = [];
-                for (var i = 0; i < parsed['addPortNew'].length; i++) {
-                    const portInfo = parsePortInfo(parsed['addPortNew'][i]);
-                    obj.ports[portInfo.hIndex] = portInfo;
-                    updatedPorts.push(portInfo.hIndex);
+                const parsed = parseJsScript(data);
+                for (var i in parsed['updateSidebarPanel']) {
+                    if (Array.isArray(parsed['updateSidebarPanel'][i]) && parsed['updateSidebarPanel'][i][0] == "cron_device") {
+                        obj.firmwareVersion = getSubString(parsed['updateSidebarPanel'][i][1], "Firmware:  ", "<");
+                        obj.deviceModel = getSubString(parsed['updateSidebarPanel'][i][1], "<div class=\"device-model\">", "<");
+                    }
                 }
-                setState(2);
-                if (obj.onPortsChanged != null) { obj.onPortsChanged(obj, updatedPorts); }
+            } catch (ex) { setState(0); return; }
+            obj.fetch('/sidebar.asp', null, null, function (server, tag, data) {
+                try {
+                    data = data.toString();
+                    var dataBlock = getSubString(data, "updateKVMLinkHintOnContainer();", "devices.resetDevicesNew(1);");
+                    if (dataBlock == null) { setState(0); return; }
+                    const parsed = parseJsScript(dataBlock);
+                    if (!Array.isArray(parsed['updatePortStatus']) || !Array.isArray(parsed['updatePortStatus'][0])
+                        || !Array.isArray(parsed['updateDeviceStatus']) || !Array.isArray(parsed['updateDeviceStatus'][0])
+                        || !Array.isArray(parsed['addPortNew'])) { setState(0); return; }
+                    obj.portCount = parseInt(parsed['updatePortStatus'][0][0]) - 2;
+                    obj.portHash = parsed['updatePortStatus'][0][1];
+                    obj.deviceCount = parseInt(parsed['updateDeviceStatus'][0][0]);
+                    obj.deviceHash = parsed['updateDeviceStatus'][0][1];
+                    var updatedPorts = [];
+                    for (var i = 0; i < parsed['addPortNew'].length; i++) {
+                        const portInfo = parsePortInfo(parsed['addPortNew'][i]);
+                        obj.ports[portInfo.hIndex] = portInfo;
+                        updatedPorts.push(portInfo.hIndex);
+                    }
+                    setState(2);
+                    if (obj.onPortsChanged != null) { obj.onPortsChanged(obj, updatedPorts); }
+                } catch (ex) { setState(0); return; }
             });
         });
     }
 
     obj.update = function () {
         obj.fetch('/webs_cron.asp?_portsstatushash=' + obj.portHash + '&_devicesstatushash=' + obj.deviceHash, null, null, function (server, tag, data) {
-            data = data.toString();
-            const parsed = parseJsScript(data);
-            if (parsed['updatePortStatus']) {
-                obj.portCount = parseInt(parsed['updatePortStatus'][0][0]) - 2;
-                obj.portHash = parsed['updatePortStatus'][0][1];
-            }
-            if (parsed['updateDeviceStatus']) {
-                obj.deviceCount = parseInt(parsed['updateDeviceStatus'][0][0]);
-                obj.deviceHash = parsed['updateDeviceStatus'][0][1];
-            }
-            if (parsed['updatePort']) {
-                var updatedPorts = [];
-                for (var i = 0; i < parsed['updatePort'].length; i++) {
-                    const portInfo = parsePortInfo(parsed['updatePort'][i]);
-                    obj.ports[portInfo.hIndex] = portInfo;
-                    updatedPorts.push(portInfo.hIndex);
+            try {
+                data = data.toString();
+                const parsed = parseJsScript(data);
+                if (Array.isArray(parsed['updatePortStatus']) && Array.isArray(parsed['updatePortStatus'][0])) {
+                    obj.portCount = parseInt(parsed['updatePortStatus'][0][0]) - 2;
+                    obj.portHash = parsed['updatePortStatus'][0][1];
                 }
-                if ((updatedPorts.length > 0) && (obj.onPortsChanged != null)) { obj.onPortsChanged(obj, updatedPorts); }
-            }
+                if (Array.isArray(parsed['updateDeviceStatus']) && Array.isArray(parsed['updateDeviceStatus'][0])) {
+                    obj.deviceCount = parseInt(parsed['updateDeviceStatus'][0][0]);
+                    obj.deviceHash = parsed['updateDeviceStatus'][0][1];
+                }
+                if (Array.isArray(parsed['updatePort'])) {
+                    var updatedPorts = [];
+                    for (var i = 0; i < parsed['updatePort'].length; i++) {
+                        const portInfo = parsePortInfo(parsed['updatePort'][i]);
+                        obj.ports[portInfo.hIndex] = portInfo;
+                        updatedPorts.push(portInfo.hIndex);
+                    }
+                    if ((updatedPorts.length > 0) && (obj.onPortsChanged != null)) { obj.onPortsChanged(obj, updatedPorts); }
+                }
+            } catch (ex) { setState(0); return; }
         });
     }
 
     function parsePortInfo(args) {
         var out = {};
+        if (!Array.isArray(args)) return out;
         for (var i = 0; i < args.length; i++) {
             var parsed = parseJsScript(args[i]);
+            if (!parsed || !Array.isArray(parsed.J) || !Array.isArray(parsed.J[0])) continue;
             var v = parsed.J[0][1], vv = parseInt(v);
             out[parsed.J[0][0]] = (v == vv) ? vv : v;
         }
@@ -614,15 +676,27 @@ function CreateRaritanKX3Manager(parent, hostname, port, username, password) {
         // Example: /jsclient/Client.asp#portId=P_000d5d20f64c_1
         obj.fetch(reqinfo.relurl, null, [res, reqinfo], function (server, args, data, rres) {
             const resx = args[0], xreqinfo = args[1];
-            if (rres.headers['content-type']) { resx.set('content-type', rres.headers['content-type']); }
+            const ctype = rres.headers['content-type'];
+            if (ctype) { resx.set('content-type', ctype); }
+            // This content comes from the KVM device, so run it in a sandboxed, opaque origin, separate from the MeshCentral page.
+            resx.set('Content-Security-Policy', IPKVM_DEVICE_CSP);
+            resx.set('X-Content-Type-Options', 'nosniff');
+            resx.set('Referrer-Policy', 'no-referrer'); // The URL carries an access token
             if (xreqinfo.relurl.startsWith('/js/js_kvm_client.')) {
                 data = data.toString();
                 // Since our cookies can't be read from the html page for security, we embed a dummy cookie into the page.
                 data = data.replace('module$js$helper$Extensions.Utils.getCookieValue("pp_session_id")', '"DUMMCOOKIEY"');
-                // Add the connection information directly into the file.
-                data = data.replace('\'use strict\';', '\'use strict\';sessionStorage.setItem("portPermission","CCC");sessionStorage.setItem("appId","1638838693725_3965868704642470");sessionStorage.setItem("portId","' + xreqinfo.kvmport.portid + '");sessionStorage.setItem("channelName","' + xreqinfo.kvmport.name + '");sessionStorage.setItem("portType","' + xreqinfo.kvmport.portType + '");sessionStorage.setItem("portNo","' + xreqinfo.kvmport.portNo + '");');
-                // Replace the WebSocket code in one of the files to make it work with our server.
-                data = data.replace('b=new WebSocket(e+"//"+c+"/"+g);', 'b=new WebSocket(e+"//"+c+"/ipkvm.ashx/' + xreqinfo.nid + '/"+g);');
+                // Add the connection information directly into the file. Device supplied values are serialised with
+                // JSON.stringify so a port name or id with quotes still works.
+                data = data.replace('\'use strict\';', '\'use strict\';' + IPKVM_STORAGE_SHIM + 'sessionStorage.setItem("portPermission","CCC");sessionStorage.setItem("appId","1638838693725_3965868704642470");sessionStorage.setItem("portId",' + JSON.stringify(String(xreqinfo.kvmport.portid)) + ');sessionStorage.setItem("channelName",' + JSON.stringify(String(xreqinfo.kvmport.name)) + ');sessionStorage.setItem("portType",' + JSON.stringify(String(xreqinfo.kvmport.portType)) + ');sessionStorage.setItem("portNo",' + JSON.stringify(String(xreqinfo.kvmport.portNo)) + ');');
+                // Replace the WebSocket code in one of the files to make it work with our server (keeps the domain prefix and access token).
+                data = data.replace('b=new WebSocket(e+"//"+c+"/"+g);', 'b=new WebSocket(e+"//"+c+' + JSON.stringify(xreqinfo.preurl + '/') + '+g);');
+            } else if ((typeof ctype == 'string') && (ctype.toLowerCase().indexOf('text/html') >= 0)) {
+                // Device pages may use web storage before js_kvm_client runs; storage is unavailable in a sandboxed origin.
+                data = data.toString();
+                const shim = '<script>' + IPKVM_STORAGE_SHIM + '</script>';
+                const head = data.match(/<head[^>]*>/i);
+                if (head != null) { data = data.substring(0, head.index + head[0].length) + shim + data.substring(head.index + head[0].length); } else { data = shim + data; }
             }
             resx.end(data);
         });
@@ -937,16 +1011,18 @@ function CreateWebPowerSwitch(parent, hostname, port, username, password) {
             if (obj.state == 0) return;
             //console.log('res.statusCode', res.statusCode);
             //if (res.statusCode != 200) { console.log(res.statusCode, res.headers, Buffer.concat(data).toString()); setState(0); return; }
-            challengeRetry = 0;
             res.on('data', function (d) { rdata.push(d); });
             res.on('end', function () {
                 if (res.statusCode == 401) {
+                    // Only reset the retry counter on a non-401 answer, otherwise a device that always answers 401 makes us retry forever.
                     challengeRetry++;
                     if (challengeRetry > 4) { setState(0); return; }
                     challenge = parseChallenge(res.headers['www-authenticate']);
+                    if (challenge == null) { setState(0); return; } // Missing or malformed digest challenge, treat as a disconnect.
                     obj.fetch(url, method, data, tag, func);
                     return;
                 } else {
+                    challengeRetry = 0;
                     // This line is used for debugging only, used to swap a file.
                     func(obj, tag, Buffer.concat(rdata), res);
                 }
@@ -959,6 +1035,8 @@ function CreateWebPowerSwitch(parent, hostname, port, username, password) {
     }
 
     function parseChallenge(header) {
+        if (Array.isArray(header)) { header = header.join(', '); }
+        if ((typeof header != 'string') || (header.indexOf('Digest ') < 0)) return null;
         header = header.replace('qop="auth,auth-int"', 'qop="auth"'); // We don't support auth-int yet, easiest way to get rid of it.
         const prefix = 'Digest ';
         const challenge = header.substr(header.indexOf(prefix) + prefix.length);
@@ -1081,3 +1159,4 @@ function CreateMiniRouter(parent, nodeid, targetHost, targetPort) {
 }
 
 module.exports.CreateIPKVMManager = CreateIPKVMManager;
+module.exports.CreateRaritanKX3Manager = CreateRaritanKX3Manager;
