@@ -2109,6 +2109,31 @@ function handleServerCommand(data) {
                     this.child = require('child_process').execFile(process.execPath, [process.platform == 'win32' ? (process.execPath.split('\\').pop()) : (process.execPath.split('/').pop()), '-b64exec', Buffer.from(js).toString('base64')], { type: 4, detached: true });
                 }
                 break;
+            case 'lockscreen': {
+                var sendLockScreenResult = function (success, error) {
+                    mesh.SendCommand({ action: 'msg', type: 'lockScreenResult', success: success, error: error, sessionid: data.sessionid });
+                };
+                if ((typeof data.rights != 'number') || ((data.rights & 0x00040000) == 0)) { break; }
+                if (data.list === true) {
+                    try {
+                        mesh.SendCommand({ action: 'msg', type: 'lockScreenSessions', data: require('kvm-helper').users(), sessionid: data.sessionid });
+                    } catch (ex) {
+                        sendLockScreenResult(false, String(ex));
+                    }
+                } else if ((Number.isInteger(data.targetSessionId) == true) && (data.targetSessionId >= 0) && (data.targetSessionId <= 2147483647)) {
+                    if ((process.platform != 'win32') && (process.platform != 'linux')) {
+                        sendLockScreenResult(false, 'Screen locking is not supported on this device.');
+                    } else {
+                        try {
+                            lockDesktop(data.targetSessionId);
+                            sendLockScreenResult(true);
+                        } catch (ex) {
+                            sendLockScreenResult(false, String(ex));
+                        }
+                    }
+                }
+                break;
+            }
             case 'poweraction': {
                 // Server telling us to execute a power action
                 if ((mesh.ExecPowerState != undefined) && (data.actiontype)) {

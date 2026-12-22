@@ -2926,6 +2926,34 @@
                                 // Display success/fail on the clipboard dialog box.
                                 QH('dlgClipStatus', message.success ? '<span style=color:green>' + "Success" + '</span>' : '<span style=color:red>' + "Failed" + '</span>')
                                 setTimeout(function () { try { QH('dlgClipStatus', ''); } catch (ex) { } }, 2000);
+                            } else if ((message.type === 'lockScreenSessions') && (currentNode != null) && (currentNode._id === message.nodeid)) {
+                                var lockSessions = [];
+                                if (message.data != null) {
+                                    for (var i in message.data) {
+                                        var session = message.data[i], sessionId = parseInt(session.SessionId);
+                                        if (((session.State == 'Active') || (session.State == 'Connected') || (session.StationName == 'Console')) && (Number.isInteger(sessionId) == true) && (sessionId >= 0)) { lockSessions.push(session); }
+                                    }
+                                }
+                                if (lockSessions.length == 0) {
+                                    setDialogMode(2, "Lock Screen", 2, null, "No active user sessions are available to lock.");
+                                } else if (lockSessions.length == 1) {
+                                    meshserver.send({ action: 'lockscreen', nodeid: currentNode._id, targetSessionId: parseInt(lockSessions[0].SessionId) });
+                                } else {
+                                    var x = '<div>' + "Select the user session to lock." + '</div><select id=d2lockscreenSession style=width:100%>';
+                                    for (var i in lockSessions) {
+                                        var session = lockSessions[i], label = session.State;
+                                        if (session.StationName) { label += ', ' + session.StationName; }
+                                        if (session.Username) { label += ' - ' + (session.Domain ? session.Domain + '/' : '') + session.Username; }
+                                        x += '<option value="' + parseInt(session.SessionId) + '">' + EscapeHtml(label) + '</option>';
+                                    }
+                                    x += '</select>';
+                                    var lockNodeId = currentNode._id;
+                                    setDialogMode(2, "Lock Screen", 3, function () {
+                                        meshserver.send({ action: 'lockscreen', nodeid: lockNodeId, targetSessionId: parseInt(Q('d2lockscreenSession').value) });
+                                    }, x);
+                                }
+                            } else if ((message.type === 'lockScreenResult') && (currentNode != null) && (currentNode._id === message.nodeid) && (message.success === false)) {
+                                setDialogMode(2, "Lock Screen", 2, null, EscapeHtml(message.error || "Unable to lock the selected session."));
                             } else if ((message.type === 'userSessions') && (currentNode != null) && (currentNode._id === message.nodeid) && (desktop == null)) {
                                 // Got list of user sessions
                                 var userSessions = [];
@@ -9034,6 +9062,7 @@
                 if ((rights & 64) != 0) { count++; y += '<option value=100>' + "Wake-up" + '</option>'; } // Wake-up permission
                 if (((currentNode.conn & 1) != 0) && ((rights & 131072) != 0)) { count++; y += '<option value=106>' + "Run Commands" + '</option>'; } // Remote command permission
                 if ((currentNode.conn != 0) && ((rights & 262144) != 0)) { count++; y += '<option value=4>' + "Sleep" + '</option><option value=3>' + "Reset" + '</option><option value=2>' + "Power off" + '</option>'; }
+                if (((currentNode.conn & 1) != 0) && (currentNode.agent != null) && ((rights & 262144) != 0)) { count++; y += '<option value=108>' + "Lock Screen" + '</option>'; }
                 if ((currentNode.conn & 16) != 0) { count++; y += '<option value=103>' + "Send MQTT Message" + '</option>'; }
                 if ((currentNode.intelamt != null) && (currentNode.intelamt.state == 2) && ((currentNode.conn & 6) != 0) && ((rights & 262144) != 0)) {
                     count++;
@@ -9067,7 +9096,9 @@
 
         function deviceActionFunctionEx() {
             var op = Q('d2deviceop').value;
-            if (op == 100) {
+            if (op == 108) {
+                meshserver.send({ action: 'lockscreen', nodeid: currentNode._id, list: true });
+            } else if (op == 100) {
                 // Device wake
                 meshserver.send({ action: 'wakedevices', nodeids: [currentNode._id] });
             } else if (op == 103) {
@@ -16139,7 +16170,7 @@
             x += '<label><input type=checkbox onchange=p20validateAddMeshUserDialog() id=p20chatnotify>' + "Chat & Notify" + '</label><br>';
             x += '<label><input type=checkbox onchange=p20validateAddMeshUserDialog() id=p20uninstall>' + "Uninstall Agent / Delete Device" + '</label><br>';
             x += '<label><input type=checkbox onchange=p20validateAddMeshUserDialog() id=p20commands>' + "Remote Commands" + '</label><br>';
-            x += '<label><input type=checkbox onchange=p20validateAddMeshUserDialog() id=p20resetoff>' + "Reset / Power Off" + '</label><br>';
+            x += '<label><input type=checkbox onchange=p20validateAddMeshUserDialog() id=p20resetoff>' + "Reset" + " / " + "Power Off" + " / " + "Lock Device" + '</label><br>';
             x += '<label><input type=checkbox onchange=p20validateAddMeshUserDialog() id=p20details>' + "Device Details" + '</label><br>';
             x += '<label><input type=checkbox onchange=p20validateAddMeshUserDialog() id=p20relay>' + "Use as Relay" + '</label><br>';
             x += '</div>';
