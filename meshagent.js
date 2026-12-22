@@ -1981,7 +1981,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
 
         // Event the new sessions, this will notify everyone that agent sessions have changed
         var event = { etype: 'node', action: 'devicesessions', nodeid: obj.dbNodeKey, domain: domain.id, sessions: obj.sessions, nolog: 1 };
-        var sessionNames = parent.GetSessionNames(obj.sessions);
+        const sessionNames = parent.meshDesktopMultiplexHandler.getSessionUserNames(domain, parent.users, obj.sessions); // Display names of users in terminal and files sessions
         if (sessionNames != null) { event.sessionNames = sessionNames; }
         parent.parent.DispatchEvent(parent.CreateMeshDispatchTargets(obj.dbMeshKey, [obj.dbNodeKey]), obj, event);
     }
