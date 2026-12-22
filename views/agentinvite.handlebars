@@ -100,6 +100,11 @@
                     <div style="text-align:center">
                         <a id="win64url2"><img class="winagent-img" src="images/winagent.png" /></a>
                     </div>
+                    <p>Or paste the following command in PowerShell.</p>
+                    <div id="winpsinstall64" style="font-family:courier,'courier new',monospace;margin-left:30px;word-break:break-all"></div>
+                    <label style="display:block;margin-left:30px;margin-top:4px"><input type="checkbox" id="winpsskipcert64" onchange="updateWinInstall(this.checked)" /> Skip certificate check (insecure)</label>
+                    <input type="button" value="Copy to clipboard" style="margin-left:30px;margin-top:4px" onclick="copyToClipWinInstall()" />
+                    <br /><br />
                 </div>
 
                 <div id="wintab32" class="tabcontent" style="background-color:white;color:black">
@@ -108,6 +113,11 @@
                     <div style="text-align:center">
                         <a id="win32url2"><img class="winagent-img" src="images/winagent.png" /></a>
                     </div>
+                    <p>Or paste the following command in PowerShell.</p>
+                    <div id="winpsinstall32" style="font-family:courier,'courier new',monospace;margin-left:30px;word-break:break-all"></div>
+                    <label style="display:block;margin-left:30px;margin-top:4px"><input type="checkbox" id="winpsskipcert32" onchange="updateWinInstall(this.checked)" /> Skip certificate check (insecure)</label>
+                    <input type="button" value="Copy to clipboard" style="margin-left:30px;margin-top:4px" onclick="copyToClipWinInstall()" />
+                    <br /><br />
                 </div>
 
                 <div id="wintabarm64" class="tabcontent" style="background-color:white;color:black">
@@ -116,6 +126,11 @@
                     <div style="text-align:center">
                         <a id="winarm64url2"><img class="winagent-img" src="images/winagent.png" /></a>
                     </div>
+                    <p>Or paste the following command in PowerShell.</p>
+                    <div id="winpsinstallarm64" style="font-family:courier,'courier new',monospace;margin-left:30px;word-break:break-all"></div>
+                    <label style="display:block;margin-left:30px;margin-top:4px"><input type="checkbox" id="winpsskipcertarm64" onchange="updateWinInstall(this.checked)" /> Skip certificate check (insecure)</label>
+                    <input type="button" value="Copy to clipboard" style="margin-left:30px;margin-top:4px" onclick="copyToClipWinInstall()" />
+                    <br /><br />
                 </div>
 
                 <div id="linuxtab" class="tabcontent" style="background-color:white;color:black">
@@ -441,7 +456,7 @@
             if (evt != null) { evt.currentTarget.className += ' active'; } else { document.getElementById('t' + tabname).className += ' active'; }
         }
 
-        var linuxInstall, linuxUnInstall;
+        var linuxInstall, linuxUnInstall, winInstall, winInstallPlain;
         function setup() {
             var servername = window.location.hostname;
             var domainUrlNoSlash = domainUrl.substring(0, domainUrl.length - 1);
@@ -467,6 +482,11 @@
             if (installFlags != 0) { url += ('&installflags=' + installFlags); }
             Q('winarm64url').href = url;
             Q('winarm64url2').href = url;
+
+            // Windows PowerShell install command
+            var winPortStr = (serverPort == ((serverHttps == 1) ? 443 : 80)) ? '' : (':' + serverPort);
+            winInstallPlain = 'irm \'' + ((serverHttps == 1) ? 'https://' : 'http://') + servername + winPortStr + domainUrl + 'meshinstall.ps1?id=' + encodeURIComponent(meshid).split('\'').join('%27') + ((installFlags != 0) ? ('&installflags=' + installFlags) : '') + loginkey + '&prompt=1\' | iex';
+            updateWinInstall(false);
 
             // MacOS Universal Setup
             url = 'meshosxagent?id=10005&meshid=' + meshid;
@@ -530,6 +550,15 @@
         }
 
         function copyToClipLinuxInstall() { copyTextToClip(linuxInstall); }
+        function copyToClipWinInstall() { copyTextToClip(winInstall); }
+
+        // Windows PowerShell skips the check only through ServicePointManager, PowerShell 7 only through -SkipCertificateCheck, which the script's own downloads also get
+        function updateWinInstall(skipCert) {
+            winInstall = winInstallPlain;
+            if (skipCert) { winInstall = '& { $PSDefaultParameterValues = @{ \'Invoke-*:SkipCertificateCheck\' = $true }; [Net.ServicePointManager]::ServerCertificateValidationCallback = { $true }; try { ' + winInstallPlain + ' } finally { [Net.ServicePointManager]::ServerCertificateValidationCallback = $null } }'; }
+            Q('winpsinstall64').textContent = Q('winpsinstall32').textContent = Q('winpsinstallarm64').textContent = winInstall;
+            Q('winpsskipcert64').checked = Q('winpsskipcert32').checked = Q('winpsskipcertarm64').checked = skipCert;
+        }
         function copyToClipLinuxUnInstall() { copyTextToClip(linuxUnInstall); }
         function copyTextToClip(txt) { function selectElementText(e) { if (document.selection) { var range = document.body.createTextRange(); range.moveToElementText(e); range.select(); } else if (window.getSelection) { var range = document.createRange(); range.selectNode(e); window.getSelection().removeAllRanges(); window.getSelection().addRange(range); } } var e = document.createElement('DIV'); e.textContent = txt; document.body.appendChild(e); selectElementText(e); document.execCommand('copy'); e.remove(); }
         function format(format) { var args = Array.prototype.slice.call(arguments, 1); return format.replace(/{(\d+)}/g, function (match, number) { return typeof args[number] != 'undefined' ? args[number] : match; }); };

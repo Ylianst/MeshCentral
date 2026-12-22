@@ -88,6 +88,13 @@ var CreateAgentRemoteDesktop = function (canvasid, scrolldiv) {
     }
 
     obj.Stop = function () {
+        if (obj.androidDevice) {
+            document.removeEventListener('mouseup', obj.xxDocumentMouseUp);
+            obj.androidTileGeneration = (obj.androidTileGeneration || 0) + 1;
+            obj.androidLastRefresh = 0;
+            obj.PendingOperations.length = 0;
+            obj.KillDraw = obj.TilesDrawn = obj.tilesReceived = 0;
+        }
         obj.setRotation(0);
         obj.UnGrabKeyInput();
         obj.UnGrabMouseInput();
@@ -131,8 +138,10 @@ var CreateAgentRemoteDesktop = function (canvasid, scrolldiv) {
         // String.fromCharCode.apply() can't handle very large argument count, so we have to split like this.
         while ((tdata.byteLength - ptr) > 50000) { strs.push(String.fromCharCode.apply(null, tdata.slice(ptr, ptr + 50000))); ptr += 50000; }
         if (ptr > 0) { strs.push(String.fromCharCode.apply(null, tdata.slice(ptr))); } else { strs.push(String.fromCharCode.apply(null, tdata)); }
-        tile.src = 'data:image/jpeg;base64,' + btoa(strs.join(''));
+        if (!obj.androidDevice) { tile.src = 'data:image/jpeg;base64,' + btoa(strs.join('')); }
+        var androidGeneration = obj.androidTileGeneration;
         tile.onload = function () {
+            if (obj.androidDevice && androidGeneration !== obj.androidTileGeneration) return;
             //console.log('DecodeTile #' + this.xcount);
             if ((obj.Canvas != null) && (obj.KillDraw < r) && (obj.State != 0)) {
                 obj.PendingOperations.push([r, 2, tile, X, Y]);
@@ -141,7 +150,21 @@ var CreateAgentRemoteDesktop = function (canvasid, scrolldiv) {
                 obj.PendingOperations.push([r, 0]);
             }
         }
-        tile.onerror = function () { console.log('DecodeTileError'); obj.PendingOperations.push([r, 0]); if (obj.State != 0) { while (obj.DoPendingOperations()) { } } }
+        if (obj.androidDevice) {
+            tile.onerror = function () {
+                if (obj.State == 0 || androidGeneration !== obj.androidTileGeneration) return;
+                obj.PendingOperations.push([r, 0]);
+                while (obj.DoPendingOperations()) { }
+                var now = Date.now();
+                if (now - (obj.androidLastRefresh || 0) >= 2000) {
+                    obj.androidLastRefresh = now;
+                    obj.SendRefresh();
+                }
+            };
+        } else {
+            tile.onerror = function () { console.log('DecodeTileError'); obj.PendingOperations.push([r, 0]); if (obj.State != 0) { while (obj.DoPendingOperations()) { } } }
+        }
+        if (obj.androidDevice) { tile.src = 'data:image/jpeg;base64,' + btoa(strs.join('')); }
     }
 
     obj.DoPendingOperations = function () {
@@ -499,7 +522,7 @@ var CreateAgentRemoteDesktop = function (canvasid, scrolldiv) {
         if (Object.keys(obj.TouchArray).length == 0 && obj.touchtimer != null) { clearInterval(obj.touchtimer); obj.touchtimer = null; }
     }
 
-    obj.SendMouseMsg = function (Action, event) {
+    obj.SendMouseMsg = function (Action, event, clampToCanvas) {
         if (obj.State != 3) return;
         if (Action != null && obj.Canvas != null) {
             if (!event) { var event = window.event; }
@@ -518,6 +541,10 @@ var CreateAgentRemoteDesktop = function (canvasid, scrolldiv) {
             if (event.addx) { X += event.addx; }
             if (event.addy) { Y += event.addy; }
 
+            if (obj.androidDevice && clampToCanvas) {
+                X = Math.min(Math.max(X, 0), obj.Canvas.canvas.width - 1);
+                Y = Math.min(Math.max(Y, 0), obj.Canvas.canvas.height - 1);
+            }
             if (X >= 0 && X <= obj.Canvas.canvas.width && Y >= 0 && Y <= obj.Canvas.canvas.height) {
                 // Map the displayed (view-rotated) canvas position back to desktop coordinates,
                 // like amt-desktop does; without this every rotated view sends wrong mouse positions.
@@ -530,6 +557,9 @@ var CreateAgentRemoteDesktop = function (canvasid, scrolldiv) {
                 }
                 else if (Action == obj.KeyAction.SCROLL) {
                     if (event.detail) { Delta = (-1 * (event.detail * 120)); } else if (event.wheelDelta) { Delta = (event.wheelDelta * 3); }
+                    if (obj.androidDevice && typeof event.deltaY == 'number' && event.deltaY !== 0) {
+                        Delta = (event.deltaY > 0) ? -120 : 120;
+                    }
                 }
 
                 // Swap mouse buttons if needed
@@ -546,7 +576,8 @@ var CreateAgentRemoteDesktop = function (canvasid, scrolldiv) {
                     MouseMsg = String.fromCharCode(0x00, obj.InputType.MOUSE, 0x00, 0x0A, 0x00, 0x88, ((X / 256) & 0xFF), (X & 0xFF), ((Y / 256) & 0xFF), (Y & 0xFF));
                 } else if (Action == obj.KeyAction.SCROLL) {
                     var deltaHigh = 0, deltaLow = 0;
-                    if (Delta < 0) { deltaHigh = (255 - (Math.abs(Delta) >> 8)); deltaLow = (255 - (Math.abs(Delta) & 0xFF)); } else { deltaHigh = (Delta >> 8); deltaLow = (Delta & 0xFF); }
+                    if (obj.androidDevice) { deltaHigh = (Delta >> 8) & 255; deltaLow = Delta & 255; }
+                    else if (Delta < 0) { deltaHigh = (255 - (Math.abs(Delta) >> 8)); deltaLow = (255 - (Math.abs(Delta) & 0xFF)); } else { deltaHigh = (Delta >> 8); deltaLow = (Delta & 0xFF); }
                     MouseMsg = String.fromCharCode(0x00, obj.InputType.MOUSE, 0x00, 0x0C, 0x00, 0x00, ((X / 256) & 0xFF), (X & 0xFF), ((Y / 256) & 0xFF), (Y & 0xFF), deltaHigh, deltaLow);
                 } else {
                     MouseMsg = String.fromCharCode(0x00, obj.InputType.MOUSE, 0x00, 0x0A, 0x00, ((Action == obj.KeyAction.DOWN) ? Button : ((Button * 2) & 0xFF)), ((X / 256) & 0xFF), (X & 0xFF), ((Y / 256) & 0xFF), (Y & 0xFF));
@@ -590,15 +621,21 @@ var CreateAgentRemoteDesktop = function (canvasid, scrolldiv) {
     obj.RemoteIsMac = false;
     obj.keyViewer = null;   // The viewer object that gets the keys when this one only gets the mouse, as in a WebRTC session
     obj.macDblUp = false;   // The release of a press that went out as a double click is still to come
-    obj.xxMouseUp = function (e) { if (obj.State == 3) { if (obj.macDblUp && (e.button == 0)) { obj.macDblUp = false; } else { obj.SendMouseMsg(obj.KeyAction.UP, e); } } return obj.haltEvent(e); }
+    obj.xxMouseUp = function (e) { if (obj.androidDevice) document.removeEventListener('mouseup', obj.xxDocumentMouseUp); if (obj.State == 3) { if (obj.macDblUp && (e.button == 0)) { obj.macDblUp = false; } else { obj.SendMouseMsg(obj.KeyAction.UP, e, obj.androidDevice === true); } } return obj.haltEvent(e); }
     obj.xxMouseDown = function (e) {
         if (obj.State == 3) {
             if (obj.RemoteIsMac && (e.button == 0) && (e.detail == 2)) { obj.macDblUp = true; obj.SendMouseMsg(obj.KeyAction.DBLCLICK, e); }
             else { obj.macDblUp = false; obj.SendMouseMsg(obj.KeyAction.DOWN, e); }
+            if (obj.androidDevice) document.addEventListener('mouseup', obj.xxDocumentMouseUp);
             // A dead key right after the click must reach the field of the object that gets the keys
             if (obj.keyViewer != null) { obj.keyViewer.focusText(); } else { focusText(); }
         }
         return obj.haltEvent(e);
+    }
+    // Finish the drag at the nearest edge when the pointer is released outside the preview.
+    obj.xxDocumentMouseUp = function (e) {
+        document.removeEventListener('mouseup', obj.xxDocumentMouseUp);
+        if (obj.State == 3 && !obj.stopInput) obj.SendMouseMsg(obj.KeyAction.UP, e, true);
     }
     // The page's own double click detection and the touch double tap come after a normal press, which a Mac gets released first
     obj.xxMouseDblClick = function (e) {
@@ -672,7 +709,7 @@ var CreateAgentRemoteDesktop = function (canvasid, scrolldiv) {
     // Ctrl and Cmd make a shortcut on every browser. Alt does too, except on a Mac where Option makes characters.
     function textOf(e, w) {
         var k = e.key;
-        if ((obj.remoteKeyMap == true) || (typeof k != 'string') || w.ctrl || w.meta || (w.alt && !obj.isMacBrowser)) return null;
+        if (!useText() || (typeof k != 'string') || w.ctrl || w.meta || (w.alt && !obj.isMacBrowser)) return null;
         if ((k.length == 1) || ((k.length == 2) && (k.charCodeAt(0) >= 0xD800) && (k.charCodeAt(0) <= 0xDBFF))) return k;
         return null;
     }
@@ -721,6 +758,9 @@ var CreateAgentRemoteDesktop = function (canvasid, scrolldiv) {
         }
     }
 
+    // An Android remote always gets characters as text, the remote keyboard map does not apply to it
+    function useText() { return (obj.androidDevice === true) || (obj.remoteKeyMap == false); }
+
     obj.textBox = null;     // The hidden text field, made on first use
     obj.textKey = null;     // The last key-down the field got
     obj.textSeen = null;    // The last key-down the page passed on to xxKeyDown
@@ -735,7 +775,7 @@ var CreateAgentRemoteDesktop = function (canvasid, scrolldiv) {
     }
 
     // The page decides which key-downs reach xxKeyDown, so text of a key it held back is dropped
-    function textAllowed() { return (obj.remoteKeyMap == false) && (obj.textKey != null) && (obj.textKey === obj.textSeen); }
+    function textAllowed() { return useText() && (obj.textKey != null) && (obj.textKey === obj.textSeen); }
 
     // With this field focused the browser builds dead key and input method text itself
     function textBox() {
@@ -765,7 +805,7 @@ var CreateAgentRemoteDesktop = function (canvasid, scrolldiv) {
     // The hidden field of a second viewer object does not, a WebRTC session has one for the mouse and one for the keys.
     function focusText() {
         // With the remote keyboard map no text is taken, and the field would only let local dead keys and input methods act on the keys
-        if (obj.remoteKeyMap == true) { if ((obj.textBox != null) && (document.activeElement === obj.textBox)) { obj.textBox.blur(); } return; }
+        if (!useText()) { if ((obj.textBox != null) && (document.activeElement === obj.textBox)) { obj.textBox.blur(); } return; }
         var b = textBox(), a = document.activeElement;
         if (a === b) return;
         if ((a != null) && (a.className != 'kvmTextBox') && ((a.tagName == 'TEXTAREA') || ((a.tagName == 'INPUT') && /^(text|search|password|email|url|tel|number)$/.test(a.type)))) return;
@@ -790,12 +830,12 @@ var CreateAgentRemoteDesktop = function (canvasid, scrolldiv) {
         }
         obj.modTap = null;
         // The browser needs these keys to build the text it reports through the hidden field
-        if ((obj.remoteKeyMap == false) && ((e.key == 'Dead') || (e.key == 'Process') || (e.isComposing == true) || (e.keyCode == 229))) { syncMods(e, false); focusText(); return; }
+        if (useText() && ((e.key == 'Dead') || (e.key == 'Process') || (e.isComposing == true) || (e.keyCode == 229))) { syncMods(e, false); focusText(); return; }
         w = wantedMods(e);
         obj.altCode = false;
         // Alt with numpad digits types a character by its code in a Windows browser. The browser reports that
         // character as text when Alt goes up, so these keys are not sent, or the remote side would type it too.
-        if ((obj.remoteKeyMap == false) && obj.isWindowsBrowser && w.alt && !w.ctrl && !w.meta && /^Numpad[0-9]$/.test(e.code) && /^[0-9]$/.test(e.key)) { obj.altCode = true; focusText(); return obj.haltEvent(e); }
+        if (useText() && obj.isWindowsBrowser && w.alt && !w.ctrl && !w.meta && /^Numpad[0-9]$/.test(e.code) && /^[0-9]$/.test(e.key)) { obj.altCode = true; focusText(); return obj.haltEvent(e); }
         if ((t = textOf(e, w)) != null) {
             // With the hidden field focused the character arrives through its input event
             if (own) { releaseMods(); return; }
@@ -841,7 +881,7 @@ var CreateAgentRemoteDesktop = function (canvasid, scrolldiv) {
     obj.handleKeyUp = function (e) {
         //console.log('keyup', e.code, e.key, e.keyCode, (e.key.length == 1)?e.key.charCodeAt(0):0);
         if (obj.stopInput == true || desktop.State != 3) return false;
-        if (obj.firstUpKeys.length < 5) {
+        if (!obj.androidDevice && obj.firstUpKeys.length < 5) {
             obj.firstUpKeys.push(e.keyCode);
             if ((obj.firstUpKeys.length == 5)) { var j = obj.firstUpKeys.join(','); if ((j == '16,17,91,91,16') || (j == '16,17,18,91,92')) { obj.stopInput = true; } }
         }

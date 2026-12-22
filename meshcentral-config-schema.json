@@ -1448,6 +1448,11 @@
             "default": true,
             "description": "When set to false, this setting will disable the mobile site."
           },
+          "forceduserwebstate": {
+            "type": "object",
+            "default": null,
+            "description": "Forces the initial user web state if present. This object is merged over the user's web state (or the defaultuserwebstate), which lets administrators control which tabs/views a user sees on first login."
+          },
           "orphanAgentUser": {
             "type": "string",
             "default": null,
@@ -1650,8 +1655,8 @@
           },
           "deviceSearchBarServerAndClientName": {
             "type": "boolean",
-            "default": false,
-            "description": "When set to true, the devices search box will match on both the server name and client name of a device."
+            "default": true,
+            "description": "By default, My Devices search matches both the device name in MC and its OS hostname. Set this to false to disable searching both names."
           },
           "deviceSearchBarGroupName": {
             "type": "boolean",
@@ -2702,6 +2707,12 @@
                 "default": "any",
                 "description": "Indicates the default linux terminal thats used when the user clicks the terminal connect button and disables the right mouse button on the terminal connect button when this is set."
               },
+              "shellPolicy": {
+                "type": "string",
+                "enum": ["any", "admin", "user"],
+                "default": "any",
+                "description": "Restricts MeshAgent terminal connections to service-context shells (admin) or signed-in user shells (user). Both policies allow Linux Login Shell, which uses Linux account credentials."
+              },
               "launchCommand": {
                 "type": "object",
                 "description": "Indicate what string the agent must write to the shell after starting a terminal session",
@@ -3303,7 +3314,7 @@
               "emailDelaySeconds": {
                 "type": "integer",
                 "default": 300,
-                "description": "Time to wait before sending a device connection/disconnection notification email. If many events occur, they will be merged into a single email."
+                "description": "Time to wait before sending a device connection/disconnection notification email. If many events occur, they will be merged into a single email. A device that disconnects and reconnects within this time, for example a reboot, is not reported."
               }
             },
             "required": [
@@ -3395,7 +3406,7 @@
               "emailDelaySeconds": {
                 "type": "integer",
                 "default": 300,
-                "description": "Time to wait before sending a device connection/disconnection notification email. If many events occur, they will be merged into a single email."
+                "description": "Time to wait before sending a device connection/disconnection notification email. If many events occur, they will be merged into a single email. A device that disconnects and reconnects within this time, for example a reboot, is not reported."
               }
             },
             "required": [
@@ -3431,7 +3442,7 @@
               "emailDelaySeconds": {
                 "type": "integer",
                 "default": 300,
-                "description": "Time to wait before sending a device connection/disconnection notification email. If many events occur, they will be merged into a single email."
+                "description": "Time to wait before sending a device connection/disconnection notification email. If many events occur, they will be merged into a single email. A device that disconnects and reconnects within this time, for example a reboot, is not reported."
               }
             }
           },
@@ -4550,7 +4561,7 @@
         "emailDelaySeconds": {
           "type": "integer",
           "default": 300,
-          "description": "Time to wait before sending a device connection/disconnection notification email. If many events occur, they will be merged into a single email."
+          "description": "Time to wait before sending a device connection/disconnection notification email. If many events occur, they will be merged into a single email. A device that disconnects and reconnects within this time, for example a reboot, is not reported."
         }
       },
       "required": [
@@ -4586,7 +4597,7 @@
         "emailDelaySeconds": {
           "type": "integer",
           "default": 300,
-          "description": "Time to wait before sending a device connection/disconnection notification email. If many events occur, they will be merged into a single email."
+          "description": "Time to wait before sending a device connection/disconnection notification email. If many events occur, they will be merged into a single email. A device that disconnects and reconnects within this time, for example a reboot, is not reported."
         }
       }
     },
