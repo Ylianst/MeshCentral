@@ -1851,7 +1851,7 @@
 
         function p13findfileEx(b, t) {
             if (Q('d2findFilter').value.length == 0) return;
-            var winagent = true;//((currentNode.agent.id > 0) && (currentNode.agent.id < 5));
+            var winagent = ([1, 2, 3, 4, 21, 22, 34, 42, 43].indexOf(parseInt('{{{agentId}}}')) >= 0);
             var slash = winagent ? '\\' : '/';
             var path = p13filetreelocation.join(slash) + slash;
             if (!winagent) { path = slash + path; }
@@ -2376,6 +2376,7 @@
         function printDateTime(d) { return d.toLocaleString(urlargs.locale); }
         function printFlexDateTime(d) { if (printDate(new Date()) == printDate(d)) { return format("Expires at {0}", printTime(d)); } else { return format("Expires {0}", printDateTime(d)); } }
         function getFileSizeStr(size) { if (typeof size != 'number') { size = 0; } if (size == 1) return "1 byte"; return format("{0} bytes", size); }
+        function addHtmlValue(t, v) { return '<table><td style=width:120px>' + t + '<td><b>' + v + '</b></table>'; }
         function encodeURIComponentEx(txt) { return encodeURIComponent(txt).replace(/'/g, '%27'); };
         function focusTextBox(x) { setTimeout(function () { Q(x).selectionStart = Q(x).selectionEnd = 65535; Q(x).focus(); }, 0); }
         var isFilenameValid = (function () { var x1 = /^[^\\/:\*\?"<>\|]+$/, x2 = /^\./, x3 = /^(nul|prn|con|lpt[0-9]|com[0-9])(\.|$)/i; return function isFilenameValid(fname) { return x1.test(fname) && !x2.test(fname) && !x3.test(fname) && (fname[0] != '.'); } })();

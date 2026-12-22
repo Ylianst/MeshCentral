@@ -4396,8 +4396,8 @@ function onTunnelData(data)
                     }
                 case 'findfile':
                     {
-                        // Search for files
-                        var r = require('file-search').find('"' + cmd.path + '"', cmd.filter);
+                        // Search for files, the quotes are only for the PowerShell command line used on Windows
+                        var r = require('file-search').find((process.platform == 'win32') ? ('"' + cmd.path + '"') : cmd.path, cmd.filter);
                         if (!r.cancel) { r.cancel = function cancel() { this.child.kill(); }; }
                         this._search = r;
                         r.socket = this;
