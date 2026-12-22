@@ -10527,6 +10527,33 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         return r;
     }
 
+    const userSessionTypes = ['kvm', 'multidesk', 'terminal', 'files', 'registry', 'tcp', 'udp'];
+    obj.GetSessionNames = function (sessions) {
+        if ((sessions == null) || (typeof sessions != 'object') || (obj.users == null)) return null;
+        var names = null;
+        for (var i = 0; i < userSessionTypes.length; i++) {
+            var sessionMap = sessions[userSessionTypes[i]];
+            if ((sessionMap == null) || (typeof sessionMap != 'object')) continue;
+            for (var userid in sessionMap) {
+                if (!Object.prototype.hasOwnProperty.call(sessionMap, userid)) continue;
+                if ((typeof userid != 'string') || (userid.startsWith('user/') == false)) continue;
+                var useridsplit = userid.split('/');
+                if (useridsplit.length < 3) continue;
+                var userid2 = useridsplit[0] + '/' + useridsplit[1] + '/' + useridsplit[2];
+                if ((names != null) && Object.prototype.hasOwnProperty.call(names, userid2)) continue;
+                if (!Object.prototype.hasOwnProperty.call(obj.users, userid2)) continue;
+                var sessionUser = obj.users[userid2];
+                if (sessionUser == null) continue;
+                var displayName = (sessionUser.realname) ? sessionUser.realname : sessionUser.name;
+                if ((typeof displayName == 'string') && (displayName != '')) {
+                    if (names == null) { names = {}; }
+                    names[userid2] = displayName;
+                }
+            }
+        }
+        return names;
+    }
+
     // Filter the user web site and only output state that we need to keep
     const acceptableUserWebStateStrings = ['webPageStackMenu', 'notifications', 'deviceView', 'nightMode', 'webPageFullScreen', 'search', 'showRealNames', 'sort', 'deskAspectRatio', 'viewsize', 'DeskControl', 'uiMode', 'footerBar','loctag','theme','lastThemes','uiViewMode'];
     const acceptableUserWebStateDesktopStrings = [
