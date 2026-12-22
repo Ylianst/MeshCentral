@@ -1187,6 +1187,8 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
         }
         // Enable agent self guest sharing if allowed
         if (domain.agentselfguestsharing) { serverInfo.agentSelfGuestSharing = true; }
+        // The certificate this agent sees is not checked, so the core accepts any tunnel certificate
+        if (isIgnoreHashCheck()) { serverInfo.ignoreAgentHashCheck = true; }
         obj.send(JSON.stringify(serverInfo));
 
         // Plug in handler
