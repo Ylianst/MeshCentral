@@ -189,6 +189,22 @@ function CreateMeshRelayEx(parent, ws, req, domain, user, cookie) {
     // If there is no authentication, drop this connection
     if ((obj.id != null) && (obj.id.startsWith('meshmessenger/') == false) && (obj.user == null) && (obj.ruserid == null) && (obj.nouser !== true) && (obj.rnouser !== true)) { try { ws.close(); parent.parent.debug('relay', 'Relay: Connection with no authentication (' + obj.req.clientIp + ')'); } catch (e) { console.log(e); } return; }
 
+    // Check if protocol is set in the cookie and if so replace req.query.p but only if its not already set or blank
+    if ((cookie != null) && (typeof cookie.p == 'number') && (obj.req.query.p === undefined || obj.req.query.p === "")) { obj.req.query.p = cookie.p; }
+
+    // Patch Messenger protocol to 200
+    if ((obj.id != null) && (obj.id.startsWith('meshmessenger/') == true)) { obj.req.query.p = 200; }
+
+    // This policy applies only to MeshAgent terminal sessions.
+    var shellPolicy = domain.terminal && domain.terminal.shellpolicy;
+    var protocol = obj.req.query.p;
+    if (((shellPolicy === 'admin') && ((protocol == 8) || (protocol == 9))) ||
+        ((shellPolicy === 'user') && ((protocol == 1) || (protocol == 6)))) {
+        parent.parent.debug('relay', 'Relay: Terminal mode denied by terminal.shellPolicy');
+        try { ws.close(); } catch (e) { }
+        return;
+    }
+
     // Relay session count (we may remove this in the future)
     obj.relaySessionCounted = true;
     parent.relaySessionCount++;
@@ -200,12 +216,6 @@ function CreateMeshRelayEx(parent, ws, req, domain, user, cookie) {
         if ((typeof sr == 'number') && (sr > 0) && (sr < 1000)) { obj.ws.slowRelay = sr; }
     }
     
-    // Check if protocol is set in the cookie and if so replace req.query.p but only if its not already set or blank
-    if ((cookie != null) && (typeof cookie.p == 'number') && (obj.req.query.p === undefined || obj.req.query.p === "")) { obj.req.query.p = cookie.p; }
-
-    // Patch Messenger protocol to 200
-    if ((obj.id != null) && (obj.id.startsWith('meshmessenger/') == true)) { obj.req.query.p = 200; }
-
     // Mesh Rights
     const MESHRIGHT_EDITMESH = 1;
     const MESHRIGHT_MANAGEUSERS = 2;
@@ -251,6 +261,12 @@ function CreateMeshRelayEx(parent, ws, req, domain, user, cookie) {
         var splitnodeid = command.nodeid.split('/');
         // Check that we are in the same domain and the user has rights over this node.
         if ((splitnodeid[0] == 'node') && (splitnodeid[1] == domainid)) {
+            // Add server TLS cert hash
+            if ((command.type == 'tunnel') && ((parent.parent.args.ignoreagenthashcheck == null) || (parent.parent.args.ignoreagenthashcheck === false))) {
+                const tlsCertHash = parent.webCertificateFullHashs[domainid];
+                if (tlsCertHash != null) { command.servertlshash = Buffer.from(tlsCertHash, 'binary').toString('hex'); }
+            }
+
             // Get the user object
             // See if the node is connected
             var agent = parent.wsagents[command.nodeid];
@@ -360,8 +376,14 @@ function CreateMeshRelayEx(parent, ws, req, domain, user, cookie) {
                 // If this is a user-to-user session, you must be authenticated to join.
                 if ((user._id != user1) && (user._id != user2)) { try { obj.close(); } catch (e) { } return null; }
             } else {
-                // If only one side of the session is a user
-                // !!!!! TODO: Need to make sure that one of the two sides is the correct user. !!!!!
+                // For a node-to-user chat, the user side must be the user named in the session and the device side needs a relay identity.
+                var namedUser = (x[1] == 'user') ? user1 : user2;
+                if ((user != null) || (obj.ruserid != null)) {
+                    var callerUser = (user != null) ? user._id : obj.ruserid;
+                    if (callerUser != namedUser) { try { obj.close(); } catch (e) { } return null; }
+                } else if ((obj.nouser !== true) && (obj.rnouser !== true)) {
+                    try { obj.close(); } catch (e) { } return null;
+                }
             }
         }
 
@@ -383,6 +405,16 @@ function CreateMeshRelayEx(parent, ws, req, domain, user, cookie) {
             var relayinfo = parent.wsrelays[obj.id];
             if (relayinfo) {
                 if (relayinfo.state == 1) {
+                    // Only pair with another meshrelay entry, not one from a different relay type (for example meshdevicefile) with the same id.
+                    if (relayinfo.relayType != 'meshrelay') {
+                        ws.close();
+                        parent.parent.debug('relay', 'Relay type-mismatch: ' + obj.id + ' (' + obj.req.clientIp + ')');
+                        delete obj.id;
+                        delete obj.ws;
+                        delete obj.peer;
+                        return null;
+                    }
+
                     // Check that at least one connection is authenticated
                     if ((obj.authenticated != true) && (relayinfo.peer1.authenticated != true)) {
                         ws.close();
@@ -666,11 +698,11 @@ function CreateMeshRelayEx(parent, ws, req, domain, user, cookie) {
                             }
                         }
                     });
-                    parent.wsrelays[obj.id] = { peer1: obj, state: 1 }; // No timeout on connections with push notification.
+                    parent.wsrelays[obj.id] = { peer1: obj, state: 1, relayType: 'meshrelay' }; // No timeout on connections with push notification.
                 } else {
                     ws._socket.pause(); // Hold traffic until the other connection
                     parent.parent.debug('relay', 'Relay holding: ' + obj.id + ' (' + obj.req.clientIp + ') ' + (obj.authenticated ? 'Authenticated' : ''));
-                    parent.wsrelays[obj.id] = { peer1: obj, state: 1, timeout: setTimeout(closeBothSides, waitingForIosDesktop ? iosDesktopHoldMs : 15000) };
+                    parent.wsrelays[obj.id] = { peer1: obj, state: 1, relayType: 'meshrelay', timeout: setTimeout(closeBothSides, waitingForIosDesktop ? iosDesktopHoldMs : 15000) };
                     if (waitingForIosDesktop) { ws._socket.resume(); }
                 }
 
@@ -693,7 +725,8 @@ function CreateMeshRelayEx(parent, ws, req, domain, user, cookie) {
     ws.flushSink = function () { try { ws._socket.resume(); } catch (ex) { console.log(ex); } };
 
     // When data is received from the mesh relay web socket
-    ws.on('message', function (data) {
+    ws.on('message', function (data, isBinary) {
+        if (isBinary === false) { data = data.toString(); } // ws 8 delivers text frames as buffers.
         // Perform traffic accounting
         parent.trafficStats.relayIn[this._socket.p] += (this._socket.bytesRead - this._socket.bytesReadEx);
         parent.trafficStats.relayOut[this._socket.p] += (this._socket.bytesWritten - this._socket.bytesWrittenEx);

@@ -3,7 +3,7 @@
     "cbor": "5.2.0",
     "compression": "1.8.1",
     "cookie-session": "2.1.1",
-    "express": "4.22.2",
+    "express": "4.22.3",
     "express-handlebars": "8.0.5",
     "express-ws": "5.0.2",
     "ipcheck": "0.1.0",
@@ -13,4 +13,4 @@
     "otplib": "13.4.1",
     "ua-client-hints-js": "0.1.2",
     "ua-parser-js": "1.0.40",
-    "ws": "8.21.1"
+    "ws": "8.23.2"

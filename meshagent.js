@@ -74,8 +74,14 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
         ws._socket.bytesWrittenEx = ws._socket.bytesWritten;
     }
 
+    // Return true if this agent is known to run on Windows
+    function isWindowsAgent() {
+        const arch = (obj.agentInfo != null) ? parent.parent.meshAgentsArchitectureNumbers[obj.agentInfo.agentId] : null;
+        return (arch != null) && (arch.platform == 'win32');
+    }
+
     // Send a message to the mesh agent
-    obj.send = function (data, func) { try { if (typeof data == 'string') { ws.send(Buffer.from(data), func); } else { ws.send(data, func); } } catch (e) { } };
+    obj.send = function (data, func) { try { if (typeof data == 'string') { ws.send(Buffer.from(isWindowsAgent() ? data : common.plainNotificationCommand(data)), func); } else { ws.send(data, func); } } catch (e) { } };
     obj.sendBinary = function (data, func) { try { if (typeof data == 'string') { ws.send(Buffer.from(data, 'binary'), func); } else { ws.send(data, func); } } catch (e) { } };
 
     // Disconnect this agent
@@ -1187,6 +1193,8 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
         }
         // Enable agent self guest sharing if allowed
         if (domain.agentselfguestsharing) { serverInfo.agentSelfGuestSharing = true; }
+        // The certificate this agent sees is not checked, so the core accepts any tunnel certificate
+        if (isIgnoreHashCheck()) { serverInfo.ignoreAgentHashCheck = true; }
         obj.send(JSON.stringify(serverInfo));
 
         // Plug in handler
@@ -1973,6 +1981,8 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
 
         // Event the new sessions, this will notify everyone that agent sessions have changed
         var event = { etype: 'node', action: 'devicesessions', nodeid: obj.dbNodeKey, domain: domain.id, sessions: obj.sessions, nolog: 1 };
+        var sessionNames = parent.GetSessionNames(obj.sessions);
+        if (sessionNames != null) { event.sessionNames = sessionNames; }
         parent.parent.DispatchEvent(parent.CreateMeshDispatchTargets(obj.dbMeshKey, [obj.dbNodeKey]), obj, event);
     }
 

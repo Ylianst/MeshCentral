@@ -19,6 +19,7 @@
 MNG_KVM_NOP = 0,
 MNG_KVM_KEY = 1,
 MNG_KVM_MOUSE = 2,
+MNG_KVM_KEY_CAPS = 86,
 MNG_KVM_MOUSE_CURSOR = 88,
 MNG_KVM_MOUSE_MOVE = 89,
 MNG_KVM_PICTURE = 3,
@@ -84,6 +85,7 @@ function CreateDesktopMultiplexor(parent, domain, nodeid, id, func) {
     obj.lastDisplayInfoData = null;     // Pointer to the last display information command from the agent (Number of displays).
     obj.lastDisplayLocationData = null; // Pointer to the last display location and size command from the agent.
     obj.lastKeyState = null;            // Pointer to the last key state command from the agent.
+    obj.lastKeyCaps = null;             // Pointer to the last key abilities command from the agent.
     obj.desktopPaused = true;           // Current desktop pause state, it's true if all viewers are paused.
     obj.imageType = 1;                  // Current image type, 1 = JPEG, 2 = PNG, 3 = TIFF, 4 = WebP
     obj.imageCompression = 50;          // Current image compression, this is the highest value of all viewers.
@@ -181,6 +183,7 @@ function CreateDesktopMultiplexor(parent, domain, nodeid, id, func) {
                 if (obj.lastDisplayLocationData != null) { obj.sendToViewer(peer, obj.lastDisplayLocationData); }
                 if (obj.lastConsoleMessage != null) { obj.sendToViewer(peer, obj.lastConsoleMessage); }
                 if (obj.lastKeyState != null) { obj.sendToViewer(peer, obj.lastKeyState); }
+                if (obj.lastKeyCaps != null) { obj.sendToViewer(peer, obj.lastKeyCaps); }
                 
                 // Log joining the multiplex session
                 if (obj.startTime != null) {
@@ -815,6 +818,11 @@ function CreateDesktopMultiplexor(parent, domain, nodeid, id, func) {
                 obj.lastDisplayLocationData = data;
                 obj.sendToAllInputViewers(data);
                 break;
+            case 86: // MNG_KVM_KEY_CAPS
+                // Store and send this to all viewers right away
+                obj.lastKeyCaps = data;
+                obj.sendToAllInputViewers(data);
+                break;
             case 87: // MNG_KVM_INPUT_LOCK
                 // Send this to all viewers right away
                 // This will update all views on the current state of the input lock
@@ -1126,6 +1134,12 @@ function CreateMeshRelayEx2(parent, ws, req, domain, user, cookie) {
         var splitnodeid = command.nodeid.split('/');
         // Check that we are in the same domain and the user has rights over this node.
         if ((splitnodeid[0] == 'node') && (splitnodeid[1] == domainid)) {
+            // Add server TLS cert hash
+            if ((command.type == 'tunnel') && ((parent.parent.args.ignoreagenthashcheck == null) || (parent.parent.args.ignoreagenthashcheck === false))) {
+                const tlsCertHash = parent.webCertificateFullHashs[domainid];
+                if (tlsCertHash != null) { command.servertlshash = Buffer.from(tlsCertHash, 'binary').toString('hex'); }
+            }
+
             // Get the user object
             // See if the node is connected
             var agent = parent.wsagents[command.nodeid];
@@ -1243,7 +1257,8 @@ function CreateMeshRelayEx2(parent, ws, req, domain, user, cookie) {
     }
 
     // When data is received from the mesh relay web socket
-    ws.on('message', function (data) {
+    ws.on('message', function (data, isBinary) {
+        if (isBinary === false) { data = data.toString(); } // ws 8 delivers text frames as buffers.
         // Data accounting
         parent.trafficStats.desktopMultiplex.in += (this._socket.bytesRead - this._socket.bytesReadEx);
         parent.trafficStats.desktopMultiplex.out += (this._socket.bytesWritten - this._socket.bytesWrittenEx);
