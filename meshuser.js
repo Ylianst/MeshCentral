@@ -80,6 +80,28 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
     const SITERIGHT_NONEWDEVICES        = 0x00001000; // 4096
     const SITERIGHT_ADMIN               = 0xFFFFFFFF;
 
+    // Site rights that give power beyond the account that holds them: server backup (full database download), user management,
+    // server restore and server update (replace server data or code), user group management (can link users and groups to
+    // device groups), recordings (every recorded session) and all events. A user manager (SITERIGHT_MANAGEUSERS) who does not
+    // hold one of these rights can't reset, edit or delete an account that does. Restriction flags (locked, no new groups, no tools, lock
+    // settings, no new devices) and Server Files (the account's own file storage) are not privileges and are ignored. The
+    // edituser site rights mask below already stops a user manager from granting rights it does not hold.
+    const SITERIGHT_PRIVILEGED = SITERIGHT_SERVERBACKUP | SITERIGHT_MANAGEUSERS | SITERIGHT_SERVERRESTORE | SITERIGHT_SERVERUPDATE | SITERIGHT_USERGROUPS | SITERIGHT_RECORDINGS | SITERIGHT_ALLEVENTS;
+
+    // Return true if the target account holds a privileged site right that this (non full administrator) user does not hold.
+    function targetHasPrivilegesWeLack(target) {
+        if ((target == null) || (user.siteadmin === SITERIGHT_ADMIN)) return false;
+        if (target.siteadmin === SITERIGHT_ADMIN) return true;
+        const targetRights = (typeof target.siteadmin == 'number') ? target.siteadmin : 0;
+        const ourRights = (typeof user.siteadmin == 'number') ? user.siteadmin : 0;
+        return ((targetRights & ~ourRights & SITERIGHT_PRIVILEGED) != 0);
+    }
+
+    // Tell the browser that an action on an account was refused because the account has site rights this user does not have.
+    function notifyPrivilegeRefused(title, target) {
+        try { ws.send(JSON.stringify({ action: 'msg', type: 'notify', id: Math.random(), tag: 'ServerNotify', title: title, value: "Permission denied, " + ((target && target.name) ? target.name : "this account") + " has server rights that you do not have." })); } catch (ex) { }
+    }
+
     // Protocol Numbers
     const PROTOCOL_TERMINAL             = 1;
     const PROTOCOL_DESKTOP              = 2;
@@ -240,6 +262,8 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
     function meshPathToRealPath(meshpath, user) {
         if (common.validateArray(meshpath, 1) == false) return null;
         var splitid = meshpath[0].split('/');
+        if (splitid.length != 3) return null; // The id must have exactly 3 '/'-separated parts
+        if (common.validateObjectIdSegment(splitid[2]) == false) return null; // The last part is used as a folder name
         if (splitid[0] == 'user') {
             // Check user access
             if (meshpath[0] != user._id) return null; // Only allow own user folder
@@ -439,7 +463,10 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
 
                 // Normally, only allow this user to receive messages from it's own domain.
                 // If the user is a cross domain administrator, allow some select messages from different domains.
-                if ((event.domain == null) || (event.domain == domain.id) || ((obj.crossDomain === true) && (allowedCrossDomainMessages.indexOf(event.action) >= 0))) {
+                // A user group event that does not say which domain it belongs to is treated as an event of the user group's domain.
+                var eventDomain = event.domain;
+                if ((eventDomain == null) && (typeof event == 'object') && (typeof event.ugrpid == 'string') && event.ugrpid.startsWith('ugrp/')) { eventDomain = event.ugrpid.split('/')[1]; }
+                if ((eventDomain == null) || (eventDomain == domain.id) || ((obj.crossDomain === true) && (allowedCrossDomainMessages.indexOf(event.action) >= 0))) {
                     try {
                         if (event == 'close') { try { delete req.session; } catch (ex) { } obj.close(); return; }
                         else if (event == 'resubscribe') { user.subscriptions = parent.subscribe(user._id, ws); }
@@ -544,9 +571,14 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                 if ((agentstats.invalidMeshTypeCount + agentstats.invalidMeshType2Count) > 0) { errorCountersCount++; errorCounters.InvalidDeviceGroupType = (agentstats.invalidMeshTypeCount + agentstats.invalidMeshType2Count); }
                 //if (agentstats.duplicateAgentCount > 0) { errorCountersCount++; errorCounters.DuplicateAgent = agentstats.duplicateAgentCount; }
 
+                // Agents that are connected right now but held because of one of these errors
+                var agentsOnHold = {}, agentsOnHoldCount = 0;
+                for (var i in parent.agentsOnHold) { if (parent.agentsOnHold[i] > 0) { agentsOnHoldCount++; agentsOnHold[i] = parent.agentsOnHold[i]; } }
+
                 // Send out the stats
                 stats.values = { ServerState: serverStats }
                 if (errorCountersCount > 0) { stats.values.AgentErrorCounters = errorCounters; }
+                if (agentsOnHoldCount > 0) { stats.values.AgentsOnHold = agentsOnHold; }
                 try { ws.send(JSON.stringify(stats)); } catch (ex) { }
             }
 
@@ -870,7 +902,11 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
 
                             // Add device sessions
                             const xagent = parent.wsagents[docs[i]._id];
-                            if ((xagent != null) && (xagent.sessions != null)) { docs[i].sessions = xagent.sessions; }
+                            if ((xagent != null) && (xagent.sessions != null)) {
+                                docs[i].sessions = xagent.sessions;
+                                const sessionNames = parent.GetSessionNames(xagent.sessions);
+                                if (sessionNames != null) { docs[i].sessionNames = sessionNames; }
+                            }
 
                             // Add IP-KVM sessions
                             if (parent.parent.ipKvmManager != null) {
@@ -1299,7 +1335,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
             case 'deleteuser':
                 {
                     // Delete a user account
-                    var err = null, delusersplit, deluserid, deluser, deluserdomain;
+                    var err = null, delusersplit, deluserid, deluser, deluserdomain, privilegeRefused = false;
                     try {
                         if ((user.siteadmin & 2) == 0) { err = 'Permission denied'; }
                         else if (common.validateString(command.userid, 1, 2048) == false) { err = 'Invalid userid'; }
@@ -1311,6 +1347,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                             if (deluser == null) { err = 'User does not exists'; }
                             else if ((obj.crossDomain !== true) && ((delusersplit.length != 3) || (delusersplit[1] != domain.id))) { err = 'Invalid domain'; } // Invalid domain, operation only valid for current domain
                             else if ((deluser.siteadmin === SITERIGHT_ADMIN) && (user.siteadmin != SITERIGHT_ADMIN)) { err = 'Permission denied'; } // Need full admin to remote another administrator
+                            else if (targetHasPrivilegesWeLack(deluser)) { err = 'Permission denied'; privilegeRefused = true; } // Can't act on a target that holds server-level site rights we don't have
                             else if ((obj.crossDomain !== true) && (user.groups != null) && (user.groups.length > 0) && ((deluser.groups == null) || (findOne(deluser.groups, user.groups) == false))) { err = 'Invalid user group'; } // Can only perform this operation on other users of our group.
                         }
                     } catch (ex) { err = 'Validation exception: ' + ex; }
@@ -1323,6 +1360,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     // Handle any errors
                     if (err != null) {
                         if (command.responseid != null) { try { ws.send(JSON.stringify({ action: 'deleteuser', responseid: command.responseid, result: err })); } catch (ex) { } }
+                        else if (privilegeRefused) { notifyPrivilegeRefused("Delete User", deluser); }
                         break;
                     }
 
@@ -1377,7 +1415,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
 
                                     // Notify user group change
                                     change = 'Removed user ' + deluser.name + ' from user group ' + ugroup.name;
-                                    var event = { etype: 'ugrp', userid: user._id, username: user.name, ugrpid: ugroup._id, name: ugroup.name, desc: ugroup.desc, action: 'usergroupchange', links: ugroup.links, msgid: 62, msgArgs: [deluser.name, ugroup.name], msg: 'Removed user ' + deluser.name + ' from user group ' + ugroup.name, addUserDomain: deluserdomain.id };
+                                    var event = { etype: 'ugrp', userid: user._id, username: user.name, ugrpid: ugroup._id, name: ugroup.name, desc: ugroup.desc, action: 'usergroupchange', links: ugroup.links, msgid: 62, msgArgs: [deluser.name, ugroup.name], msg: 'Removed user ' + deluser.name + ' from user group ' + ugroup.name, domain: ugroup._id.split('/')[1] };
                                     if(user._id === req.session.userid && req.session.tokenUser != null && req.session.tokenName != null) {
                                         event.tokenName = req.session.tokenName; event.tokenUser = req.session.tokenUser;
                                     }
@@ -1474,7 +1512,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     if ((typeof command.id == 'string') && (command.userid == null)) { command.userid = command.id; }
 
                     // Edit a user account
-                    var err = null, editusersplit, edituserid, edituser, edituserdomain;
+                    var err = null, editusersplit, edituserid, edituser, edituserdomain, privilegeRefused = false;
                     try {
                         if ((user.siteadmin & 2) == 0) { err = 'Permission denied'; }
                         else if (common.validateString(command.userid, 1, 2048) == false) { err = 'Invalid userid'; }
@@ -1486,6 +1524,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                             if (edituser == null) { err = 'User does not exists'; }
                             else if ((obj.crossDomain !== true) && ((editusersplit.length != 3) || (editusersplit[1] != domain.id))) { err = 'Invalid domain'; } // Invalid domain, operation only valid for current domain
                             else if ((edituser.siteadmin === SITERIGHT_ADMIN) && (user.siteadmin != SITERIGHT_ADMIN)) { err = 'Permission denied'; } // Need full admin to remote another administrator
+                            else if (targetHasPrivilegesWeLack(edituser)) { err = 'Permission denied'; privilegeRefused = true; } // Can't act on a target that holds server-level site rights we don't have
                             else if ((obj.crossDomain !== true) && (user.groups != null) && (user.groups.length > 0) && ((edituser.groups == null) || (findOne(edituser.groups, user.groups) == false))) { err = 'Invalid user group'; } // Can only perform this operation on other users of our group.
                         }
                     } catch (ex) { err = 'Validation exception: ' + ex; }
@@ -1494,7 +1533,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     if (err != null) {
                         if (command.responseid != null) {
                             try { ws.send(JSON.stringify({ action: 'edituser', responseid: command.responseid, result: err })); } catch (ex) { }
-                        }
+                        } else if (privilegeRefused) { notifyPrivilegeRefused("Edit User", edituser); }
                         break;
                     }
 
@@ -1504,6 +1543,9 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     if (chguser) {
                         // If the target user is admin and we are not admin, no changes can be made.
                         if ((chguser.siteadmin === SITERIGHT_ADMIN) && (user.siteadmin != SITERIGHT_ADMIN)) return;
+
+                        // If we are not full administrator, we can't change a user that holds server-level site rights we don't have.
+                        if (targetHasPrivilegesWeLack(chguser)) return;
 
                         // Can only perform this operation on other users of our group.
                         if (user.siteadmin != SITERIGHT_ADMIN) {
@@ -1741,7 +1783,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         if (db.changeStream == false) { parent.userGroups[ugrpid] = ugrp; }
 
                         // Event the user group creation
-                        var event = { etype: 'ugrp', userid: user._id, username: user.name, ugrpid: ugrpid, name: ugrp.name, desc: ugrp.desc, action: 'createusergroup', links: ugrp.links, msgid: 69, msgArgv: [ugrp.name], msg: 'User group created: ' + ugrp.name, ugrpdomain: domain.id };
+                        var event = { etype: 'ugrp', userid: user._id, username: user.name, ugrpid: ugrpid, name: ugrp.name, desc: ugrp.desc, action: 'createusergroup', links: ugrp.links, msgid: 69, msgArgv: [ugrp.name], msg: 'User group created: ' + ugrp.name, domain: ugrpdomain.id };
                         if(user._id === req.session.userid && req.session.tokenUser != null && req.session.tokenName != null) {
                             event.tokenName = req.session.tokenName; event.tokenUser = req.session.tokenUser;
                         }
@@ -1809,7 +1851,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
 
                                         // Notify user change
                                         var targets = ['*', 'server-users', user._id, xuser._id];
-                                        var event = { etype: 'user', userid: user._id, username: user.name, account: parent.CloneSafeUser(xuser), action: 'accountchange', msgid: 67, msgArgs: [xuser.name], msg: 'User group membership changed: ' + xuser.name, delGroupDomain: domain.id };
+                                        var event = { etype: 'user', userid: user._id, username: user.name, account: parent.CloneSafeUser(xuser), action: 'accountchange', msgid: 67, msgArgs: [xuser.name], msg: 'User group membership changed: ' + xuser.name, domain: delGroupDomain.id };
                                         if(user._id === req.session.userid && req.session.tokenUser != null && req.session.tokenName != null) {
                                             event.tokenName = req.session.tokenName; event.tokenUser = req.session.tokenUser;
                                         }
@@ -2090,6 +2132,12 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         if ((obj.crossDomain !== true) && (chguser.domain != domain.id)) break; // Operation only valid for current domain
                         // If we are not full administrator, we can't change anything on a different full administrator
                         if ((user.siteadmin != SITERIGHT_ADMIN) & (chguser.siteadmin === SITERIGHT_ADMIN)) break;
+                        // If we are not full administrator, we can't change a user that holds server-level site rights we don't have.
+                        if (targetHasPrivilegesWeLack(chguser)) {
+                            if (command.responseid != null) { try { ws.send(JSON.stringify({ action: 'changeuserpass', responseid: command.responseid, result: 'Permission denied' })); } catch (ex) { } }
+                            else { notifyPrivilegeRefused("Change Password", chguser); }
+                            break;
+                        }
 
                         // Can only perform this operation on other users of our group.
                         if ((user.groups != null) && (user.groups.length > 0) && ((chguser.groups == null) || (findOne(chguser.groups, user.groups) == false))) break;
@@ -3073,7 +3121,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
 
                                             // Notify user change
                                             var targets = ['*', 'server-users', cusergroup._id];
-                                            var event = { etype: 'ugrp', userid: user._id, username: user.name, ugrpid: cusergroup._id, name: cusergroup.name, desc: cusergroup.desc, action: 'usergroupchange', links: cusergroup.links, msgid: 163, msgArgs: [node.name, cusergroup.name], msg: 'Removed device ' + node.name + ' from user group ' + cusergroup.name };
+                                            var event = { etype: 'ugrp', userid: user._id, username: user.name, ugrpid: cusergroup._id, name: cusergroup.name, desc: cusergroup.desc, action: 'usergroupchange', links: cusergroup.links, msgid: 163, msgArgs: [node.name, cusergroup.name], msg: 'Removed device ' + node.name + ' from user group ' + cusergroup.name, domain: cusergroup._id.split('/')[1] };
                                             if(user._id === req.session.userid && req.session.tokenUser != null && req.session.tokenName != null) {
                                                 event.tokenName = req.session.tokenName; event.tokenUser = req.session.tokenUser;
                                             }
@@ -5186,7 +5234,9 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                 // Do not allow this command when logged in using a login token
                 if (req.session.loginToken != null) break;
 
-                if ((user.siteadmin != SITERIGHT_ADMIN) || (typeof parent.parent.config.settings.autobackup.googledrive != 'object')) return;
+                // The Google Drive backup settings are server-wide, so use the same domain setting as server backups (My Server backup),
+                // which a server with several domains can turn off for the domains that shouldn't change them.
+                if ((user.siteadmin != SITERIGHT_ADMIN) || (domain.myserver === false) || ((domain.myserver != null) && (domain.myserver.backup !== true)) || (typeof parent.parent.config.settings.autobackup.googledrive != 'object')) return;
                 if (command.service == 'googleDrive') {
                     if (command.state == 0) {
                         parent.db.Remove('GoogleDriveBackup', function () { try { ws.send(JSON.stringify({ action: 'serverBackup', service: 'googleDrive', state: 1 })); } catch (ex) { } });
@@ -6053,6 +6103,8 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
         'removeMessaging': serverCommandRemoveMessaging,
         'removeuserfromusergroup': serverCommandRemoveUserFromUserGroup,
         'report': serverCommandReport,
+        'serveragentissues': serverCommandServerAgentIssues,
+        'serverclearagentissues': serverCommandServerClearAgentIssues,
         'serverclearerrorlog': serverCommandServerClearErrorLog,
         'serverconsole': serverCommandServerConsole,
         'servererrors': serverCommandServerErrors,
@@ -6079,7 +6131,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
     const serverUserCommands = {
         '2falock': [serverUserCommand2faLock, "Shows and changes the 2FA lock state"],
         'acceleratorsstats': [serverUserCommandAcceleratorsStats, "Show data on work being offloaded to other CPU's"],
-        'agentissues': [serverUserCommandAgentIssues, ""],
+        'agentissues': [serverUserCommandAgentIssues, "Displays the recent agent issues. Use agentissues clear to clear them and reset the agent error counters."],
         'agentstats': [serverUserCommandAgentStats, ""],
         'amtacm': [serverUserCommandAmtAcm, ""],
         'amtmanager': [serverUserCommandAmtManager, ""],
@@ -6525,7 +6577,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                             db.Set(ugroup);
 
                             // Notify user group change
-                            var event = { etype: 'ugrp', userid: user._id, username: user.name, ugrpid: ugroup._id, name: ugroup.name, desc: ugroup.desc, action: 'usergroupchange', links: ugroup.links, msgid: 80, msgArgs: [newuser.name, ugroup.name], msg: 'Added user ' + newuser.name + ' to user group ' + ugroup.name, addUserDomain: newuserdomain.id };
+                            var event = { etype: 'ugrp', userid: user._id, username: user.name, ugrpid: ugroup._id, name: ugroup.name, desc: ugroup.desc, action: 'usergroupchange', links: ugroup.links, msgid: 80, msgArgs: [newuser.name, ugroup.name], msg: 'Added user ' + newuser.name + ' to user group ' + ugroup.name, domain: ugroup._id.split('/')[1] };
                             if(user._id === req.session.userid && req.session.tokenUser != null && req.session.tokenName != null) {
                                 event.tokenName = req.session.tokenName; event.tokenUser = req.session.tokenUser;
                             }
@@ -6724,7 +6776,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                 db.Set(group);
 
                 // Notify user group change
-                var event = { etype: 'ugrp', userid: user._id, username: user.name, ugrpid: group._id, name: group.name, desc: group.desc, action: 'usergroupchange', links: group.links, msgid: 71, msgArgs: [knownUsers.map((u)=>u.name), group.name], msg: 'Added user(s) ' + knownUsers.map((u)=>u.name) + ' to user group ' + group.name, addUserDomain: domain.id };
+                var event = { etype: 'ugrp', userid: user._id, username: user.name, ugrpid: group._id, name: group.name, desc: group.desc, action: 'usergroupchange', links: group.links, msgid: 71, msgArgs: [knownUsers.map((u)=>u.name), group.name], msg: 'Added user(s) ' + knownUsers.map((u)=>u.name) + ' to user group ' + group.name, domain: addUserDomain.id };
                 if(user._id === req.session.userid && req.session.tokenUser != null && req.session.tokenName != null) {
                     event.tokenName = req.session.tokenName; event.tokenUser = req.session.tokenUser;
                 }
@@ -6914,10 +6966,17 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
     }
 
     function serverCommandServerBackuppassword(command) {
+        // The password set here is used by the next server backup or restore, whoever starts it, so only users who may back up
+        // (prepare === true) or restore (otherwise) the server from this domain can set it, or ask if a configured password exists.
+        const myserver = domain.myserver;
+        const mayBackup = ((user.siteadmin & SITERIGHT_SERVERBACKUP) != 0) && (myserver !== false) && ((myserver == null) || (myserver.backup === true));
+        const mayRestore = ((user.siteadmin & SITERIGHT_SERVERRESTORE) != 0) && (myserver !== false) && ((myserver == null) || (myserver.restore === true));
         if (command.check) {
+            if ((mayBackup == false) && (mayRestore == false)) return;
             //check for existing config.json password for requestercheckbox
             obj.send({ action: 'backuprestore', data: (Object.hasOwn(parent.parent.config.settings.autobackup, 'zippassword')), dialog: command.dialog });
-        } else {       
+        } else {
+            if ((command.prepare === true) ? (mayBackup == false) : (mayRestore == false)) return;
             parent.parent.config.settings.autobackup.zippasswordrequest = command.override ? parent.parent.config.settings.autobackup.zippassword : command.password;
             if (command.prepare === true) { prepareServerBackup(); }
         }
@@ -7432,6 +7491,19 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
     function serverCommandServerClearErrorLog(command) {
         // Clear the server error log if user has site update permissions
         if (userHasSiteUpdate()) { fs.unlink(parent.parent.getConfigFilePath('mesherrors.txt'), function (err) { }); }
+    }
+
+    function serverCommandServerAgentIssues(command) {
+        // Recent agent issues are shown to the same administrators as the server error log
+        if (userHasSiteUpdate() && domainHasMyServerErrorLog()) { obj.send({ action: 'serveragentissues', issues: parent.getAgentIssues(), time: parent.agentIssuesTime }); }
+    }
+
+    function serverCommandServerClearAgentIssues(command) {
+        // Clear the agent issues and reset the agent error counters
+        if (userHasSiteUpdate() && domainHasMyServerErrorLog()) {
+            parent.clearAgentIssues();
+            obj.SendServerStats();
+        }
     }
 
     function serverCommandServerConsole(command) {
@@ -8036,11 +8108,18 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
     }
 
     function serverUserCommandAgentIssues(cmdData) {
-        var stats = parent.getAgentIssues();
-        if (stats.length == 0) {
-            cmdData.result = "No agent issues.";
+        if (cmdData.cmdargs['_'] == 'clear') {
+            parent.clearAgentIssues();
+            cmdData.result = 'Done.';
+        } else if (cmdData.cmdargs['_'] == '') {
+            var stats = parent.getAgentIssues();
+            if (stats.length == 0) {
+                cmdData.result = "No agent issues.";
+            } else {
+                for (var i in stats) { cmdData.result += new Date(stats[i][0]).toLocaleString() + ', ' + stats[i][1] + ', ' + stats[i][2] + '\r\n'; }
+            }
         } else {
-            for (var i in stats) { cmdData.result += stats[i].join(', ') + '\r\n'; }
+            cmdData.result = 'Usage: agentissues [clear]';
         }
     }
 
@@ -8958,17 +9037,22 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
         var usersplit = user._id.split('/'), domainx = 'domain';
         if (usersplit[1].length > 0) domainx = 'domain-' + usersplit[1];
 
-        // Read all files recursively
-        try {
-            files.filetree.f[user._id].f = readFilesRec(parent.path.join(parent.filespath, domainx + '/user-' + usersplit[2]));
-        } catch (e) {
-            // TODO: We may want to fake this file structure until it's needed.
-            // Got an error, try to create all the folders and try again...
-            try { fs.mkdirSync(parent.filespath); } catch (e) { }
-            try { fs.mkdirSync(parent.path.join(parent.filespath, domainx)); } catch (e) { }
-            try { fs.mkdirSync(parent.path.join(parent.filespath, domainx + '/user-' + usersplit[2])); } catch (e) { }
-            try { fs.mkdirSync(parent.path.join(parent.filespath, domainx + '/user-' + usersplit[2] + '/Public')); } catch (e) { }
-            try { files.filetree.f[user._id].f = readFilesRec(parent.path.join(parent.filespath, domainx + '/user-' + usersplit[2])); } catch (e) { }
+        if ((usersplit.length != 3) || (common.validateObjectIdSegment(usersplit[2]) == false)) {
+            // This user id can't be mapped safely to a "My Files" folder, don't offer one. Device group files are still listed.
+            delete files.filetree.f[user._id];
+        } else {
+            // Read all files recursively
+            try {
+                files.filetree.f[user._id].f = readFilesRec(parent.path.join(parent.filespath, domainx + '/user-' + usersplit[2]));
+            } catch (e) {
+                // TODO: We may want to fake this file structure until it's needed.
+                // Got an error, try to create all the folders and try again...
+                try { fs.mkdirSync(parent.filespath); } catch (e) { }
+                try { fs.mkdirSync(parent.path.join(parent.filespath, domainx)); } catch (e) { }
+                try { fs.mkdirSync(parent.path.join(parent.filespath, domainx + '/user-' + usersplit[2])); } catch (e) { }
+                try { fs.mkdirSync(parent.path.join(parent.filespath, domainx + '/user-' + usersplit[2] + '/Public')); } catch (e) { }
+                try { files.filetree.f[user._id].f = readFilesRec(parent.path.join(parent.filespath, domainx + '/user-' + usersplit[2])); } catch (e) { }
+            }
         }
 
         // Add files for each mesh
