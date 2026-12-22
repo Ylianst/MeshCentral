@@ -66,6 +66,57 @@ function dataHandler(c)
     this.str += c.toString();
 }
 
+// id is a sysctl name
+function sysctl(id)
+{
+    var GM = require('_GenericMarshal');
+    var libc = sysctl.libc ? sysctl.libc : (sysctl.libc = GM.CreateNativeProxy());
+    var val = GM.CreateVariable(1024);
+    var len = GM.CreateVariable(GM.PointerSize);
+    len.toBuffer().writeUInt32LE(1024);
+
+    if (!libc.sysctlbyname) { libc.CreateMethod('sysctlbyname'); }
+    return (libc.sysctlbyname(GM.CreateVariable(id), val, len, 0, 0).Val == 0 ? val : null);
+}
+
+// Reads a whole file, also the /proc and /sys files that report a size of 0
+function readFile(path)
+{
+    var fs = require('fs'), fd = null, parts = [], b, n;
+    try
+    {
+        fd = fs.openSync(path, 'rb');
+        do
+        {
+            b = Buffer.alloc(4096);
+            n = fs.readSync(fd, b);
+            if (n > 0) { parts.push(b.slice(0, n)); }
+        } while (n == b.length);
+    }
+    catch (e) { }
+    if (fd != null) { try { fs.closeSync(fd); } catch (e) { } }
+    return (parts.length > 0 ? Buffer.concat(parts) : null);
+}
+function readText(path)
+{
+    var b = readFile(path);
+    return (b == null ? null : b.toString().split('\0').join('').trim());
+}
+
+// The start of a file, for large /proc files where only the first record is needed
+function readHead(path, size)
+{
+    var fs = require('fs'), fd = null, b = Buffer.alloc(size), n = 0;
+    try { fd = fs.openSync(path, 'rb'); n = fs.readSync(fd, b); } catch (e) { }
+    if (fd != null) { try { fs.closeSync(fd); } catch (e) { } }
+    return (n > 0 ? b.slice(0, n).toString() : null);
+}
+
+function linux_isWSL()
+{
+    return (/microsoft/i.test(readText('/proc/sys/kernel/osrelease') || ''));
+}
+
 function linux_identifiers()
 {
     var identifiers = {};
@@ -75,7 +126,7 @@ function linux_identifiers()
     try {
         identifiers['bios_vendor'] = 'Unknown';
         if (!require('fs').existsSync('/sys/class/dmi/id')) {
-            if (require('fs').existsSync('/etc/wsl.conf')) {
+            if (linux_isWSL()) {
                 identifiers['bios_vendor'] = 'Microsoft';
                 identifiers['bios_version'] = 'WSL';
             } else {
@@ -492,6 +543,32 @@ function linux_identifiers()
     return (values);
 }
 
+function linux_vmIdentifiers()
+{
+    // x86 guests see the hypervisor CPUID bit as the hypervisor flag, ARM has no such bit
+    var cpu = readHead('/proc/cpuinfo', 8192);
+    if (cpu != null && /^flags\s*:.*\bhypervisor\b/m.test(cpu)) { return ({ identifiers: {}, vm: true }); }
+
+    var ret = { identifiers: {} };
+    var dmi = '/sys/class/dmi/id/';
+
+    if (require('fs').existsSync(dmi))
+    {
+        ret.identifiers.bios_vendor = readText(dmi + 'bios_vendor');
+        ret.identifiers.bios_version = readText(dmi + 'bios_version');
+        ret.identifiers.board_vendor = readText(dmi + 'board_vendor');
+        ret.identifiers.board_name = readText(dmi + 'board_name');
+        ret.sys_vendor = readText(dmi + 'sys_vendor');
+        ret.product_name = readText(dmi + 'product_name');
+    }
+    else if (linux_isWSL())
+    {
+        ret.identifiers.bios_vendor = 'Microsoft';
+        ret.identifiers.bios_version = 'WSL';
+    }
+
+    return (ret);
+}
 function windows_wmic_results(str)
 {
     var lines = str.trim().split('\r\n');
@@ -735,6 +812,23 @@ function windows_identifiers()
 
     return (ret);
 }
+function windows_vmIdentifiers()
+{
+    var reg = require('win-registry');
+    var ret = { identifiers: {} };
+    function bios(name)
+    {
+        try { return (reg.QueryKey(reg.HKEY.LocalMachine, 'HARDWARE\\DESCRIPTION\\System\\BIOS', name)); } catch (e) { return (null); }
+    }
+
+    ret.identifiers.bios_vendor = bios('BIOSVendor');
+    ret.identifiers.bios_version = bios('BIOSVersion');
+    ret.identifiers.board_vendor = bios('BaseBoardManufacturer');
+    ret.identifiers.board_name = bios('BaseBoardProduct');
+    ret.sys_vendor = bios('SystemManufacturer');
+
+    return (ret);
+}
 function macos_identifiers()
 {
     var ret = { identifiers: {}, darwin: {} };
@@ -898,6 +992,16 @@ function macos_identifiers()
     return (ret);
 }
 
+function macos_vmIdentifiers()
+{
+    var val = sysctl('kern.hv_vmm_present');
+    if (val) { return ({ identifiers: {}, vm: val.toBuffer().readUInt32LE() != 0 }); }
+
+    // Before macOS 11
+    val = sysctl('machdep.cpu.features');
+    return ({ identifiers: {}, vm: val != null && val.String.split(' ').indexOf('VMM') >= 0 });
+}
+
 function hexToAscii(hexString) {
     if(!hexString.startsWith('0x')) return hexString.trim();
     hexString = hexString.startsWith('0x') ? hexString.slice(2) : hexString;
@@ -962,47 +1066,47 @@ function win_formFactor(chassistype)
     return (ret);
 }
 
+var vmIdentifiers;
 switch(process.platform)
 {
     case 'linux':
         module.exports = { _ObjectID: 'identifiers', get: linux_identifiers };
+        vmIdentifiers = linux_vmIdentifiers;
         break;
     case 'win32':
         module.exports = { _ObjectID: 'identifiers', get: windows_identifiers, chassisType: win_chassisType, formFactor: win_formFactor, systemType: win_systemType };
+        vmIdentifiers = windows_vmIdentifiers;
         break;
     case 'darwin':
         module.exports = { _ObjectID: 'identifiers', get: macos_identifiers };
+        vmIdentifiers = macos_vmIdentifiers;
         break;
     default:
         module.exports = { get: function () { throw ('Unsupported Platform'); } };
+        vmIdentifiers = module.exports.get;
         break;
 }
 module.exports.isDocker = function isDocker()
 {
-    if (process.platform != 'linux') { return (false); }
-
-    var child = require('child_process').execFile('/bin/sh', ['sh']);
-    child.stdout.str = ''; child.stdout.on('data', function (c) { this.str += c.toString(); });
-    child.stdin.write("cat /proc/self/cgroup | tr '\n' '`' | awk -F'`' '{ split($1, res, " + '"/"); if(res[2]=="docker"){print "1";} }\'\nexit\n');
-    child.waitExit();
-    return (child.stdout.str != '');
+    return (process.platform == 'linux' && require('fs').existsSync('/.dockerenv'));
 };
 module.exports.isBatteryPowered = function isBatteryOperated()
 {
+    if (isBatteryOperated.cached != null) { return (isBatteryOperated.cached); }
+
     var ret = false;
     switch(process.platform)
     {
         default:
             break;
         case 'linux':
-            var devices = require('fs').readdirSync('/sys/class/power_supply');
-            for (var i in devices)
+            var devices = [];
+            try { devices = require('fs').readdirSync('/sys/class/power_supply'); } catch (e) { }
+            for (var i = 0; i < devices.length && !ret; ++i)
             {
-                if (require('fs').readFileSync('/sys/class/power_supply/' + devices[i] + '/type').toString().trim() == 'Battery')
-                {
-                    ret = true;
-                    break;
-                }
+                // A battery with the Device scope powers a peripheral, such as a wireless mouse, not this machine
+                var psy = '/sys/class/power_supply/' + devices[i] + '/';
+                ret = readText(psy + 'type') == 'Battery' && readText(psy + 'scope') != 'Device';
             }
             break;
         case 'win32':
@@ -1019,29 +1123,42 @@ module.exports.isBatteryPowered = function isBatteryOperated()
                 else
                 {
                     // No Battery detected, so lets check if there is supposed to be one
-                    var formFactor = win_formFactor(win_chassisType());
-                    return (formFactor == 'LAPTOP' || formFactor == 'TABLET' || formFactor == 'MOBILE');
+                    try
+                    {
+                        var powrprof = GM.CreateNativeProxy('PowrProf.dll');
+                        powrprof.CreateMethod('PowerDeterminePlatformRole');
+                        ret = powrprof.PowerDeterminePlatformRole().Val == 2; // PlatformRoleMobile
+                    }
+                    catch (e) { }
                 }
             }
             break;
         case 'darwin':
-            var child = require('child_process').execFile('/bin/sh', ['sh']);
-            child.stdout.str = ''; child.stdout.on('data', function(c){ this.str += c.toString(); });
-            child.stderr.str = ''; child.stderr.on('data', function(c){ this.str += c.toString(); });
-            child.stdin.write("pmset -g batt | tr '\\n' '`' | awk -F'`' '{ if(NF>2) { print \"true\"; }}'\nexit\n");
-            child.waitExit();
-            if(child.stdout.str.trim() != '') { ret = true; }
+            try
+            {
+                var GM = require('_GenericMarshal');
+                var iokit = GM.CreateNativeProxy('/System/Library/Frameworks/IOKit.framework/IOKit');
+                iokit.CreateMethod('IOServiceMatching');
+                iokit.CreateMethod('IOServiceGetMatchingService');
+                iokit.CreateMethod('IOObjectRelease');
+                var battery = iokit.IOServiceGetMatchingService(0, iokit.IOServiceMatching(GM.CreateVariable('AppleSmartBattery')));
+                if (battery.Val != 0) { ret = true; iokit.IOObjectRelease(battery); }
+            }
+            catch (e) { }
             break;
     }
+    isBatteryOperated.cached = ret;
     return (ret);
 };
 module.exports.isVM = function isVM()
 {
+    if (isVM.cached != null) { return (isVM.cached); }
+
     var ret = false;
-    var id = this.get();
-    if (id.linux && id.linux.sys_vendor)
+    var id = vmIdentifiers();
+    if (id.sys_vendor)
     {
-        switch (id.linux.sys_vendor)
+        switch (id.sys_vendor)
         {
             case 'VMware, Inc.':
             case 'QEMU':
@@ -1052,6 +1169,7 @@ module.exports.isVM = function isVM()
                 break;
         }
     }
+    if (id.vm) { ret = true; }
     if (id.identifiers.bios_vendor)
     {
         switch(id.identifiers.bios_vendor)
@@ -1080,22 +1198,23 @@ module.exports.isVM = function isVM()
                 break;
         }
     }
-
-    if (process.platform == 'win32' && !ret)
+    if (!ret)
     {
-        for(var i in id.identifiers.gpu_name)
+        // More virtual machines, recognized by how one of their SMBIOS names starts
+        var names = ['Parallels', 'BHYVE', 'Bochs', 'KubeVirt', 'KVM', 'OpenStack', 'Google Compute Engine', 'Apple Virtualization'];
+        var fields = [id.sys_vendor, id.product_name, id.identifiers.bios_vendor, id.identifiers.board_vendor];
+        for (var f = 0; f < fields.length && !ret; ++f)
         {
-            if(id.identifiers.gpu_name[i].startsWith('VMware '))
-            {
-                ret = true;
-                break;
-            }
+            for (var n = 0; n < names.length && !ret; ++n) { ret = (fields[f] != null && fields[f].indexOf(names[n]) == 0); }
         }
+        // An Amazon EC2 bare metal instance reports the same vendor, but its product name ends in .metal
+        if (id.sys_vendor == 'Amazon EC2' && !(id.product_name && id.product_name.slice(-6) == '.metal')) { ret = true; }
     }
 
-    if (id.identifiers.bios_vendor == 'Microsoft' && id.identifiers.bios_version.slice(0,3) === 'WSL') { ret = true; }
+    if (id.identifiers.bios_vendor == 'Microsoft' && id.identifiers.bios_version && id.identifiers.bios_version.slice(0,3) === 'WSL') { ret = true; }
 
     if (!ret) { ret = this.isDocker(); }
+    isVM.cached = ret;
     return (ret);
 };
 

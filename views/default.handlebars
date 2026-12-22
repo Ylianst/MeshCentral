@@ -1726,6 +1726,43 @@
         var deskKeyboardStrings = [];
         var deskLastClipboardSent = null;
         var deskLastClipboardReceived = null;
+        // Firefox and Safari have no clipboard permission and need a click for each read or write, so the buttons stay next to Automatic Clipboard
+        var deskClipboardNeedsClick = (navigator.permissions == null);
+        if (navigator.permissions != null) { navigator.permissions.query({ name: 'clipboard-read' }).catch(function(err) { deskClipboardNeedsClick = true; }); }
+        var deskClipboardClickText = "This browser doesn't let Automatic Clipboard send your local clipboard to the device. Use the clipboard buttons for that. Copying from the device still works, but may need a click in the page first.";
+        var deskClipboardBlocked = false; // The browser denies this site readText(), the clipboard dialog is then shown next to Automatic Clipboard
+        // Shows a clipboard notice over the desktop for 15 seconds, a click removes it
+        function deskClipboardNotice(text) {
+            Q('p11DeskConsoleMsg').innerHTML += text + '<br />';
+            QV('p11DeskConsoleMsg', true);
+            if (p11DeskConsoleMsgTimer != null) { clearTimeout(p11DeskConsoleMsgTimer); }
+            p11DeskConsoleMsgTimer = setTimeout(p11clearConsoleMsg, 15000);
+        }
+        // Marks the Automatic Clipboard settings in browsers that need a click for clipboard access
+        function deskClipboardSettingsHint() {
+            if (!deskClipboardNeedsClick) return;
+            ['d7deskAutoClipboard', 'd7rdpclip'].forEach(function(id) {
+                var row = Q(id).parentNode;
+                if (row.title != '') return; // Already marked
+                row.title = deskClipboardClickText;
+                var icon = document.createElement('span');
+                icon.textContent = ' \u26A0';
+                icon.style.color = 'orange';
+                icon.style.cursor = 'help';
+                row.appendChild(icon);
+            });
+        }
+        var deskClipboardClickNotice = false; // The notice for Firefox and Safari is shown once per page load
+        // readText() also fails without focus, so only a denied permission counts as blocked
+        function deskClipboardReadFailed() {
+            if (deskClipboardBlocked || (navigator.permissions == null)) return;
+            navigator.permissions.query({ name: 'clipboard-read' }).then(function(p) {
+                if ((p.state != 'denied') || deskClipboardBlocked || (desktop == null) || (currentNode == null)) return;
+                deskClipboardBlocked = true;
+                updateDesktopButtons();
+                deskClipboardNotice("The browser blocks reading the clipboard for this site. Allow it in the site permissions, or use the Clipboard button.");
+            }).catch(function(err) { }); // Safari and Firefox don't know this permission name
+        }
         var deskClipboardRequests = {}; // Clipboard requests this page is waiting for, by tag (2 = clipboard-in button, 3 = auto clipboard): { nodeid, time }
         var requestedLastConnects = false;
         var devicePagingState = null;
@@ -8865,7 +8902,7 @@
                 try {
                     navigator.clipboard.readText().then(function(text) {
                         if (desktop.m.setClipboard) { desktop.m.setClipboard(text); } else { meshserver.send({ action: 'msg', type: 'setclip', nodeid: currentNode._id, data: text }); }
-                    }).catch(function(err) { console.log(err); });
+                    }).catch(function(err) { console.log(err); deskClipboardReadFailed(); });
                 } catch (ex) { console.log(ex); }
             }
             return true;
@@ -9743,7 +9780,7 @@
                 ((features2 & 0x2000) == 0) && ((rights == 0xFFFFFFFF) || ((rights & 8) != 0 && (rights & 0x11100) == 0));
             var androidInput = androidTouchAllowed && (deskState == 3) && (desktop.contype == 1);
             QE('DeskClip', deskState == 3);
-            QV('DeskClip', (inputAllowed) && (currentNode.agent) && ((features2 & 0x1800) != 0x1800) && (currentNode.agent.id != 11) && (currentNode.agent.id != 16) && ((desktop == null) || (desktop.contype != 2)) && ((desktopsettings.autoclipboard != true) || (navigator.clipboard == null) || (navigator.clipboard.readText == null))); // Clipboard not supported on macOS
+            QV('DeskClip', (inputAllowed) && (currentNode.agent) && ((features2 & 0x1800) != 0x1800) && (currentNode.agent.id != 11) && (currentNode.agent.id != 16) && ((desktop == null) || (desktop.contype != 2)) && ((desktopsettings.autoclipboard != true) || deskClipboardBlocked || deskClipboardNeedsClick || (navigator.clipboard == null) || (navigator.clipboard.readText == null))); // Clipboard not supported on macOS
             QE('DeskESC', (deskState == 3) && (desktop.contype != 4));
             QV('DeskESC', browserfullscreen && inputAllowed);
             QE('DeskType', deskState == 3);
@@ -9758,9 +9795,9 @@
 
             // Enable browser clipboard read if supported
             var autoclipboard = ((desktop) && (desktop.contype == 4)) ? desktopsettings.rdpautoclipboard : desktopsettings.autoclipboard;
-            QV('DeskClipboardOutButton', online && (inputAllowed || androidInput) && (desktop != null) && ((features2 & 0x1000) == 0) && (navigator.clipboard != null) && (navigator.clipboard.readText != null) && ((autoclipboard != true) || (navigator.clipboard == null) || (navigator.clipboard.readText == null)));
+            QV('DeskClipboardOutButton', online && (inputAllowed || androidInput) && (desktop != null) && ((features2 & 0x1000) == 0) && (navigator.clipboard != null) && (navigator.clipboard.readText != null) && ((autoclipboard != true) || deskClipboardNeedsClick || (navigator.clipboard == null) || (navigator.clipboard.readText == null)));
             QV('d7deskAutoClipboardLabel', (navigator.clipboard.readText != null) && ((features2 & 0x1000) == 0));
-            QV('DeskClipboardInButton', online && (inputAllowed || androidInput) && (desktop != null) && ((features2 & 0x0800) == 0) && (navigator.clipboard != null) && (navigator.clipboard.writeText != null) && ((autoclipboard != true) || (navigator.clipboard == null) || (navigator.clipboard.readText == null)));
+            QV('DeskClipboardInButton', online && (inputAllowed || androidInput) && (desktop != null) && ((features2 & 0x0800) == 0) && (navigator.clipboard != null) && (navigator.clipboard.writeText != null) && ((autoclipboard != true) || deskClipboardNeedsClick || (navigator.clipboard == null) || (navigator.clipboard.readText == null)));
             if (deskState != 3) {
                 QV('DeskInputLockedButton', false);
                 QV('DeskInputUnLockedButton', false);
@@ -10209,11 +10246,16 @@
                 // Auto-clipboard
                 var autoClipEnabled = ((desktop.contype != 4) && (desktopsettings.autoclipboard === true)) || ((desktop.contype == 4) && (desktopsettings.rdpautoclipboard === true));
                 if (autoClipEnabled && (navigator.clipboard != null)) {
+                    if (deskClipboardNeedsClick && !deskClipboardClickNotice) {
+                        deskClipboardClickNotice = true;
+                        deskClipboardNotice(deskClipboardClickText);
+                    }
                     // Local -> Remote: skip on Firefox as readText triggers an annoying paste popup every second
                     if ((Mstsc.browser() != 'firefox') && (navigator.clipboard.readText != null)) {
                         try {
                             navigator.clipboard.readText().then(function(text) {
                                 if (desktop == null) return;
+                                if (deskClipboardBlocked) { deskClipboardBlocked = false; updateDesktopButtons(); }
                                 if ((text != null) && (deskLastClipboardSent != text)) {
                                     if (desktop.m.setClipboard) {
                                         desktop.m.setClipboard(text);
@@ -10222,7 +10264,7 @@
                                     }
                                     deskLastClipboardSent = text;
                                 }
-                            }).catch(function(err) { });
+                            }).catch(function(err) { deskClipboardReadFailed(); });
                         } catch (ex) { console.log(ex); }
                     }
                     // Remote -> Local: poll remote clipboard every second (non-RDP only; RDP uses onClipboardChanged callback)
@@ -10253,6 +10295,7 @@
             if (xxdialogMode) return;
             applyDesktopSettings();
             updateDesktopButtons();
+            deskClipboardSettingsHint();
 
             var tabSelected = false; // See if a visible tab is currently selected
             if ((QS('td7meshkvm').display != 'none') && (Q('td7meshkvm').className.indexOf('active') > 0)) { tabSelected = true; }
@@ -13031,8 +13074,7 @@
             if ((e.dataTransfer == null) || (e.dataTransfer.files.length == 0) || (p13filetree == null)) return;
 
             // Check if these are files we can upload, remove all folders.
-            var files = [];
-            for (var i in e.dataTransfer.files) { if ((e.dataTransfer.files[i].size != null) && (e.dataTransfer.files[i].size != 0)) { files.push(e.dataTransfer.files[i]); } }
+            var files = getDroppedFiles(e);
             if (files.length == 0) return;
 
             p13doUploadFiles(files);
@@ -17274,6 +17316,23 @@
         function p5updateClipview() { var x = ''; if ((p5clipboard != null) && (p5clipboard.length > 0)) { x = format("Holding {0} entrie{1} for {2}", p5clipboard.length, ((p5clipboard.length > 1)?'s':''), (p5clipboardCut == 0?"Copy":"Move")) + ', <a href=# onclick="return p5clearClip()" style=cursor:pointer>' + "Clear" + '</a>.' } QH('p5bottomstatus', x); p5setActions(); }
         function p5clearClip() { p5clipboard = null; p5clipboardFolder = null; p5clipboardCut = 0; p5updateClipview(); return false; }
 
+        // The files dropped on the page, without the folders, as a new FileList. The copy matters: the browser empties the
+        // dropped list once the drop event is over, before the user answers the overwrite question. Folders are found with
+        // webkitGetAsEntry(). Browsers without it give folders as empty files with no type, so there those are left out, as before.
+        function getDroppedFiles(e) {
+            var r = [], dt = e.dataTransfer;
+            if ((dt == null) || (dt.files == null)) return r;
+            var canTell = (dt.items != null) && (dt.items.length == dt.files.length) && (dt.items.length > 0) && (typeof dt.items[0].webkitGetAsEntry == 'function');
+            for (var i = 0; i < dt.files.length; i++) {
+                var f = dt.files[i];
+                if (canTell) { var entry = null; try { entry = dt.items[i].webkitGetAsEntry(); } catch (ex) { } if ((entry != null) && entry.isDirectory) continue; }
+                else if ((f.size == 0) && (f.type == '')) continue;
+                r.push(f);
+            }
+            try { var copy = new DataTransfer(); for (var i = 0; i < r.length; i++) { copy.items.add(r[i]); } return copy.files; } catch (ex) { } // A FileList, as the upload dialog needs
+            return r;
+        }
+
         function p5fileDragDrop(e) {
             if (xxdialogMode) return;
             haltEvent(e);
@@ -17283,8 +17342,7 @@
 
             // Check if these are files we can upload, remove all folders.
             if (e.dataTransfer == null) return;
-            var files = [];
-            for (var i in e.dataTransfer.files) { if ((e.dataTransfer.files[i].size != null) && (e.dataTransfer.files[i].size != 0)) { files.push(e.dataTransfer.files[i]); } }
+            var files = getDroppedFiles(e);
             if (files.length == 0) return;
 
             // Check if these files are duplicates of existing files.
@@ -17294,17 +17352,17 @@
             }
             if (filetreex.f != null) {
                 for (var i in filetreex.f) { allfiles.push(i); }
-                for (var i = 0; i < e.dataTransfer.files.length; i++) {
-                    if (allfiles.indexOf(e.dataTransfer.files[i].name) >= 0) { overWriteCount++; } // TODO: If the server is Windows, we need to lowercase both names.
+                for (var i = 0; i < files.length; i++) {
+                    if (allfiles.indexOf(files[i].name) >= 0) { overWriteCount++; } // TODO: If the server is Windows, we need to lowercase both names.
                 }
             }
 
             if (overWriteCount == 0) {
                 // If no overwrite, go ahead with upload
-                p5PerformUpload(1, e.dataTransfer.files);
+                p5PerformUpload(1, files);
             } else {
                 // Otherwise, prompt for confirmation
-                setDialogMode(2, "Upload File", 3, p5PerformUpload, format((overWriteCount == 1)?"Upload will overwrite 1 file. Continue?":"Upload will overwrite {0} files. Continue?", overWriteCount), e.dataTransfer.files);
+                setDialogMode(2, "Upload File", 3, p5PerformUpload, format((overWriteCount == 1)?"Upload will overwrite 1 file. Continue?":"Upload will overwrite {0} files. Continue?", overWriteCount), files);
             }
         }
 
