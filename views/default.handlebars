@@ -72,10 +72,12 @@
         <hr id="cxmgroupsplit" />
         <div id="cxstar" class="cmtext" onclick="cmaction(10,event)" style="display:none">Toggle Star</div>
         <div id="cxmdesktop" class="cmtext" onclick="cmaction(9,event)" style="display:none">Multi-Desktop</div>
+        <div id="cxexportsw" class="cmtext" onclick="cmaction(15,event)" style="display:none">Export Software List</div>
     </div>
     <div id="meshContextMenu" class="contextMenu noselect" style="display:none;min-width:0px">
         <div id="cxselectall" class="cmtext" onclick="cmmeshaction(1,event)">Select All</div>
         <div id="cxselectnone" class="cmtext" onclick="cmmeshaction(2,event)">Select None</div>
+        <div id="cxexportswmesh" class="cmtext" onclick="cmmeshaction(4,event)">Export Software List</div>
         <!--
         <hr id="cxmgroupsplit2" style="display:none" />
         <div id="cxmmdesktop" class="cmtext" style="display:none" onclick="cmmeshaction(3,event)">Multi-Desktop</div>
@@ -2846,6 +2848,7 @@
                     break;
                 }
                 case 'software': {
+                    if ((swExport != null) && (swExport.inflight[message.nodeid] != null)) { swExportOnMessage(message); break; } // Reply for the multi-device export
                     if ((currentNode == null) || (message.nodeid != currentNode._id)) break; // Only show the software of the device that is open
                     try {
                         var softwareData = message.value;
@@ -6967,6 +6970,9 @@
                     }
                     QV('cxmgroupsplit', true);
                     QV('cxstar', true);
+                    var swChecked = getCheckedDevices();
+                    QV('cxexportsw', (node.mtype == 2) && (node.agent != null) && ((rights & 8) != 0) && ((rights == 0xFFFFFFFF) || ((rights & 8388608) == 0)));
+                    QH('cxexportsw', "Export Software List" + ((swChecked.indexOf(node._id) >= 0 && swChecked.length > 1) ? (' (' + swChecked.length + ')') : ''));
                     break;
                 }
                 default: {
@@ -7033,10 +7039,12 @@
             else if (action == 12) { p10rfb(nodeid); } // Web-VNC
             else if (action == 13) { p10ssh(nodeid); } // Web-SSH
             else if (action == 14) { p10MCRouter(nodeid,3); } // RDP
+            else if (action == 15) { swExportFromMenu(nodeid); } // Export software list
         }
 
         function cmmeshaction(action) {
             var meshid = contextelement.attributes.onclick.value.substring(10, contextelement.attributes.onclick.value.length - 2);
+            if (action == 4) { swExportFromGroup(meshid); return; } // Export software list of the whole group
             var elements = document.getElementsByClassName('DeviceCheckbox');
             if ((action == 1) || (action == 2)) {
                 // Change the visible check boxes
@@ -14171,6 +14179,109 @@
         // INSTALLED SOFTWARE (Panel 18)
         // ============================================
         //
+
+        // ============================================
+        // Export the installed software list of several devices to CSV
+        // ============================================
+        var swExport = null;
+        var swExportMaxParallel = 3;     // Devices queried at the same time
+        var swExportTimeoutMs = 45000;   // Wait time per device
+
+        function swExportFromMenu(clickedNodeid) {
+            var ids = getCheckedDevices();
+            if (ids.indexOf(clickedNodeid) < 0) { ids = [clickedNodeid]; } // Right-click on an unchecked device exports only that device
+            swExportStart(ids);
+        }
+
+        function swExportFromGroup(meshid) {
+            var ids = [];
+            for (var i in nodes) { if (nodes[i].meshid == meshid) { ids.push(nodes[i]._id); } }
+            swExportStart(ids);
+        }
+
+        function swExportStart(nodeids) {
+            if ((swExport != null) || xxdialogMode) return;
+            var ex = { queue: [], inflight: {}, rows: [], total: 0, done: 0 };
+            for (var i = 0; i < nodeids.length; i++) {
+                var n = getNodeFromId(nodeids[i]);
+                if (n == null) continue;
+                var rights = GetNodeRights(n), status = null;
+                if ((rights != 0xFFFFFFFF) && ((rights & 8388608) != 0)) { status = 'No software right'; }
+                else if ((n.mtype != 2) || (n.agent == null)) { status = 'No agent'; }
+                else if ((n.conn & 1) == 0) { status = 'Offline'; }
+                if (status != null) { ex.rows.push(swExportRow(n, null, status)); } else { ex.queue.push(n._id); }
+            }
+            ex.total = ex.queue.length;
+            if ((ex.total == 0) && (ex.rows.length == 0)) return;
+            swExport = ex;
+            setDialogMode(2, "Export Software List", 10, swExportCancel, '<div id=swExportStatus></div>');
+            swExportPump();
+        }
+
+        function swExportPump() {
+            var ex = swExport;
+            if (ex == null) return;
+            while ((Object.keys(ex.inflight).length < swExportMaxParallel) && (ex.queue.length > 0)) {
+                var id = ex.queue.shift();
+                ex.inflight[id] = setTimeout((function (nid) { return function () { swExportReply(nid, null, 'Timeout'); }; })(id), swExportTimeoutMs);
+                meshserver.send({ action: 'software', nodeid: id, type: 'installedapps' });
+            }
+            if ((ex.queue.length == 0) && (Object.keys(ex.inflight).length == 0)) { swExportFinish(); return; }
+            if (Q('swExportStatus')) { QH('swExportStatus', "Collecting software lists..." + ' ' + ex.done + ' / ' + ex.total); }
+        }
+
+        function swExportOnMessage(message) {
+            var apps = null, error = null;
+            try { apps = JSON.parse(message.value); } catch (ex) { error = 'Invalid response'; }
+            if ((error == null) && !Array.isArray(apps)) { error = ((apps != null) && (typeof apps.error == 'string')) ? apps.error : 'Unexpected response'; apps = null; }
+            swExportReply(message.nodeid, apps, error);
+        }
+
+        function swExportReply(nodeid, apps, error) {
+            var ex = swExport;
+            if ((ex == null) || (ex.inflight[nodeid] == null)) return;
+            clearTimeout(ex.inflight[nodeid]);
+            delete ex.inflight[nodeid];
+            ex.done++;
+            var n = getNodeFromId(nodeid);
+            if (n != null) {
+                if (apps == null) { ex.rows.push(swExportRow(n, null, error)); }
+                else if (apps.length == 0) { ex.rows.push(swExportRow(n, null, 'No software found')); }
+                else { for (var i = 0; i < apps.length; i++) { ex.rows.push(swExportRow(n, apps[i], 'OK')); } }
+            }
+            swExportPump();
+        }
+
+        function swExportCancel() {
+            if (swExport == null) return;
+            for (var i in swExport.inflight) { clearTimeout(swExport.inflight[i]); }
+            swExport = null;
+        }
+
+        function swExportRow(n, app, status) {
+            var g = meshes[n.meshid];
+            return [n.name, (g ? g.name : ''), (n.osdesc ? n.osdesc : ''), (app ? app.name : ''), (app ? app.version : ''), (app ? app.publisher : ''), (app ? app.date : ''), (app ? app.location : ''), (app ? app.arch : ''), status];
+        }
+
+        function swExportCsvCell(v) {
+            if (v == null) { v = ''; }
+            v = String(v);
+            if (/^[=+\-@\t\r]/.test(v)) { v = "'" + v; } // Prevent spreadsheet formula injection
+            return '"' + v.split('"').join('""') + '"';
+        }
+
+        function swExportFinish() {
+            var ex = swExport;
+            swExport = null;
+            setDialogMode(); // Close the progress dialog
+            ex.rows.sort(function (a, b) {
+                var x = (a[0] + '\u0000' + a[3]).toLowerCase(), y = (b[0] + '\u0000' + b[3]).toLowerCase();
+                return (x < y) ? -1 : ((x > y) ? 1 : 0);
+            });
+            var csv = ['Device', 'Group', 'OS', 'Name', 'Version', 'Publisher', 'Install Date', 'Location', 'Arch', 'Status'].map(swExportCsvCell).join(',') + '\r\n';
+            for (var i = 0; i < ex.rows.length; i++) { csv += ex.rows[i].map(swExportCsvCell).join(',') + '\r\n'; }
+            saveAs(stringToUtf8Blob(csv), 'softwarelist-' + new Date().toISOString().slice(0, 10) + '.csv');
+        }
 
         var installedAppsData = { desktop: [], store: [] };
         var installedAppsLoading = false;
