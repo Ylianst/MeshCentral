@@ -717,6 +717,13 @@
           "default": false,
           "description": "When true, this server uses MeshCentral.com a push notification relay for Android notifications. Push notifications work even if the Android app is not open."
         },
+        "iosDesktopHoldSeconds": {
+          "type": "integer",
+          "minimum": 15,
+          "maximum": 300,
+          "default": 60,
+          "description": "Seconds to wait for an iOS desktop broadcast to join a standard relay."
+        },
         "desktopMultiplex": {
           "type": "boolean",
           "default": false,
@@ -1446,6 +1453,11 @@
             "default": true,
             "description": "When set to false, this setting will disable the mobile site."
           },
+          "forceduserwebstate": {
+            "type": "object",
+            "default": null,
+            "description": "Forces the initial user web state if present. This object is merged over the user's web state (or the defaultuserwebstate), which lets administrators control which tabs/views a user sees on first login."
+          },
           "orphanAgentUser": {
             "type": "string",
             "default": null,
@@ -1648,8 +1660,8 @@
           },
           "deviceSearchBarServerAndClientName": {
             "type": "boolean",
-            "default": false,
-            "description": "When set to true, the devices search box will match on both the server name and client name of a device."
+            "default": true,
+            "description": "By default, My Devices search matches both the device name in MC and its OS hostname. Set this to false to disable searching both names."
           },
           "deviceSearchBarGroupName": {
             "type": "boolean",
@@ -2283,6 +2295,12 @@
               }
             }
           },
+          "iosDesktopHoldSeconds": {
+            "type": "integer",
+            "minimum": 15,
+            "maximum": 300,
+            "description": "Seconds to wait for an iOS desktop broadcast to join a standard relay in this domain. If unset, uses settings.iosDesktopHoldSeconds or 60 seconds."
+          },
           "consentMessages": {
             "type": "object",
             "description": "This section is used to customize user consent prompts, these show up when asking if a remote session is allowed or not.",
@@ -2693,6 +2711,12 @@
                 ],
                 "default": "any",
                 "description": "Indicates the default linux terminal thats used when the user clicks the terminal connect button and disables the right mouse button on the terminal connect button when this is set."
+              },
+              "shellPolicy": {
+                "type": "string",
+                "enum": ["any", "admin", "user"],
+                "default": "any",
+                "description": "Restricts MeshAgent terminal connections to service-context shells (admin) or signed-in user shells (user). Both policies allow Linux Login Shell, which uses Linux account credentials."
               },
               "launchCommand": {
                 "type": "object",
@@ -3295,7 +3319,7 @@
               "emailDelaySeconds": {
                 "type": "integer",
                 "default": 300,
-                "description": "Time to wait before sending a device connection/disconnection notification email. If many events occur, they will be merged into a single email."
+                "description": "Time to wait before sending a device connection/disconnection notification email. If many events occur, they will be merged into a single email. A device that disconnects and reconnects within this time, for example a reboot, is not reported."
               }
             },
             "required": [
@@ -3387,7 +3411,7 @@
               "emailDelaySeconds": {
                 "type": "integer",
                 "default": 300,
-                "description": "Time to wait before sending a device connection/disconnection notification email. If many events occur, they will be merged into a single email."
+                "description": "Time to wait before sending a device connection/disconnection notification email. If many events occur, they will be merged into a single email. A device that disconnects and reconnects within this time, for example a reboot, is not reported."
               }
             },
             "required": [
@@ -3423,7 +3447,7 @@
               "emailDelaySeconds": {
                 "type": "integer",
                 "default": 300,
-                "description": "Time to wait before sending a device connection/disconnection notification email. If many events occur, they will be merged into a single email."
+                "description": "Time to wait before sending a device connection/disconnection notification email. If many events occur, they will be merged into a single email. A device that disconnects and reconnects within this time, for example a reboot, is not reported."
               }
             }
           },
@@ -4542,7 +4566,7 @@
         "emailDelaySeconds": {
           "type": "integer",
           "default": 300,
-          "description": "Time to wait before sending a device connection/disconnection notification email. If many events occur, they will be merged into a single email."
+          "description": "Time to wait before sending a device connection/disconnection notification email. If many events occur, they will be merged into a single email. A device that disconnects and reconnects within this time, for example a reboot, is not reported."
         }
       },
       "required": [
@@ -4578,7 +4602,7 @@
         "emailDelaySeconds": {
           "type": "integer",
           "default": 300,
-          "description": "Time to wait before sending a device connection/disconnection notification email. If many events occur, they will be merged into a single email."
+          "description": "Time to wait before sending a device connection/disconnection notification email. If many events occur, they will be merged into a single email. A device that disconnects and reconnects within this time, for example a reboot, is not reported."
         }
       }
     },
