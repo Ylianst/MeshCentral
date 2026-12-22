@@ -4248,7 +4248,7 @@
                   },
                   "groups": {
                     "type": "object",
-                    "description": "Group settings for OIDC. Group names may be case sensitive!",
+                    "description": "Group settings for OIDC. Group names may be case sensitive! For the 'azure' and 'google' presets, groups are matched by identifier only, never by display name, because display names are not unique and ordinary tenant users may be able to create groups with any name. List groups in siteadmin, required and sync.filter by Azure Entra ID group object id (GUID) or by Google Cloud Identity group resource name ('groups/01...', preferred) or group email. Values that do not look like an identifier are reported as a server warning at startup. Group sync keys MeshCentral user groups by identifier and labels them with the display name; user groups synced by name by older versions are no longer updated, so device group rights given to them must be given to the new groups.",
                     "properties": {
                       "recursive": {
                         "type": "boolean",
