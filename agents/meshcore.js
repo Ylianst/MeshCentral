@@ -44,6 +44,7 @@ var MESHRIGHT_LIMITEVENTS = 8192;
 var MESHRIGHT_CHATNOTIFY = 16384;
 var MESHRIGHT_UNINSTALL = 32768;
 var MESHRIGHT_NODESKTOP = 65536;
+var MESHRIGHT_NOREGISTRY = 4194304;
 var MESHRIGHT_NOSOFTWARE = 8388608;
 var MESHRIGHT_ADMIN = 0xFFFFFFFF;
 
@@ -1347,7 +1348,20 @@ function tunnel_finalized()
 {
     console.info1('Tunnel Request Finalized');
 }
-function tunnel_checkServerIdentity(certs)
+
+// The agent shows the certificate of its current control channel connection, before the server is authenticated on it
+// and none while it reconnects, so it only proves the server's identity while the control channel is authenticated.
+function isControlChannelCert(cert)
+{
+    if (require('MeshAgent').isControlChannelConnected != true) return false;
+    var serverInfo = require('MeshAgent').ServerInfo;
+    if ((serverInfo == null) || (serverInfo.ControlChannelCertificate == null)) return false;
+    if (serverInfo.ControlChannelCertificate.digest == cert.digest) return true; // Control channel certificate matches using full cert hash
+    if ((cert.fingerprint != null) && (serverInfo.ControlChannelCertificate.fingerprint == cert.fingerprint)) return true; // Control channel certificate matches using public key hash
+    return false;
+}
+
+function tunnel_checkServerIdentity(certs, servertlshash)
 {
     /*
     try { sendConsoleText("certs[0].digest: " + certs[0].digest); } catch (ex) { sendConsoleText(ex); }
@@ -1357,14 +1371,19 @@ function tunnel_checkServerIdentity(certs)
     */
 
     // Check if this is an old agent, no certificate checks are possible in this situation. Display a warning.
-    if ((require('MeshAgent').ServerInfo == null) || (require('MeshAgent').ServerInfo.ControlChannelCertificate == null) || (certs[0].digest == null)) { sendAgentMessage("This agent is using insecure tunnels, consider updating.", 3, 119, true); return; }
+    // Agents that have the control channel certificate report it as null while disconnected, which is not an old agent.
+    if ((require('MeshAgent').ServerInfo == null) || (require('MeshAgent').ServerInfo.ControlChannelCertificate === undefined) || (certs[0].digest == null)) { sendAgentMessage("This agent is using insecure tunnels, consider updating.", 3, 119, true); return; }
 
     // If the tunnel certificate matches the control channel certificate, accept the connection
-    if (require('MeshAgent').ServerInfo.ControlChannelCertificate.digest == certs[0].digest) return; // Control channel certificate matches using full cert hash
-    if ((certs[0].fingerprint != null) && (require('MeshAgent').ServerInfo.ControlChannelCertificate.fingerprint == certs[0].fingerprint)) return; // Control channel certificate matches using public key hash
+    if (isControlChannelCert(certs[0])) return;
 
-    // Check that the certificate is the one expected by the server, fail if not.
-    if ((tunnel_checkServerIdentity.servertlshash != null) && (tunnel_checkServerIdentity.servertlshash.toLowerCase() != certs[0].digest.split(':').join('').toLowerCase())) { throw new Error('BadCert') }
+    // Check that the certificate is the one expected by the server
+    if ((servertlshash != null) && (servertlshash.toLowerCase() == certs[0].digest.split(':').join('').toLowerCase())) return;
+
+    // With ignoreAgentHashCheck the server does not check the control channel certificate either, so accept any certificate
+    if (obj.serverInfo.ignoreAgentHashCheck === true) return;
+
+    throw new Error('BadCert');
 }
 
 function tunnel_onError()
@@ -1410,7 +1429,7 @@ function handleServerCommand(data) {
 
                                 // Perform manual server TLS certificate checking based on the certificate hash given by the server.
                                 woptions.rejectUnauthorized = 0;
-                                woptions.checkServerIdentity = tunnel_checkServerIdentity;
+                                woptions.checkServerIdentity = function checkServerIdentity(certs) { tunnel_checkServerIdentity(certs, checkServerIdentity.servertlshash); }
                                 woptions.checkServerIdentity.servertlshash = data.servertlshash;
 
                                 //sendConsoleText(JSON.stringify(woptions));
@@ -2277,10 +2296,9 @@ function downloadFile(downloadoptions) {
     options.rejectUnauthorized = false;
     options.checkServerIdentity = function checkServerIdentity(certs) {
         // If the tunnel certificate matches the control channel certificate, accept the connection
-        try { if (require('MeshAgent').ServerInfo.ControlChannelCertificate.digest == certs[0].digest) return; } catch (ex) { }
-        try { if (require('MeshAgent').ServerInfo.ControlChannelCertificate.fingerprint == certs[0].fingerprint) return; } catch (ex) { }
+        if (isControlChannelCert(certs[0])) return;
         // Check that the certificate is the one expected by the server, fail if not.
-        if (checkServerIdentity.servertlshash == null) { if (require('MeshAgent').ServerInfo == null || require('MeshAgent').ServerInfo.ControlChannelCertificate == null) return; throw new Error('BadCert'); }
+        if (checkServerIdentity.servertlshash == null) { if (require('MeshAgent').ServerInfo == null || require('MeshAgent').ServerInfo.ControlChannelCertificate === undefined) return; throw new Error('BadCert'); }
         if (certs[0].digest == null) return;
         if ((checkServerIdentity.servertlshash != null) && (checkServerIdentity.servertlshash.toLowerCase() != certs[0].digest.split(':').join('').toLowerCase())) { throw new Error('BadCert') }
     }
@@ -2328,13 +2346,7 @@ function serverFetchFile() {
 
     // Perform manual server TLS certificate checking based on the certificate hash given by the server.
     agentFileHttpOptions.rejectUnauthorized = 0;
-    agentFileHttpOptions.checkServerIdentity = function checkServerIdentity(certs) {
-        // If the tunnel certificate matches the control channel certificate, accept the connection
-        try { if (require('MeshAgent').ServerInfo.ControlChannelCertificate.digest == certs[0].digest) return; } catch (ex) { }
-        try { if (require('MeshAgent').ServerInfo.ControlChannelCertificate.fingerprint == certs[0].fingerprint) return; } catch (ex) { }
-        // Check that the certificate is the one expected by the server, fail if not.
-        if ((checkServerIdentity.servertlshash != null) && (checkServerIdentity.servertlshash.toLowerCase() != certs[0].digest.split(':').join('').toLowerCase())) { throw new Error('BadCert') }
-    }
+    agentFileHttpOptions.checkServerIdentity = function checkServerIdentity(certs) { tunnel_checkServerIdentity(certs, checkServerIdentity.servertlshash); }
     agentFileHttpOptions.checkServerIdentity.servertlshash = data.servertlshash;
 
     if (agentFileHttpAgent == null) {
@@ -3203,8 +3215,16 @@ function terminal_promise_consent_resolved()
                 if (this.httprequest.xoptions.rows) { env.LINES = ('' + this.httprequest.xoptions.rows); }
                 if (this.httprequest.xoptions.cols) { env.COLUMNS = ('' + this.httprequest.xoptions.cols); }
             }
-            var options = { type: childProcess.SpawnTypes.TERM, uid: (this.httprequest.protocol == 8) ? require('user-sessions').consoleUid() : null, env: env };
-            if (this.httprequest.xoptions && this.httprequest.xoptions.requireLogin)
+            var requireLogin = this.httprequest.xoptions && this.httprequest.xoptions.requireLogin;
+            var userShellPolicy = this.httprequest.soptions && (this.httprequest.soptions.terminalShellPolicy === 'user');
+            // Under the user policy, Linux Login Shell authenticates through login without a console session.
+            var linuxLogin = (process.platform == 'linux') && (requireLogin === true) && userShellPolicy;
+            var uid = ((this.httprequest.protocol == 8) && !linuxLogin) ? require('user-sessions').consoleUid() : null;
+            if (userShellPolicy && (this.httprequest.protocol == 8) && !linuxLogin && !(uid > 0)) {
+                throw new Error('No non-root console user found for User Shell');
+            }
+            var options = { type: childProcess.SpawnTypes.TERM, uid: uid, env: env };
+            if (requireLogin)
             {
                 if (!require('fs').existsSync(login)) { throw ('Unable to spawn login process'); }
                 this.httprequest.connectionPromise._res(childProcess.execFile(login, ['login'], options)); // Start login shell
@@ -3793,6 +3813,15 @@ function onTunnelData(data)
                 // Remote Terminal
                 //
 
+                var terminalShellPolicy = this.httprequest.soptions && this.httprequest.soptions.terminalShellPolicy;
+                var isUserShell = (this.httprequest.protocol == 8) || (this.httprequest.protocol == 9);
+                if (((terminalShellPolicy === 'admin') && isUserShell) || ((terminalShellPolicy === 'user') && !isUserShell)) {
+                    this.httprequest.protocol = 999999;
+                    this.httprequest.s.end();
+                    sendConsoleText("Error: Terminal shell mode disabled by server policy.");
+                    return;
+                }
+
                 // Check user access rights for terminal
                 if (((this.httprequest.rights & MESHRIGHT_REMOTECONTROL) == 0) || ((this.httprequest.rights != 0xFFFFFFFF) && ((this.httprequest.rights & MESHRIGHT_NOTERMINAL) != 0)))
                 {
@@ -4035,7 +4064,7 @@ function onTunnelData(data)
                 //
 
                 // Check user access rights for registry
-                if ((this.httprequest.rights & MESHRIGHT_REMOTECONTROL) == 0) {
+                if (((this.httprequest.rights & MESHRIGHT_REMOTECONTROL) == 0) || ((this.httprequest.rights != 0xFFFFFFFF) && ((this.httprequest.rights & MESHRIGHT_NOREGISTRY) != 0))) {
                     // Disengage this tunnel, user does not have the rights to do this!!
                     this.httprequest.protocol = 999999;
                     this.httprequest.s.end();
@@ -4378,8 +4407,8 @@ function onTunnelData(data)
                     }
                 case 'findfile':
                     {
-                        // Search for files
-                        var r = require('file-search').find('"' + cmd.path + '"', cmd.filter);
+                        // Search for files, the quotes are only for the PowerShell command line used on Windows
+                        var r = require('file-search').find((process.platform == 'win32') ? ('"' + cmd.path + '"') : cmd.path, cmd.filter);
                         if (!r.cancel) { r.cancel = function cancel() { this.child.kill(); }; }
                         this._search = r;
                         r.socket = this;
@@ -7348,12 +7377,11 @@ function agentUpdate_Start(updateurl, updateoptions) {
             options.rejectUnauthorized = false;
             options.checkServerIdentity = function checkServerIdentity(certs) {
                 // If the tunnel certificate matches the control channel certificate, accept the connection
-                try { if (require('MeshAgent').ServerInfo.ControlChannelCertificate.digest == certs[0].digest) return; } catch (ex) { }
-                try { if (require('MeshAgent').ServerInfo.ControlChannelCertificate.fingerprint == certs[0].fingerprint) return; } catch (ex) { }
+                if (isControlChannelCert(certs[0])) return;
 
                 // Check that the certificate is the one expected by the server, fail if not.
                 if (checkServerIdentity.servertlshash == null) {
-                    if (require('MeshAgent').ServerInfo == null || require('MeshAgent').ServerInfo.ControlChannelCertificate == null) { return; }
+                    if (require('MeshAgent').ServerInfo == null || require('MeshAgent').ServerInfo.ControlChannelCertificate === undefined) { return; }
                     sendConsoleText('Self Update failed, because the url cannot be verified: ' + updateurl, sessionid);
                     sendAgentMessage('Self Update failed, because the url cannot be verified: ' + updateurl, 3);
                     throw new Error('BadCert');
