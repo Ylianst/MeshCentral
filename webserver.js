@@ -140,6 +140,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
     obj.meshIderHandler = require('./amt/amt-ider.js');
     obj.meshUserHandler = require('./meshuser.js');
     obj.interceptor = require('./interceptor');
+    obj.amtRelayRights = require('./amt/amt-relay-rights.js');
     obj.uaparser = require('ua-parser-js');
     obj.uaclienthints = require('ua-client-hints-js');
     const constants = (obj.crypto.constants ? obj.crypto.constants : require('constants')); // require('constants') is deprecated in Node 11.10, use require('crypto').constants instead.
@@ -5487,6 +5488,18 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         return subscriptions;
     };
 
+    // After the interceptor processed browser data: send back responses for refused WS-Man requests, and close the
+    // session if a refused redirection type was requested. Returns false if the session was closed.
+    function applyAmtRelayPolicy(ws) {
+        const ic = ws.interceptor;
+        if ((ic.browserReplies != null) && (ic.browserReplies.length > 0)) {
+            const replies = ic.browserReplies; ic.browserReplies = [];
+            for (var i in replies) { try { ws.send(Buffer.from(replies[i], 'binary')); } catch (ex) { } }
+        }
+        if (ic.blocked === true) { parent.debug('webrelay', 'Intel AMT relay session refused by rights policy.'); try { ws.close(); } catch (ex) { } return false; }
+        return true;
+    }
+
     // Handle a web socket relay request
     function handleRelayWebSocket(ws, req, domain, user, cookie) {
         if (!(req.query.host)) { console.log('ERR: No host target specified'); try { ws.close(); } catch (e) { } return; } // Disconnect websocket
@@ -5504,6 +5517,9 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             // Check if this user has permission to manage this computer
             const rights = obj.GetNodeRights(user, node.meshid, node._id);
             if (((rights & MESHRIGHT_REMOTECONTROL) == 0) || ((rights != MESHRIGHT_ADMIN) && ((rights & MESHRIGHT_NOAMT) != 0))) { console.log('ERR: Access denied (3)'); try { ws.close(); } catch (e) { } return; }
+
+            // What a non-admin user may do inside the relayed session (WS-Man writes, redirection type, KVM input) is
+            // enforced per request by the interceptor, see amt/amt-relay-rights.js.
             var ciraconn = (parent.mpsserver != null) ? parent.mpsserver.GetConnectionToNode(req.query.host, null, false) : null;
 
             // Check what connectivity is available for this node
@@ -5709,7 +5725,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                     if (typeof data == 'string') { data = Buffer.from(data, 'binary'); }
 
                     // WS ---> AMT/TLS
-                    if (ws.interceptor) { data = ws.interceptor.processBrowserData(data); } // Run data thru interceptor
+                    if (ws.interceptor) { data = ws.interceptor.processBrowserData(data); if (applyAmtRelayPolicy(ws) == false) return; } // Run data thru interceptor
 
                     // Log to recording file
                     if (ws.logfile == null) {
@@ -5827,13 +5843,9 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 // Note that here, req.query.p: 1 = WSMAN with server auth, 2 = REDIR with server auth, 3 = WSMAN without server auth, 4 = REDIR with server auth
 
                 // Fetch Intel AMT credentials & Setup interceptor
-                if (req.query.p == 1) {
-                    parent.debug('webrelaydata', 'INTERCEPTOR1', { host: node.host, port: port, user: node.intelamt.user, pass: node.intelamt.pass });
-                    ws.interceptor = obj.interceptor.CreateHttpInterceptor({ host: node.host, port: port, user: node.intelamt.user, pass: node.intelamt.pass });
-                    ws.interceptor.blockAmtStorage = true;
-                } else if (req.query.p == 2) {
-                    parent.debug('webrelaydata', 'INTERCEPTOR2', { user: node.intelamt.user, pass: node.intelamt.pass });
-                    ws.interceptor = obj.interceptor.CreateRedirInterceptor({ user: node.intelamt.user, pass: node.intelamt.pass });
+                if ((req.query.p == 1) || (req.query.p == 2)) {
+                    parent.debug('webrelaydata', 'INTERCEPTOR' + req.query.p, { host: node.host, port: port, user: node.intelamt.user, pass: node.intelamt.pass });
+                    ws.interceptor = obj.amtRelayRights.createRelayInterceptor(obj.interceptor, node, port, req.query.p, rights);
                     ws.interceptor.blockAmtStorage = true;
                 }
             } else if ((conn & 4) != 0) { // If Intel AMT direct connection is possible, option a direct socket
@@ -5845,7 +5857,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                     //parent.debug('webrelaydata', 'TCP relay data to ' + node.host + ', ' + msg.length + ' bytes');
 
                     if (typeof msg == 'string') { msg = Buffer.from(msg, 'binary'); }
-                    if (ws.interceptor) { msg = ws.interceptor.processBrowserData(msg); } // Run data thru interceptor
+                    if (ws.interceptor) { msg = ws.interceptor.processBrowserData(msg); if (applyAmtRelayPolicy(ws) == false) return; } // Run data thru interceptor
 
                     // Log to recording file
                     if (ws.logfile == null) {
@@ -6003,8 +6015,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 });
 
                 // Fetch Intel AMT credentials & Setup interceptor
-                if (req.query.p == 1) { ws.interceptor = obj.interceptor.CreateHttpInterceptor({ host: node.host, port: port, user: node.intelamt.user, pass: node.intelamt.pass }); }
-                else if (req.query.p == 2) { ws.interceptor = obj.interceptor.CreateRedirInterceptor({ user: node.intelamt.user, pass: node.intelamt.pass }); }
+                if ((req.query.p == 1) || (req.query.p == 2)) { ws.interceptor = obj.amtRelayRights.createRelayInterceptor(obj.interceptor, node, port, req.query.p, rights); }
 
                 if (node.intelamt.tls == 0) {
                     // A TCP connection to Intel AMT just connected, start forwarding.
