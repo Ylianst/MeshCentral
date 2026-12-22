@@ -1212,6 +1212,11 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
 
         // Indicate server information to the agent.
         var serverInfo = { action: 'serverInfo' };
+        // WebRTC configuration (ICE servers) so the agent can setup WebRTC tunnels
+        var weRtcConfig = null;
+        if ((parent.parent.config.settings != null) && (parent.parent.config.settings.webrtcconfig != null) && (typeof parent.parent.config.settings.webrtcconfig == 'object')) { weRtcConfig = parent.parent.config.settings.webrtcconfig; }
+        else if ((args != null) && (args.webrtcconfig != null) && (typeof args.webrtcconfig == 'object')) { weRtcConfig = args.webrtcconfig; }
+        if (weRtcConfig != null) { serverInfo.webrtcconfig = weRtcConfig; }
         if ((typeof domain.terminal == 'object') && (typeof domain.terminal.launchcommand == 'object')) {
             // Send terminal starting command
             serverInfo.termlaunchcommand = {};
