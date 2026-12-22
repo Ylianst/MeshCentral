@@ -172,8 +172,32 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
         ws.removeAllListeners(['message', 'close', 'error']);
     };
 
+    // An exception while handling agent data is recorded as an agent issue and only this agent is disconnected,
+    // so the rest of the server keeps running.
+    function onAgentHandlerException(ex) {
+        parent.agentStats.agentHandlerExceptionCount = (parent.agentStats.agentHandlerExceptionCount || 0) + 1;
+        try { parent.parent.debug('agent', 'AGENT MSG HANDLER EXCEPTION: ' + ex + ' (' + obj.remoteaddrport + ')'); } catch (e) { }
+        try { console.log('AGENT MSG HANDLER EXCEPTION: ' + ((ex && ex.stack) ? ex.stack : ex) + ' (' + obj.remoteaddrport + ')'); } catch (e) { }
+        try { parent.setAgentIssue(obj, 'msgHandlerException: ' + ex); } catch (e) { }
+        try { obj.close(1); } catch (e) { } // Soft disconnect this agent
+    }
+
+    // Wrap a callback that runs later (database, file system, timers), outside the websocket message handler's
+    // own try/catch, so an exception in it is handled the same way. If releaseLock is set, the callback owns
+    // obj.deviceChanging and the lock is released when it throws.
+    function agentGuard(func, releaseLock) {
+        return function () {
+            try { return func.apply(this, arguments); } catch (ex) {
+                if (releaseLock === true) { delete obj.deviceChanging; }
+                onAgentHandlerException(ex);
+            }
+        };
+    }
+
     // When data is received from the mesh agent web socket
-    ws.on('message', function (msg) {
+    ws.on('message', function (msg) { try { processWebSocketMessage(msg); } catch (ex) { onAgentHandlerException(ex); } });
+
+    function processWebSocketMessage(msg) {
         dataAccounting();
         if (msg.length < 2) return;
         if (typeof msg == 'object') { msg = msg.toString('binary'); } // TODO: Could change this entire method to use Buffer instead of binary string
@@ -248,7 +272,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
 
                                 // Update new core with task limiting so not to flood the server. This is a high priority task.
                                 obj.agentCoreUpdatePending = true;
-                                parent.parent.taskLimiter.launch(function (argument, taskid, taskLimiterQueue) {
+                                parent.parent.taskLimiter.launch(agentGuard(function (argument, taskid, taskLimiterQueue) {
                                     if (obj.authenticated == 2) {
                                         // Send the updated core.
                                         delete obj.agentCoreUpdatePending;
@@ -259,7 +283,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                                         // This agent is probably disconnected, nothing to do.
                                         parent.parent.taskLimiter.completed(taskid);
                                     }
-                                }, taskLimiterOptions, 0);
+                                }), taskLimiterOptions, 0);
                             }
                             obj.agentCoreCheck++;
                         }
@@ -308,13 +332,13 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                         }
                     } else if (agentUpdateMethod === 1) { // Use native agent update system
                         // Mesh agent update required, do it using task limiter so not to flood the network. Medium priority task.
-                        parent.parent.taskLimiter.launch(function (argument, taskid, taskLimiterQueue) {
+                        parent.parent.taskLimiter.launch(agentGuard(function (argument, taskid, taskLimiterQueue) {
                             if (obj.authenticated != 2) { parent.parent.taskLimiter.completed(taskid); return; } // If agent disconnection, complete and exit now.
                             if (obj.nodeid != null) { parent.parent.debug('agent', "Agent update required, NodeID=0x" + obj.nodeid.substring(0, 16) + ', ' + obj.agentExeInfo.desc); }
                             parent.agentStats.agentBinaryUpdate++;
                             if ((obj.agentExeInfo.data == null) && (((obj.agentInfo.capabilities & 0x100) == 0) || (obj.agentExeInfo.zdata == null))) {
                                 // Read the agent from disk
-                                parent.fs.open(obj.agentExeInfo.path, 'r', function (err, fd) {
+                                parent.fs.open(obj.agentExeInfo.path, 'r', agentGuard(function (err, fd) {
                                     if (obj.agentExeInfo == null) return; // Agent disconnected during this call.
                                     if (err) { parent.parent.debug('agentupdate', "ERROR: " + err); return console.error(err); }
                                     obj.agentUpdate = { ptr: 0, buf: Buffer.alloc(parent.parent.agentUpdateBlockSize + 4), fd: fd, taskid: taskid };
@@ -332,7 +356,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                                     obj.agentUpdate.buf[1] = 14;
                                     obj.agentUpdate.buf[2] = 0;
                                     obj.agentUpdate.buf[3] = 1;
-                                    parent.fs.read(obj.agentUpdate.fd, obj.agentUpdate.buf, 4, parent.parent.agentUpdateBlockSize, obj.agentUpdate.ptr, function (err, bytesRead, buffer) {
+                                    parent.fs.read(obj.agentUpdate.fd, obj.agentUpdate.buf, 4, parent.parent.agentUpdateBlockSize, obj.agentUpdate.ptr, agentGuard(function (err, bytesRead, buffer) {
                                         if (obj.agentUpdate == null) return;
                                         if ((err != null) || (bytesRead == 0)) {
                                             // Error reading the agent file, stop here.
@@ -347,8 +371,8 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                                             parent.parent.debug('agentupdate', "Sent first block of " + bytesRead + " bytes from disk.");
                                             obj.sendBinary(obj.agentUpdate.buf); // Command 14, mesh agent first data block
                                         }
-                                    });
-                                });
+                                    }));
+                                }));
                             } else {
                                 // Send the agent from RAM
                                 obj.agentUpdate = { ptr: 0, buf: Buffer.alloc(parent.parent.agentUpdateBlockSize + 4), taskid: taskid };
@@ -392,7 +416,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                                     delete obj.agentUpdate;
                                 }
                             }
-                        }, null, 1);
+                        }), null, 1);
 
                     } else if (obj.agentExeMissing !== true) { // An agent that connected before its binary loaded had its core checked then
                         // Check the mesh core, if the agent is capable of running one
@@ -408,7 +432,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                     if (status == 1) {
                         if (obj.agentExeInfo.data == null) {
                             // Read the agent from disk
-                            parent.fs.read(obj.agentUpdate.fd, obj.agentUpdate.buf, 4, parent.parent.agentUpdateBlockSize, obj.agentUpdate.ptr, function (err, bytesRead, buffer) {
+                            parent.fs.read(obj.agentUpdate.fd, obj.agentUpdate.buf, 4, parent.parent.agentUpdateBlockSize, obj.agentUpdate.ptr, agentGuard(function (err, bytesRead, buffer) {
                                 if ((obj.agentExeInfo == null) || (obj.agentUpdate == null)) return; // Agent disconnected during this async call.
                                 if ((err != null) || (bytesRead < 0)) {
                                     // Error reading the agent file, stop here.
@@ -431,7 +455,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                                         delete obj.agentUpdate;
                                     }
                                 }
-                            });
+                            }));
                         } else {
                             // Send the agent from RAM
                             const len = Math.min(parent.parent.agentUpdateBlockSize, obj.agentUpdate.agentUpdateData.length - obj.agentUpdate.ptr);
@@ -514,16 +538,16 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                     // If we did not get an indication that the agent already validated this server, send the server signature.
                     if (obj.useSwarmCert == true) {
                         // Perform the hash signature using older swarm server certificate
-                        parent.parent.certificateOperations.acceleratorPerformSignature(1, msg.substring(2) + obj.nonce, null, function (tag, signature) {
+                        parent.parent.certificateOperations.acceleratorPerformSignature(1, msg.substring(2) + obj.nonce, null, agentGuard(function (tag, signature) {
                             // Send back our certificate + signature
                             obj.sendBinary(common.ShortToStr(2) + common.ShortToStr(parent.swarmCertificateAsn1.length) + parent.swarmCertificateAsn1 + signature); // Command 2, certificate + signature
-                        });
+                        }));
                     } else {
                         // Perform the hash signature using the server agent certificate
-                        parent.parent.certificateOperations.acceleratorPerformSignature(0, msg.substring(2) + obj.nonce, null, function (tag, signature) {
+                        parent.parent.certificateOperations.acceleratorPerformSignature(0, msg.substring(2) + obj.nonce, null, agentGuard(function (tag, signature) {
                             // Send back our certificate + signature
                             obj.sendBinary(common.ShortToStr(2) + common.ShortToStr(parent.agentCertificateAsn1.length) + parent.agentCertificateAsn1 + signature); // Command 2, certificate + signature
-                        });
+                        }));
                     }
                 }
 
@@ -602,7 +626,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                 //console.log('Connected Agent Commit Date: ' + msg.substring(2) + ", " + Date.parse(msg.substring(2)));
             }
         }
-    });
+    }
 
     // If error, do nothing
     ws.on('error', function (err) { parent.parent.debug('agent', 'AGENT WSERR: ' + err); console.log('AGENT WSERR: ' + err); obj.close(0); });
@@ -781,7 +805,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
         */
 
         // Check that the node exists
-        db.Get(obj.dbNodeKey, function (err, nodes) {
+        db.Get(obj.dbNodeKey, agentGuard(function (err, nodes) {
             if (obj.agentInfo == null) { return; }
             var device, mesh;
 
@@ -798,7 +822,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
 
                 // Check if we already have too many devices for this domain
                 if (domain.limits && (typeof domain.limits.maxdevices == 'number')) {
-                    db.isMaxType(domain.limits.maxdevices, 'node', domain.id, function (ismax, count) {
+                    db.isMaxType(domain.limits.maxdevices, 'node', domain.id, agentGuard(function (ismax, count) {
                         if (ismax == true) {
                             // Too many devices in this domain.
                             parent.agentStats.maxDomainDevicesReached++;
@@ -806,7 +830,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                             // We are under the limit, create the new device.
                             completeAgentConnection2();
                         }
-                    });
+                    }));
                 } else {
                     completeAgentConnection2();
                 }
@@ -883,7 +907,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
             }
 
             completeAgentConnection3(device, mesh);
-        });
+        }));
     }
 
     function completeAgentConnection2() {
@@ -1063,7 +1087,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
         //console.log('recoveryAgentCoreIsStable()');
 
         // Fetch the the real agent nodeid
-        db.Get('da' + obj.dbNodeKey, function (err, nodes, self) {
+        db.Get('da' + obj.dbNodeKey, agentGuard(function (err, nodes, self) {
             if ((nodes != null) && (nodes.length == 1)) {
                 self.realNodeKey = nodes[0].raid;
 
@@ -1076,7 +1100,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
             } else {
                 self.send(JSON.stringify({ action: 'diagnostic', value: { command: 'query', value: null } }));
             }
-        }, obj);
+        }), obj);
     }
 
     function agentCoreIsStable() {
@@ -1098,31 +1122,31 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
         }
 
         // Fetch the the diagnostic agent nodeid
-        db.Get('ra' + obj.dbNodeKey, function (err, nodes) {
+        db.Get('ra' + obj.dbNodeKey, agentGuard(function (err, nodes) {
             if ((nodes != null) && (nodes.length == 1)) {
                 obj.diagnosticNodeKey = nodes[0].daid;
                 obj.send(JSON.stringify({ action: 'diagnostic', value: { command: 'query', value: obj.diagnosticNodeKey } }));
             }
-        });
+        }));
 
         // Indicate that we want to check the Intel AMT configuration
         // This may trigger a CIRA-LMS tunnel to the server for further processing
         obj.sendUpdatedIntelAmtPolicy();
 
         // Fetch system information
-        db.GetHash('si' + obj.dbNodeKey, function (err, results) {
+        db.GetHash('si' + obj.dbNodeKey, agentGuard(function (err, results) {
             if ((results != null) && (results.length == 1)) { obj.send(JSON.stringify({ action: 'sysinfo', hash: results[0].hash })); } else { obj.send(JSON.stringify({ action: 'sysinfo' })); }
-        });
+        }));
 
         // Agent error log dump
         if (parent.parent.agentErrorLog != null) {
-            db.Get('al' + obj.dbNodeKey, function (err, docs) { // Agent Log
+            db.Get('al' + obj.dbNodeKey, agentGuard(function (err, docs) { // Agent Log
                 if ((docs != null) && (docs.length == 1) && (typeof docs[0].lastEvent)) {
                     obj.send('{"action":"errorlog","startTime":' + docs[0].lastEvent + '}'); // Ask all events after a given time
                 } else {
                     obj.send('{"action":"errorlog"}'); // Ask all
                 }
-            });
+            }));
         }
 
         // Set agent core dump
@@ -1137,7 +1161,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
         // Do this if IP location is enabled on this domain TODO: Set IP location per device group?
         if (domain.iplocation == true) {
             // Check if we already have IP location information for this node
-            db.Get('iploc_' + obj.remoteaddr, function (err, iplocs) {
+            db.Get('iploc_' + obj.remoteaddr, agentGuard(function (err, iplocs) {
                 if ((iplocs != null) && (iplocs.length == 1)) {
                     // We have a location in the database for this remote IP
                     const iploc = iplocs[0], x = {};
@@ -1164,16 +1188,16 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
 
                     // If we need to ask for IP location, see if we have the quota to do it.
                     if (doIpLocation > 0) {
-                        db.getValueOfTheDay('ipLocationRequestLimitor', 1000, function (ipLocationLimitor) {
+                        db.getValueOfTheDay('ipLocationRequestLimitor', 1000, agentGuard(function (ipLocationLimitor) {
                             if ((ipLocationLimitor != null) && (ipLocationLimitor.value > 0)) {
                                 ipLocationLimitor.value--;
                                 db.Set(ipLocationLimitor);
                                 obj.send(JSON.stringify({ action: 'iplocation' }));
                             }
-                        });
+                        }));
                     }
                 }
-            });
+            }));
         }
 
         // Indicate server information to the agent.
@@ -1272,11 +1296,33 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
     }
 
     // Process incoming agent JSON data
+    // Parse agent JSON: drop own "toString" / "valueOf" properties that are not functions (they make later string and
+    // number conversions throw), and refuse messages nested deeper than any real agent sends.
+    const maxAgentJsonDepth = 64;
+    function agentJsonReviver(key, value) { return ((key === 'toString') || (key === 'valueOf')) ? undefined : value; }
+    function agentJsonTooDeep(str) {
+        var depth = 0, inString = false;
+        for (var i = 0; i < str.length; i++) {
+            var c = str.charCodeAt(i);
+            if (inString) { if (c == 92) { i++; } else if (c == 34) { inString = false; } } // Backslash escape, end of string
+            else if (c == 34) { inString = true; }
+            else if ((c == 123) || (c == 91)) { if (++depth > maxAgentJsonDepth) return true; } // { [
+            else if ((c == 125) || (c == 93)) { depth--; } // } ]
+        }
+        return false;
+    }
+
     function processAgentData(msg) {
         if (obj.agentInfo == null) return;
         var i, str = msg.toString('utf8'), command = null;
         if (str[0] == '{') {
-            try { command = JSON.parse(str); } catch (ex) {
+            if (agentJsonTooDeep(str)) {
+                parent.agentStats.invalidJsonCount++;
+                parent.setAgentIssue(obj, "invalidJson (" + str.length + "): nested deeper than " + maxAgentJsonDepth);
+                parent.parent.debug('agent', 'Agent JSON nested too deep (' + obj.remoteaddrport + ')');
+                return;
+            }
+            try { command = JSON.parse(str, agentJsonReviver); } catch (ex) {
                 // If the command can't be parsed, ignore it.
                 parent.agentStats.invalidJsonCount++;
                 parent.setAgentIssue(obj, "invalidJson (" + str.length + "): " + str);
@@ -1288,7 +1334,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
             // Recovery and diagnostic agents are not a device in the database, only allow the commands they need.
             if ((obj.agentInfo.capabilities & 0x40) && (['msg', 'coreinfo', 'diagnostic', 'ping', 'pong'].indexOf(command.action) == -1)) {
                 parent.agentStats.recoveryAgentBlockedCommandCount = (parent.agentStats.recoveryAgentBlockedCommandCount || 0) + 1;
-                parent.parent.debug('agent', 'Recovery agent sent blocked command "' + String(command.action).substring(0, 32) + '" (' + obj.remoteaddrport + ').');
+                parent.parent.debug('agent', 'Recovery agent sent blocked command "' + ((typeof command.action == 'string') ? command.action.substring(0, 32) : typeof command.action) + '" (' + obj.remoteaddrport + ').');
                 return;
             }
             switch (command.action) {
@@ -1297,11 +1343,14 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                         // If the same console command is processed many times, kick out this agent.
                         // This is a safety mesure to guard against the agent DOS'ing the server.
                         if (command.type == 'console') {
-                            if (obj.consoleKickValue == command.value) {
-                                if (obj.consoleKickCount) { obj.consoleKickCount++; } else { obj.consoleKickCount = 1; }
-                                if (obj.consoleKickCount > 30) { obj.close(); return; } // 30 identical console messages received, kick out this agent.
-                            } else {
-                                obj.consoleKickValue = command.value;
+                            // Only track console kicks when the value is a string.
+                            if (typeof command.value == 'string') {
+                                if (obj.consoleKickValue == command.value) {
+                                    if (obj.consoleKickCount) { obj.consoleKickCount++; } else { obj.consoleKickCount = 1; }
+                                    if (obj.consoleKickCount > 30) { obj.close(); return; } // 30 identical console messages received, kick out this agent.
+                                } else {
+                                    obj.consoleKickValue = command.value;
+                                }
                             }
                         }
 
@@ -1324,7 +1373,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
 
                         if ((obj.agentCoreUpdate === true) && (obj.agentExeInfo != null) && (typeof obj.agentExeInfo.url == 'string')) {
                             // Agent update. The recovery core was loaded in the agent, send a command to update the agent
-                            parent.parent.taskLimiter.launch(function (argument, taskid, taskLimiterQueue) { // Medium priority task
+                            parent.parent.taskLimiter.launch(agentGuard(function (argument, taskid, taskLimiterQueue) { // Medium priority task
                                 // If agent disconnection, complete and exit now.
                                 if ((obj.authenticated != 2) || (obj.agentExeInfo == null)) { parent.parent.taskLimiter.completed(taskid); return; }
 
@@ -1344,7 +1393,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
 
                                 // Send the agent update command
                                 obj.send(JSON.stringify(cmd));
-                            }, null, 1);
+                            }), null, 1);
                         }
                         break;
                     }
@@ -1399,7 +1448,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                 case 'iplocation':
                     {
                         // Sent by the agent to update location information
-                        if ((command.type == 'publicip') && (command.value != null) && (typeof command.value == 'object') && (command.value.ip) && (command.value.loc)) {
+                        if ((command.type == 'publicip') && (command.value != null) && (typeof command.value == 'object') && (typeof command.value.ip == 'string') && (typeof command.value.loc == 'string')) {
                             var x = {};
                             x.publicip = command.value.ip;
                             x.iploc = command.value.loc + ',' + (Math.floor(Date.now() / 1000));
@@ -1442,11 +1491,11 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                             // If this is a help request, see if we need to email notify anyone
                             if (event.msgid == 98) {
                                 // Get the node and change it if needed
-                                db.Get(obj.dbNodeKey, function (err, nodes) { // TODO: THIS IS A BIG RACE CONDITION HERE, WE NEED TO FIX THAT. If this call is made twice at the same time on the same device, data will be missed.
+                                db.Get(obj.dbNodeKey, agentGuard(function (err, nodes) { // TODO: THIS IS A BIG RACE CONDITION HERE, WE NEED TO FIX THAT. If this call is made twice at the same time on the same device, data will be missed.
                                     if ((nodes == null) || (nodes.length != 1)) { delete obj.deviceChanging; return; }
                                     const device = nodes[0];
                                     if ((typeof device.name == 'string') && Array.isArray(command.msgArgs) && (command.msgArgs.length >= 2)) { parent.parent.NotifyUserOfDeviceHelpRequest(domain, device.meshid, device._id, device.name, command.msgArgs[0], command.msgArgs[1]); }
-                                });
+                                }));
                             }
                         }
                         break;
@@ -1462,22 +1511,22 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                                     if (((obj.agentInfo.capabilities & 0x40) == 0) && (typeof command.value.value == 'string') && (command.value.value.length == 64)) {
                                         // Store links to diagnostic agent id
                                         var daNodeKey = 'node/' + domain.id + '/' + db.escapeBase64(command.value.value);
-                                        db.Get('ra' + obj.dbNodeKey, function (err, nodes) {
+                                        db.Get('ra' + obj.dbNodeKey, agentGuard(function (err, nodes) {
                                             // Remove the link of a previous diagnostic agent, if any
                                             if ((nodes != null) && (nodes.length == 1) && (nodes[0].daid != daNodeKey)) { db.Remove('da' + nodes[0].daid); }
                                             db.Set({ _id: 'da' + daNodeKey, domain: domain.id, time: obj.connectTime, raid: obj.dbNodeKey });  // DiagnosticAgent --> Agent
                                             db.Set({ _id: 'ra' + obj.dbNodeKey, domain: domain.id, time: obj.connectTime, daid: daNodeKey });  // Agent --> DiagnosticAgent
-                                        });
+                                        }));
                                     }
                                     break;
                                 }
                                 case 'unregister': {
                                     // Only main agent can do this, remove the links to its diagnostic agent
                                     if ((obj.agentInfo.capabilities & 0x40) == 0) {
-                                        db.Get('ra' + obj.dbNodeKey, function (err, nodes) {
+                                        db.Get('ra' + obj.dbNodeKey, agentGuard(function (err, nodes) {
                                             if ((nodes != null) && (nodes.length == 1)) { db.Remove('da' + nodes[0].daid); }
                                             db.Remove('ra' + obj.dbNodeKey);
-                                        });
+                                        }));
                                     }
                                     break;
                                 }
@@ -1485,7 +1534,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                                     // Only the diagnostic agent can do
                                     if ((obj.agentInfo.capabilities & 0x40) != 0) {
                                         // Return nodeid of main agent + connection status
-                                        db.Get('da' + obj.dbNodeKey, function (err, nodes) {
+                                        db.Get('da' + obj.dbNodeKey, agentGuard(function (err, nodes) {
                                             if ((nodes != null) && (nodes.length == 1)) {
                                                 obj.realNodeKey = nodes[0].raid;
 
@@ -1498,7 +1547,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                                             } else {
                                                 obj.send(JSON.stringify({ action: 'diagnostic', value: { command: 'query', value: null } }));
                                             }
-                                        });
+                                        }));
                                     }
                                     break;
                                 }
@@ -1554,7 +1603,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                             };
                             if (ttl > 0) {
                                 // Need the previous doc to carry keys forward.
-                                db.Get(command.data._id, function (err, nodes) { updateBLKeys((nodes && nodes.length > 0) ? nodes[0].hardware?.windows?.bitlocker : null); });
+                                db.Get(command.data._id, agentGuard(function (err, nodes) { updateBLKeys((nodes && nodes.length > 0) ? nodes[0].hardware?.windows?.bitlocker : null); }));
                             } else {
                                 updateBLKeys(null);   // no carry-forward, no previous-doc read needed
                             }
@@ -1566,9 +1615,9 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                 }
                 case 'sysinfocheck': {
                     // Check system information update
-                    db.GetHash('si' + obj.dbNodeKey, function (err, results) {
+                    db.GetHash('si' + obj.dbNodeKey, agentGuard(function (err, results) {
                         if ((results != null) && (results.length == 1)) { obj.send(JSON.stringify({ action: 'sysinfo', hash: results[0].hash })); } else { obj.send(JSON.stringify({ action: 'sysinfo' })); }
-                    });
+                    }));
                     break;
                 }
                 case 'sessions': {
@@ -1613,20 +1662,20 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                     if ((command.exists === true) && (typeof command.agenthashhex == 'string') && (/^[0-9a-fA-F]{96}$/.test(command.agenthashhex))) {
                         // Check if we already have this dump file. RequestCoreDump() saves it under the first 16 characters of the agent hash.
                         const coreDumpFile = parent.path.join(parent.parent.datapath, '..', 'meshcentral-coredumps', obj.agentInfo.agentId + '-' + command.agenthashhex.substring(0, 16) + '-' + obj.nodeid + '.dmp');
-                        parent.fs.stat(coreDumpFile, function (err, stats) {
+                        parent.fs.stat(coreDumpFile, agentGuard(function (err, stats) {
                             if (stats != null) return;
                             obj.coreDumpPresent = true;
 
                             // Check how many files are in the coredumps folder
                             const coreDumpPath = parent.path.join(parent.parent.datapath, '..', 'meshcentral-coredumps');
-                            parent.fs.readdir(coreDumpPath, function (err, files) {
+                            parent.fs.readdir(coreDumpPath, agentGuard(function (err, files) {
                                 if ((files != null) && (files.length >= 20)) return; // Don't get more than 20 core dump files.
 
                                 // Get the core dump uploaded to the server.
                                 parent.lastCoreDumpRequest = Date.now();
                                 obj.RequestCoreDump(command.agenthashhex, command.corehashhex);
-                            });
-                        });
+                            }));
+                        }));
                     }
                     break;
                 }
@@ -1665,7 +1714,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                     if (typeof command.name != 'string') break;
                     var info = parent.parent.meshToolsBinaries[command.name];
                     if (info == null) break;
-                    if ((command.hash != null) && (info.hash == command.hash)) return;
+                    if ((command.hash != null) && (typeof command.hash == 'string') && (info.hash == command.hash)) return;
 
                     // To build the connection URL, if we are using a sub-domain or one with a DNS, we need to craft the URL correctly.
                     var xdomain = (domain.dns == null) ? domain.id : '';
@@ -1796,7 +1845,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
 
                     // An agent can only request images of accounts with rights to the device.
                     if (parent.GetNodeRights(command.userid, obj.dbMeshKey, obj.dbNodeKey) != 0) {
-                        parent.db.Get('im' + command.userid, function (err, images) {
+                        parent.db.Get('im' + command.userid, agentGuard(function (err, images) {
                             if ((err == null) && (images != null) && (images.length == 1)) {
                                 // Send back the account image
                                 command.image = images[0].image;
@@ -1807,7 +1856,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                                 }
                             }
                             obj.send(JSON.stringify(command));
-                        });
+                        }));
                     }
                     break;
                 }
@@ -1834,20 +1883,20 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                     break;
                 }
                 case 'guestShare': {
-                    if ((command.flags == null) || (command.flags == 0)) {
+                    if ((command.flags == null) || ((typeof command.flags == 'number') && (command.flags == 0))) {
                         // Stop any current self-share, this is allowed even if self guest sharing is not allows so to clear any old shares.
-                        removeGuestSharing(function () {
+                        removeGuestSharing(agentGuard(function () {
                             delete obj.guestSharing;
                             obj.send(JSON.stringify({ action: 'guestShare', flags: command.flags, url: null, viewOnly: false }));
-                        });
+                        }));
                     } else {
                         // Add a new self-share, this will replace any share for this device
                         if ((domain.agentselfguestsharing == null) || (domain.agentselfguestsharing == false) || (typeof command.flags != 'number')) return; // Check if agent self-sharing is allowed, this is off by default.
                         if ((command.flags & 2) == 0) { command.viewOnly = false; } // Only allow "view only" if desktop is shared.
-                        addGuestSharing(command.flags, command.viewOnly, function (share) {
+                        addGuestSharing(command.flags, command.viewOnly, agentGuard(function (share) {
                             obj.guestSharing = true;
                             obj.send(JSON.stringify({ action: 'guestShare', url: share.url, flags: share.flags, viewOnly: share.viewOnly }));
-                        })
+                        }))
                     }
                     break;
                 }
@@ -1909,7 +1958,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
         parent.parent.DispatchEvent(targets, obj, event);
 
         // Send device share update
-        parent.db.GetAllTypeNodeFiltered([obj.dbNodeKey], domain.id, 'deviceshare', null, function (err, docs) {
+        parent.db.GetAllTypeNodeFiltered([obj.dbNodeKey], domain.id, 'deviceshare', null, agentGuard(function (err, docs) {
             if (err != null) return;
 
             // Check device sharing
@@ -1928,12 +1977,12 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
 
             // Callback
             if (func) { func({ url: url, flags: flags, viewOnly: viewOnly }); }
-        });
+        }));
     }
 
     function removeGuestSharing(func) {
         var publicid = 'AS:' + obj.dbNodeKey;
-        parent.db.GetAllTypeNodeFiltered([obj.dbNodeKey], domain.id, 'deviceshare', null, function (err, docs) {
+        parent.db.GetAllTypeNodeFiltered([obj.dbNodeKey], domain.id, 'deviceshare', null, agentGuard(function (err, docs) {
             if (err != null) return;
 
             // Remove device sharing
@@ -1964,7 +2013,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
 
             // Call back when done
             if (func) func(removed);
-        });
+        }));
     }
 
     // Notify update of sessions
@@ -1984,7 +2033,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
         if ((command == null) || (command == null)) return; // Safety, should never happen.
 
         // If the device is pending a change, hold.
-        if (obj.deviceChanging === true) { setTimeout(function () { ChangeAgentCoreInfo(command); }, 100); return; }
+        if (obj.deviceChanging === true) { setTimeout(agentGuard(function () { ChangeAgentCoreInfo(command); }), 100); return; }
         obj.deviceChanging = true;
 
         // Check that the mesh exists
@@ -1992,16 +2041,19 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
         if (mesh == null) { delete obj.deviceChanging; return; }
 
         // Get the node and change it if needed
-        db.Get(obj.dbNodeKey, function (err, nodes) { // TODO: THIS IS A BIG RACE CONDITION HERE, WE NEED TO FIX THAT. If this call is made twice at the same time on the same device, data will be missed.
+        db.Get(obj.dbNodeKey, agentGuard(function (err, nodes) { // TODO: THIS IS A BIG RACE CONDITION HERE, WE NEED TO FIX THAT. If this call is made twice at the same time on the same device, data will be missed.
             if ((nodes == null) || (nodes.length != 1)) { delete obj.deviceChanging; return; }
             const device = nodes[0];
             if (device.agent) {
                 var changes = [], change = 0, log = 0;
 
+                // Core and capabilities are only taken from a well formed message: a numeric capability mask and a string (or no) core name.
+                const validCoreCaps = (typeof command.caps == 'number') && ((command.value == null) || (typeof command.value == 'string'));
+
                 // Check if anything changes
                 if (command.name && (typeof command.name == 'string') && (command.name != device.name)) { change = 1; log = 1; device.name = obj.name = command.name; changes.push('name'); }
-                if ((command.caps != null) && (device.agent.core != command.value)) { if ((command.value == null) && (device.agent.core != null)) { delete device.agent.core; } else { device.agent.core = command.value; } change = 1; } // Don't save this as an event to the db.
-                if ((command.caps != null) && ((device.agent.caps & 0xFFFFFFE7) != (command.caps & 0xFFFFFFE7))) { device.agent.caps = ((device.agent.caps & 24) + (command.caps & 0xFFFFFFE7)); change = 1; } // Allow Javascript on the agent to change all capabilities except console and javascript support, Don't save this as an event to the db.
+                if (validCoreCaps && (device.agent.core != command.value)) { if ((command.value == null) && (device.agent.core != null)) { delete device.agent.core; } else { device.agent.core = command.value; } change = 1; } // Don't save this as an event to the db.
+                if (validCoreCaps && ((device.agent.caps & 0xFFFFFFE7) != (command.caps & 0xFFFFFFE7))) { device.agent.caps = ((device.agent.caps & 24) + (command.caps & 0xFFFFFFE7)); change = 1; } // Allow Javascript on the agent to change all capabilities except console and javascript support, Don't save this as an event to the db.
                 if ((command.osdesc != null) && (typeof command.osdesc == 'string') && (device.osdesc != command.osdesc)) { device.osdesc = command.osdesc; change = 1; changes.push('os desc'); } // Don't save this as an event to the db.
                 if ((typeof command.root == 'boolean') && (command.root !== device.agent.root)) { change = 1; device.agent.root = command.root; }
                 if (device.ip != obj.remoteaddr) { device.ip = obj.remoteaddr; change = 1; }
@@ -2043,11 +2095,11 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                 }
                 if (command.lastbootuptime != null) { // Last Boot Up Time
                     if (!device.lastbootuptime) { device.lastbootuptime = ""; }
-                    if (device.lastbootuptime != command.lastbootuptime) { /*changes.push('Last Boot Up Time');*/ device.lastbootuptime = command.lastbootuptime; change = 1; log = 1; }
+                    if (((typeof command.lastbootuptime == 'string') || (typeof command.lastbootuptime == 'number')) && (device.lastbootuptime != command.lastbootuptime)) { /*changes.push('Last Boot Up Time');*/ device.lastbootuptime = command.lastbootuptime; change = 1; log = 1; }
                 }
                 if (command.idletime != null) { // Idle Time
                     if (!device.idletime) { device.idletime = 0; }
-                    if (parseInt(device.idletime) != parseInt(command.idletime)) { /*changes.push('Idle Time');*/ device.idletime = parseInt(command.idletime); change = 1; } // Don't log idle time changes, this is too volatile.
+                    if (((typeof command.idletime == 'string') || (typeof command.idletime == 'number')) && (parseInt(device.idletime) != parseInt(command.idletime))) { /*changes.push('Idle Time');*/ device.idletime = parseInt(command.idletime); change = 1; } // Don't log idle time changes, this is too volatile.
                 }
 
                 // Push Messaging Token
@@ -2092,7 +2144,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                 // Device change is done.
                 delete obj.deviceChanging;
             }
-        });
+        }, true));
     }
 
     // Store the address of the interface holding the agent's default route, one per address family.
@@ -2105,10 +2157,10 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
         const mesh = parent.meshes[obj.dbMeshKey];
         if (mesh == null) return;
 
-        if (obj.deviceChanging === true) { setTimeout(function () { ChangeAgentDefaultRouteIp(ip4, ip6); }, 100); return; }
+        if (obj.deviceChanging === true) { setTimeout(agentGuard(function () { ChangeAgentDefaultRouteIp(ip4, ip6); }), 100); return; }
         obj.deviceChanging = true;
 
-        db.Get(obj.dbNodeKey, function (err, nodes) {
+        db.Get(obj.dbNodeKey, agentGuard(function (err, nodes) {
             try {
                 const device = ((nodes != null) && (nodes.length == 1)) ? nodes[0] : null;
                 if ((device != null) && (device.agent != null) && (((ip4 != null) && (device.defaultRouteIp != ip4)) || ((ip6 != null) && (device.defaultRouteIp6 != ip6)))) {
@@ -2121,7 +2173,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                     parent.parent.DispatchEvent(parent.CreateMeshDispatchTargets(device.meshid, [obj.dbNodeKey]), obj, event);
                 }
             } finally { delete obj.deviceChanging; } // a throw above must not leave the lock set, or every later node change from this agent retries forever   //TODO: better locking mechanic
-        });
+        }, true));
     }
 
     // Change the current core information string and event it
@@ -2134,11 +2186,11 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
         if (mesh == null) return;
 
         // If the device is pending a change, hold.
-        if (obj.deviceChanging === true) { setTimeout(function () { ChangeAgentLocationInfo(command); }, 100); return; }
+        if (obj.deviceChanging === true) { setTimeout(agentGuard(function () { ChangeAgentLocationInfo(command); }), 100); return; }
         obj.deviceChanging = true;
 
         // Get the node and change it if needed
-        db.Get(obj.dbNodeKey, function (err, nodes) {
+        db.Get(obj.dbNodeKey, agentGuard(function (err, nodes) {
             if ((nodes == null) || (nodes.length != 1)) { delete obj.deviceChanging; return; }
             const device = nodes[0];
             if (device.agent) {
@@ -2169,7 +2221,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
 
             // Done changing the device
             delete obj.deviceChanging;
-        });
+        }, true));
     }
 
     // Update the mesh agent tab in the database
@@ -2187,7 +2239,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
         obj.deviceChanging = true;
 
         // Get the node and change it if needed
-        db.Get(obj.dbNodeKey, function (err, nodes) {
+        db.Get(obj.dbNodeKey, agentGuard(function (err, nodes) {
             if ((nodes == null) || (nodes.length != 1)) { delete obj.deviceChanging; return; }
             const device = nodes[0];
             if (device.agent) {
@@ -2263,7 +2315,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
 
             // Done changing the device
             delete obj.deviceChanging;
-        });
+        }, true));
     }
 
     // The agent downloads its update without a web session, so the cookie is what gets it past lockAgentDownload.
