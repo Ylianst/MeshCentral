@@ -1407,12 +1407,13 @@ NoMeshesPanel img {
     -webkit-overflow-scrolling: touch;
 }
 
+/* Keep the sticky column header above device rows, so a row that is hovered or given its own stacking (as some themes do) cannot slide over it */
 #xdevices th {
     color: gray;
     text-align: center;
     position: sticky;
     top: 0;
-    z-index: 1;
+    z-index: 3;
     background-color: var(--bs-body-bg);
 }
 
@@ -1508,6 +1509,11 @@ NoMeshesPanel img {
 [data-bs-theme="dark"] #p51info th {
     color: inherit;
     background-color: transparent !important;
+}
+
+/* The sticky device list header must stay opaque in dark mode, or the rows that scroll under it show through */
+[data-bs-theme="dark"] #xdevices th {
+    background-color: var(--bs-body-bg) !important;
 }
 
 #xdevicesmap {
