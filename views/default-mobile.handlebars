@@ -4412,7 +4412,7 @@
             if ((desktop != null) && (desktop.contype == 1) && (desktop.State == 3) && ((rights & 8) != 0)) {
                 setDialogMode(2, "Lock Desktop", 3, function() { if ((desktop != null) && (desktop.contype == 1)) { desktop.sendCtrlMsg('{"ctrlChannel":"102938","type":"lock"}'); } }, "Lock user desktop?");
             } else if ((currentNode != null) && ((currentNode.conn & 1) != 0) && (currentNode.agent != null) && ((rights & 262144) != 0) && !((desktop != null) && (desktop.contype == 1) && (desktop.State == 3))) {
-                setDialogMode(2, "Lock Device", 3, function () { meshserver.send({ action: 'lockscreen', nodeid: currentNode._id, list: true }); }, "Lock an active user session on this device?");
+                meshserver.send({ action: 'lockscreen', nodeid: currentNode._id, list: true });
             }
         }
 
