@@ -1780,6 +1780,37 @@
                                 if (message.username != null) { n.username = message.username; }
                                 if (typeof message.maxtime == 'number') { n.maxtime = message.maxtime; }
                                 addNotification(n);
+                            } else if ((message.type == 'lockScreenSessions') && (currentNode != null) && (currentNode._id == message.nodeid)) {
+                                var lockSessions = [];
+                                if (message.data != null) {
+                                    for (var i in message.data) {
+                                        var session = message.data[i], sessionId = parseInt(session.SessionId);
+                                        if (((session.State == 'Active') || (session.State == 'Connected') || (session.StationName == 'Console')) && (Number.isInteger(sessionId) == true) && (sessionId >= 0)) { lockSessions.push(session); }
+                                    }
+                                }
+                                if (lockSessions.length == 0) {
+                                    setDialogMode(2, "Lock Screen", 2, null, "No active user sessions are available to lock.");
+                                } else if (lockSessions.length == 1) {
+                                    var lockNodeId = currentNode._id, lockSessionId = parseInt(lockSessions[0].SessionId);
+                                    setDialogMode(2, "Lock Screen", 3, function () {
+                                        meshserver.send({ action: 'lockscreen', nodeid: lockNodeId, targetSessionId: lockSessionId });
+                                    }, "Lock user desktop?");
+                                } else {
+                                    var x = '<div>' + "Select the user session to lock." + '</div><select id=d2lockscreenSession style=width:100%>';
+                                    for (var i in lockSessions) {
+                                        var session = lockSessions[i], label = session.State;
+                                        if (session.StationName) { label += ', ' + session.StationName; }
+                                        if (session.Username) { label += ' - ' + (session.Domain ? session.Domain + '/' : '') + session.Username; }
+                                        x += '<option value="' + parseInt(session.SessionId) + '">' + EscapeHtml(label) + '</option>';
+                                    }
+                                    x += '</select>';
+                                    var lockNodeId = currentNode._id;
+                                    setDialogMode(2, "Lock Screen", 3, function () {
+                                        meshserver.send({ action: 'lockscreen', nodeid: lockNodeId, targetSessionId: parseInt(Q('d2lockscreenSession').value) });
+                                    }, x);
+                                }
+                            } else if ((message.type == 'lockScreenResult') && (currentNode != null) && (currentNode._id == message.nodeid) && (message.success === false)) {
+                                setDialogMode(2, "Lock Screen", 2, null, EscapeHtml(message.error || "Unable to lock the selected session."));
                             } else if ((message.type == 'userSessions') && (currentNode != null) && (currentNode._id == message.nodeid) && (desktop == null)) {
                                 // Got list of user sessions
                                 var userSessions = [];
@@ -4388,7 +4419,13 @@
         function showNotesEx(buttons, tag) { meshserver.send({ action: 'setNotes', id: decodeURIComponent(tag), notes: encodeURIComponentEx(Q('d2devNotes').value) }); }
 
         function deviceLockFunction() {
-            if ((xxdialogMode != null || xxdialogMode == 0) && (desktop != null) && (desktop.contype == 1)) { setDialogMode(2, "Lock Desktop", 3, function() { if ((desktop != null) && (desktop.contype == 1)) { desktop.sendCtrlMsg('{"ctrlChannel":"102938","type":"lock"}'); } }, "Lock user desktop?"); }
+            if ((xxdialogMode != null) && (xxdialogMode != 0)) return;
+            var rights = GetNodeRights(currentNode);
+            if ((desktop != null) && (desktop.contype == 1) && (desktop.State == 3) && ((rights & 8) != 0)) {
+                setDialogMode(2, "Lock Desktop", 3, function() { if ((desktop != null) && (desktop.contype == 1)) { desktop.sendCtrlMsg('{"ctrlChannel":"102938","type":"lock"}'); } }, "Lock user desktop?");
+            } else if ((currentNode != null) && ((currentNode.conn & 1) != 0) && (currentNode.agent != null) && ((rights & 262144) != 0) && !((desktop != null) && (desktop.contype == 1) && (desktop.State == 3))) {
+                meshserver.send({ action: 'lockscreen', nodeid: currentNode._id, list: true });
+            }
         }
 
         function deviceChat(e) {
@@ -4816,6 +4853,7 @@
             setDeskShortcutMode(deskShortcutModeFor(currentNode));
             //QE('DeskToolsButton', online);
             QV('DeskToastButton', ((meshrights & 16384) != 0) && (currentNode.agent) && (currentNode.agent.id < 5) && (meshrights & 8));
+            QV('DeskLockButton', ((desktop != null) && (desktop.contype == 1) && (deskState == 3) && ((meshrights & 8) != 0)) || ((meshrights & 262144) != 0) && (currentNode.agent != null) && online && !((desktop != null) && (desktop.contype == 1) && (deskState == 3)));
             //QE('DeskToastButton', online);
             QV('deskActionsBtn', meshrights & 8);
             var isAndroid = currentNode.agent && currentNode.agent.id == 14;
@@ -7971,7 +8009,7 @@
             x += '<label><input type=checkbox onchange=p20validateAddMeshUserDialog() id=p20chatnotify>' + "Chat & Notify" + '</label><br>';
             x += '<label><input type=checkbox onchange=p20validateAddMeshUserDialog() id=p20uninstall>' + "Uninstall Agent" + '</label><br>';
             x += '<label><input type=checkbox onchange=p20validateAddMeshUserDialog() id=p20commands>' + "Remote Commands" + '</label><br>';
-            x += '<label><input type=checkbox onchange=p20validateAddMeshUserDialog() id=p20resetoff>' + "Reset / Power Off" + '</label><br>';
+            x += '<label><input type=checkbox onchange=p20validateAddMeshUserDialog() id=p20resetoff>' + "Reset" + " / " + "Power Off" + " / " + "Lock Device" + '</label><br>';
             x += '</div>';
             setDialogMode(2, "Add User to Device Group", 3, p20showAddMeshUserDialogEx, x);
             p20validateAddMeshUserDialog();

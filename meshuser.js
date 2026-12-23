@@ -3480,6 +3480,49 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     }
                     break;
                 }
+            case 'lockscreen':
+                {
+                    if (common.validateString(command.nodeid, 8, 128) == false) {
+                        try { ws.send(JSON.stringify({ action: 'msg', type: 'lockScreenResult', nodeid: command.nodeid, success: false, error: 'Invalid device.' })); } catch (ex) { }
+                        break;
+                    }
+                    var lockNodeId = command.nodeid;
+                    if (lockNodeId.indexOf('/') == -1) { lockNodeId = 'node/' + domain.id + '/' + lockNodeId; }
+                    else if ((lockNodeId.split('/').length != 3) || (lockNodeId.split('/')[1] != domain.id)) {
+                        try { ws.send(JSON.stringify({ action: 'msg', type: 'lockScreenResult', nodeid: command.nodeid, success: false, error: 'Invalid device.' })); } catch (ex) { }
+                        break;
+                    }
+
+                    if ((command.list !== true) && ((Number.isInteger(command.targetSessionId) == false) || (command.targetSessionId < 0) || (command.targetSessionId > 2147483647))) {
+                        try { ws.send(JSON.stringify({ action: 'msg', type: 'lockScreenResult', nodeid: lockNodeId, success: false, error: 'Invalid user session.' })); } catch (ex) { }
+                        break;
+                    }
+                    if ((command.list === true) && (command.targetSessionId != null)) {
+                        try { ws.send(JSON.stringify({ action: 'msg', type: 'lockScreenResult', nodeid: lockNodeId, success: false, error: 'Invalid lock-screen request.' })); } catch (ex) { }
+                        break;
+                    }
+
+                    parent.GetNodeWithRights(domain, user, lockNodeId, function (node, rights, visible) {
+                        const sendLockScreenError = function (error) {
+                            try { ws.send(JSON.stringify({ action: 'msg', type: 'lockScreenResult', nodeid: lockNodeId, success: false, error: error })); } catch (ex) { }
+                        };
+                        if ((node == null) || (visible == false)) { sendLockScreenError('Device not found or access denied.'); return; }
+                        if ((rights & MESHRIGHT_RESETOFF) == 0) { sendLockScreenError('Reset / Power Off / Lock permission is required.'); return; }
+                        if (node.agent == null) { sendLockScreenError('Screen locking is only available on agent devices.'); return; }
+
+                        const agent = parent.wsagents[node._id];
+                        if ((agent == null) || (agent.authenticated != 2) || (agent.agentInfo == null)) { sendLockScreenError('Device is not online.'); return; }
+
+                        const agentCommand = { action: 'lockscreen', sessionid: ws.sessionId, rights: rights };
+                        if (command.list === true) {
+                            agentCommand.list = true;
+                        } else {
+                            agentCommand.targetSessionId = command.targetSessionId;
+                        }
+                        try { agent.send(JSON.stringify(agentCommand)); } catch (ex) { sendLockScreenError('Unable to send the lock-screen request.'); }
+                    });
+                    break;
+                }
             case 'poweraction':
                 {
                     if (common.validateArray(command.nodeids, 1) == false) break; // Check nodeid's
