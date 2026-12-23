@@ -1485,19 +1485,150 @@ function clipWrite(txt, sid) { return (meshAgent.isService ? dispatchWrite(txt, 
 // The session the page picked for its desktop, null for the console. Windows only, Linux takes seat0's user
 function pickedSession(data) { return (((process.platform == 'win32') && (typeof data.tsid == 'number') && (data.tsid > 0)) ? data.tsid : null); }
 
+// The package for an error that means a missing tool, null for any other error
+function missingPackage(e)
+{
+    var s = String(e);
+    return (((s === ERR_NEED_XCLIP) || (s === ERR_NO_DATACONTROL_XCLIP)) ? 'xclip' : ((s === ERR_NEED_WLCLIP) ? 'wl-clipboard' : null));
+}
+
+// The server sets caninstall from its clipboardInstall setting. The install runs a package manager, so it needs the remote commands right and an agent that runs as root
+var MESHRIGHT_REMOTECOMMAND = 131072;
+function installOffered(data)
+{
+    return ((process.platform == 'linux') && (data.caninstall === true) && (typeof data.rights == 'number') && ((data.rights & MESHRIGHT_REMOTECOMMAND) != 0) && cachedIsRoot());
+}
+
+// Adds the missing package's name to a failed read or write, and whether this user can install it from the page
+function withMissing(m, e, data)
+{
+    var pkg = missingPackage(e);
+    if (pkg != null) { m.missing = pkg; m.install = installOffered(data); }
+    return (m);
+}
+
+var INSTALL_NOTICE_MS = 120000;     // After this long the page is told the install still runs. The package manager is never killed, that can break the device's package state
+var INSTALL_OUTPUT_KEEP = 2048;
+var INSTALL_PATH = '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin';
+var _install = null;                // { pkg, child } while a package manager runs, one install at a time
+// Matched on ID and ID_LIKE of /etc/os-release, because a device can have a second package manager, like dnf on Debian
+var PKG_MANAGERS = [
+    { bin: 'apt-get', ids: ['debian', 'ubuntu'], argv: ['install', '-y', '-o', 'DPkg::Lock::Timeout=60'], refresh: ['update'] },
+    { bin: 'dnf', ids: ['fedora', 'rhel', 'centos'], argv: ['install', '-y'] },
+    { bin: 'yum', ids: ['fedora', 'rhel', 'centos'], argv: ['install', '-y'] },
+    { bin: 'zypper', ids: ['suse', 'opensuse'], argv: ['--non-interactive', 'install'] },
+    { bin: 'pacman', ids: ['arch'], argv: ['-S', '--needed', '--noconfirm'] },
+    { bin: 'apk', ids: ['alpine'], argv: ['add'] }
+];
+
+// ID and ID_LIKE of /etc/os-release as lowercase names, empty when the file can't be read
+function osReleaseIds()
+{
+    var ids = [];
+    try
+    {
+        var lines = require('fs').readFileSync('/etc/os-release').toString().split('\n');
+        for (var i = 0; i < lines.length; ++i)
+        {
+            var m = /^(ID|ID_LIKE)=["']?([^"'\r]*)/.exec(lines[i]);
+            if (m != null) { ids = ids.concat(m[2].toLowerCase().split(' ')); }
+        }
+    }
+    catch (e) { }
+    return (ids);
+}
+
+// The first package manager that fits the distribution, otherwise the first one found, null without any
+function pickPackageManager()
+{
+    var ids = osReleaseIds(), first = null, findBinary = require('lib-finderV2').findBinary;
+    for (var i = 0; i < PKG_MANAGERS.length; ++i)
+    {
+        var path = findBinary(PKG_MANAGERS[i].bin);
+        if (path == null) { continue; }
+        var pm = { path: path, def: PKG_MANAGERS[i] };
+        for (var n = 0; n < pm.def.ids.length; ++n) { if (ids.indexOf(pm.def.ids[n]) >= 0) { return (pm); } }
+        if (first == null) { first = pm; }
+    }
+    return (first);
+}
+
+// The agent starts a child with its signals blocked, and an install script run by dash then never returns from wait.
+// env --default-signal clears that (coreutils 8.31 or later). Otherwise dash clears it for a program it starts itself, exit $? keeps it from using exec.
+var CLEAN_START = 'if env --default-signal true 2>/dev/null; then exec env --default-signal "$0" "$@"; fi; "$0" "$@"; exit $?';
+
+// Started with its own environment, the agent's is not passed on.
+// done(code, output) at the exit, output is the end of what the package manager printed.
+function installRun(pm, args, done)
+{
+    var env = { PATH: INSTALL_PATH, LANG: 'C', DEBIAN_FRONTEND: 'noninteractive', NEEDRESTART_SUSPEND: '1' };
+    var child = require('child_process').execFile('/bin/sh', ['sh', '-c', CLEAN_START, pm.path].concat(args), { env: env });
+    child.out = '';
+    var keep = function (c) { var s = c.toString(); if (s) { child.out = (child.out + s).slice(-INSTALL_OUTPUT_KEEP); } };
+    child.stdout.on('data', keep);
+    child.stderr.on('data', keep);
+    child.on('exit', function (code) { done(code, this.out); });
+    try { child.stdin.end(); } catch (e) { }    // A question from the package manager then fails at once
+    return (child);
+}
+
+// Installs xclip or wl-clipboard with the device's package manager. The page only names which of the two, never a command
+function install(data, allowed, host)
+{
+    var pkg = data.pkg;
+    var answer = function (err, out)
+    {
+        var m = { action: 'msg', type: 'clipinstall', sessionid: data.sessionid, success: (err == null) };
+        if (err != null) { m.error = String(err); if (out) { m.output = out; } host.console('clipinstall: ' + err, data.sessionid); }
+        meshAgent.SendCommand(m);
+    };
+    if (!allowed || !installOffered(data)) { answer('not allowed'); return; }
+    if ((pkg !== 'xclip') && (pkg !== 'wl-clipboard')) { answer('unknown package'); return; }
+    // The misses are looked up again, so a tool that was installed by hand in the meantime needs no install
+    var found = function () { _toolPaths.x11.at = 0; _toolPaths.wl.at = 0; return (((pkg == 'xclip') ? lin_xclip() : lin_wlclipboard()) != null); };
+    if (found()) { answer(); return; }
+    if (_install != null) { answer(_install.pkg + ' is being installed'); return; }
+    var pm = pickPackageManager();
+    if (pm == null) { answer('no supported package manager found on the device'); return; }
+
+    host.log(178, [pkg, pm.def.bin], 'Installing clipboard package ' + pkg + ' with ' + pm.def.bin, data);
+    _install = { pkg: pkg, child: null };
+    var args = pm.def.argv.concat([pkg]), refreshed = (pm.def.refresh == null);
+    var late = setTimeout(function () { late = null; answer('the install of ' + pkg + ' is still running, try the clipboard again later'); }, INSTALL_NOTICE_MS);
+    var finish = function (code, out)
+    {
+        // apt-get fails on a package list that is empty or old, so it gets one update and a second try
+        if (!refreshed && !found()) { refreshed = true; step(pm.def.refresh, function () { step(args, finish); }); return; }
+        _install = null;
+        if (late != null) { try { clearTimeout(late); } catch (e) { } }
+        if (found()) { answer(); return; }
+        host.log(179, [pkg, pm.def.bin], 'Failed to install clipboard package ' + pkg + ' with ' + pm.def.bin, data);
+        answer(pm.def.bin + ' could not install ' + pkg + ' (exit code ' + code + ')', out);
+    };
+    // A package manager that cannot be started ends the install like one that failed
+    var step = function (a, next) { try { _install.child = installRun(pm, a, next); } catch (ex) { refreshed = true; finish(null, String(ex)); } };
+    step(args, finish);
+}
+
 function getclip(data, allowed, host)
 {
     // Failed automatic reads (tag 3) go to the session's console when the reason changes. Dialog reads (tag 1) show it in the dialog and the console, the tag 2 button in the console
     var failed = function (e)
     {
         var msg = 'getclip: ' + e;
-        if (data.tag == 1) { meshAgent.SendCommand({ action: 'msg', type: 'getclip', sessionid: data.sessionid, tag: 1, error: String(e) }); }
+        if (data.tag == 1) { meshAgent.SendCommand(withMissing({ action: 'msg', type: 'getclip', sessionid: data.sessionid, tag: 1, error: String(e) }, e, data)); }
         if (data.tag != 3) { host.console(msg, data.sessionid); }
         else
         {
             var last = clipState.lastError[data.sessionid];
             clipState.lastError[data.sessionid] = { msg: msg, at: Date.now() };
-            if ((last == null) || (last.msg != msg)) { host.console(msg, data.sessionid); }
+            if ((last == null) || (last.msg != msg))
+            {
+                host.console(msg, data.sessionid);
+                // The page then says which package the device needs, and shows its Clipboard button when the dialog can offer the install
+                var offer = withMissing({ action: 'msg', type: 'clipinstall', sessionid: data.sessionid }, e, data);
+                if (offer.missing != null) { meshAgent.SendCommand(offer); }
+            }
         }
     };
     // Checked before the session becomes a push target, so a view-only page gets no pushes either
@@ -1506,6 +1637,8 @@ function getclip(data, allowed, host)
     var send = function (str)
     {
         delete clipState.lastError[data.sessionid];
+        // The page still offers an install, but the read works now
+        if (data.missing === true) { meshAgent.SendCommand({ action: 'msg', type: 'clipinstall', sessionid: data.sessionid, success: true }); }
         // After an empty clipboard, the same text copied again counts as a new copy
         if (!str) { if (data.tag == 3) { clipState.lastLogged = null; } return; }
         if (isTooLarge(str)) { failed(ERR_TOO_LARGE); return; }
@@ -1554,7 +1687,7 @@ function setclip(data, allowed, host)
     var answer = function (err)
     {
         var m = { action: 'msg', type: 'setclip', sessionid: data.sessionid, success: (err == null) };
-        if (err != null) { m.error = String(err); host.console('setclip: ' + err, data.sessionid); }
+        if (err != null) { m.error = String(err); withMissing(m, err, data); host.console('setclip: ' + err, data.sessionid); }
         meshAgent.SendCommand(m);
     };
     if (!allowed) { answer('not allowed with view-only desktop rights'); return; }
@@ -1604,5 +1737,6 @@ module.exports.dispatchWrite = dispatchWrite;
 module.exports.dispatchRead = dispatchRead;
 module.exports.getclip = getclip;
 module.exports.setclip = setclip;
+module.exports.install = install;
 module.exports.consoleGetclip = consoleGetclip;
 module.exports.consoleSetclip = consoleSetclip;

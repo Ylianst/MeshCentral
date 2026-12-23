@@ -2487,6 +2487,7 @@
         if (navigator.permissions != null) { navigator.permissions.query({ name: 'clipboard-read' }).catch(function (err) { deskClipboardNeedsClick = true; }); }
         var deskClipboardClickText = "This browser doesn't let Automatic Clipboard send your local clipboard to the device. Use the clipboard buttons for that. Copying from the device still works, but may need a click in the page first.";
         var deskClipboardBlocked = false; // The browser denies this site readText(), the clipboard dialog is then shown next to Automatic Clipboard
+        var deskClipboardMissing = {}; // By device, the package it lacks for its clipboard: { missing, install }. With install the Clipboard button is shown next to Automatic Clipboard and its dialog offers the install
         // Shows a clipboard notice over the desktop for 15 seconds, a click removes it
         function deskClipboardNotice(text) {
             Q('p11DeskConsoleMsg').innerHTML += text + '<br />';
@@ -3879,6 +3880,7 @@
                                 if ((message.tag == 1) && (xxdialogTag === 'clipboard') && (message.error != null)) {
                                     // The agent couldn't read the clipboard, shown where Set Clipboard shows Success or Failed
                                     deskClipStatus(message.error, true);
+                                    deskClipInstallOffer(message);
                                 } else if ((message.tag == 1) && (xxdialogTag === 'clipboard')) {
                                     Q('d2clipText').value = message.data; // Put remote clipboard data into dialog box
                                 } else if (((message.tag === 2) || (message.tag === 3)) && (deskClipboardRequests[message.tag] != null) && (deskClipboardRequests[message.tag].nodeid == message.nodeid) && ((Date.now() - deskClipboardRequests[message.tag].time) < 10000)) {
@@ -3898,8 +3900,23 @@
                                 }
                             } else if ((message.type === 'setclip') && (xxdialogTag === 'clipboard') && (currentNode != null) && (currentNode._id == message.nodeid)) {
                                 // Display success/fail on the clipboard dialog box, with the agent's reason for a failure
-                                if (message.success) { deskClipStatus("Success", false, 2000); }
-                                else { deskClipStatus("Failed" + ((typeof message.error == 'string') ? (': ' + message.error) : ''), true); }
+                                if (message.success) { deskClipInstallDone(message.nodeid); deskClipStatus("Success", false, 2000); }
+                                else { deskClipStatus("Failed" + ((typeof message.error == 'string') ? (': ' + message.error) : ''), true); deskClipInstallOffer(message); }
+                            } else if ((message.type === 'clipinstall') && (currentNode != null) && (currentNode._id == message.nodeid)) {
+                                if (typeof message.missing == 'string') {
+                                    // An automatic read found a clipboard tool missing on the device
+                                    var firstNotice = (deskClipboardMissing[message.nodeid] == null);
+                                    deskClipInstallOffer(message);
+                                    if (firstNotice) { deskClipboardNotice(format("The device needs {0} for its clipboard.", EscapeHtml(message.missing)) + ((message.install === true) ? (' ' + "Use the Clipboard button to install it.") : '')); }
+                                    updateDesktopButtons();
+                                } else if (message.success) {
+                                    deskClipInstallDone(message.nodeid);
+                                } else if ((xxdialogTag === 'clipboard') && (Q('dlgClipInstall') != null)) {
+                                    // The end of the package manager's output is the tooltip of the error
+                                    QE('dlgClipInstall', true);
+                                    deskClipStatus(message.error, true);
+                                    if ((typeof message.output == 'string') && (Q('dlgClipStatus').firstChild != null)) { Q('dlgClipStatus').firstChild.title = message.output; }
+                                }
                             } else if ((message.type === 'userSessions') && (currentNode != null) && (currentNode._id === message.nodeid) && (desktop == null)) {
                                 // Got list of user sessions
                                 var userSessions = [];
@@ -10076,7 +10093,7 @@
                 if ((text != null) && (navigator.clipboard != null)) { navigator.clipboard.writeText(text).then(function () { }).catch(function (err) { console.log(err); }) } // Put remote clipboard data into our clipboard
             } else {
                 deskClipboardRequests[2] = { nodeid: currentNode._id, time: Date.now() };
-                meshserver.send({ action: 'msg', type: 'getclip', nodeid: currentNode._id, tsid: deskClipTsid(), tag: 2 });
+                meshserver.send({ action: 'msg', type: 'getclip', nodeid: currentNode._id, tsid: deskClipTsid(), tag: 2, missing: (deskClipboardMissing[currentNode._id] != null) });
             }
         }
 
@@ -11164,7 +11181,7 @@
             var androidInput = androidTouchAllowed && (deskState == 3) && (desktop.contype == 1);
             QE('DeskClip', deskState == 3);
             QE('DeskSoftKbdBtn', deskState == 3);
-            QV('DeskClip', (inputAllowed) && (currentNode.agent) && ((features2 & 0x1800) != 0x1800) && ((desktop == null) || (desktop.contype != 2)) && ((desktopsettings.autoclipboard != true) || deskClipboardBlocked || deskClipboardNeedsClick || (navigator.clipboard == null) || (navigator.clipboard.readText == null)));
+            QV('DeskClip', (inputAllowed) && (currentNode.agent) && ((features2 & 0x1800) != 0x1800) && ((desktop == null) || (desktop.contype != 2)) && ((desktopsettings.autoclipboard != true) || deskClipboardBlocked || deskClipboardNeedsClick || ((deskClipboardMissing[currentNode._id] != null) && deskClipboardMissing[currentNode._id].install) || (navigator.clipboard == null) || (navigator.clipboard.readText == null)));
             QE('DeskESC', (deskState == 3) && (desktop.contype != 4));
             QV('DeskESC', browserfullscreen && inputAllowed);
             QE('DeskType', deskState == 3);
@@ -11786,7 +11803,7 @@
                     // known lets the agent leave out a text the page already has
                     if ((desktop.contype != 4) && (currentNode != null) && (navigator.clipboard.writeText != null)) {
                         deskClipboardRequests[3] = { nodeid: currentNode._id, time: Date.now() };
-                        meshserver.send({ action: 'msg', type: 'getclip', nodeid: currentNode._id, tsid: deskClipTsid(), tag: 3, known: deskLastClipboardFp });
+                        meshserver.send({ action: 'msg', type: 'getclip', nodeid: currentNode._id, tsid: deskClipTsid(), tag: 3, known: deskLastClipboardFp, missing: (deskClipboardMissing[currentNode._id] != null) });
                     }
                 }
             } else {
@@ -12471,7 +12488,7 @@
             if ((features2 & 0x0800) == 0) x += '<div class="col"><input class="btn btn-secondary" id=dlgClipGet type=button value="' + "Get Clipboard" + '" onclick=showDeskClipGet()></div>';
             if ((features2 & 0x1000) == 0) x += '<div class="col"><input class="btn btn-secondary" id=dlgClipSet type=button value="' + "Set Clipboard" + '" onclick=showDeskClipSet()></div>';
             x += '</div>';
-            x += '<div class="row"><div class="col"><div id=dlgClipStatus style="display:inline-block;margin-left:8px" ></div></div></div>';
+            x += '<div class="row"><div class="col"><div id=dlgClipStatus style="display:inline-block;margin-left:8px" ></div><input class="btn btn-secondary btn-sm" id=dlgClipInstall type=button style="display:none;margin-left:8px" onclick=deskClipInstall()></div></div>';
             x += '<div class="row"><div class="col"><textarea id=d2clipText style="width:100%;height:184px;resize:none" maxlength=65535></textarea></div></div>';
             x += '<div class="row"><div class="col"><div style=height:26px;margin-top:3px></div></div></div>';
             x += '</div>'
@@ -12482,6 +12499,7 @@
             clipModal.addEventListener('hidden.bs.modal', function () { cancelButton.textContent = cancelLabel; }, { once: true });
             showModal('xxAddAgentModal', 'idx_dlgOkButton');
             Q('d2clipText').focus();
+            deskClipInstallOffer(deskClipboardMissing[currentNode._id]);
         }
 
         var deskClipStatusTimer = null;
@@ -12494,7 +12512,7 @@
         function showDeskClipGet() {
             if (desktop == null || desktop.State != 3) return;
             deskClipStatus('');
-            meshserver.send({ action: 'msg', type: 'getclip', nodeid: currentNode._id, tsid: deskClipTsid(), tag: 1 });
+            meshserver.send({ action: 'msg', type: 'getclip', nodeid: currentNode._id, tsid: deskClipTsid(), tag: 1, missing: (deskClipboardMissing[currentNode._id] != null) });
         }
 
         function showDeskClipSet() {
@@ -12505,6 +12523,35 @@
             } else {
                 meshserver.send({ action: 'msg', type: 'setclip', nodeid: currentNode._id, tsid: deskClipTsid(), data: Q('d2clipText').value });
             }
+        }
+
+        // Remembers the package the device lacks and shows the install button for it. The agent only sets install when the server setting and the user's rights allow it
+        function deskClipInstallOffer(offer) {
+            if ((currentNode == null) || (offer == null) || (typeof offer.missing != 'string')) return;
+            deskClipboardMissing[currentNode._id] = { missing: offer.missing, install: (offer.install === true) };
+            if ((offer.install !== true) || (Q('dlgClipInstall') == null)) return;
+            Q('dlgClipInstall').value = format("Install {0}", offer.missing);
+            QE('dlgClipInstall', true);
+            QV('dlgClipInstall', true);
+        }
+
+        // The device has its clipboard tool, so the offer goes away
+        function deskClipInstallDone(nodeid) {
+            if (deskClipboardMissing[nodeid] == null) return;
+            delete deskClipboardMissing[nodeid];
+            updateDesktopButtons();
+            var button = Q('dlgClipInstall');
+            if ((xxdialogTag !== 'clipboard') || (button == null)) return;
+            if (button.disabled) { deskClipStatus("Installed, try again", false); } // Disabled while an install from this page runs
+            QV('dlgClipInstall', false);
+        }
+
+        function deskClipInstall() {
+            var offer = (currentNode != null) ? deskClipboardMissing[currentNode._id] : null;
+            if ((desktop == null) || (desktop.State != 3) || (offer == null) || !offer.install) return;
+            QE('dlgClipInstall', false);
+            deskClipStatus(format("Installing {0}...", offer.missing));
+            meshserver.send({ action: 'msg', type: 'clipinstall', nodeid: currentNode._id, pkg: offer.missing });
         }
 
         // Send CTRL-ALT-DEL
@@ -19876,7 +19923,9 @@
             161: "Disabled Duo two-factor authentication",
             162: "Started messenger session \"{0}\" from {1} to {2}",
             163: "Removed device {0} from user group {1}",
-            164: "Create file: \"{0}\""
+            164: "Create file: \"{0}\"",
+            178: "Installing clipboard package {0} with {1}",
+            179: "Failed to install clipboard package {0} with {1}"
         };
 
         var eventsShortMessageId = {

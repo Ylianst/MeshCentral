@@ -1741,6 +1741,12 @@ function handleServerCommand(data) {
                         catch (ex) { mesh.SendCommand({ action: 'msg', type: 'setclip', sessionid: data.sessionid, success: false, error: String(ex) }); }
                         break;
                     }
+                    case 'clipinstall': {
+                        // Install the clipboard tool that a read or write reported missing
+                        try { require('clipboard').install(data, clipboardAllowed(data), clipHost); }
+                        catch (ex) { mesh.SendCommand({ action: 'msg', type: 'clipinstall', sessionid: data.sessionid, success: false, error: String(ex) }); }
+                        break;
+                    }
                     case 'userSessions': {
                         mesh.SendCommand({ action: 'msg', type: 'userSessions', sessionid: data.sessionid, data: require('kvm-helper').users(), tag: data.tag });
                         break;

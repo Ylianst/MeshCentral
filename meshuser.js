@@ -1074,6 +1074,9 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     // Check if getting / setting clipboard data is allowed
                     if ((command.type == 'getclip') && (domain.clipboardget == false)) { console.log('CG-EXIT'); break; }
                     if ((command.type == 'setclip') && (domain.clipboardset == false)) { console.log('CS-EXIT'); break; }
+                    // Set by the server alone, so a page cannot turn on the offer to install a missing clipboard tool
+                    if ((command.type == 'getclip') || (command.type == 'setclip') || (command.type == 'clipinstall')) { command.caninstall = (domain.clipboardinstall === true); }
+                    if ((command.type == 'clipinstall') && (domain.clipboardinstall !== true)) { break; }
 
                     // Rights needed on top of the remote control or view only rights that routeCommandToNode() checks
                     switch (command.type) {
@@ -1087,6 +1090,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         case 'setclip':
                         case 'openUrl':
                         case 'deskBackground': { requiredRights = MESHRIGHT_REMOTECONTROL; requiredNonRights = MESHRIGHT_REMOTEVIEWONLY; break; } // View only users can look, but not change anything
+                        case 'clipinstall': { requiredRights = MESHRIGHT_REMOTECOMMAND; requiredNonRights = MESHRIGHT_REMOTEVIEWONLY; break; } // Runs the device's package manager, so it needs the right that runs commands
                     }
 
                     // Before routing this command, let's do some security checking.
