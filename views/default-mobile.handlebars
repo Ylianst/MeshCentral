@@ -4409,9 +4409,9 @@
         function deviceLockFunction() {
             if ((xxdialogMode != null) && (xxdialogMode != 0)) return;
             var rights = GetNodeRights(currentNode);
-            if ((desktop != null) && (desktop.contype == 1)) {
+            if ((desktop != null) && (desktop.contype == 1) && (desktop.State == 3) && ((rights & 8) != 0)) {
                 setDialogMode(2, "Lock Desktop", 3, function() { if ((desktop != null) && (desktop.contype == 1)) { desktop.sendCtrlMsg('{"ctrlChannel":"102938","type":"lock"}'); } }, "Lock user desktop?");
-            } else if ((currentNode != null) && ((currentNode.conn & 1) != 0) && (currentNode.agent != null) && ((rights & 262144) != 0)) {
+            } else if ((currentNode != null) && ((currentNode.conn & 1) != 0) && (currentNode.agent != null) && ((rights & 262144) != 0) && !((desktop != null) && (desktop.contype == 1) && (desktop.State == 3))) {
                 setDialogMode(2, "Lock Device", 3, function () { meshserver.send({ action: 'lockscreen', nodeid: currentNode._id, list: true }); }, "Lock an active user session on this device?");
             }
         }
@@ -4840,7 +4840,7 @@
             //QE('deskkeys', deskState == 3);
             //QE('DeskToolsButton', online);
             QV('DeskToastButton', ((meshrights & 16384) != 0) && (currentNode.agent) && (currentNode.agent.id < 5) && (meshrights & 8));
-            QV('DeskLockButton', ((desktop != null) && (desktop.contype == 1)) || ((meshrights & 262144) != 0) && (currentNode.agent != null) && online);
+            QV('DeskLockButton', ((desktop != null) && (desktop.contype == 1) && (deskState == 3) && ((meshrights & 8) != 0)) || ((meshrights & 262144) != 0) && (currentNode.agent != null) && online && !((desktop != null) && (desktop.contype == 1) && (deskState == 3)));
             //QE('DeskToastButton', online);
             QV('deskActionsBtn', meshrights & 8);
             Q('DeskControl').checked = ((meshrights & 8) != 0);
