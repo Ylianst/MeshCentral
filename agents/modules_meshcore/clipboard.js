@@ -186,7 +186,7 @@ function dispatchRead(sid)
     {
         return (watchedRead('mac:' + id, function () { return (watchStartMac(id)); }, function () { return (module.exports.read()); }));
     }
-    return (module.exports.read());     // On Linux it picks Wayland or X11 and refuses without either (ERR_NEED_XCLIP)
+    return (module.exports.read());     // On Linux it picks Wayland or X11 and refuses without either
 }
 
 function newPromise() { return (new promise(function (res, rej) { this._res = res; this._rej = rej; })); }
@@ -275,10 +275,10 @@ function dispatchWrite(data, sid)
         var w = watchGetOrStart('win:' + id, function () { return (watchStartWindows(id)); });
         return ((w == null) ? rejectedPromise(ERR_WIN_WATCH_FAILED) : watchRequest(w, { w: data }));
     }
-    return (module.exports(data));      // On Linux it picks Wayland or X11 and refuses without either (ERR_NEED_XCLIP)
+    return (module.exports(data));      // On Linux it picks Wayland or X11 and refuses without either
 }
 
-// GNOME has no data-control. Without wl-clipboard to report that, Mutter's Xwayland key file tells it, so xclip is enough there
+// GNOME has no data-control. Without wl-clipboard to report that, Mutter's Xwayland key file tells it, so X11 is enough there
 function lin_noDataControl(uid)
 {
     if (_failures.noDataControl[uid]) { return (true); }
@@ -293,7 +293,7 @@ function lin_use_wayland(uid)
     if (lin_wayland_socket(uid) == null) { return (false); }
     if (!lin_noDataControl(uid)) { return (true); }
     var xUnusable = (_failures.xUnusable[uid] > (Date.now() - WATCH_RETRY_MAX_MS));     // Tried again after the longest wait of a failed watcher
-    return (!(require('clipboard').xclip && !xUnusable && (cachedXInfo(uid) != null)));
+    return (xUnusable || (cachedXInfo(uid) == null));
 }
 
 // The console uid and X display are kept for LOOKUP_TTL_MS or while a ready watcher runs, the user name until reset.
@@ -313,6 +313,7 @@ function resetSession()
     resetLookups();
     helperStop(_helper);
     watchStop(_watcher);
+    if (_x11 != null) { _x11.reset(); }
     _failures = emptyFailures();
 }
 
@@ -798,6 +799,24 @@ function watchStartX11(uid, xinfo, key)
     return (w);
 }
 
+// Without xclip the agent talks to the X display itself, loaded at the first use
+var _x11 = null;
+function x11()
+{
+    if (_x11 == null) { _x11 = require('linux-clipboard'); _x11.ERR_TOO_LARGE = ERR_TOO_LARGE; }
+    return (_x11);
+}
+
+function watchStartOwnX11(uid, xinfo, key)
+{
+    var w = watchCreate(key, uid);
+    // Only a display that can't be reached counts as no display, like a failed XOpenDisplay. The module tries any other failure again by itself
+    var h = { ready: function () { w.ready = true; }, change: function () { watchOnChange(w); }, end: function (e) { if (!w.ready && (e === x11().ERR_NO_DISPLAY)) { w.noDisplay = true; } watchOnExit(w); } };
+    w.child = { exit2: function () { x11().unwatch(h); } };
+    x11().watch(xinfo, uid, h);
+    return (w);
+}
+
 function lin_x11WatchedRead(uid, freshRead)
 {
     var xinfo = cachedXInfo(uid);
@@ -1155,10 +1174,9 @@ function bsd_xclip_readtext()
     }));
 }
 
-// No fallback without xclip
+// Not given any more, without xclip the agent talks to the X display itself
 var ERR_NEED_XCLIP = 'xclip is not installed on the device';
 // Without data-control (GNOME) only the focused window may use the clipboard, so reads and writes go through Xwayland instead
-var ERR_NO_DATACONTROL_XCLIP = 'xclip is not installed on the device, this Wayland desktop only gives the clipboard through Xwayland';
 var ERR_NO_DATACONTROL_X11 = 'No Xwayland display found, this Wayland desktop only gives the clipboard through Xwayland';
 
 function lin_readtext()
@@ -1169,21 +1187,20 @@ function lin_readtext()
     if (lin_use_wayland(uid))
     {
         // Refused without data-control and Xwayland, an automatic read would steal focus every second
-        if (lin_noDataControl(uid)) { return (rejectedPromise(require('clipboard').xclip ? ERR_NO_DATACONTROL_X11 : ERR_NO_DATACONTROL_XCLIP)); }
+        if (lin_noDataControl(uid)) { return (rejectedPromise(ERR_NO_DATACONTROL_X11)); }
         return (watchedRead('wl:' + uid, function () { return (watchStartWayland(uid)); }, function () { return (lin_helper_readtext('wl')); }));
     }
 
-    if (require('clipboard').xclip)
+    // KDE, told by KWin's Xwayland key xauth_* (mutter's is .mutter-Xwaylandauth.*): Klipper answers on the session bus without focus
+    var xinfo = cachedXInfo(uid);
+    if (_failures.noDataControl[uid] && (xinfo != null) && (typeof xinfo.xauthority == 'string') && (xinfo.xauthority.indexOf('/xauth_') >= 0))
     {
-        // KDE, told by KWin's Xwayland key xauth_* (mutter's is .mutter-Xwaylandauth.*): Klipper answers on the session bus without focus
-        var xinfo = _failures.noDataControl[uid] ? cachedXInfo(uid) : null;
-        if ((xinfo != null) && (typeof xinfo.xauthority == 'string') && (xinfo.xauthority.indexOf('/xauth_') >= 0))
-        {
-            return (watchedRead('kde:' + uid, function () { return (watchStartKlipper(uid)); }, function () { return (lin_helper_readtext('kde')); }));
-        }
-        return (lin_x11WatchedRead(uid, function () { return (lin_helper_readtext('x11')); }));
+        return (watchedRead('kde:' + uid, function () { return (watchStartKlipper(uid)); }, function () { return (lin_helper_readtext('kde')); }));
     }
-    return (rejectedPromise(ERR_NEED_XCLIP));
+    if (require('clipboard').xclip) { return (lin_x11WatchedRead(uid, function () { return (lin_helper_readtext('x11')); })); }
+    if (xinfo == null) { return (rejectedPromise('No X display found for uid ' + uid)); }
+    var key = 'x11:' + uid + ':' + xinfo.display;
+    return (watchedRead(key, function () { return (watchStartOwnX11(uid, xinfo, key)); }, function () { return (x11().read(xinfo, uid)); }));
 }
 
 // KWin syncs to X11 only while an X11 window has focus and wl-clipboard 2.2.1 lacks ext-data-control, so read from Klipper over D-Bus
@@ -1212,6 +1229,7 @@ function xclip_copy(txt)
     try { id = resolveConsoleUid(); } catch (e) { return (rejectedPromise(e)); }
     var xinfo = cachedXInfo(id);
     if (xinfo == null) { return (rejectedPromise('No X display found for uid ' + id)); }
+    if (!require('clipboard').xclip) { return (x11().write(xinfo, id, toUnixNewlines(txt))); }
     return (lin_toolCopy('xclip', [require('clipboard').xclip, '-selection', 'c'], id, xinfo.exportEnv(), _toolPaths.x11, txt));
 }
 
@@ -1222,17 +1240,13 @@ function lin_copytext(txt)
     if ((uid != null) && lin_use_wayland(uid))
     {
         // Refused like the reads, without data-control wl-copy waits for focus until the timeout kills it
-        if (lin_noDataControl(uid)) { return (rejectedPromise(require('clipboard').xclip ? ERR_NO_DATACONTROL_X11 : ERR_NO_DATACONTROL_XCLIP)); }
+        if (lin_noDataControl(uid)) { return (rejectedPromise(ERR_NO_DATACONTROL_X11)); }
         var wl = require('clipboard').wlclipboard;
         if (!wl) { return (rejectedPromise(ERR_NEED_WLCLIP)); }
         return (lin_toolCopy('wl-copy', [wl.copy], uid, lin_wayland_env(uid), _toolPaths.wl, txt));
     }
     // A compositor without data-control is written through Xwayland, lin_use_wayland() is false for it when Xwayland is there
-    if (require('clipboard').xclip)
-    {
-        return (xclip_copy(txt));
-    }
-    return (rejectedPromise(ERR_NEED_XCLIP));
+    return (xclip_copy(txt));
 }
 
 // A locked session and a program holding the clipboard both fail the open. Telling them apart needs GetLastError() through _GenericMarshal
@@ -1489,7 +1503,7 @@ function pickedSession(data) { return (((process.platform == 'win32') && (typeof
 function missingPackage(e)
 {
     var s = String(e);
-    return (((s === ERR_NEED_XCLIP) || (s === ERR_NO_DATACONTROL_XCLIP)) ? 'xclip' : ((s === ERR_NEED_WLCLIP) ? 'wl-clipboard' : null));
+    return ((s === ERR_NEED_XCLIP) ? 'xclip' : ((s === ERR_NEED_WLCLIP) ? 'wl-clipboard' : null));
 }
 
 // The server sets caninstall from its clipboardInstall setting. The install runs a package manager, so it needs the remote commands right and an agent that runs as root
@@ -1507,71 +1521,6 @@ function withMissing(m, e, data)
     return (m);
 }
 
-var INSTALL_NOTICE_MS = 120000;     // After this long the page is told the install still runs. The package manager is never killed, that can break the device's package state
-var INSTALL_OUTPUT_KEEP = 2048;
-var INSTALL_PATH = '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin';
-var _install = null;                // { pkg, child } while a package manager runs, one install at a time
-// Matched on ID and ID_LIKE of /etc/os-release, because a device can have a second package manager, like dnf on Debian
-var PKG_MANAGERS = [
-    { bin: 'apt-get', ids: ['debian', 'ubuntu'], argv: ['install', '-y', '-o', 'DPkg::Lock::Timeout=60'], refresh: ['update'] },
-    { bin: 'dnf', ids: ['fedora', 'rhel', 'centos'], argv: ['install', '-y'] },
-    { bin: 'yum', ids: ['fedora', 'rhel', 'centos'], argv: ['install', '-y'] },
-    { bin: 'zypper', ids: ['suse', 'opensuse'], argv: ['--non-interactive', 'install'] },
-    { bin: 'pacman', ids: ['arch'], argv: ['-S', '--needed', '--noconfirm'] },
-    { bin: 'apk', ids: ['alpine'], argv: ['add'] }
-];
-
-// ID and ID_LIKE of /etc/os-release as lowercase names, empty when the file can't be read
-function osReleaseIds()
-{
-    var ids = [];
-    try
-    {
-        var lines = require('fs').readFileSync('/etc/os-release').toString().split('\n');
-        for (var i = 0; i < lines.length; ++i)
-        {
-            var m = /^(ID|ID_LIKE)=["']?([^"'\r]*)/.exec(lines[i]);
-            if (m != null) { ids = ids.concat(m[2].toLowerCase().split(' ')); }
-        }
-    }
-    catch (e) { }
-    return (ids);
-}
-
-// The first package manager that fits the distribution, otherwise the first one found, null without any
-function pickPackageManager()
-{
-    var ids = osReleaseIds(), first = null, findBinary = require('lib-finderV2').findBinary;
-    for (var i = 0; i < PKG_MANAGERS.length; ++i)
-    {
-        var path = findBinary(PKG_MANAGERS[i].bin);
-        if (path == null) { continue; }
-        var pm = { path: path, def: PKG_MANAGERS[i] };
-        for (var n = 0; n < pm.def.ids.length; ++n) { if (ids.indexOf(pm.def.ids[n]) >= 0) { return (pm); } }
-        if (first == null) { first = pm; }
-    }
-    return (first);
-}
-
-// The agent starts a child with its signals blocked, and an install script run by dash then never returns from wait.
-// env --default-signal clears that (coreutils 8.31 or later). Otherwise dash clears it for a program it starts itself, exit $? keeps it from using exec.
-var CLEAN_START = 'if env --default-signal true 2>/dev/null; then exec env --default-signal "$0" "$@"; fi; "$0" "$@"; exit $?';
-
-// Started with its own environment, the agent's is not passed on.
-// done(code, output) at the exit, output is the end of what the package manager printed.
-function installRun(pm, args, done)
-{
-    var env = { PATH: INSTALL_PATH, LANG: 'C', DEBIAN_FRONTEND: 'noninteractive', NEEDRESTART_SUSPEND: '1' };
-    var child = require('child_process').execFile('/bin/sh', ['sh', '-c', CLEAN_START, pm.path].concat(args), { env: env });
-    child.out = '';
-    var keep = function (c) { var s = c.toString(); if (s) { child.out = (child.out + s).slice(-INSTALL_OUTPUT_KEEP); } };
-    child.stdout.on('data', keep);
-    child.stderr.on('data', keep);
-    child.on('exit', function (code) { done(code, this.out); });
-    try { child.stdin.end(); } catch (e) { }    // A question from the package manager then fails at once
-    return (child);
-}
-
 // Installs xclip or wl-clipboard with the device's package manager. The page only names which of the two, never a command
 function install(data, allowed, host)
 {
@@ -1587,27 +1536,8 @@ function install(data, allowed, host)
     // The misses are looked up again, so a tool that was installed by hand in the meantime needs no install
     var found = function () { _toolPaths.x11.at = 0; _toolPaths.wl.at = 0; return (((pkg == 'xclip') ? lin_xclip() : lin_wlclipboard()) != null); };
     if (found()) { answer(); return; }
-    if (_install != null) { answer(_install.pkg + ' is being installed'); return; }
-    var pm = pickPackageManager();
-    if (pm == null) { answer('no supported package manager found on the device'); return; }
-
-    host.log(178, [pkg, pm.def.bin], 'Installing clipboard package ' + pkg + ' with ' + pm.def.bin, data);
-    _install = { pkg: pkg, child: null };
-    var args = pm.def.argv.concat([pkg]), refreshed = (pm.def.refresh == null);
-    var late = setTimeout(function () { late = null; answer('the install of ' + pkg + ' is still running, try the clipboard again later'); }, INSTALL_NOTICE_MS);
-    var finish = function (code, out)
-    {
-        // apt-get fails on a package list that is empty or old, so it gets one update and a second try
-        if (!refreshed && !found()) { refreshed = true; step(pm.def.refresh, function () { step(args, finish); }); return; }
-        _install = null;
-        if (late != null) { try { clearTimeout(late); } catch (e) { } }
-        if (found()) { answer(); return; }
-        host.log(179, [pkg, pm.def.bin], 'Failed to install clipboard package ' + pkg + ' with ' + pm.def.bin, data);
-        answer(pm.def.bin + ' could not install ' + pkg + ' (exit code ' + code + ')', out);
-    };
-    // A package manager that cannot be started ends the install like one that failed
-    var step = function (a, next) { try { _install.child = installRun(pm, a, next); } catch (ex) { refreshed = true; finish(null, String(ex)); } };
-    step(args, finish);
+    // The package manager part is in linux-clipboard, which the windows cores do not get
+    require('linux-clipboard').install(data, host, found, answer);
 }
 
 function getclip(data, allowed, host)
