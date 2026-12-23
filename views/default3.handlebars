@@ -3838,7 +3838,11 @@
                                     setModalContent('xxAddAgent', "Lock Screen", "No active user sessions are available to lock.");
                                     showModal('xxAddAgentModal', 'idx_dlgOkButton');
                                 } else if (lockSessions.length == 1) {
-                                    meshserver.send({ action: 'lockscreen', nodeid: currentNode._id, targetSessionId: parseInt(lockSessions[0].SessionId) });
+                                    var lockNodeId = currentNode._id, lockSessionId = parseInt(lockSessions[0].SessionId);
+                                    setModalContent('xxAddAgent', "Lock Screen", "Lock the active user session on this device?");
+                                    showModal('xxAddAgentModal', 'idx_dlgOkButton', function () {
+                                        meshserver.send({ action: 'lockscreen', nodeid: lockNodeId, targetSessionId: lockSessionId });
+                                    });
                                 } else {
                                     var x = '<div>' + "Select the user session to lock." + '</div><select id=d2lockscreenSession class=form-select>';
                                     for (var i in lockSessions) {
