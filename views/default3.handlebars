@@ -3839,7 +3839,7 @@
                                     showModal('xxAddAgentModal', 'idx_dlgOkButton');
                                 } else if (lockSessions.length == 1) {
                                     var lockNodeId = currentNode._id, lockSessionId = parseInt(lockSessions[0].SessionId);
-                                    setModalContent('xxAddAgent', "Lock Screen", "Lock the active user session on this device?");
+                                    setModalContent('xxAddAgent', "Lock Screen", "Lock user desktop?");
                                     showModal('xxAddAgentModal', 'idx_dlgOkButton', function () {
                                         meshserver.send({ action: 'lockscreen', nodeid: lockNodeId, targetSessionId: lockSessionId });
                                     });

@@ -1786,7 +1786,7 @@
                                     var lockNodeId = currentNode._id, lockSessionId = parseInt(lockSessions[0].SessionId);
                                     setDialogMode(2, "Lock Screen", 3, function () {
                                         meshserver.send({ action: 'lockscreen', nodeid: lockNodeId, targetSessionId: lockSessionId });
-                                    }, "Lock the active user session on this device?");
+                                    }, "Lock user desktop?");
                                 } else {
                                     var x = '<div>' + "Select the user session to lock." + '</div><select id=d2lockscreenSession style=width:100%>';
                                     for (var i in lockSessions) {
