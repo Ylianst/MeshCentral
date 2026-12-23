@@ -3218,12 +3218,12 @@
           "clipboardGet": {
             "type": "boolean",
             "default": true,
-            "description": "When false, users can't set the clipboard of a remove device."
+            "description": "When false, users can't get the clipboard of a remove device."
           },
           "clipboardSet": {
             "type": "boolean",
             "default": true,
-            "description": "When false, users can't get the clipboard of a remove device."
+            "description": "When false, users can't set the clipboard of a remove device."
           },
           "localSessionRecording": {
             "type": "boolean",
