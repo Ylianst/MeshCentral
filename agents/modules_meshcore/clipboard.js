@@ -1622,6 +1622,7 @@ function setclip(data, allowed, host)
     };
     if (!allowed) { answer('not allowed with view-only desktop rights'); return; }
     if (typeof data.data != 'string') { return; }
+    if (isTooLarge(data.data)) { answer(ERR_TOO_LARGE); return; }
     whenUnlocked(function ()
     {
         host.log(22, [data.data.length], "Setting clipboard content, " + data.data.length + " byte(s)", data);
@@ -1648,6 +1649,7 @@ function consoleGetclip(sessionid, host)
 function consoleSetclip(txt, sessionid, host)
 {
     var err = function (e) { host.console('setclip: ' + e, sessionid); };
+    if (isTooLarge(txt)) { err(ERR_TOO_LARGE); return; }
     whenUnlocked(function ()
     {
         try
