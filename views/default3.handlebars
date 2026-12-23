@@ -2446,8 +2446,9 @@
         if ((deviceNestingMode != 'off') && (deviceNestingMode != 'optout') && (deviceNestingMode != 'always')) { deviceNestingMode = 'optin'; }
         var deviceNestingMarker = '{{{deviceNestingMarker}}}'; // Marker in front of child devices: 'arrow', 'dash' or 'diamond'
         if ((deviceNestingMarker != 'dash') && (deviceNestingMarker != 'diamond')) { deviceNestingMarker = 'arrow'; }
-        var deviceNestingFocus = ('{{{deviceNestingFocus}}}' == 'true'); // When true, the other devices are blurred while a parent device is open
-        var deviceNestFocus = null; // Parent device that was opened last, used when deviceNestingFocus is true
+        var deviceNestingFocus = '{{{deviceNestingFocus}}}'; // 'off', 'all' (every open parent device stays clear) or 'single' (only the parent device opened last stays clear)
+        if ((deviceNestingFocus != 'all') && (deviceNestingFocus != 'single')) { deviceNestingFocus = 'off'; }
+        var deviceNestFocus = null; // Parent device that was opened last, the other devices are blurred while this is set
         var deviceNestGutter = false; // True when the list view has parent devices, all devices then get the same left space so they line up
         var deviceNesting = false; // True when child devices are nested under their parent device in the device list
         var deviceNestExpanded = {}; // Parent devices that are expanded, by nodeid
@@ -5604,7 +5605,7 @@
             if ((view != 1) && (view != 2)) return;
             if (expand) { deviceNestExpanded[parentid] = true; } else { delete deviceNestExpanded[parentid]; }
             putstore('_nestExpand', JSON.stringify(deviceNestExpanded));
-            if (deviceNestingFocus) { if (expand) { deviceNestFocus = parentid; } else if (deviceNestFocus == parentid) { deviceNestFocus = null; } }
+            if (deviceNestingFocus != 'off') { if (expand) { deviceNestFocus = parentid; } else if (deviceNestFocus == parentid) { deviceNestFocus = (deviceNestingFocus == 'all') ? getDeviceNestOpenParent() : null; } }
             var parentdiv = Q('xv' + view + parentid);
             var parentVisible = (parentdiv != null) && (parentdiv.style.display != 'none');
             var elements = document.getElementsByName('xxdevice' + view);
@@ -5619,15 +5620,31 @@
             return false;
         }
 
-        // Device nesting: when deviceNestingFocus is enabled, blur the devices that are not part of the parent device that was opened last
+        // Device nesting: return an open parent device that has child devices, or null if there is none
+        function getDeviceNestOpenParent() {
+            for (var i in deviceNestExpanded) { if ((deviceNestExpanded[i] === true) && (deviceNestChildren[i] != null)) return i; }
+            return null;
+        }
+
+        // Device nesting: when deviceNestingFocus is enabled, blur the devices that are not part of an open parent device.
+        // With 'all' every open parent device and its child devices stay clear, with 'single' only the parent device that was opened last.
         function applyDeviceNestFocus() {
             var view = Q('viewselect').value, list = Q('xdevices');
-            if ((deviceNestFocus != null) && ((deviceNestingFocus == false) || ((view != 1) && (view != 2)) || (deviceNestChildren[deviceNestFocus] == null) || (deviceNestExpanded[deviceNestFocus] !== true))) { deviceNestFocus = null; }
+            if ((deviceNestFocus != null) && ((deviceNestingFocus == 'off') || ((view != 1) && (view != 2)) || (deviceNestChildren[deviceNestFocus] == null) || (deviceNestExpanded[deviceNestFocus] !== true))) { deviceNestFocus = null; }
             var on = (deviceNestFocus != null);
             if ((list == null) || ((on == false) && (list.classList.contains('deviceNestFocusOn') == false))) return;
             list.classList.toggle('deviceNestFocusOn', on);
             var elements = document.getElementsByName('xxdevice' + view);
-            for (var i = 0; i < elements.length; i++) { elements[i].classList.toggle('deviceNestFocused', on && ((elements[i].id == ('xv' + view + deviceNestFocus)) || (elements[i].getAttribute('nestparent') == deviceNestFocus))); }
+            var prefix = 'xv' + view, all = (deviceNestingFocus == 'all');
+            for (var i = 0; i < elements.length; i++) {
+                var focused = false;
+                if (on) {
+                    var id = elements[i].id.substring(prefix.length), parent = elements[i].getAttribute('nestparent');
+                    if (all) { focused = ((deviceNestExpanded[id] === true) && (deviceNestChildren[id] != null)) || ((parent != null) && (deviceNestExpanded[parent] === true)); }
+                    else { focused = (id == deviceNestFocus) || (parent == deviceNestFocus); }
+                }
+                elements[i].classList.toggle('deviceNestFocused', focused);
+            }
         }
         document.addEventListener('keydown', function (e) { if ((e.key == 'Escape') && (deviceNestFocus != null)) { deviceNestFocus = null; applyDeviceNestFocus(); } });
 
