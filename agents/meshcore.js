@@ -7479,7 +7479,8 @@ function agentUpdate_Start(updateurl, updateoptions) {
                     }
                     return;
                 }
-                this._file = require('fs').createWriteStream(agentfilename + (process.platform == 'win32' ? '.update.exe' : '.update'), { flags: 'wb' });
+                // Not inherited by child processes: one started during the download would keep the file open and it could not be run
+                this._file = require('fs').createWriteStream(agentfilename + (process.platform == 'win32' ? '.update.exe' : '.update'), { flags: (process.platform == 'win32') ? 'wbN' : 'wbe' });
                 this._filehash = require('SHA384Stream').create();
                 this._filehash.on('hash', function (h) {
                     if (updateoptions != null && updateoptions.hash != null) {
