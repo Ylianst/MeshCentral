@@ -233,6 +233,30 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         return null;
     }
 
+    // Remove the temporary files of an upload that is not going to be used,
+    // so they do not stay behind in the system temp folder.
+    function cleanupUploadedTempFiles(files) {
+        if (files == null) { return; }
+        for (var field in files) {
+            var list = files[field];
+            if (Array.isArray(list) == false) { continue; }
+            for (var i = 0; i < list.length; i++) {
+                if ((list[i] != null) && (typeof list[i].path == 'string')) {
+                    const tempPath = resolveSafeUploadTempPath(list[i].path);
+                    if (tempPath != null) { try { obj.fs.unlink(tempPath, function () { }); } catch (ex) { } }
+                }
+            }
+        }
+    }
+
+    // Form options for the upload handlers. A domain can set maxuploadsize
+    // (in bytes) to put an upper bound on a single upload request.
+    function getUploadFormOptions(domain) {
+        var options = {};
+        if ((domain != null) && (typeof domain.maxuploadsize == 'number') && (domain.maxuploadsize > 0)) { options.maxFilesSize = domain.maxuploadsize; }
+        return options;
+    }
+
     // Web relay sessions
     var webRelayNextSessionId = 1;
     var webRelaySessions = {}                   // UserId/SessionId/Host --> Web Relay Session
@@ -4865,8 +4889,9 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         if ((req.session != null) && (typeof req.session.userid == 'string')) { authUserid = req.session.userid; }
 
         const multiparty = require('multiparty');
-        const form = new multiparty.Form();
+        const form = new multiparty.Form(getUploadFormOptions(domain));
         form.parse(req, function (err, fields, files) {
+            if (err != null) { cleanupUploadedTempFiles(files); res.sendStatus((err.status === 413) ? 413 : 400); return; }
             // If an authentication cookie is embedded in the form, use that.
             if ((fields != null) && (fields.auth != null) && (fields.auth.length == 1) && (typeof fields.auth[0] == 'string')) {
                 var loginCookie = obj.parent.decodeCookie(fields.auth[0], obj.parent.loginCookieEncryptionKey, 60); // 60 minute timeout
@@ -4874,18 +4899,18 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 if ((loginCookie != null) && isDeviceShareGuestCookie(loginCookie)) { loginCookie = null; } // Device share guest cookies are for relay sessions only.
                 if ((loginCookie != null) && (domain.id == loginCookie.domainid)) { authUserid = loginCookie.userid; } // Use cookie authentication
             }
-            if (authUserid == null) { res.sendStatus(401); return; }
-            if ((fields == null) || (fields.attrib == null) || (fields.attrib.length != 1)) { res.sendStatus(404); return; }
+            if (authUserid == null) { cleanupUploadedTempFiles(files); res.sendStatus(401); return; }
+            if ((fields == null) || (fields.attrib == null) || (fields.attrib.length != 1)) { cleanupUploadedTempFiles(files); res.sendStatus(404); return; }
 
             // Get the user
             const user = obj.users[authUserid];
-            if (user == null) { res.sendStatus(401); return; } // Check this user exists
-            if (obj.force2factorPending(domain, user, req)) { res.sendStatus(401); return; } // 2FA setup is still required for this account
+            if (user == null) { cleanupUploadedTempFiles(files); res.sendStatus(401); return; } // Check this user exists
+            if (obj.force2factorPending(domain, user, req)) { cleanupUploadedTempFiles(files); res.sendStatus(401); return; } // 2FA setup is still required for this account
 
             // Get the node and check node rights
             const nodeid = fields.attrib[0];
             obj.GetNodeWithRights(domain, user, nodeid, function (node, rights, visible) {
-                if ((node == null) || (rights != 0xFFFFFFFF) || (visible == false)) { res.sendStatus(404); return; } // We don't have remote control rights to this device
+                if ((node == null) || (rights != 0xFFFFFFFF) || (visible == false)) { cleanupUploadedTempFiles(files); res.sendStatus(404); return; } // We don't have remote control rights to this device
                 for (var i in files.files) {
                     var file = files.files[i];
                     const uploadTempPath = resolveSafeUploadTempPath(file.path);
@@ -4912,8 +4937,9 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         if ((req.session != null) && (typeof req.session.userid == 'string')) { authUserid = req.session.userid; }
 
         const multiparty = require('multiparty');
-        const form = new multiparty.Form();
+        const form = new multiparty.Form(getUploadFormOptions(domain));
         form.parse(req, function (err, fields, files) {
+            if (err != null) { cleanupUploadedTempFiles(files); res.sendStatus((err.status === 413) ? 413 : 400); return; }
             // If an authentication cookie is embedded in the form, use that.
             if ((fields != null) && (fields.auth != null) && (fields.auth.length == 1) && (typeof fields.auth[0] == 'string')) {
                 var loginCookie = obj.parent.decodeCookie(fields.auth[0], obj.parent.loginCookieEncryptionKey, 60); // 60 minute timeout
@@ -4921,18 +4947,18 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 if ((loginCookie != null) && isDeviceShareGuestCookie(loginCookie)) { loginCookie = null; } // Device share guest cookies are for relay sessions only.
                 if ((loginCookie != null) && (domain.id == loginCookie.domainid)) { authUserid = loginCookie.userid; } // Use cookie authentication
             }
-            if (authUserid == null) { res.sendStatus(401); return; }
-            if ((fields == null) || (fields.attrib == null) || (fields.attrib.length != 1)) { res.sendStatus(404); return; }
+            if (authUserid == null) { cleanupUploadedTempFiles(files); res.sendStatus(401); return; }
+            if ((fields == null) || (fields.attrib == null) || (fields.attrib.length != 1)) { cleanupUploadedTempFiles(files); res.sendStatus(404); return; }
 
             // Get the user
             const user = obj.users[authUserid];
-            if (user == null) { res.sendStatus(401); return; } // Check this user exists
-            if (obj.force2factorPending(domain, user, req)) { res.sendStatus(401); return; } // 2FA setup is still required for this account
+            if (user == null) { cleanupUploadedTempFiles(files); res.sendStatus(401); return; } // Check this user exists
+            if (obj.force2factorPending(domain, user, req)) { cleanupUploadedTempFiles(files); res.sendStatus(401); return; } // 2FA setup is still required for this account
 
             // Get the node and check node rights
             const nodeid = fields.attrib[0];
             obj.GetNodeWithRights(domain, user, nodeid, function (node, rights, visible) {
-                if ((node == null) || (rights != 0xFFFFFFFF) || (visible == false)) { res.sendStatus(404); return; } // We don't have remote control rights to this device
+                if ((node == null) || (rights != 0xFFFFFFFF) || (visible == false)) { cleanupUploadedTempFiles(files); res.sendStatus(404); return; } // We don't have remote control rights to this device
                 for (var i in files.files) {
                     var file = files.files[i];
                     const uploadTempPath = resolveSafeUploadTempPath(file.path);
@@ -5249,8 +5275,9 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         var authUserid = null;
         if ((req.session != null) && (typeof req.session.userid == 'string')) { authUserid = req.session.userid; }
         const multiparty = require('multiparty');
-        const form = new multiparty.Form();
+        const form = new multiparty.Form(getUploadFormOptions(domain));
         form.parse(req, function (err, fields, files) {
+            if (err != null) { cleanupUploadedTempFiles(files); res.sendStatus((err.status === 413) ? 413 : 400); return; }
             // If an authentication cookie is embedded in the form, use that.
             if ((fields != null) && (fields.auth != null) && (fields.auth.length == 1) && (typeof fields.auth[0] == 'string')) {
                 var loginCookie = obj.parent.decodeCookie(fields.auth[0], obj.parent.loginCookieEncryptionKey, 60); // 60 minute timeout
@@ -5258,17 +5285,17 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 if ((loginCookie != null) && isDeviceShareGuestCookie(loginCookie)) { loginCookie = null; } // Device share guest cookies are for relay sessions only.
                 if ((loginCookie != null) && (domain.id == loginCookie.domainid)) { authUserid = loginCookie.userid; } // Use cookie authentication
             }
-            if (authUserid == null) { res.sendStatus(401); return; }
+            if (authUserid == null) { cleanupUploadedTempFiles(files); res.sendStatus(401); return; }
 
             // Get the user
             const user = obj.users[authUserid];
-            if ((user == null) || (user.siteadmin & 8) == 0) { res.sendStatus(401); return; } // Check if we have file rights
-            if (obj.force2factorPending(domain, user, req)) { res.sendStatus(401); return; } // 2FA setup is still required for this account
+            if ((user == null) || (user.siteadmin & 8) == 0) { cleanupUploadedTempFiles(files); res.sendStatus(401); return; } // Check if we have file rights
+            if (obj.force2factorPending(domain, user, req)) { cleanupUploadedTempFiles(files); res.sendStatus(401); return; } // 2FA setup is still required for this account
 
-            if ((fields == null) || (fields.link == null) || (fields.link.length != 1)) { /*console.log('UploadFile, Invalid Fields:', fields, files);*/ console.log('err4'); res.sendStatus(404); return; }
+            if ((fields == null) || (fields.link == null) || (fields.link.length != 1)) { cleanupUploadedTempFiles(files); res.sendStatus(404); return; }
             var xfile = null;
             try { xfile = obj.getServerFilePath(user, domain, decodeURIComponent(fields.link[0])); } catch (ex) { }
-            if (xfile == null) { res.sendStatus(404); return; }
+            if (xfile == null) { cleanupUploadedTempFiles(files); res.sendStatus(404); return; }
             // Get total bytes in the path
             var totalsize = readTotalFileSize(xfile.fullpath);
             if ((xfile.quota == null) || (totalsize < xfile.quota)) { // Check if the quota is not already broken
@@ -5276,7 +5303,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                     if ((fields.name.length != 1) || (typeof fields.name[0] != 'string') ||
                         (fields.size == null) || (fields.size.length != 1) || (typeof fields.size[0] != 'string') ||
                         (fields.type == null) || (fields.type.length != 1) || (typeof fields.type[0] != 'string') ||
-                        (fields.data == null) || (fields.data.length != 1) || (typeof fields.data[0] != 'string')) { res.sendStatus(400); return; }
+                        (fields.data == null) || (fields.data.length != 1) || (typeof fields.data[0] != 'string')) { cleanupUploadedTempFiles(files); res.sendStatus(400); return; }
 
                     // See if we need to create the folder
                     var domainx = 'domain';
@@ -5291,7 +5318,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                         for (var i = 0; i < names.length; i++) {
                             var originalName = names[i];
                             var safeName = obj.path.basename(originalName);
-                            if ((safeName !== originalName) || (obj.common.IsFilenameValid(safeName) == false)) { res.sendStatus(404); return; }
+                            if ((safeName !== originalName) || (obj.common.IsFilenameValid(safeName) == false)) { cleanupUploadedTempFiles(files); res.sendStatus(404); return; }
                             var filedata = Buffer.from(datas[i].split(',')[1] || '', 'base64'); // An empty file has no data after the comma
                             if ((xfile.quota == null) || ((totalsize + filedata.length) < xfile.quota)) { // Check if quota would not be broken if we add this file
                                 // Create the user folder if needed
@@ -5354,6 +5381,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 }
             } else {
                 // Send a notification
+                cleanupUploadedTempFiles(files);
                 obj.parent.DispatchEvent([user._id], obj, { action: 'notify', value: "Disk quota exceed", nolog: 1, id: Math.random() });
             }
             res.send('');
@@ -5367,8 +5395,9 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         var authUserid = null;
         if ((req.session != null) && (typeof req.session.userid == 'string')) { authUserid = req.session.userid; }
         const multiparty = require('multiparty');
-        const form = new multiparty.Form();
+        const form = new multiparty.Form(getUploadFormOptions(domain));
         form.parse(req, function (err, fields, files) {
+            if (err != null) { cleanupUploadedTempFiles(files); res.sendStatus((err.status === 413) ? 413 : 400); return; }
             // If an authentication cookie is embedded in the form, use that.
             if ((fields != null) && (fields.auth != null) && (fields.auth.length == 1) && (typeof fields.auth[0] == 'string')) {
                 var loginCookie = obj.parent.decodeCookie(fields.auth[0], obj.parent.loginCookieEncryptionKey, 60); // 60 minute timeout
@@ -5376,15 +5405,15 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 if ((loginCookie != null) && isDeviceShareGuestCookie(loginCookie)) { loginCookie = null; } // Device share guest cookies are for relay sessions only.
                 if ((loginCookie != null) && (domain.id == loginCookie.domainid)) { authUserid = loginCookie.userid; } // Use cookie authentication
             }
-            if (authUserid == null) { res.sendStatus(401); return; }
+            if (authUserid == null) { cleanupUploadedTempFiles(files); res.sendStatus(401); return; }
 
             // Get the user
             const user = obj.users[authUserid];
-            if (user == null) { parent.debug('web', 'Batch upload error, invalid user.'); res.sendStatus(401); return; } // Check if user exists
-            if (obj.force2factorPending(domain, user, req)) { res.sendStatus(401); return; } // 2FA setup is still required for this account
+            if (user == null) { parent.debug('web', 'Batch upload error, invalid user.'); cleanupUploadedTempFiles(files); res.sendStatus(401); return; } // Check if user exists
+            if (obj.force2factorPending(domain, user, req)) { cleanupUploadedTempFiles(files); res.sendStatus(401); return; } // 2FA setup is still required for this account
 
             // Get fields
-            if ((fields == null) || (fields.nodeIds == null) || (fields.nodeIds.length != 1)) { res.sendStatus(404); return; }
+            if ((fields == null) || (fields.nodeIds == null) || (fields.nodeIds.length != 1)) { cleanupUploadedTempFiles(files); res.sendStatus(404); return; }
             var cmd = { nodeids: fields.nodeIds[0].split(','), files: [], user: user, domain: domain, overwrite: false, createFolder: false };
             if ((fields.winpath != null) && (fields.winpath.length == 1)) { cmd.windowsPath = fields.winpath[0]; }
             if ((fields.linuxpath != null) && (fields.linuxpath.length == 1)) { cmd.linuxPath = fields.linuxpath[0]; }
@@ -5394,6 +5423,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             // Check if we have at least one target path
             if ((cmd.windowsPath == null) && (cmd.linuxPath == null)) {
                 parent.debug('web', 'Batch upload error, invalid fields: ' + JSON.stringify(fields));
+                cleanupUploadedTempFiles(files);
                 res.send('');
                 return;
             }
@@ -6390,8 +6420,9 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         var authUserid = null;
         if ((req.session != null) && (typeof req.session.userid == 'string') && (req.session.userid.split('/')[1] == domain.id)) { authUserid = req.session.userid; } // Session must belong to the request's domain
         const multiparty = require('multiparty');
-        const form = new multiparty.Form();
+        const form = new multiparty.Form(getUploadFormOptions(domain));
         form.parse(req, function (err, fields, files) {
+            if (err != null) { cleanupUploadedTempFiles(files); res.sendStatus((err.status === 413) ? 413 : 400); return; }
             // If an authentication cookie is embedded in the form, use that.
             if ((fields != null) && (fields.auth != null) && (fields.auth.length == 1) && (typeof fields.auth[0] == 'string')) {
                 var loginCookie = obj.parent.decodeCookie(fields.auth[0], obj.parent.loginCookieEncryptionKey, 60); // 60 minute timeout
@@ -6399,12 +6430,12 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 if ((loginCookie != null) && isDeviceShareGuestCookie(loginCookie)) { loginCookie = null; } // Device share guest cookies are for relay sessions only.
                 if ((loginCookie != null) && (domain.id == loginCookie.domainid)) { authUserid = loginCookie.userid; } // Use cookie authentication
             }
-            if (authUserid == null) { res.sendStatus(401); return; }
-            if (typeof authUserid != 'string' || authUserid.split('/')[1] != domain.id) { res.sendStatus(401); return; } // Authenticated user must belong to the request's domain
+            if (authUserid == null) { cleanupUploadedTempFiles(files); res.sendStatus(401); return; }
+            if (typeof authUserid != 'string' || authUserid.split('/')[1] != domain.id) { cleanupUploadedTempFiles(files); res.sendStatus(401); return; } // Authenticated user must belong to the request's domain
 
             // Get the user
             const user = obj.users[authUserid];
-            if ((user == null) || ((user.siteadmin & 4) == 0)) { res.sendStatus(401); return; } // Check if we have server restore rights
+            if ((user == null) || ((user.siteadmin & 4) == 0)) { cleanupUploadedTempFiles(files); res.sendStatus(401); return; } // Check if we have server restore rights
 
             res.set('Content-Type', 'text/html');
             const rootUrl = req.protocol + '://' + req.get('host') + (req.query.key ? '/?key=' + req.query.key : '/');
