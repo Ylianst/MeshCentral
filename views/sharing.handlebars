@@ -99,6 +99,16 @@
                     <input id="DeskClip" style="" type="button" value="Clipboard" onkeypress="return false" onkeydown="return false" onclick="showDeskClip()" />
                     <input id="DeskType" style="" type="button" value="Type" onkeypress="return false" onkeydown="return false" onclick="showDeskType()" />
                     <label><span id="DeskControlSpan" title="Toggle mouse and keyboard input"><input id="DeskControl" type="checkbox" onkeypress="return false" onkeydown="return false" onclick="toggleKvmControl()" />Input</span></label>&nbsp;
+                    <span id="DeskAndroidNavigation" style="display:none">
+                        <input type="button" value="Back" onkeypress="return false" onkeydown="return false" onclick="sendAndroidNavigationKey(27)" />
+                        <input type="button" value="Home" onkeypress="return false" onkeydown="return false" onclick="sendAndroidNavigationKey(36)" />
+                        <input type="button" value="Recents" onkeypress="return false" onkeydown="return false" onclick="sendAndroidNavigationKey(93)" />
+                        <input type="button" value="Apps" onkeypress="return false" onkeydown="return false" onclick="sendAndroidNavigationKey(200)" />
+                        <input type="button" value="Notifications" onkeypress="return false" onkeydown="return false" onclick="sendAndroidNavigationKey(201)" />
+                        <input type="button" value="Quick settings" onkeypress="return false" onkeydown="return false" onclick="sendAndroidNavigationKey(202)" />
+                        <input type="button" value="Lock screen" onkeypress="return false" onkeydown="return false" onclick="sendAndroidNavigationKey(203)" />
+                        <input type="button" value="Power menu" onkeypress="return false" onkeydown="return false" onclick="sendAndroidNavigationKey(204)" />
+                    </span>
                 </div>
             </div>
         </div>
@@ -301,11 +311,18 @@
         var intelAmtPresent = false;
         var deskAspectRatio = 0;
         var desktopsettings = { encoding: 2, showfocus: false, showmouse: true, showcad: true, quality: 40, scaling: 1024, framerate: 100, localkeymap: false, remotekeymap: false };
+        var remoteIsMac = ([11, 16, 29].indexOf(parseInt('{{{agentId}}}')) >= 0);   // The Mac agent ids
         var serverPublicNamePort = '{{{serverDnsName}}}:{{{serverPublicPort}}}';
         var domain = '{{{domain}}}';
         var domainUrl = '{{{domainurl}}}';
         var authCookie = '{{{authCookie}}}';
         var viewOnly = parseInt('{{{viewOnly}}}');
+        function sendAndroidNavigationKey(key) {
+            if (!desktop || desktop.State != 3 || desktop.contype != 1 || !desktop.m.androidDevice ||
+                viewOnly !== 0 || desktop.m.stopInput || !isInputAllowed()) return;
+            desktop.m.SendKeyMsgKC(1, key);
+            desktop.m.SendKeyMsgKC(2, key);
+        }
         var urlargs = parseUriArgs();
         var debugmode = urlargs.debug;
         var attemptWebRTC = false;
@@ -350,6 +367,12 @@
             document.onkeydown = ondockeydown;
             document.onkeyup = ondockeyup;
             window.onblur = ondocblur;
+            // A Mac remote gets Mac shortcuts, sent by code with the modifier flags in the high bits
+            if (remoteIsMac) {
+                var mk = [[0x100009, "Cmd+Tab"], [0x110009, "Shift+Cmd+Tab"], [0x100020, "Cmd+Space"], [0x12001B, "Option+Cmd+Escape"], [0x180051, "Ctrl+Cmd+Q"], [0x080026, "Ctrl+Up"], [0x080028, "Ctrl+Down"], [0x080025, "Ctrl+Left"], [0x080027, "Ctrl+Right"], [0x110033, "Shift+Cmd+3"], [0x110034, "Shift+Cmd+4"], [0x110035, "Shift+Cmd+5"], [0x100051, "Cmd+Q"], [0x100057, "Cmd+W"], [0x100048, "Cmd+H"], [0x10004D, "Cmd+M"]], mx = '';
+                for (var i in mk) { mx += '<option value=' + mk[i][0] + '>' + mk[i][1] + '</option>'; }
+                QH('deskkeys', mx);
+            }
             setupDesktop();
             setupTerminal();
             setupFiles();
@@ -479,10 +502,14 @@
             updateMetadata(desktop, 'deskmetadata');
         }
 
+        // The Mac shortcut list is only shown for an agent that applies held modifiers itself, see earlyMods() in agent-desktop-0.0.2.js
+        function deskShortcutsUsable() { return !remoteIsMac || ((desktop != null) && (desktop.m != null) && ((desktop.m.agentKeyCaps & 2) != 0)); }
+
         // Show and enable the right buttons
         function updateDesktopButtons() {
             var deskState = 0;
             if (desktop != null) { deskState = desktop.State; }
+            QV('DeskAndroidNavigation', deskState == 3 && desktop.contype == 1 && desktop.m.androidDevice === true && viewOnly === 0);
 
             // Show the right buttons
             QV('disconnectbutton1span', (deskState != 0));
@@ -500,9 +527,9 @@
             QV('DeskClip', false); // Clipboard not supported on this page
             QE('DeskClip', deskState == 3);
             QE('DeskType', deskState == 3);
-            QV('DeskWD', viewOnly != 1);
+            QV('DeskWD', (viewOnly != 1) && deskShortcutsUsable());
             QE('DeskWD', deskState == 3);
-            QV('deskkeys', viewOnly != 1);
+            QV('deskkeys', (viewOnly != 1) && deskShortcutsUsable());
             QE('deskkeys', deskState == 3);
             QV('DeskTimer', deskState == 3);
             QV('DeskLatency', deskState == 3);
@@ -577,6 +604,8 @@
                                     webRtcDesktop.webRtcActive = true;
                                     webRtcDesktop.softdesktop = CreateKvmDataChannel(webRtcDesktop.webchannel, CreateAgentRemoteDesktop('Desk', Q('id_mainarea')), desktop.m);
                                     webRtcDesktop.softdesktop.m.UseExtendedKeyFlag = ([1, 2, 3, 4, 21, 22, 34, 42, 43].indexOf(parseInt('{{{agentId}}}')) >= 0);
+                                    webRtcDesktop.softdesktop.m.RemoteIsMac = remoteIsMac;
+                                    webRtcDesktop.softdesktop.m.keyViewer = desktop.m;
                                     webRtcDesktop.softdesktop.m.setRotation(desktop.m.rotation);
                                     webRtcDesktop.softdesktop.m.onScreenSizeChange = deskAdjust;
                                     if (desktopsettings.quality) { webRtcDesktop.softdesktop.m.CompressionLevel = desktopsettings.quality; } // Number from 1 to 100. 50 or less is best.
@@ -627,6 +656,9 @@
                     // Setup the Mesh Agent remote desktop
                     desktop = CreateAgentRedirect(null, CreateAgentRemoteDesktop('Desk'), serverPublicNamePort, authCookie, null, domainUrl);
                     desktop.m.UseExtendedKeyFlag = ([1, 2, 3, 4, 21, 22, 34, 42, 43].indexOf(parseInt('{{{agentId}}}')) >= 0);
+                    desktop.m.RemoteIsMac = remoteIsMac;
+                    desktop.m.onKeyCapsChanged = function () { updateDesktopButtons(); };
+                    if ('{{{agentId}}}' === '14') desktop.m.androidDevice = true;
                     desktop.m.stopInput = (viewOnly == 1);
                     desktop.m.mouseCursorActive(true);
                     desktop.debugmode = debugmode;
@@ -935,6 +967,13 @@
             Q('DeskWD').blur();
             if (xxdialogMode || desktop == null || desktop.State != 3) return;
             var ks = Q('deskkeys').value;
+            if (parseInt(ks) >= 0x10000) {
+                var kc = parseInt(ks), mods = [[1, 16], [2, 18], [8, 17], [16, 0x5B]], keys = [], ups = [];
+                for (var i in mods) { if ((kc >> 16) & mods[i][0]) { keys.push([desktop.m.KeyAction.DOWN, mods[i][1]]); ups.unshift([desktop.m.KeyAction.UP, mods[i][1]]); } }
+                keys.push([desktop.m.KeyAction.DOWN, kc & 0xFFFF]); ups.unshift([desktop.m.KeyAction.UP, kc & 0xFFFF]);
+                desktop.m.SendKeyMsgKC(keys.concat(ups));
+                return;
+            }
             if (ks == 0) { // WIN+Down arrow
                 if (desktop.contype == 2) {
                     desktop.m.sendkey([[0xffe7, 1], [0xff54, 1], [0xff54, 0], [0xffe7, 0]]); // Intel AMT: Meta-left down, Down arrow press, Down arrow release, Meta-left release
@@ -1851,7 +1890,7 @@
 
         function p13findfileEx(b, t) {
             if (Q('d2findFilter').value.length == 0) return;
-            var winagent = true;//((currentNode.agent.id > 0) && (currentNode.agent.id < 5));
+            var winagent = ([1, 2, 3, 4, 21, 22, 34, 42, 43].indexOf(parseInt('{{{agentId}}}')) >= 0);
             var slash = winagent ? '\\' : '/';
             var path = p13filetreelocation.join(slash) + slash;
             if (!winagent) { path = slash + path; }
@@ -2376,6 +2415,7 @@
         function printDateTime(d) { return d.toLocaleString(urlargs.locale); }
         function printFlexDateTime(d) { if (printDate(new Date()) == printDate(d)) { return format("Expires at {0}", printTime(d)); } else { return format("Expires {0}", printDateTime(d)); } }
         function getFileSizeStr(size) { if (typeof size != 'number') { size = 0; } if (size == 1) return "1 byte"; return format("{0} bytes", size); }
+        function addHtmlValue(t, v) { return '<table><td style=width:120px>' + t + '<td><b>' + v + '</b></table>'; }
         function encodeURIComponentEx(txt) { return encodeURIComponent(txt).replace(/'/g, '%27'); };
         function focusTextBox(x) { setTimeout(function () { Q(x).selectionStart = Q(x).selectionEnd = 65535; Q(x).focus(); }, 0); }
         var isFilenameValid = (function () { var x1 = /^[^\\/:\*\?"<>\|]+$/, x2 = /^\./, x3 = /^(nul|prn|con|lpt[0-9]|com[0-9])(\.|$)/i; return function isFilenameValid(fname) { return x1.test(fname) && !x2.test(fname) && !x3.test(fname) && (fname[0] != '.'); } })();

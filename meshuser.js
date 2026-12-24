@@ -571,9 +571,14 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                 if ((agentstats.invalidMeshTypeCount + agentstats.invalidMeshType2Count) > 0) { errorCountersCount++; errorCounters.InvalidDeviceGroupType = (agentstats.invalidMeshTypeCount + agentstats.invalidMeshType2Count); }
                 //if (agentstats.duplicateAgentCount > 0) { errorCountersCount++; errorCounters.DuplicateAgent = agentstats.duplicateAgentCount; }
 
+                // Agents that are connected right now but held because of one of these errors
+                var agentsOnHold = {}, agentsOnHoldCount = 0;
+                for (var i in parent.agentsOnHold) { if (parent.agentsOnHold[i] > 0) { agentsOnHoldCount++; agentsOnHold[i] = parent.agentsOnHold[i]; } }
+
                 // Send out the stats
                 stats.values = { ServerState: serverStats }
                 if (errorCountersCount > 0) { stats.values.AgentErrorCounters = errorCounters; }
+                if (agentsOnHoldCount > 0) { stats.values.AgentsOnHold = agentsOnHold; }
                 try { ws.send(JSON.stringify(stats)); } catch (ex) { }
             }
 
@@ -897,7 +902,11 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
 
                             // Add device sessions
                             const xagent = parent.wsagents[docs[i]._id];
-                            if ((xagent != null) && (xagent.sessions != null)) { docs[i].sessions = xagent.sessions; }
+                            if ((xagent != null) && (xagent.sessions != null)) {
+                                docs[i].sessions = xagent.sessions;
+                                const sessionNames = parent.GetSessionNames(xagent.sessions);
+                                if (sessionNames != null) { docs[i].sessionNames = sessionNames; }
+                            }
 
                             // Add IP-KVM sessions
                             if (parent.parent.ipKvmManager != null) {
@@ -2269,6 +2278,10 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         var xdomain = (domain.dns == null) ? domain.id : '';
                         if (xdomain != '') xdomain += "/";
                         var url = "https://" + parent.getWebServerName(domain, req) + ":" + httpsPort + "/" + xdomain + "messenger?id=meshmessenger/" + encodeURIComponent(command.nodeid) + "/" + encodeURIComponent(user._id);
+
+                        // The device side has no user session, give it a relay identity (no user) so the relay accepts it.
+                        var rauth = parent.parent.encodeCookie({ nouser: 1 }, parent.parent.loginCookieEncryptionKey);
+                        if (rauth != null) { url += '&rauth=' + rauth; }
 
                         // Open a web page on the remote device
                         routeCommandToNode({ 'action': 'openUrl', 'nodeid': command.nodeid, 'userid': user._id, 'username': user.name, 'url': url });
@@ -5225,7 +5238,9 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                 // Do not allow this command when logged in using a login token
                 if (req.session.loginToken != null) break;
 
-                if ((user.siteadmin != SITERIGHT_ADMIN) || (typeof parent.parent.config.settings.autobackup.googledrive != 'object')) return;
+                // The Google Drive backup settings are server-wide, so use the same domain setting as server backups (My Server backup),
+                // which a server with several domains can turn off for the domains that shouldn't change them.
+                if ((user.siteadmin != SITERIGHT_ADMIN) || (domain.myserver === false) || ((domain.myserver != null) && (domain.myserver.backup !== true)) || (typeof parent.parent.config.settings.autobackup.googledrive != 'object')) return;
                 if (command.service == 'googleDrive') {
                     if (command.state == 0) {
                         parent.db.Remove('GoogleDriveBackup', function () { try { ws.send(JSON.stringify({ action: 'serverBackup', service: 'googleDrive', state: 1 })); } catch (ex) { } });
@@ -6091,6 +6106,8 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
         'removeMessaging': serverCommandRemoveMessaging,
         'removeuserfromusergroup': serverCommandRemoveUserFromUserGroup,
         'report': serverCommandReport,
+        'serveragentissues': serverCommandServerAgentIssues,
+        'serverclearagentissues': serverCommandServerClearAgentIssues,
         'serverclearerrorlog': serverCommandServerClearErrorLog,
         'serverconsole': serverCommandServerConsole,
         'servererrors': serverCommandServerErrors,
@@ -6117,7 +6134,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
     const serverUserCommands = {
         '2falock': [serverUserCommand2faLock, "Shows and changes the 2FA lock state"],
         'acceleratorsstats': [serverUserCommandAcceleratorsStats, "Show data on work being offloaded to other CPU's"],
-        'agentissues': [serverUserCommandAgentIssues, ""],
+        'agentissues': [serverUserCommandAgentIssues, "Displays the recent agent issues. Use agentissues clear to clear them and reset the agent error counters."],
         'agentstats': [serverUserCommandAgentStats, ""],
         'amtacm': [serverUserCommandAmtAcm, ""],
         'amtmanager': [serverUserCommandAmtManager, ""],
@@ -6952,10 +6969,17 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
     }
 
     function serverCommandServerBackuppassword(command) {
+        // The password set here is used by the next server backup or restore, whoever starts it, so only users who may back up
+        // (prepare === true) or restore (otherwise) the server from this domain can set it, or ask if a configured password exists.
+        const myserver = domain.myserver;
+        const mayBackup = ((user.siteadmin & SITERIGHT_SERVERBACKUP) != 0) && (myserver !== false) && ((myserver == null) || (myserver.backup === true));
+        const mayRestore = ((user.siteadmin & SITERIGHT_SERVERRESTORE) != 0) && (myserver !== false) && ((myserver == null) || (myserver.restore === true));
         if (command.check) {
+            if ((mayBackup == false) && (mayRestore == false)) return;
             //check for existing config.json password for requestercheckbox
             obj.send({ action: 'backuprestore', data: (Object.hasOwn(parent.parent.config.settings.autobackup, 'zippassword')), dialog: command.dialog });
-        } else {       
+        } else {
+            if ((command.prepare === true) ? (mayBackup == false) : (mayRestore == false)) return;
             parent.parent.config.settings.autobackup.zippasswordrequest = command.override ? parent.parent.config.settings.autobackup.zippassword : command.password;
             if (command.prepare === true) { prepareServerBackup(); }
         }
@@ -7436,6 +7460,19 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
     function serverCommandServerClearErrorLog(command) {
         // Clear the server error log if user has site update permissions
         if (userHasSiteUpdate()) { fs.unlink(parent.parent.getConfigFilePath('mesherrors.txt'), function (err) { }); }
+    }
+
+    function serverCommandServerAgentIssues(command) {
+        // Recent agent issues are shown to the same administrators as the server error log
+        if (userHasSiteUpdate() && domainHasMyServerErrorLog()) { obj.send({ action: 'serveragentissues', issues: parent.getAgentIssues(), time: parent.agentIssuesTime }); }
+    }
+
+    function serverCommandServerClearAgentIssues(command) {
+        // Clear the agent issues and reset the agent error counters
+        if (userHasSiteUpdate() && domainHasMyServerErrorLog()) {
+            parent.clearAgentIssues();
+            obj.SendServerStats();
+        }
     }
 
     function serverCommandServerConsole(command) {
@@ -8040,11 +8077,18 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
     }
 
     function serverUserCommandAgentIssues(cmdData) {
-        var stats = parent.getAgentIssues();
-        if (stats.length == 0) {
-            cmdData.result = "No agent issues.";
+        if (cmdData.cmdargs['_'] == 'clear') {
+            parent.clearAgentIssues();
+            cmdData.result = 'Done.';
+        } else if (cmdData.cmdargs['_'] == '') {
+            var stats = parent.getAgentIssues();
+            if (stats.length == 0) {
+                cmdData.result = "No agent issues.";
+            } else {
+                for (var i in stats) { cmdData.result += new Date(stats[i][0]).toLocaleString() + ', ' + stats[i][1] + ', ' + stats[i][2] + '\r\n'; }
+            }
         } else {
-            for (var i in stats) { cmdData.result += stats[i].join(', ') + '\r\n'; }
+            cmdData.result = 'Usage: agentissues [clear]';
         }
     }
 
