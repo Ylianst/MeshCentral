@@ -1710,6 +1710,7 @@
         var deviceNestingFocus = '{{{deviceNestingFocus}}}'; // 'off', 'all' (every open parent device stays clear) or 'single' (only the parent device opened last stays clear)
         if ((deviceNestingFocus != 'all') && (deviceNestingFocus != 'single')) { deviceNestingFocus = 'off'; }
         var deviceNestFocus = null; // Parent device that was opened last, the other devices are blurred while this is set
+        var deviceNestFocusCancelled = false; // Set when the current click removed the blur, so that opening a parent device with the same click does not blur again
         var deviceNestGutter = false; // True when the list view has parent devices, all devices then get the same left space so they line up
         var deviceNesting = false; // True when child devices are nested under their parent device in the device list
         var deviceNestExpanded = {}; // Parent devices that are expanded, by nodeid
@@ -4676,7 +4677,7 @@
             if ((view != 1) && (view != 2)) return;
             if (expand) { deviceNestExpanded[parentid] = true; } else { delete deviceNestExpanded[parentid]; }
             putstore('_nestExpand', JSON.stringify(deviceNestExpanded));
-            if (deviceNestingFocus != 'off') { if (expand) { deviceNestFocus = parentid; } else if (deviceNestFocus == parentid) { deviceNestFocus = (deviceNestingFocus == 'all') ? getDeviceNestOpenParent() : null; } }
+            if ((deviceNestingFocus != 'off') && (deviceNestFocusCancelled == false)) { if (expand) { deviceNestFocus = parentid; } else if (deviceNestFocus == parentid) { deviceNestFocus = (deviceNestingFocus == 'all') ? getDeviceNestOpenParent() : null; } }
             var parentdiv = Q('xv' + view + parentid);
             var parentVisible = (parentdiv != null) && (parentdiv.style.display != 'none');
             var elements = document.getElementsByName('xxdevice' + view);
@@ -4718,6 +4719,19 @@
             }
         }
         document.addEventListener('keydown', function (e) { if ((e.key == 'Escape') && (deviceNestFocus != null)) { deviceNestFocus = null; applyDeviceNestFocus(); } });
+
+        // Device nesting: clicking, right-clicking or dragging a blurred device removes the blur. Pointing at a blurred device only shows it normally.
+        function onDeviceNestFocusPointer(e) {
+            if (e.type == 'pointerdown') { deviceNestFocusCancelled = false; }
+            if ((deviceNestFocus == null) || (e.target == null) || (e.target.closest == null)) return;
+            var row = e.target.closest('[name=xxdevice1],[name=xxdevice2]');
+            if ((row == null) || row.classList.contains('deviceNestFocused')) return;
+            deviceNestFocus = null;
+            deviceNestFocusCancelled = true;
+            applyDeviceNestFocus();
+        }
+        document.addEventListener('pointerdown', onDeviceNestFocusPointer, true);
+        document.addEventListener('contextmenu', onDeviceNestFocusPointer, true);
 
         // Device nesting: return the HTML of the expand/collapse box of a parent device, or the tree connector of a child device
         function getDeviceNestHtml(node, view) {
