@@ -3140,6 +3140,14 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                     return;
                 }
             } else { // Login success
+                // A locked account does not get a new session.
+                if ((user.siteadmin) && (user.siteadmin != 0xFFFFFFFF) && ((user.siteadmin & 32) != 0)) {
+                    parent.authLog('handleStrategyLogin', `${req.user.strategy.toUpperCase()}: LOGIN FAILED: USER: "${req.user.sid}" Account locked`);
+                    req.session.loginmode = 1;
+                    req.session.messageid = 110; // Account locked.
+                    res.redirect(domain.url + getQueryPortion(req));
+                    return;
+                }
                 // Check for basic changes
                 var userChanged = false;
                 if ((req.user.name != null) && (req.user.name != user.name)) { user.name = req.user.name; userChanged = true; }
@@ -9733,12 +9741,12 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 if ((cookie != null) && (checkAuthCookie(cookie, req) == false)) { cookie = null; } // Check the IP and session binding
                 if ((cookie != null) && (allowShareGuest !== true) && isDeviceShareGuestCookie(cookie)) { cookie = null; } // Device share guest cookies are for the shared device relay only
                 if ((cookie != null) && (userIpAllowed == false) && (isDeviceShareGuestCookie(cookie) == false)) { obj.blockedUsers++; cookie = null; } // User cookies are only accepted from an allowed address
-                if ((cookie != null) && (cookie.userid != null) && (obj.users[cookie.userid]) && (cookie.domainid == domain.id) && (cookie.userid.split('/')[1] == domain.id)) {
+                if ((cookie != null) && (cookie.userid != null) && (obj.users[cookie.userid]) && (cookie.domainid == domain.id) && (cookie.userid.split('/')[1] == domain.id) && ((obj.users[cookie.userid].siteadmin == 0xFFFFFFFF) || ((obj.users[cookie.userid].siteadmin & 32) == 0))) {
                     // Valid cookie, we are authenticated. Cookie of format { userid: 'user//name', domain: '' }
                     if ((cookie.x != null) && (req.session != null) && (req.session.x == null)) { req.session.x = cookie.x; } // Cookies issued over this connection stay bound to the same web session
                     func(ws, req, domain, obj.users[cookie.userid], cookie);
                     return;
-                } else if ((cookie != null) && (cookie.a === 3) && (typeof cookie.u == 'string') && (obj.users[cookie.u]) && (cookie.u.split('/')[1] == domain.id)) {
+                } else if ((cookie != null) && (cookie.a === 3) && (typeof cookie.u == 'string') && (obj.users[cookie.u]) && (cookie.u.split('/')[1] == domain.id) && ((obj.users[cookie.u].siteadmin == 0xFFFFFFFF) || ((obj.users[cookie.u].siteadmin & 32) == 0))) {
                     // Valid cookie, we are authenticated. Cookie of format { u: 'user//name', a: 3 }
                     func(ws, req, domain, obj.users[cookie.u], cookie);
                     return;
@@ -9868,7 +9876,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 return;
             }
 
-            if (userIpAllowed && req.session && (req.session.userid != null) && (req.session.userid.split('/')[1] == domain.id) && (obj.users[req.session.userid])) {
+            if (userIpAllowed && req.session && (req.session.userid != null) && (req.session.userid.split('/')[1] == domain.id) && (obj.users[req.session.userid]) && ((obj.users[req.session.userid].siteadmin == 0xFFFFFFFF) || ((obj.users[req.session.userid].siteadmin & 32) == 0))) {
                 // This user is logged in using the ExpressJS session
                 func(ws, req, domain, obj.users[req.session.userid]);
                 return;
