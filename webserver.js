@@ -497,6 +497,29 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
     });
 
     // Clean up a device, used before saving it in the database
+    // Device nesting mode for the device list: 'off', 'optin' (default), 'optout' or 'always'
+    function getDeviceNestingMode(domain) {
+        var v = domain.devicenesting;
+        if ((v === false) || (v === 'off')) return 'off';
+        if ((v === true) || (v === 'on') || (v === 'optout')) return 'optout';
+        if ((v === 'always') || (v === 'forced')) return 'always';
+        return 'optin';
+    }
+
+    // Return the marker shown in front of child devices in the device list: 'arrow' (default), 'dash' or 'diamond'
+    function getDeviceNestingMarker(domain) {
+        var v = (typeof domain.devicenestingmarker == 'string') ? domain.devicenestingmarker.toLowerCase() : '';
+        return ((v == 'dash') || (v == 'diamond')) ? v : 'arrow';
+    }
+
+    // Return how the device list blurs the other devices while a parent device is open: 'off' (default), 'all' or 'single'
+    function getDeviceNestingFocus(domain) {
+        var v = domain.devicenestingfocus;
+        if ((v === true) || (v === 'all') || (v === 'on')) return 'all';
+        if (v === 'single') return 'single';
+        return 'off';
+    }
+
     obj.cleanDevice = function (device) {
         // Check device links, if a link points to an unknown user, remove it.
         if (device.links != null) {
@@ -3578,7 +3601,10 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                     showNotesPanel: (domain.shownotespanel ? 'true' : 'false'),
                     userSessionsSort: (domain.usersessionssort ? domain.usersessionssort : 'SessionId'),
                     webrtcconfig: webRtcConfig,
-                    collapseGroups: (domain.collapsegroups ? 'true' : 'false')
+                    collapseGroups: (domain.collapsegroups ? 'true' : 'false'),
+                    deviceNesting: getDeviceNestingMode(domain),
+                    deviceNestingMarker: getDeviceNestingMarker(domain),
+                    deviceNestingFocus: getDeviceNestingFocus(domain)
                 }, dbGetFunc.req, domain, uiViewMode), user);
             }
             xdbGetFunc.req = req;

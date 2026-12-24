@@ -2144,6 +2144,24 @@
             "default": false,
             "description": "When enabled, device groups will be collapsed by default in the devices tab."
           },
+          "deviceNesting": {
+            "type": [ "boolean", "string" ],
+            "enum": [ true, false, "off", "optin", "optout", "on", "always" ],
+            "default": "optin",
+            "description": "Device nesting lets users set a parent device for other devices in the same device group, child devices are then shown indented under their parent and can be expanded and collapsed. This is only organizational and does not change any rights. \"optin\" (default): users turn on nested display with the \"Nested\" checkbox. \"optout\" or true: nested display is on by default and users can turn it off. \"always\": nested display is always on. \"off\" or false: the feature is disabled."
+          },
+          "deviceNestingMarker": {
+            "type": "string",
+            "enum": [ "arrow", "dash", "diamond" ],
+            "default": "arrow",
+            "description": "The small marker shown in front of child devices when device nesting is used."
+          },
+          "deviceNestingFocus": {
+            "type": [ "boolean", "string" ],
+            "enum": [ false, true, "off", "all", "single" ],
+            "default": false,
+            "description": "When enabled, expanding a parent device in the device list blurs the other devices so open parent devices and their child devices stand out. true or \"all\" keeps every open parent device clear, \"single\" keeps only the parent device opened last clear. Pointing at a blurred device shows it normally. Clicking, right-clicking or dragging a blurred device, collapsing the open parent devices or pressing Escape removes the blur."
+          },
           "terminalUserVariable": {
             "type": "string",
             "enum": [
