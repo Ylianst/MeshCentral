@@ -7086,7 +7086,8 @@
                     if (node.av[i].product) {
                         var avx = EscapeHtml(node.av[i].product);
                         if (node.av[i].enabled !== true) { avx += ' - <span style=color:red>' + "Disabled" + '</span>'; }
-                        if (node.av[i].updated !== true) { avx += ' - <span style=color:red>' + "Out of date" + '</span>'; }
+                        if (node.av[i].updated == null) { avx += ' - <span style=color:orange>' + "Unknown" + '</span>'; }
+                        else if (node.av[i].updated !== true) { avx += ' - <span style=color:red>' + "Out of date" + '</span>'; }
                         if ((node.av[i].enabled == true) && (node.av[i].updated == true)) { avx += ' - <span style=color:green>' + "OK" + '</span>'; }
                         y.push(avx);
                     }

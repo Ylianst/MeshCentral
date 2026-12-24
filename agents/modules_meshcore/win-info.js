@@ -37,50 +37,102 @@ function qfe()
         return ([]);
     }
 }
+var avWmiMissing = false;
+function avProductsWmi()
+{
+    if (avWmiMissing) { return ([]); }	// Installing wsc later requires a reboot, so this doesn't need a retry
+    var tokens;
+    try { tokens = require('win-wmi-fixed').query('ROOT\\SecurityCenter2', 'SELECT * FROM AntiVirusProduct'); }
+    catch (ex)
+    {
+        if (/0x8004100e|0x80041010/.test('' + (ex.message || ex))) { avWmiMissing = true; }
+        throw (ex);
+    }
+    return (tokens.map(function (t)
+    {
+        var state = parseInt(t.productState);
+        return ({ product: t.displayName || '', path: t.pathToSignedProductExe || '', enabled: (state & 0x1000) == 0x1000, updated: (state & 0x10) == 0 });
+    }));
+}
+// Filter driver names from Microsoft's list of allocated altitudes
+var avDrivers = {
+    aswmonflt: 'Avast', avgmfx86: 'AVG', avgmfx64: 'AVG', avgntflt: 'Avira', bdsflt: 'Quick Heal', cmdguard: 'Comodo', csagent: 'CrowdStrike',
+    eamonm: 'ESET', fsgk: 'F-Secure', gzflt: 'Bitdefender', trufos: 'Bitdefender', k7sentry: 'K7', klif: 'Kaspersky', mbam: 'Malwarebytes',
+    mfehidk: 'McAfee', mpfilter: 'Microsoft Security Essentials', psinfile: 'Panda', savonaccess: 'Sophos', sophosed: 'Sophos',
+    sentinelmonitor: 'SentinelOne', spiderg3: 'Dr.Web', srtsp: 'Norton', tmpreflt: 'Trend Micro', wdfilter: 'Windows Defender', wrkrn: 'Webroot'
+};
+
+var elevated = null;
+var fltlib = null;
+function avProductsFilters()
+{
+    // The filter manager refuses access when not elevated
+    if (elevated == null) { elevated = require('user-sessions').isRoot(); }
+    if (!elevated) { return ([]); }
+    var GM = require('_GenericMarshal');
+    if (fltlib == null)
+    {
+        var proxy = GM.CreateNativeProxy('FltLib.dll');
+        proxy.CreateMethod('FilterFindFirst');
+        proxy.CreateMethod('FilterFindNext');
+        proxy.CreateMethod('FilterFindClose');
+        fltlib = proxy;
+    }
+
+    var FilterAggregateStandardInformation = 2;
+    var found = {};
+    var info = GM.CreateVariable(1024);
+    var returned = GM.CreateVariable(4);
+    var find = GM.CreatePointer();
+    var hr = fltlib.FilterFindFirst(FilterAggregateStandardInformation, info, 1024, returned, find).Val >>> 0;
+    if (hr != 0) { return ([]); }
+    try
+    {
+        // Each call returns one loaded filter, and the list ends with ERROR_NO_MORE_ITEMS
+        while (hr == 0)
+        {
+            var b = info.toBuffer();
+            // A legacy filter has no FrameID and NumberOfInstances, so its name fields start 8 bytes earlier
+            var o = (b.readUInt32LE(4) & 0x2) ? 12 : 20;
+            var name = info.Deref(b.readUInt16LE(o + 2), b.readUInt16LE(o)).Wide2UTF8;
+            var altitude = parseFloat(info.Deref(b.readUInt16LE(o + 6), b.readUInt16LE(o + 4)).Wide2UTF8);
+            // Microsoft reserves the altitudes 320000 to 329998 for antivirus filters
+            if (altitude >= 320000 && altitude < 330000) { found[avDrivers[name.toLowerCase()] || name] = true; }
+            hr = fltlib.FilterFindNext(find.Deref(), FilterAggregateStandardInformation, info, 1024, returned).Val >>> 0;
+        }
+    }
+    finally { fltlib.FilterFindClose(find.Deref()); }
+    // A driver does not tell whether the definitions are up to date
+    return (Object.keys(found).map(function (p) { return ({ product: p, path: null, enabled: true, updated: null }); }));
+}
+function avInstalled(path)
+{
+    if (path == null || path === 'windowsdefender://') { return (true); }
+    path = path.replace(/%([^%]+)%/g, function (match, name) { return (process.env[name] || match); });
+    try { return (require('fs').existsSync(path)); } catch (ex) { return (false); }
+}
 function av()
 {
-    var result = [];
-    try { 
-        var tokens = require('win-wmi-fixed').query('ROOT\\SecurityCenter2', 'SELECT * FROM AntiVirusProduct');
-        if (tokens.length == 0) { return ([]); }
-        // Process each antivirus product
-        for (var i = 0; i < tokens.length; ++i) {
-            var product = tokens[i];
-            var modifiedPath = product.pathToSignedProductExe || '';
-            // Expand environment variables (e.g., %ProgramFiles%)
-            var regex = /%([^%]+)%/g;
-            var match;
-            while ((match = regex.exec(product.pathToSignedProductExe)) !== null) {
-                var envVar = match[1];
-                var envValue = process.env[envVar] || '';
-                if (envValue) {
-                    modifiedPath = modifiedPath.replace(match[0], envValue);
-                }
-            }
-            // Check if the executable exists (unless it's Windows Defender pseudo-path)
-            var flag = true;
-            if (modifiedPath !== 'windowsdefender://') {
-                try {
-                    if (!require('fs').existsSync(modifiedPath)) {
-                        flag = false;
-                    }
-                } catch (ex) {
-                    flag = false;
-                }
-            }
-            // Only include products with valid executables
-            if (flag) {
-                var status = {};
-                status.product = product.displayName || '';
-                status.updated = (parseInt(product.productState) & 0x10) == 0;
-                status.enabled = (parseInt(product.productState) & 0x1000) == 0x1000;
-                result.push(status);
-            }
+    try
+    {
+        var list;
+        if ((regQuery(require('win-registry').HKEY.LocalMachine, 'SYSTEM\\CurrentControlSet\\Services\\wscsvc') == null))
+		{ list = avProductsFilters(); }
+        else
+        {
+            // Windows 7 has no product list in the security center API
+            try { list = require('win-securitycenter').products(); } catch (ex) { try { list = avProductsWmi(); } catch (ex2) { list = []; } }
+            list = list.filter(function (p) { return (avInstalled(p.path)); });
+            // A security center that is present but not in use lists nothing
+            if (list.length == 0) { list = avProductsFilters(); }
         }
-        return (result);
-    } catch (ex) {
-        return ([]);
+        return (list.map(function (p)
+        {
+            // The security center API does not give defender the same name on every machine
+            return ({ product: p.path === 'windowsdefender://' ? 'Windows Defender' : p.product, updated: p.updated, enabled: p.enabled });
+        }));
     }
+    catch (ex) { return ([]); }
 }
 function defrag(options)
 {
@@ -304,7 +356,9 @@ function installedStoreApps() {
     return (ret);
 }
 
+var defenderWmiRetry = 0;
 function defender(){
+	if (defenderWmiRetry > 0) { defenderWmiRetry -= 1; return ({}); }
     try {
         var tokens = require('win-wmi-fixed').query('ROOT\\Microsoft\\Windows\\Defender', 'SELECT * FROM MSFT_MpComputerStatus', ['RealTimeProtectionEnabled','IsTamperProtected','AntivirusSignatureVersion','AntivirusSignatureLastUpdated']);
         if (tokens[0]){
@@ -316,6 +370,7 @@ function defender(){
             return ({});
         }
     } catch (ex) {
+		if (/0x8004100e|0x80041010/.test('' + (ex.message || ex))) { defenderWmiRetry = 24; }
         return ({});
     }
 }
