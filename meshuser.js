@@ -5645,7 +5645,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                                             }
                                             if (typeof n.av == 'object') {
                                                 var avdetails = '', firstav = true;
-                                                for (var a in n.av) { if (typeof n.av[a].product == 'string') { if (firstav) { firstav = false; } else { avdetails += '|'; } avdetails += (n.av[a].product + '/' + ((n.av[a].enabled) ? 'enabled' : 'disabled') + '/' + ((n.av[a].updated) ? 'updated' : 'notupdated')); } }
+                                                for (var a in n.av) { if (typeof n.av[a].product == 'string') { if (firstav) { firstav = false; } else { avdetails += '|'; } avdetails += (n.av[a].product + '/' + ((n.av[a].enabled) ? 'enabled' : 'disabled') + '/' + ((n.av[a].updated == null) ? 'unknown' : (n.av[a].updated ? 'updated' : 'notupdated'))); } }
                                                 output += ',' + csvClean(avdetails);
                                             } else {
                                                 output += ',';
