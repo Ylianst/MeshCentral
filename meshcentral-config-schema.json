@@ -3218,12 +3218,17 @@
           "clipboardGet": {
             "type": "boolean",
             "default": true,
-            "description": "When false, users can't set the clipboard of a remove device."
+            "description": "When false, users can't get the clipboard of a remove device."
           },
           "clipboardSet": {
             "type": "boolean",
             "default": true,
-            "description": "When false, users can't get the clipboard of a remove device."
+            "description": "When false, users can't set the clipboard of a remove device."
+          },
+          "clipboardInstall": {
+            "type": "boolean",
+            "default": false,
+            "description": "When true, a user with the remote commands right gets a button in the clipboard dialog that installs xclip or wl-clipboard on a Linux device that lacks it, through the device's package manager. The agent has to run as root."
           },
           "localSessionRecording": {
             "type": "boolean",

@@ -1726,11 +1726,30 @@
         var deskKeyboardStrings = [];
         var deskLastClipboardSent = null;
         var deskLastClipboardReceived = null;
+        var deskLastClipboardFp = null; // Agent's fingerprint of deskLastClipboardReceived, sent back with each poll so an unchanged text isn't sent again
+        // The session picked when the desktop connected (a Windows session id), so the clipboard is that session's and not the console's. undefined is left out of the message
+        function deskClipTsid() { var t = ((desktop != null) && (desktop.options != null)) ? desktop.options.tsid : null; return ((typeof t == 'number') ? t : undefined); }
+        // Normalized compare, Windows stores \r\n
+        function deskClipboardEq(a, b) { if (a === b) { return true; } return ((a == null) || (b == null)) ? (a == b) : (a.replace(/\r\n/g, '\n') == b.replace(/\r\n/g, '\n')); }
+        var deskClipboardMaxBytes = 1048576; // The auto clipboard doesn't send a local text over this many UTF-8 bytes, the agent can't read a longer one back
+        function deskClipboardTooLarge(t) { return ((t.length > deskClipboardMaxBytes) || ((t.length * 3 > deskClipboardMaxBytes) && (new Blob([t]).size > deskClipboardMaxBytes))); }
+        var deskClipboardRemoteSeq = 0; // Counts the device texts written to the local clipboard
+        var deskClipboardWriting = 0; // Number of such writes in progress
+        // Writes a device text (getclip, RDP) to the local clipboard. The tick skips its read meanwhile, and a failed write restores the old values
+        function deskClipboardWriteLocal(text, prevReceived) {
+            var prevSent = deskLastClipboardSent;
+            deskLastClipboardSent = text; // prevent echo back to remote
+            var seq = ++deskClipboardRemoteSeq;
+            deskClipboardWriting++;
+            // Rolled back only when no newer write came after it
+            navigator.clipboard.writeText(text).then(function() { deskClipboardWriting--; }).catch(function(err) { deskClipboardWriting--; if (seq != deskClipboardRemoteSeq) { return; } deskLastClipboardFp = null; deskLastClipboardSent = prevSent; if (prevReceived !== undefined) { deskLastClipboardReceived = prevReceived; } });
+        }
         // Firefox and Safari have no clipboard permission and need a click for each read or write, so the buttons stay next to Automatic Clipboard
         var deskClipboardNeedsClick = (navigator.permissions == null);
         if (navigator.permissions != null) { navigator.permissions.query({ name: 'clipboard-read' }).catch(function(err) { deskClipboardNeedsClick = true; }); }
         var deskClipboardClickText = "This browser doesn't let Automatic Clipboard send your local clipboard to the device. Use the clipboard buttons for that. Copying from the device still works, but may need a click in the page first.";
         var deskClipboardBlocked = false; // The browser denies this site readText(), the clipboard dialog is then shown next to Automatic Clipboard
+        var deskClipboardMissing = {}; // By device, the package it lacks for its clipboard: { missing, install }. With install the Clipboard button is shown next to Automatic Clipboard and its dialog offers the install
         // Shows a clipboard notice over the desktop for 15 seconds, a click removes it
         function deskClipboardNotice(text) {
             Q('p11DeskConsoleMsg').innerHTML += text + '<br />';
@@ -2957,21 +2976,46 @@
                             } else if (message.type === 'service') {
                                 showServiceDetailsDialog(message);
                             } else if ((message.type === 'getclip') && (currentNode != null) && (currentNode._id == message.nodeid)) {
-                                if ((message.tag == 1) && (xxdialogTag === 'clipboard')) {
+                                if ((message.tag == 1) && (xxdialogTag === 'clipboard') && (message.error != null)) {
+                                    // The agent couldn't read the clipboard, shown where Set Clipboard shows Success or Failed
+                                    deskClipStatus(message.error, true);
+                                    deskClipInstallOffer(message);
+                                } else if ((message.tag == 1) && (xxdialogTag === 'clipboard')) {
                                     Q('d2clipText').value = message.data; // Put remote clipboard data into dialog box
                                 } else if (((message.tag === 2) || (message.tag === 3)) && (deskClipboardRequests[message.tag] != null) && (deskClipboardRequests[message.tag].nodeid == message.nodeid) && ((Date.now() - deskClipboardRequests[message.tag].time) < 10000)) {
-                                    // tag 2 = manual clipboard-in button, tag 3 = auto-clipboard poll. Only the reply to a request this page made to this device, with the same tag, is used, and only once.
+                                    // tag 2 = manual clipboard-in button, tag 3 = auto-clipboard poll or a push from the agent's watcher. Each request this page made to this device is used only once.
+                                    // A push that finds no open request is dropped, the next poll gets its text because deskLastClipboardFp is still the old one.
                                     delete deskClipboardRequests[message.tag];
-                                    if ((navigator.clipboard != null) && (message.data != deskLastClipboardReceived) && document.hasFocus()) {
-                                        deskLastClipboardReceived = message.data;
-                                        deskLastClipboardSent = message.data; // prevent echo back to remote
-                                        navigator.clipboard.writeText(message.data).then(function() { }).catch(function(err) { });
+                                    if ((navigator.clipboard != null) && document.hasFocus()) {
+                                        // Sent back with the next poll, so the agent only answers when its text changed. Without focus nothing is taken and the agent sends it again
+                                        deskLastClipboardFp = (message.fp != null) ? message.fp : null;
+                                        if (!deskClipboardEq(message.data, deskLastClipboardReceived)) {
+                                            var clipPrevReceived = deskLastClipboardReceived;
+                                            deskLastClipboardReceived = message.data;
+                                            // Not written back when the device only holds what this page just sent, that would replace the local clipboard and its formatting with plain text
+                                            if ((message.tag === 2) || !deskClipboardEq(message.data, deskLastClipboardSent)) { deskClipboardWriteLocal(message.data, clipPrevReceived); }
+                                        }
                                     }
                                 }
                             } else if ((message.type === 'setclip') && (xxdialogTag === 'clipboard') && (currentNode != null) && (currentNode._id == message.nodeid)) {
-                                // Display success/fail on the clipboard dialog box.
-                                QH('dlgClipStatus', message.success ? '<span style=color:green>' + "Success" + '</span>' : '<span style=color:red>' + "Failed" + '</span>')
-                                setTimeout(function () { try { QH('dlgClipStatus', ''); } catch (ex) { } }, 2000);
+                                // Display success/fail on the clipboard dialog box, with the agent's reason for a failure
+                                if (message.success) { deskClipInstallDone(message.nodeid); deskClipStatus("Success", false, 2000); }
+                                else { deskClipStatus("Failed" + ((typeof message.error == 'string') ? (': ' + message.error) : ''), true); deskClipInstallOffer(message); }
+                            } else if ((message.type === 'clipinstall') && (currentNode != null) && (currentNode._id == message.nodeid)) {
+                                if (typeof message.missing == 'string') {
+                                    // An automatic read found a clipboard tool missing on the device
+                                    var firstNotice = (deskClipboardMissing[message.nodeid] == null);
+                                    deskClipInstallOffer(message);
+                                    if (firstNotice) { deskClipboardNotice(format("The device needs {0} for its clipboard.", EscapeHtml(message.missing)) + ((message.install === true) ? (' ' + "Use the Clipboard button to install it.") : '')); }
+                                    updateDesktopButtons();
+                                } else if (message.success) {
+                                    deskClipInstallDone(message.nodeid);
+                                } else if ((xxdialogTag === 'clipboard') && (Q('dlgClipInstall') != null)) {
+                                    // The end of the package manager's output is the tooltip of the error
+                                    QE('dlgClipInstall', true);
+                                    deskClipStatus(message.error, true);
+                                    if ((typeof message.output == 'string') && (Q('dlgClipStatus').firstChild != null)) { Q('dlgClipStatus').firstChild.title = message.output; }
+                                }
                             } else if ((message.type === 'userSessions') && (currentNode != null) && (currentNode._id === message.nodeid) && (desktop == null)) {
                                 // Got list of user sessions
                                 var userSessions = [];
@@ -8886,7 +8930,8 @@
                 var text = desktop.m.getClipboard();
                 if ((text != null) && (navigator.clipboard != null)) { navigator.clipboard.writeText(text).then(function() { }).catch(function(err) { console.log(err); }) } // Put remote clipboard data into our clipboard
             } else {
-                deskClipboardRequests[2] = { nodeid: currentNode._id, time: Date.now() }; meshserver.send({ action: 'msg', type: 'getclip', nodeid: currentNode._id, tag: 2 });
+                deskClipboardRequests[2] = { nodeid: currentNode._id, time: Date.now() };
+                meshserver.send({ action: 'msg', type: 'getclip', nodeid: currentNode._id, tsid: deskClipTsid(), tag: 2, missing: (deskClipboardMissing[currentNode._id] != null) });
             }
         }
 
@@ -8900,7 +8945,7 @@
             if ((navigator.clipboard != null) && (navigator.clipboard.readText != null)) {
                 try {
                     navigator.clipboard.readText().then(function(text) {
-                        if (desktop.m.setClipboard) { desktop.m.setClipboard(text); } else { meshserver.send({ action: 'msg', type: 'setclip', nodeid: currentNode._id, data: text }); }
+                        if (desktop.m.setClipboard) { desktop.m.setClipboard(text); } else { meshserver.send({ action: 'msg', type: 'setclip', nodeid: currentNode._id, tsid: deskClipTsid(), data: text }); }
                     }).catch(function(err) { console.log(err); deskClipboardReadFailed(); });
                 } catch (ex) { console.log(ex); }
             }
@@ -9780,7 +9825,7 @@
                 ((features2 & 0x2000) == 0) && ((rights == 0xFFFFFFFF) || ((rights & 8) != 0 && (rights & 0x11100) == 0));
             var androidInput = androidTouchAllowed && (deskState == 3) && (desktop.contype == 1);
             QE('DeskClip', deskState == 3);
-            QV('DeskClip', (inputAllowed) && (currentNode.agent) && ((features2 & 0x1800) != 0x1800) && (currentNode.agent.id != 11) && (currentNode.agent.id != 16) && ((desktop == null) || (desktop.contype != 2)) && ((desktopsettings.autoclipboard != true) || deskClipboardBlocked || deskClipboardNeedsClick || (navigator.clipboard == null) || (navigator.clipboard.readText == null))); // Clipboard not supported on macOS
+            QV('DeskClip', (inputAllowed) && (currentNode.agent) && ((features2 & 0x1800) != 0x1800) && ((desktop == null) || (desktop.contype != 2)) && ((desktopsettings.autoclipboard != true) || deskClipboardBlocked || deskClipboardNeedsClick || ((deskClipboardMissing[currentNode._id] != null) && deskClipboardMissing[currentNode._id].install) || (navigator.clipboard == null) || (navigator.clipboard.readText == null)));
             QE('DeskESC', (deskState == 3) && (desktop.contype != 4));
             QV('DeskESC', browserfullscreen && inputAllowed);
             QE('DeskType', deskState == 3);
@@ -10011,7 +10056,8 @@
                     desktop = CreateRDPDesktop('Desk', domainUrl);
                     desktop.onStateChanged = onDesktopStateChange;
                     desktop.m.onScreenSizeChange = mdeskAdjust;
-                    desktop.m.onClipboardChanged = function(text) { if ((text != null) && (desktopsettings.rdpautoclipboard) && (navigator.clipboard != null)) { navigator.clipboard.writeText(text).then(function() { }).catch(function(err) { console.log(err); }) } } // Put remote clipboard data into our clipboard
+                    // Recorded as sent and not written back when equal, else the tick bounced every RDP copy back as plain text
+                    desktop.m.onClipboardChanged = function(text) { if ((text != null) && (desktopsettings.rdpautoclipboard) && (navigator.clipboard != null) && !deskClipboardEq(text, deskLastClipboardSent)) { deskClipboardWriteLocal(text); } } // Put remote clipboard data into our clipboard
                     if (desktopsettings.rdpsmb) { desktop.m.SwapMouse = desktopsettings.rdpsmb; }
                     if (desktopsettings.rdprmw) { desktop.m.ReverseMouseWheel = desktopsettings.rdprmw; }
                     desktop.Start(desktopNode._id, currentNode.rdpport ? currentNode.rdpport : 3389, tsid);
@@ -10220,6 +10266,7 @@
                     if (desktop && (desktop.serverIsRecording == true)) { QV('deskRecordIcon', true); }
                     desktop.startTime = new Date();
                     deskLastClipboardReceived = null;
+                    deskLastClipboardFp = null;
                     // Pre-seed sent value with current local clipboard so we don't blast it to the remote on connect
                     if ((navigator.clipboard != null) && (navigator.clipboard.readText != null) && (Mstsc.browser() != 'firefox')) {
                         try {
@@ -10250,7 +10297,8 @@
                 QH('DeskLatency', latencyStr);
                 // Auto-clipboard
                 var autoClipEnabled = ((desktop.contype != 4) && (desktopsettings.autoclipboard === true)) || ((desktop.contype == 4) && (desktopsettings.rdpautoclipboard === true));
-                if (autoClipEnabled && (navigator.clipboard != null)) {
+                // Only with focus, Chrome and Edge refuse readText() without it and a getclip reply isn't written to the local clipboard
+                if (autoClipEnabled && (navigator.clipboard != null) && document.hasFocus()) {
                     if (deskClipboardNeedsClick && !deskClipboardClickNotice) {
                         deskClipboardClickNotice = true;
                         deskClipboardNotice(deskClipboardClickText);
@@ -10258,14 +10306,18 @@
                     // Local -> Remote: skip on Firefox as readText triggers an annoying paste popup every second
                     if ((Mstsc.browser() != 'firefox') && (navigator.clipboard.readText != null)) {
                         try {
+                            // Dropped when a device text landed while readText() ran, that result is the old text, the next tick reads again
+                            var clipSeq = deskClipboardRemoteSeq;
                             navigator.clipboard.readText().then(function(text) {
                                 if (desktop == null) return;
+                                if (deskClipboardWriting || (clipSeq != deskClipboardRemoteSeq)) return;
                                 if (deskClipboardBlocked) { deskClipboardBlocked = false; updateDesktopButtons(); }
-                                if ((text != null) && (deskLastClipboardSent != text)) {
+                                // Skipped because readText() gives "" for a clipboard without text (an image) and sending that cleared the device's clipboard
+                                if ((text != null) && (text != '') && !deskClipboardEq(deskLastClipboardSent, text) && !deskClipboardTooLarge(text)) {
                                     if (desktop.m.setClipboard) {
                                         desktop.m.setClipboard(text);
                                     } else {
-                                        meshserver.send({ action: 'msg', type: 'setclip', nodeid: currentNode._id, data: text });
+                                        meshserver.send({ action: 'msg', type: 'setclip', nodeid: currentNode._id, tsid: deskClipTsid(), data: text });
                                     }
                                     deskLastClipboardSent = text;
                                 }
@@ -10273,8 +10325,10 @@
                         } catch (ex) { console.log(ex); }
                     }
                     // Remote -> Local: poll remote clipboard every second (non-RDP only; RDP uses onClipboardChanged callback)
+                    // known lets the agent leave out a text the page already has
                     if ((desktop.contype != 4) && (currentNode != null) && (navigator.clipboard.writeText != null)) {
-                        deskClipboardRequests[3] = { nodeid: currentNode._id, time: Date.now() }; meshserver.send({ action: 'msg', type: 'getclip', nodeid: currentNode._id, tag: 3 });
+                        deskClipboardRequests[3] = { nodeid: currentNode._id, time: Date.now() };
+                        meshserver.send({ action: 'msg', type: 'getclip', nodeid: currentNode._id, tsid: deskClipTsid(), tag: 3, known: deskLastClipboardFp, missing: (deskClipboardMissing[currentNode._id] != null) });
                     }
                 }
             } else {
@@ -10949,31 +11003,71 @@
 
         // Show clipboard dialog
         function showDeskClip() {
-            if (xxdialogMode || desktop == null || desktop.State != 3) return;
             Q('DeskClip').blur();
+            if ((xxdialogMode == 2) && (xxdialogTag == 'clipboard')) { dialogclose(0); return; }
+            if (xxdialogMode || desktop == null || desktop.State != 3) return;
             var x = '';
             if ((features2 & 0x0800) == 0) x += '<input id=dlgClipGet type=button value="' + "Get Clipboard" + '" style=width:160px onclick=showDeskClipGet()>';
             if ((features2 & 0x1000) == 0) x += '<input id=dlgClipSet type=button value="' + "Set Clipboard" + '" style=width:160px onclick=showDeskClipSet()>';
             x += '<div id=dlgClipStatus style="display:inline-block;margin-left:8px" ></div>';
+            x += '<input id=dlgClipInstall type=button style="display:none;margin-left:8px" onclick=deskClipInstall()>';
             x += '<textarea id=d2clipText style="width:100%;height:184px;resize:none" maxlength=65535></textarea>';
-            x += '<input type=button value="' + "Close" + '" style=width:80px;float:right onclick=dialogclose(0)><div style=height:26px;margin-top:3px><span id=linuxClipWarn style=display:none>' + "Remote clipboard is valid for 60 seconds." + '</span>&nbsp;</div><div></div>';
+            x += '<input type=button value="' + "Close" + '" style=width:80px;float:right onclick=dialogclose(0)><div style=height:26px;margin-top:3px>&nbsp;</div><div></div>';
             setDialogMode(2, "Remote Clipboard", 8, null, x, 'clipboard');
             Q('d2clipText').focus();
+            deskClipInstallOffer(deskClipboardMissing[currentNode._id]);
+        }
+
+        var deskClipStatusTimer = null;
+        function deskClipStatus(text, isError, ms) {
+            clearTimeout(deskClipStatusTimer);
+            QH('dlgClipStatus', text ? ('<span style=color:' + (isError ? 'red' : 'green') + '>' + EscapeHtml(text) + '</span>') : '');
+            if (ms) { deskClipStatusTimer = setTimeout(function () { try { QH('dlgClipStatus', ''); } catch (ex) { } }, ms); }
         }
 
         function showDeskClipGet() {
             if (desktop == null || desktop.State != 3) return;
-            meshserver.send({ action: 'msg', type: 'getclip', nodeid: currentNode._id, tag: 1 });
+            deskClipStatus('');
+            meshserver.send({ action: 'msg', type: 'getclip', nodeid: currentNode._id, tsid: deskClipTsid(), tag: 1, missing: (deskClipboardMissing[currentNode._id] != null) });
         }
 
         function showDeskClipSet() {
             if (desktop == null || desktop.State != 3) return;
+            deskClipStatus('');
             if (desktop.m.setClipboard) {
                 desktop.m.setClipboard(Q('d2clipText').value);
             } else {
-                meshserver.send({ action: 'msg', type: 'setclip', nodeid: currentNode._id, data: Q('d2clipText').value });
-                QV('linuxClipWarn', currentNode && currentNode.agent && (currentNode.agent.id > 4) && (currentNode.agent.id != 21) && (currentNode.agent.id != 22) && (currentNode.agent.id != 34));
+                meshserver.send({ action: 'msg', type: 'setclip', nodeid: currentNode._id, tsid: deskClipTsid(), data: Q('d2clipText').value });
             }
+        }
+
+        // Remembers the package the device lacks and shows the install button for it. The agent only sets install when the server setting and the user's rights allow it
+        function deskClipInstallOffer(offer) {
+            if ((currentNode == null) || (offer == null) || (typeof offer.missing != 'string')) return;
+            deskClipboardMissing[currentNode._id] = { missing: offer.missing, install: (offer.install === true) };
+            if ((offer.install !== true) || (Q('dlgClipInstall') == null)) return;
+            Q('dlgClipInstall').value = format("Install {0}", offer.missing);
+            QE('dlgClipInstall', true);
+            QV('dlgClipInstall', true);
+        }
+
+        // The device has its clipboard tool, so the offer goes away
+        function deskClipInstallDone(nodeid) {
+            if (deskClipboardMissing[nodeid] == null) return;
+            delete deskClipboardMissing[nodeid];
+            updateDesktopButtons();
+            var button = Q('dlgClipInstall');
+            if ((xxdialogTag !== 'clipboard') || (button == null)) return;
+            if (button.disabled) { deskClipStatus("Installed, try again", false); } // Disabled while an install from this page runs
+            QV('dlgClipInstall', false);
+        }
+
+        function deskClipInstall() {
+            var offer = (currentNode != null) ? deskClipboardMissing[currentNode._id] : null;
+            if ((desktop == null) || (desktop.State != 3) || (offer == null) || !offer.install) return;
+            QE('dlgClipInstall', false);
+            deskClipStatus(format("Installing {0}...", offer.missing));
+            meshserver.send({ action: 'msg', type: 'clipinstall', nodeid: currentNode._id, pkg: offer.missing });
         }
 
         // Send CTRL-ALT-DEL
@@ -11052,6 +11146,24 @@
                 if(newWidth < (Q('DeskParent').clientWidth-10)) Q('DeskTools').style.width = newWidth + 'px';
             }
         });
+        // A click or tap outside closes the clipboard window without reaching the desktop, the tap's mouse events and click are swallowed for 1 s.
+        // The Clipboard button toggles it itself.
+        var deskClipSwallowHeld = false, deskClipSwallowUntil = 0;
+        document.addEventListener('pointerdown', function (e) {
+            deskClipSwallowHeld = false; deskClipSwallowUntil = 0;
+            if ((xxdialogMode == 2) && (xxdialogTag == 'clipboard') && !Q('dialog').contains(e.target) && (e.target.id != 'DeskClip')) {
+                deskClipSwallowHeld = true;
+                dialogclose(0);
+                e.preventDefault(); e.stopPropagation();
+            }
+        }, true);
+        function deskClipSwallow(e) {
+            if (!deskClipSwallowHeld && (Date.now() > deskClipSwallowUntil)) return;
+            e.preventDefault(); e.stopPropagation();
+            if ((e.type == 'pointerup') || (e.type == 'pointercancel')) { deskClipSwallowHeld = false; deskClipSwallowUntil = Date.now() + 1000; }
+            if (e.type == 'click') { deskClipSwallowHeld = false; deskClipSwallowUntil = 0; }
+        }
+        ['pointerup', 'pointercancel', 'mousedown', 'mouseup', 'touchstart', 'touchend', 'click'].forEach(function (t) { document.addEventListener(t, deskClipSwallow, { capture: true, passive: false }); });
         function sortProcess(sort) { deskTools.sort = sort; showDeskToolsProcesses(deskTools.msg); }
         function sortService(sort) { deskTools.ssort = sort; showDeskToolsServices(deskTools.smsg); }
         function sortProcessPid(a, b) { if (a.p > b.p) return 1; if (a.p < b.p) return (-1); return sortProcessName(a, b); }
@@ -17459,7 +17571,9 @@
             161: "Disabled Duo two-factor authentication",
             162: "Started messenger session \"{0}\" from {1} to {2}",
             163: "Removed device {0} from user group {1}",
-            164: "Create file: \"{0}\""
+            164: "Create file: \"{0}\"",
+            178: "Installing clipboard package {0} with {1}",
+            179: "Failed to install clipboard package {0} with {1}"
         };
 
         var eventsShortMessageId = {
