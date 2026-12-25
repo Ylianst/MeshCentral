@@ -1226,6 +1226,7 @@ function CreateMeshCentralServer(config, args) {
                                         db.Remove('nt' + node._id);                          // Remove notes
                                         db.Remove('lc' + node._id);                          // Remove last connect time
                                         db.Remove('si' + node._id);                          // Remove system information
+                                        db.Remove('at' + node._id);                          // Remove auto tag collector values
                                         if (db.RemoveSMBIOS) { db.RemoveSMBIOS(node._id); }  // Remove SMBios data
                                         db.RemoveAllNodeEvents(node.domain, node._id);       // Remove all events for this node
                                         db.removeAllPowerEventsForNode(node._id);            // Remove all power events for this node
@@ -3106,6 +3107,7 @@ function CreateMeshCentralServer(config, args) {
             var moduleDirPath = null;
             if (obj.args.minifycore !== false) { try { moduleDirPath = obj.path.join(meshcorePath, 'modules_meshcore_min'); modulesDir = obj.fs.readdirSync(moduleDirPath); } catch (ex) { } } // Favor minified modules if present.
             if (modulesDir == null) { try { moduleDirPath = obj.path.join(meshcorePath, 'modules_meshcore'); modulesDir = obj.fs.readdirSync(moduleDirPath); } catch (ex) { } } // Use non-minified mofules.
+            obj.meshCoreSource = { core: meshcorePath, modules: moduleDirPath }; // Where the agent cores were built from, shown when explaining missing auto tags
             if (modulesDir != null) {
                 for (var i in modulesDir) {
                     if (modulesDir[i].toLowerCase().endsWith('.json')) {
