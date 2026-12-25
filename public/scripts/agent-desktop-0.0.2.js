@@ -52,6 +52,45 @@ var CreateAgentRemoteDesktop = function (canvasid, scrolldiv) {
     obj.UseExtendedKeyFlag = true;
     obj.FirstDraw = false;
 
+    // H.264 video (MNG_KVM_VIDEO = 91), from desktop peers that send video instead of tiles. These code paths only run when command 91 is received.
+    obj.videoCodecs = []; // Video codecs this viewer can decode, sent to the server as "vcodecs" in the options message. Set by obj.EnableVideo().
+    obj.videoEnabled = false; // True once obj.EnableVideo() was called (video desktop peers, H.264 recordings)
+    obj.videoDecoder = null; // WebCodecs VideoDecoder
+    obj.videoActive = false; // True once a MNG_KVM_VIDEO command was received
+    obj.videoWaitKey = true; // Drop delta frames until the next key frame
+    obj.videoCodecStr = null; // Codec string the decoder is configured with, from the SPS, for example 'avc1.640032'
+    obj.videoCodedWidth = 0;
+    obj.videoCodedHeight = 0;
+    obj.videoPending = 0; // Chunks given to the decoder that did not produce an output frame yet
+    obj.videoIdleWaiters = [];
+    obj.videoIdleTimer = null;
+    obj.videoLastRefresh = 0;
+    obj.videoRefreshTimer = null; // Key frame request deferred by the rate limit
+    obj.videoGotOutput = false; // The decoder output a frame since it was (re)configured, the backlog check waits for it (late joiner GOP burst)
+    obj.videoBacklogDrop = true; // Live view: drop delta frames when the decoder falls behind. The player sets this to false.
+    obj.videoUnsupportedCodec = null;
+    obj.videoUnsupportedShown = false;
+    obj.recordWaitKey = false;
+    obj.onVideoUnsupported = null;
+
+    // Detect H.264 (WebCodecs) support. Only called for video desktop peers and H.264 recordings, other sessions don't advertise or probe video codecs.
+    obj.EnableVideo = function () {
+        if (obj.videoEnabled) return;
+        obj.videoEnabled = true;
+        try {
+            if ((typeof VideoDecoder == 'function') && (typeof EncodedVideoChunk == 'function') && ((typeof window == 'undefined') || (window.isSecureContext !== false))) {
+                obj.videoCodecs = ['h264'];
+                if (typeof VideoDecoder.isConfigSupported == 'function') {
+                    // Async refinement, resolves before the options message is sent. Clear the list if neither Baseline nor High is supported.
+                    var videoConfigCheck = function (c) { try { return VideoDecoder.isConfigSupported({ codec: c }).then(function (r) { return ((r != null) && (r.supported === true)); }, function () { return false; }); } catch (ex) { return Promise.resolve(false); } }
+                    Promise.all([videoConfigCheck('avc1.42E01F'), videoConfigCheck('avc1.640032')]).then(function (r) {
+                        if ((r[0] == false) && (r[1] == false)) { obj.videoCodecs = []; if (obj.debugmode > 0) { console.log('KVM-Video: H.264 decoding is not supported by this browser'); } }
+                    });
+                }
+            }
+        } catch (ex) { obj.videoCodecs = []; }
+    }
+
     // Remote user mouse and keyboard lock
     obj.onRemoteInputLockChanged = null;
     obj.RemoteInputLock = null;
@@ -100,6 +139,8 @@ var CreateAgentRemoteDesktop = function (canvasid, scrolldiv) {
         obj.UnGrabMouseInput();
         if (obj.textBox != null) { obj.textBox.blur(); if (obj.textBox.parentNode) { obj.textBox.parentNode.removeChild(obj.textBox); } obj.textBox = null; }
         obj.touchenabled = 0;
+        obj.ResetVideo();
+        if (obj.videoRefreshTimer != null) { clearTimeout(obj.videoRefreshTimer); obj.videoRefreshTimer = null; }
         if (obj.onScreenSizeChange != null) { obj.onScreenSizeChange(obj, obj.ScreenWidth, obj.ScreenHeight, obj.CanvasId); }
         obj.Canvas.clearRect(0, 0, obj.CanvasId.width, obj.CanvasId.height);
     }
@@ -219,12 +260,241 @@ var CreateAgentRemoteDesktop = function (canvasid, scrolldiv) {
         obj.send(String.fromCharCode(0x00, 0x06, 0x00, 0x04));
     }
 
+    //
+    // H.264 video (MNG_KVM_VIDEO = 91)
+    // Layout: [u16 91][u16 size][u8 codec, 1 = H.264 Annex-B][u8 flags, 1 = KEY, 2 = RESET][u16 0][u32 timestamp ms][Annex-B access unit]
+    //
+
+    function videoLog(msg) { console.log('KVM-Video: ' + msg); }
+    function videoHex2(x) { return ('0' + x.toString(16).toUpperCase()).slice(-2); }
+    var videoLastConfig = null; // Last logged decoder configuration
+
+    // Parse an SPS NAL unit (starting with the NAL header byte). Returns { codec, profile, level, codedWidth, codedHeight, width, height }.
+    function videoParseSpsNal(nal) {
+        if (nal.length < 4) return null;
+        var r = { codec: 'avc1.' + videoHex2(nal[1]) + videoHex2(nal[2]) + videoHex2(nal[3]), profile: nal[1], level: nal[3], codedWidth: 0, codedHeight: 0, width: 0, height: 0 };
+
+        // Remove the emulation prevention bytes
+        var rbsp = [], zeros = 0, pos = 0;
+        for (var i = 4; i < nal.length; i++) {
+            var b = nal[i];
+            if ((zeros >= 2) && (b == 3)) { zeros = 0; continue; }
+            rbsp.push(b);
+            zeros = ((b == 0) ? (zeros + 1) : 0);
+        }
+        function u(n) { var v = 0; for (var k = 0; k < n; k++) { if ((pos >> 3) >= rbsp.length) { throw 'eof'; } v = (v * 2) + ((rbsp[pos >> 3] >> (7 - (pos & 7))) & 1); pos++; } return v; }
+        function ue() { var z = 0; while (u(1) == 0) { if (++z > 31) { throw 'bad'; } } return (Math.pow(2, z) - 1 + u(z)); }
+        function se() { var k = ue(); return ((k & 1) ? ((k + 1) / 2) : -(k / 2)); }
+
+        try {
+            var chromaFormat = 1, separateColourPlane = 0;
+            ue(); // seq_parameter_set_id
+            if ([100, 110, 122, 244, 44, 83, 86, 118, 128, 138, 139, 134, 135].indexOf(r.profile) >= 0) {
+                chromaFormat = ue();
+                if (chromaFormat == 3) { separateColourPlane = u(1); }
+                ue(); ue(); u(1); // bit_depth_luma_minus8, bit_depth_chroma_minus8, qpprime_y_zero_transform_bypass_flag
+                if (u(1) == 1) { // seq_scaling_matrix_present_flag
+                    for (var i = 0; i < ((chromaFormat != 3) ? 8 : 12); i++) {
+                        if (u(1) == 1) { // seq_scaling_list_present_flag
+                            var size = ((i < 6) ? 16 : 64), last = 8, next = 8;
+                            for (var j = 0; j < size; j++) { if (next != 0) { next = (last + se() + 256) % 256; } last = ((next == 0) ? last : next); }
+                        }
+                    }
+                }
+            }
+            ue(); // log2_max_frame_num_minus4
+            var pocType = ue();
+            if (pocType == 0) { ue(); } // log2_max_pic_order_cnt_lsb_minus4
+            else if (pocType == 1) { u(1); se(); se(); var n = ue(); for (var i = 0; i < n; i++) { se(); } }
+            ue(); u(1); // max_num_ref_frames, gaps_in_frame_num_value_allowed_flag
+            var wmbs = ue() + 1, hmap = ue() + 1, frameMbsOnly = u(1);
+            if (frameMbsOnly == 0) { u(1); } // mb_adaptive_frame_field_flag
+            u(1); // direct_8x8_inference_flag
+            r.codedWidth = r.width = wmbs * 16;
+            r.codedHeight = r.height = (2 - frameMbsOnly) * hmap * 16;
+            if (u(1) == 1) { // frame_cropping_flag
+                var cl = ue(), cr = ue(), ct = ue(), cb = ue();
+                var cux = 1, cuy = (2 - frameMbsOnly);
+                if ((separateColourPlane == 0) && (chromaFormat != 0)) { cux = ((chromaFormat == 3) ? 1 : 2); cuy = ((chromaFormat == 1) ? 2 : 1) * (2 - frameMbsOnly); }
+                r.width -= (cux * (cl + cr));
+                r.height -= (cuy * (ct + cb));
+            }
+        } catch (ex) { r.codedWidth = r.codedHeight = r.width = r.height = 0; } // Keep the codec string even if the size can't be parsed
+        return r;
+    }
+
+    // Find the SPS in an Annex-B access unit and parse it. Never trust a codec advertised by the device, always use the in-band SPS.
+    obj.parseH264Sps = function (data) {
+        var len = data.length, i = 0;
+        while ((i + 3) < len) {
+            if ((data[i] == 0) && (data[i + 1] == 0) && (data[i + 2] == 1)) {
+                var nal = i + 3, type = (data[nal] & 0x1F);
+                if (type == 7) {
+                    var end = nal + 1;
+                    while (((end + 2) < len) && !((data[end] == 0) && (data[end + 1] == 0) && (data[end + 2] <= 1))) { end++; }
+                    if ((end + 2) >= len) { end = len; }
+                    return videoParseSpsNal(data.subarray(nal, end));
+                }
+                if ((type == 1) || (type == 5)) return null; // Reached the slice data, the SPS must come before it
+                i = nal;
+            } else { i++; }
+        }
+        return null;
+    }
+
+    // Ask the device for a key frame, at most once per second. A request within that second is deferred, it is sent if still waiting for a key frame then.
+    function videoRequestKey(reason) {
+        var now = Date.now(), delta = now - obj.videoLastRefresh;
+        if ((delta >= 0) && (delta < 1000)) {
+            if (obj.videoRefreshTimer == null) { obj.videoRefreshTimer = setTimeout(function () { obj.videoRefreshTimer = null; if ((obj.State != 0) && obj.videoWaitKey) { videoRequestKey(reason); } }, 1000 - delta); }
+            return;
+        }
+        if (obj.videoRefreshTimer != null) { clearTimeout(obj.videoRefreshTimer); obj.videoRefreshTimer = null; }
+        obj.videoLastRefresh = now;
+        if ((obj.debugmode > 0)) { videoLog('Requesting key frame (' + reason + ')'); }
+        obj.SendRefresh();
+    }
+
+    function videoUnsupported(codec) {
+        if (codec) { obj.videoUnsupportedCodec = codec; }
+        if (obj.videoUnsupportedShown) return;
+        obj.videoUnsupportedShown = true;
+        var msg = "This device requires a browser with H.264 (WebCodecs) support";
+        videoLog(msg + (codec ? (' (' + codec + ' not supported)') : ''));
+        if (obj.parent && obj.parent.setConsoleMessage) { obj.parent.setConsoleMessage(msg); } // Text only, like the agent alerts
+        if (obj.onVideoUnsupported != null) { obj.onVideoUnsupported(obj, codec); }
+    }
+
+    function videoFireIdle() {
+        if (obj.videoIdleTimer != null) { clearTimeout(obj.videoIdleTimer); obj.videoIdleTimer = null; }
+        var w = obj.videoIdleWaiters;
+        obj.videoIdleWaiters = [];
+        for (var i = 0; i < w.length; i++) { try { w[i](); } catch (ex) { console.log(ex); } }
+    }
+
+    function videoOutput(decoder, frame) {
+        try {
+            if ((decoder === obj.videoDecoder) && (obj.State != 0) && (obj.Canvas != null)) {
+                if (obj.onPreDrawImage != null) obj.onPreDrawImage(); // Notify that we are about to draw on the canvas.
+                // Same transform path as tiles. When rotated by 90 or 270 degrees, ScreenWidth/ScreenHeight are swapped, the frame is drawn at desktop size.
+                var rot = ((obj.rotation & 1) != 0);
+                obj.Canvas.drawImage(frame, obj.rotX(0, 0), obj.rotY(0, 0), rot ? obj.ScreenHeight : obj.ScreenWidth, rot ? obj.ScreenWidth : obj.ScreenHeight);
+            }
+        } catch (ex) { videoLog('Draw error: ' + ex); }
+        frame.close();
+        if (decoder === obj.videoDecoder) {
+            obj.videoGotOutput = true;
+            if (obj.videoPending > 0) { obj.videoPending--; }
+            if (obj.videoPending == 0) { videoFireIdle(); } else if (obj.videoIdleWaiters.length > 0) { videoArmIdleTimer(); }
+        }
+    }
+
+    function videoError(decoder, e) {
+        if (decoder !== obj.videoDecoder) return;
+        var codec = obj.videoCodecStr;
+        videoLog('Decoder error: ' + (e ? (e.name + ', ' + e.message) : 'unknown') + ', codec ' + codec);
+        obj.ResetVideo();
+        if (e && (e.name == 'NotSupportedError')) { videoUnsupported(codec); } else { videoRequestKey('decoder error'); }
+    }
+
+    function videoConfigure(info) {
+        obj.ResetVideo();
+        var decoder = null, config = { codec: info.codec, optimizeForLatency: true }; // Annex-B: no description
+        if ((info.codedWidth > 0) && (info.codedHeight > 0)) { config.codedWidth = info.codedWidth; config.codedHeight = info.codedHeight; }
+        try {
+            decoder = new VideoDecoder({ output: function (frame) { videoOutput(decoder, frame); }, error: function (e) { videoError(decoder, e); } });
+            decoder.configure(config);
+        } catch (ex) {
+            videoLog('Decoder configure failed: ' + ex);
+            if (decoder != null) { try { decoder.close(); } catch (ex2) { } }
+            videoUnsupported(info.codec);
+            return false;
+        }
+        obj.videoDecoder = decoder;
+        obj.videoCodecStr = info.codec;
+        obj.videoCodedWidth = info.codedWidth;
+        obj.videoCodedHeight = info.codedHeight;
+        var cfg = info.codec + ', coded ' + info.codedWidth + 'x' + info.codedHeight + ', display ' + info.width + 'x' + info.height;
+        if ((obj.debugmode > 0) && (cfg != videoLastConfig)) { videoLog('Decoder configured: ' + cfg); } // Reconfigured after every stream reset, only log changes
+        videoLastConfig = cfg;
+        return true;
+    }
+
+    obj.ProcessVideoMsg = function (view, cmdsize) {
+        if ((cmdsize < 12) || (view.byteLength < cmdsize)) return;
+        var codec = view[4], flags = view[5], key = ((flags & 1) != 0);
+        var ts = (view[8] * 0x1000000) + (view[9] << 16) + (view[10] << 8) + view[11];
+        obj.videoActive = true;
+        if (obj.debugmode > 2) { videoLog('Frame ' + (key ? 'KEY' : 'delta') + ((flags & 2) ? ' RESET' : '') + ', ' + (cmdsize - 12) + ' bytes, ts ' + ts + ', queue ' + ((obj.videoDecoder != null) ? obj.videoDecoder.decodeQueueSize : '-') + ', pending ' + obj.videoPending); }
+        if (codec != 1) { if ((obj.debugmode > 0)) { videoLog('Unsupported video codec ' + codec); } return; }
+        obj.EnableVideo(); // No-op if already enabled
+        if (obj.videoCodecs.indexOf('h264') == -1) { videoUnsupported(null); return; }
+        if (obj.FirstDraw) obj.onResize();
+        if ((flags & 2) != 0) { obj.ResetVideo(); } // RESET, stream restart
+        if (obj.videoWaitKey && !key) { if (obj.debugmode > 2) { videoLog('Delta frame dropped, waiting for key frame'); } return; }
+        var data = view.subarray(12, cmdsize);
+        if (key) {
+            var info = obj.parseH264Sps(data);
+            if (info == null) {
+                if (obj.videoDecoder == null) { if ((obj.debugmode > 0)) { videoLog('Key frame without SPS dropped'); } obj.videoWaitKey = true; videoRequestKey('no SPS'); return; }
+            } else if ((obj.videoDecoder == null) || (info.codec != obj.videoCodecStr) || (info.codedWidth != obj.videoCodedWidth) || (info.codedHeight != obj.videoCodedHeight)) {
+                if (info.codec === obj.videoUnsupportedCodec) return; // Already known not to work in this browser
+                if (videoConfigure(info) == false) return;
+            }
+            obj.videoWaitKey = false;
+        } else if (obj.videoDecoder == null) {
+            obj.videoWaitKey = true;
+            return;
+        } else if (obj.videoBacklogDrop && obj.videoGotOutput && (obj.videoDecoder.decodeQueueSize > 8)) {
+            // The decoder can't keep up, drop delta frames until the next key frame. Not before its first output: a late joiner gets a whole GOP at once.
+            if ((obj.debugmode > 0)) { videoLog('Decoder backlog (' + obj.videoDecoder.decodeQueueSize + '), dropping frames until the next key frame'); }
+            obj.videoWaitKey = true;
+            videoRequestKey('backlog');
+            return;
+        }
+        try {
+            obj.videoDecoder.decode(new EncodedVideoChunk({ type: (key ? 'key' : 'delta'), timestamp: ts * 1000, data: data }));
+            obj.videoPending++;
+        } catch (ex) {
+            videoLog('Decode error: ' + ex);
+            obj.ResetVideo();
+            videoRequestKey('decode exception');
+        }
+    }
+
+    // Close the decoder. It is configured again from the next key frame. Used on screen size change, stream reset, disconnect and by the player on restart/seek.
+    obj.ResetVideo = function () {
+        var decoder = obj.videoDecoder;
+        obj.videoDecoder = null;
+        if ((decoder != null) && (decoder.state != 'closed')) { try { decoder.close(); } catch (ex) { } }
+        obj.videoCodecStr = null;
+        obj.videoCodedWidth = obj.videoCodedHeight = 0;
+        obj.videoWaitKey = true;
+        obj.videoGotOutput = false;
+        obj.videoPending = 0;
+        videoFireIdle();
+    }
+
+    // Call func once all frames given to the decoder have been drawn (immediately if there is no video). Used by the player to pace WebM export and seek.
+    obj.whenVideoIdle = function (func) {
+        if ((obj.videoDecoder == null) || (obj.videoPending <= 0)) { func(); return; }
+        obj.videoIdleWaiters.push(func);
+        videoArmIdleTimer();
+    }
+
+    // Safety net: a decoder may hold frames back (reordering), don't wait forever when no frame was output for 500ms.
+    function videoArmIdleTimer() {
+        if (obj.videoIdleTimer != null) { clearTimeout(obj.videoIdleTimer); }
+        obj.videoIdleTimer = setTimeout(function () { obj.videoIdleTimer = null; obj.videoPending = 0; videoFireIdle(); }, 500);
+    }
+
     obj.ProcessScreenMsg = function (width, height) {
         if (obj.debugmode > 0) { console.log('ScreenSize: ' + width + ' x ' + height); }
         if ((obj.ScreenWidth == width) && (obj.ScreenHeight == height)) return; // Ignore change if screen is same size.
         obj.Canvas.setTransform(1, 0, 0, 1, 0, 0);
         obj.rotation = 0;
         obj.FirstDraw = true;
+        obj.ResetVideo(); // The decoder is configured again from the next key frame
         obj.ScreenWidth = obj.width = width;
         obj.ScreenHeight = obj.height = height;
         obj.KillDraw = obj.tilesReceived;
@@ -242,12 +512,21 @@ var CreateAgentRemoteDesktop = function (canvasid, scrolldiv) {
         if (obj.debugmode > 2) { console.log('CMD', cmd, cmdsize, X, Y); }
 
         // Record the command if needed
-        if (obj.recordedData != null) {
+        // H.264 video is only recorded from a key frame onwards (see StartRecording)
+        if ((obj.recordedData != null) && (cmd == 91) && obj.recordWaitKey && (cmdsize >= 12) && ((view[5] & 1) != 0)) { obj.recordWaitKey = false; }
+        if ((obj.recordedData != null) && ((cmd != 91) || (obj.recordWaitKey == false))) {
             // Fix for view being too large for String.fromCharCode.apply()
             var chunkSize = 10000;
             let result = '';
             for (let i = 0; i < view.length; i += chunkSize) { result += String.fromCharCode.apply(null, view.slice(i, i + chunkSize)); }
-            if (cmdsize > 65000) {
+            if (cmd == 91) {
+                // Video: [27][8][u32 size][91][0] + payload for jumbo, else [91][size] + payload. The view of an unwrapped jumbo has no inner size.
+                if (cmdsize > 65000) {
+                    obj.recordedData.push(recordingEntry(2, 1, obj.shortToStr(27) + obj.shortToStr(8) + obj.intToStr(cmdsize) + obj.shortToStr(cmd) + obj.shortToStr(0) + result.substring(4)));
+                } else {
+                    obj.recordedData.push(recordingEntry(2, 1, obj.shortToStr(cmd) + obj.shortToStr(cmdsize) + result.substring(4)));
+                }
+            } else if (cmdsize > 65000) {
                 obj.recordedData.push(recordingEntry(2, 1, obj.shortToStr(27) + obj.shortToStr(8) + obj.intToStr(cmdsize) + obj.shortToStr(cmd) + obj.shortToStr(0) + obj.shortToStr(0) + obj.shortToStr(0) + result));
             } else {
                 obj.recordedData.push(recordingEntry(2, 1, result));
@@ -259,6 +538,9 @@ var CreateAgentRemoteDesktop = function (canvasid, scrolldiv) {
                 if (obj.FirstDraw) obj.onResize();
                 //console.log('TILE', X, Y, cmdsize);
                 obj.ProcessPictureMsg(view.slice(4), X, Y);
+                break;
+            case 91: // MNG_KVM_VIDEO, H.264 access unit
+                obj.ProcessVideoMsg(view, cmdsize);
                 break;
             case 7: // Screen size
                 obj.ProcessScreenMsg(X, Y);
@@ -1131,7 +1413,9 @@ var CreateAgentRemoteDesktop = function (canvasid, scrolldiv) {
                 obj.recordedData = [];
                 obj.recordedStart = Date.now();
                 obj.recordedSize = 0;
-                obj.recordedData.push(recordingEntry(1, 0, JSON.stringify({ magic: 'MeshCentralRelaySession', ver: 1, time: new Date().toLocaleString(), protocol: 2 }))); // Metadata (nodeid: obj.nodeid)
+                var metadata = { magic: 'MeshCentralRelaySession', ver: 1, time: new Date().toLocaleString(), protocol: 2 };
+                if (obj.videoActive) { metadata.vcodec = 'h264'; }
+                obj.recordedData.push(recordingEntry(1, 0, JSON.stringify(metadata))); // Metadata (nodeid: obj.nodeid)
                 obj.recordedData.push(recordingEntry(2, 1, obj.shortToStr(7) + obj.shortToStr(8) + obj.shortToStr(obj.ScreenWidth) + obj.shortToStr(obj.ScreenHeight))); // Screen width and height
                 // Save a screenshot
                 var cmdlen = (8 + binary.length);
@@ -1142,6 +1426,8 @@ var CreateAgentRemoteDesktop = function (canvasid, scrolldiv) {
                     // Normal packet
                     obj.recordedData.push(recordingEntry(2, 1, obj.shortToStr(3) + obj.shortToStr(cmdlen) + obj.shortToStr(0) + obj.shortToStr(0) + binary));
                 }
+                // H.264: the screenshot is the poster frame, the video is recorded from the next key frame
+                if (obj.videoActive) { obj.recordWaitKey = true; obj.videoLastRefresh = Date.now(); obj.SendRefresh(); }
             };
         });
     }

@@ -82194,6 +82194,13 @@
       ]
     },
     {
+      "en": "This recording requires a browser with H.264 (WebCodecs) support",
+      "xloc": [
+        "player.handlebars->31->41",
+        "player.handlebars->31->65"
+      ]
+    },
+    {
       "bs": "Ovaj softver se sastoji od dobrovoljnih priloga mnogih pojedinaca (AUTHORS.txt, http://jqueryui.com/about). Za tačnu historiju doprinosa, pogledajte historiju revizija i dnevnike, dostupne na http://jquery-ui.googlecode.com/svn/",
       "ca": "Aquest programari consisteix en contribucions voluntàries de moltes persones (AUTHORS.txt, http://jqueryui.com/about ). Per obtenir l'historial exacte de contribucions, consulteu l'historial i els registres de revisions, disponibles a http://jquery-ui.googlecode.com/svn/",
       "cs": "Tento software se skládá z dobrovolných příspěvků mnoha jednotlivců (AUTHORS.txt, http://jqueryui.com/about ). Přesnou historii příspěvků naleznete v historii revizí a protokolech dostupných na adrese http://jquery-ui.googlecode.com/svn/",
