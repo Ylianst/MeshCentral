@@ -64,6 +64,7 @@
     <script keeplink=1 type="text/javascript" src="scripts/ol3-contextmenu{{{min}}}.js"></script>
     <script keeplink=1 type="text/javascript" src="scripts/purify{{{min}}}.js"></script>
     <script keeplink=1 type="text/javascript" src="scripts/marked{{{min}}}.js"></script>
+    <script keeplink=1 type="text/javascript" src="scripts/config-editor.js"></script>
     <script type="text/javascript" src="js/ui-components.js"></script>
     {{{customJSTags}}}
     <title>{{{title}}}</title>
@@ -968,6 +969,11 @@
                                 <div class="p2AccountActions"><span
                                         style="display:none"><strong>&#x2713;</strong></span></div><a href=#
                                     onclick="return server_showConfigDlg()">Show server configuration</a>
+                            </div>
+                            <div id="p2ServerActionsConfigEditor">
+                                <div class="p2AccountActions"><span
+                                        style="display:none"><strong>&#x2713;</strong></span></div><a href=#
+                                    onclick="return server_showConfigEditor()">Edit server configuration</a>
                             </div>
                         </div>
                         <br />
@@ -3353,7 +3359,7 @@
             //QV('p2AccountImage', ((features & 4) == 0) && (serverinfo.domainauth == false)); // If account actions are not visible, also remove the image on that panel
             QV('accountCreateLoginTokenSpan', features2 & 0x00000080);
             QV('p2AccountImageFrame', !accountSettingsLocked)
-            QV('p2ServerActions', (siteRights & 21) && ((serverFeatures & 143) != 0));
+            QV('p2ServerActions', (siteRights & 21) && ((serverFeatures & 399) != 0));
             QV('LeftMenuMyServer', (siteRights & 21) && ((serverFeatures & 64) != 0)); // 16 + 4 + 1
             QV('MainMenuMyServer', siteRights & 21);
             QV('accountCustomIconsSpan', true);
@@ -3363,6 +3369,7 @@
             QV('p2ServerActionsErrors', (siteRights & 16) && ((serverFeatures & 8) != 0));
             QV('p2ServerActionsAgentIssues', (siteRights & 16) && ((serverFeatures & 8) != 0));
             QV('p2ServerActionsConfig', (siteRights & 16) && ((serverFeatures & 128) != 0));
+            QV('p2ServerActionsConfigEditor', (siteRights === 0xFFFFFFFF) && ((serverFeatures & 256) != 0) && ((features2 & 0x100) == 0)); // Web configuration editor, full administrators only
             QV('MainMenuMyFiles', siteRights & 8);
             QV('LeftMenuMyFiles', siteRights & 8);
             if (((siteRights & 8) == 0) && (xxcurrentView == 5)) { setDialogMode(0); go(1); }
@@ -4101,6 +4108,7 @@
                     }
                     break;
                 }
+                case 'configeditor': { if (typeof ConfigEditor != 'undefined') { ConfigEditor.onMessage(message); } break; }
                 case 'serveragentissues': {
                     if ((xxdialogMode == 2) && (xxdialogTag == 'MeshCentralAgentIssues')) {
                         var x = '<div class=mb-2>' + format("Agent issues and error counters since {0}.", printDateTime(new Date(message.time))) + '</div>', issues = [];
@@ -17893,6 +17901,7 @@
             return false;
         }
         function d2CopyServerConfigToClip() { saveAs(new Blob([Q('d2ServerConfigPre').innerText], { type: 'application/octet-stream' }), 'config.json'); }
+        function server_showConfigEditor() { if (xxdialogMode) return false; ConfigEditor.open(meshserver); return false; }
 
         //
         // MY MESHS
