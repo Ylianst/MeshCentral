@@ -4103,9 +4103,9 @@
                 }
                 case 'serveragentissues': {
                     if ((xxdialogMode == 2) && (xxdialogTag == 'MeshCentralAgentIssues')) {
-                        var x = '<div class=mb-2>' + format("Agent issues and error counters since {0}.", printDateTime(new Date(message.time))) + '</div>', issues = [];
-                        for (var i in message.issues) { issues.push(printDateTime(new Date(message.issues[i][0])) + ', ' + EscapeHtml(message.issues[i][1] + ', ' + message.issues[i][2])); }
-                        x += '<div class="dialogText dialogTextLog"><pre>' + ((issues.length == 0) ? "No agent issues." : issues.join('\r\n')) + '</pre></div><br />';
+                        var x = '<div class=mb-2>' + format("Agent issues and error counters since {0}.", printDateTime(new Date(message.time))) + '</div>';
+                        x += '<strong>' + "Agent errors" + '</strong>' + server_agentIssuesList(message.issues, "No agent errors.") + '<br />';
+                        x += '<strong>' + "Duplicate agents" + '</strong>' + server_agentIssuesList(message.duplicates, "No duplicate agents.") + '<br />';
                         x += '<div><label><input id=d2clearAgentIssuesCheck type=checkbox class="form-check-input me-2" onclick=server_showAgentIssuesDlgUpdate() /> ' + "Check and click OK to clear agent issues and reset the agent error counters." + '</label></div>';
                         setModalContent('xxAddAgent', "Agent Issues", x);
                         showModal('xxAddAgentModal', 'idx_dlgOkButton', server_showAgentIssuesDlgEx);
@@ -17882,6 +17882,11 @@
             setModalContent('xxAddAgent', "Agent Issues", "Loading...");
             meshserver.send({ action: 'serveragentissues' });
             return false;
+        }
+        function server_agentIssuesList(issues, none) {
+            var x = [];
+            for (var i in issues) { x.push(printDateTime(new Date(issues[i][0])) + ', ' + EscapeHtml(issues[i][1] + ', ' + issues[i][2])); }
+            return '<div class="dialogText dialogTextLog" style=max-height:180px><pre>' + ((x.length == 0) ? none : x.join('\r\n')) + '</pre></div>';
         }
         function server_showAgentIssuesDlgUpdate() { QE('idx_dlgOkButton', Q('d2clearAgentIssuesCheck').checked); }
         function server_showAgentIssuesDlgEx() { meshserver.send({ action: 'serverclearagentissues' }); }
