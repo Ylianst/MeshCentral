@@ -605,8 +605,9 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         return r;
     }
 
-    // Keep a record of the last agent issues.
+    // Keep a record of the last agent issues. Duplicate agents are kept apart, one cloned device can fill the list.
     obj.getAgentIssues = function () { return obj.agentIssues; }
+    obj.getDuplicateAgentIssues = function () { return obj.duplicateAgentIssues; }
     obj.setAgentIssue = function (agent, issue) {
         var addrport = agent.issueRemoteAddrPort || agent.remoteaddrport || '';
 
@@ -619,10 +620,12 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
 
 			addrport = addr;
 		}
-        obj.agentIssues.push([Date.now(), addrport, issue]);
-        while (obj.agentIssues.length > 50) { obj.agentIssues.shift(); }
+        const issues = (issue == 'duplicateAgent') ? obj.duplicateAgentIssues : obj.agentIssues;
+        issues.push([Date.now(), addrport, issue]);
+        while (issues.length > 50) { issues.shift(); }
     }
     obj.agentIssues = [];
+    obj.duplicateAgentIssues = [];
     obj.agentIssuesTime = Date.now(); // Server start or the last time agent issues were cleared
 
     // Clear the agent issues and zero the agent error counters, the connection and update counters keep going.
@@ -630,6 +633,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         const errorCounters = ['meshDoesNotExistCount', 'invalidPkcsSignatureCount', 'invalidRsaSignatureCount', 'invalidJsonCount', 'unknownAgentActionCount', 'agentBadWebCertHashCount', 'agentBadSignature1Count', 'agentBadSignature2Count', 'agentMaxSessionHoldCount', 'invalidDomainMeshCount', 'invalidMeshTypeCount', 'invalidDomainMesh2Count', 'invalidMeshType2Count', 'duplicateAgentCount', 'maxDomainDevicesReached', 'agentInTrouble', 'agentInBigTrouble', 'agentRegistrationBlockCount', 'recoveryAgentInvalidMeshCount', 'recoveryAgentBlockedCommandCount'];
         for (var i in errorCounters) { if (obj.agentStats[errorCounters[i]] != null) { obj.agentStats[errorCounters[i]] = 0; } }
         obj.agentIssues = [];
+        obj.duplicateAgentIssues = [];
         obj.duplicateAgentsLog = {};
         obj.agentIssuesTime = Date.now();
     }
