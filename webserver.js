@@ -173,6 +173,8 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
     obj.oidcLogoutUrls = {};                    // UserID --> OIDC end session URL from the last login
     obj.meshes = {};                            // MeshID --> Mesh (also called device group)
     obj.userGroups = {};                        // UGrpID --> User Group
+    obj.leftBarSharedLinks = {};                // DomainID --> Left bar links a server administrator shared with all users of the domain
+    obj.leftBarUserOrder = {};                  // DomainID --> true when users may reorder all left bar links, including the administrator links
     obj.useNodeDefaultTLSCiphers = args.usenodedefaulttlsciphers; // Use TLS ciphers provided by node
     obj.tlsCiphers = args.tlsciphers;           // List of TLS ciphers to use
     obj.userAllowedIp = args.userallowedip;     // List of allowed IP addresses for users
@@ -7597,8 +7599,11 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 duoSrc = domain.duo2factor.apihostname;
             }
 
+            // Custom left bar links load in a frame of the web page, allow their sites and icons
+            const leftBarLinksSrc = getLeftBarLinksCspSources(domain);
+
             // Finish setup security headers
-            var cspBase = "default-src 'none'; font-src 'self' fonts.gstatic.com data:; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' " + extraScriptSrc + "; connect-src 'self'" + geourl + selfurl + "; img-src 'self' blob: data:" + geourl + extraImgSrc + " data:; style-src 'self' 'unsafe-inline' fonts.googleapis.com; frame-src 'self' blob: mcrouter:" + extraFrameSrc + "; media-src 'self'; form-action 'self' " + duoSrc + "; manifest-src 'self'";
+            var cspBase = "default-src 'none'; font-src 'self' fonts.gstatic.com data:; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' " + extraScriptSrc + "; connect-src 'self'" + geourl + selfurl + "; img-src 'self' blob: data:" + geourl + extraImgSrc + leftBarLinksSrc.img + " data:; style-src 'self' 'unsafe-inline' fonts.googleapis.com; frame-src 'self' blob: mcrouter:" + extraFrameSrc + leftBarLinksSrc.frame + "; media-src 'self'; form-action 'self' " + duoSrc + "; manifest-src 'self'";
             if (hasAllowedFramingOrigins) {
                 var frameAncestors = "'self'" + (framingOrigins.length > 0 ? ' ' + framingOrigins.join(' ') : '');
                 cspBase += "; frame-ancestors " + frameAncestors;
@@ -10598,7 +10603,85 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         if ((typeof state.deskKeyShortcutsMac == 'string') && (state.deskKeyShortcutsMac.length < 2048)) { out.deskKeyShortcutsMac = state.deskKeyShortcutsMac; }
         if ((typeof state.deskStrings == 'string') && (state.deskStrings.length < 10000)) { out.deskStrings = state.deskStrings; }
         if ((typeof state.runopt == 'string') && (state.runopt.length < 30000)) { out.runopt = state.runopt; }
+        if ((typeof state.leftBarLinks == 'string') && (state.leftBarLinks.length < 60000)) { out.leftBarLinks = state.leftBarLinks; }
+        if ((typeof state.leftBarLinksOrder == 'string') && (state.leftBarLinksOrder.length < 10000)) { out.leftBarLinksOrder = state.leftBarLinksOrder; }
         return JSON.stringify(out);
+    }
+
+    // Return the extra Content-Security-Policy sources needed by the custom left bar links of a domain.
+    // Administrator links add their own origins. When users may add their own links ("userLinks": true), any HTTPS site is allowed.
+    function getLeftBarLinksCspSources(domain) {
+        if (domain._leftBarLinksCsp != null) return domain._leftBarLinksCsp;
+        var r = { frame: '', img: '' }, lbl = domain.leftbarlinks;
+        if ((lbl != null) && (typeof lbl == 'object')) {
+            if (lbl.userlinks === true) {
+                r.frame = r.img = ' https:';
+            } else {
+                var frames = [], imgs = [];
+                const addOrigin = function (list, url) {
+                    if ((typeof url != 'string') || (url.toLowerCase().startsWith('https://') == false)) return;
+                    try { var o = new URL(url).origin; if (list.indexOf(o) == -1) { list.push(o); } } catch (ex) { }
+                }
+                var allLinks = (Array.isArray(lbl.links) ? lbl.links : []).concat(obj.leftBarSharedLinks[domain.id] || []);
+                if (allLinks.length > 0) {
+                    for (var i in allLinks) {
+                        var l = allLinks[i];
+                        if ((l == null) || (typeof l != 'object')) continue;
+                        addOrigin(frames, l.url);
+                        addOrigin(imgs, l.url); // The site favicon is used when no icon is set
+                        addOrigin(imgs, l.icon);
+                    }
+                }
+                var extra = lbl.framesrc;
+                if (typeof extra == 'string') { extra = extra.split(/[,\s]+/); }
+                if (Array.isArray(extra)) { for (var i in extra) { if ((typeof extra[i] == 'string') && /^https:\/\/[a-z0-9\.\-\*:]+$/i.test(extra[i]) && (frames.indexOf(extra[i]) == -1)) { frames.push(extra[i]); } } }
+                if (frames.length > 0) { r.frame = ' ' + frames.join(' '); }
+                if (imgs.length > 0) { r.img = ' ' + imgs.join(' '); }
+            }
+        }
+        domain._leftBarLinksCsp = r;
+        return r;
+    }
+
+    // Check left bar links a server administrator shares with all users, return a clean copy or null if they are not valid.
+    obj.filterLeftBarSharedLinks = function (links) {
+        if ((Array.isArray(links) == false) || (links.length > 200)) return null;
+        const isUrl = function (u) { return (typeof u == 'string') && (u.length <= 2048) && (/^https?:\/\/[^\s]+$/i.test(u) || ((u[0] == '/') && (u[1] != '/'))); }
+        const isIcon = function (u) { return (typeof u == 'string') && ((u.startsWith('data:image/') && (u.length <= 60000)) || ((u.length <= 2048) && (/^https:\/\/[^\s]+$/i.test(u) || ((u[0] == '/') && (u[1] != '/'))))); }
+        var out = [], ids = {};
+        for (var i in links) {
+            var l = links[i];
+            if ((l == null) || (typeof l != 'object')) return null;
+            if ((typeof l.id != 'string') || (/^s[a-z0-9]{1,15}$/.test(l.id) == false) || (ids[l.id] != null)) return null;
+            if ((typeof l.name != 'string') || (l.name.length == 0) || (l.name.length > 64) || (isUrl(l.url) == false)) return null;
+            var link = { id: l.id, name: l.name, url: l.url };
+            if (l.icon != null) { if (isIcon(l.icon) == false) return null; link.icon = l.icon; }
+            if (l.newTab === true) { link.newTab = true; }
+            ids[l.id] = true;
+            out.push(link);
+        }
+        if (JSON.stringify(out).length > 1000000) return null;
+        return out;
+    }
+
+    // Change the left bar links shared with all users of a domain
+    obj.setLeftBarSharedLinks = function (domain, links, userOrder) {
+        obj.leftBarSharedLinks[domain.id] = links;
+        obj.leftBarUserOrder[domain.id] = (userOrder === true);
+        domain._leftBarLinksCsp = null; // The Content-Security-Policy allows the sites of these links
+        obj.db.Set({ _id: 'leftbarlinks/' + domain.id, type: 'leftbarlinks', domain: domain.id, value: links, userorder: (userOrder === true) });
+    }
+
+    // Load the shared left bar links of each domain that uses left bar links
+    for (var i in parent.config.domains) {
+        const d = parent.config.domains[i];
+        if ((d == null) || (d.leftbarlinks == null) || (typeof d.leftbarlinks != 'object')) continue;
+        obj.db.Get('leftbarlinks/' + i, function (err, docs) {
+            if ((err != null) || (docs == null) || (docs.length != 1)) return;
+            var links = obj.filterLeftBarSharedLinks(docs[0].value);
+            if (links != null) { obj.leftBarSharedLinks[d.id] = links; d._leftBarLinksCsp = null; }
+            obj.leftBarUserOrder[d.id] = (docs[0].userorder === true);
+        });
     }
 
     // Return the correct render page given mobile, minify and override path.
