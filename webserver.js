@@ -3247,6 +3247,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             });
         } else if (req.query.user && req.query.pass) {
             // User credentials are being passed in the URL. WARNING: Putting credentials in a URL is bad security... but people are requesting this option.
+            if (obj.checkAllowLogin(req, req.query.user) === false) { handleRootRequestEx(req, res, domain, direct); return; }
             obj.authenticate(req.query.user, req.query.pass, domain, function (err, userid, passhint, loginOptions) {
                 // 2FA is not supported in URL authentication method. If user has 2FA enabled, this login method fails.
                 var user = obj.users[userid];
@@ -3262,7 +3263,8 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                     obj.parent.authLog('https', 'Accepted password for ' + userid + ' from ' + req.clientIp + ' port ' + req.connection.remotePort, { useragent: req.headers['user-agent'], sessionid: req.session.x });
                     handleRootRequestEx(req, res, domain, direct);
                 } else {
-                    // Login failed
+                    // Login failed, count it the same way the login page does.
+                    obj.setbadLogin(req, req.query.user);
                     handleRootRequestEx(req, res, domain, direct);
                 }
             });
@@ -9397,9 +9399,16 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 case 'userAuth': { // This command is used to perform user authentication.
                     // Check username and password authentication
                     if ((typeof command.username == 'string') && (typeof command.password == 'string')) {
-                        obj.authenticate(Buffer.from(command.username, 'base64').toString(), Buffer.from(command.password, 'base64').toString(), domain, function (err, userid, passhint, loginOptions) {
+                        var innerUsername = Buffer.from(command.username, 'base64').toString();
+                        if (obj.checkAllowLogin(req, innerUsername) === false) {
+                            try { ws.send(JSON.stringify({ action: 'close', cause: 'banned', msg: 'banned-2' })); } catch (ex) { }
+                            try { ws.close(); } catch (ex) { }
+                            break;
+                        }
+                        obj.authenticate(innerUsername, Buffer.from(command.password, 'base64').toString(), domain, function (err, userid, passhint, loginOptions) {
                             if ((err != null) || (userid == null)) {
-                                // Invalid authentication
+                                // Invalid authentication, count it like the other login paths.
+                                obj.setbadLogin(req, innerUsername);
                                 try { ws.send(JSON.stringify({ action: 'close', cause: 'noauth', msg: 'noauth-2c' })); } catch (ex) { }
                                 try { ws.close(); } catch (ex) { }
                             } else {
@@ -11269,6 +11278,17 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             const splitip = ip.split('.');
             if (splitip.length === 4) { // Check if IP v4
                 return `${splitip[0]}.${splitip[1]}.${splitip[2]}.*`;
+            }
+            if (ip.indexOf(':') >= 0) { // IPv6: group by the first 64 bits, like the IPv4 /24 above
+                const cleanIp = ip.split('%')[0];
+                const halves = cleanIp.split('::');
+                var hextets = (halves[0] === '') ? [] : halves[0].split(':');
+                if (halves.length > 1) {
+                    const tail = (halves[1] === '') ? [] : halves[1].split(':');
+                    while (hextets.length + tail.length < 8) { hextets.push('0'); }
+                    hextets = hextets.concat(tail);
+                }
+                return hextets.slice(0, 4).join(':') + '::/64';
             }
             return ip;
         }
