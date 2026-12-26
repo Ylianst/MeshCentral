@@ -2890,6 +2890,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         // Create the new node
                         nodeid = 'node/' + domain.id + '/' + buf.toString('base64').replace(/\+/g, '@').replace(/\//g, '$');
                         var device = { type: 'node', _id: nodeid, meshid: command.meshid, mtype: 1, icon: 1, name: command.devicename, host: command.hostname, domain: domain.id, intelamt: { user: command.amtusername, pass: command.amtpassword, tls: command.amttls } };
+                        if (parent.GetMeshRights(user, mesh) != MESHRIGHT_ADMIN) { device.intelamt.hostunverified = 1; } // Host chosen by a user without full rights, see amtmanager.js
 
                         // Add optional feilds
                         if (common.validateInt(command.state, 0, 3)) { device.intelamt.state = command.state; }
@@ -3633,7 +3634,15 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         // Look for a change
                         if ((typeof command.icon == 'number') && (command.icon != node.icon)) { change = 1; node.icon = command.icon; changes.push('icon'); }
                         if ((typeof command.name == 'string') && (command.name != node.name)) { change = 1; node.name = command.name; changes.push('name'); }
-                        if ((typeof command.host == 'string') && (command.host != node.host)) { change = 1; node.host = command.host; changes.push('host'); }
+                        if ((typeof command.host == 'string') && (command.host != node.host)) {
+                            change = 1; node.host = command.host; changes.push('host');
+                            // Intel AMT credentials stored on this node, and the domain/group passwords the AMT manager tries, must not be
+                            // used against a host chosen by a user without full rights until the device identity is verified (amtmanager.js).
+                            if (node.intelamt != null) { if (rights == MESHRIGHT_ADMIN) { delete node.intelamt.hostunverified; } else { node.intelamt.hostunverified = 1; } amtchange = 1; }
+                        }
+                        else if ((typeof command.host == 'string') && (rights == MESHRIGHT_ADMIN) && (node.intelamt != null) && (node.intelamt.hostunverified != null)) {
+                            change = 1; delete node.intelamt.hostunverified; amtchange = 1; changes.push('host verified'); // A full administrator confirms the current host
+                        }
                         if (typeof command.consent == 'number') {
                             var oldConsent = node.consent;
                             if (command.consent != node.consent) { node.consent = command.consent; }
@@ -9092,7 +9101,10 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
     function handleAmtCommand(cmd, node) {
         if (cmd == null) return;
         var host = cmd.nodeid;
-        if (cmd.mode == 1) { host = node.host; }
+        if (cmd.mode == 1) {
+            if (node.intelamt.hostunverified) return; // Stored credentials are not sent to a host that has not been verified (amtmanager.js)
+            host = node.host;
+        }
         var tlsoptions = null;
         var wsman = new Wsman(WsmanComm, host, node.intelamt.tls ? 16993 : 16992, node.intelamt.user, node.intelamt.pass,
             node.intelamt.tls, tlsoptions, parent.parent, cmd.mode);
