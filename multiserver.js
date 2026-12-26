@@ -478,6 +478,11 @@ module.exports.CreateMultiServer = function (parent, args) {
                 obj.parent.DispatchEvent(msg.ids, null, msg.event, true); // Dispatch the peer event
                 break;
             }
+            case 'desktopMultiplexNonce': {
+                // A desktop multiplexor agent nonce was created or used on a peer server
+                if ((obj.parent.webserver != null) && (obj.parent.webserver.meshDesktopMultiplexHandler != null)) { obj.parent.webserver.meshDesktopMultiplexHandler.handlePeerDesktopMultiplexNonce(obj.parent.webserver, msg); }
+                break;
+            }
             case 'connectivityTable': {
                 obj.parent.peerConnectivityByNode[peerServerId] = msg.connectivityTable;
                 obj.parent.UpdateConnectivityState(msg.connectivityTable);
