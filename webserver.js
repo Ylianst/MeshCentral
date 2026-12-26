@@ -6931,6 +6931,10 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         if (typeof req.headers.origin != 'string') return true; // No origin in the header, this is a desktop app
         let originUrl; try { originUrl = new URL(req.headers.origin); } catch (ex) { return false; }
         if (!originUrl.hostname) return false; // Origin hostname is not valid
+        if ((parent.webrelayserver != null) && (parent.webrelayserver.port != 0)) { // Pages from remote devices are served on the web relay port
+            const originPort = (originUrl.port == '') ? 443 : parseInt(originUrl.port);
+            if ((originPort == parent.webrelayserver.port) || (originPort == args.relayaliasport)) return false;
+        }
         if (Array.isArray(domain.allowedorigin)) return (domain.allowedorigin.indexOf(originUrl.hostname) >= 0); // Check if this is an allowed origin from an explicit list
         if (domain.dns != null) return (domain.dns == originUrl.hostname); // Match the domain DNS
         return (obj.getWebServerName(domain, req) == originUrl.hostname); // Match the server hostname
