@@ -6302,12 +6302,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                                                         var event = { etype: 'node', action: 'changenode', nodeid: node._id, domain: domain.id, msg: 'Intel(R) AMT host change ' + node.name + ' from group ' + mesh.name + ': ' + oldname + ' to ' + amthost };
 
                                                         // Remove the Intel AMT password before eventing this.
-                                                        event.node = node;
-                                                        if (event.node.intelamt && event.node.intelamt.pass) {
-                                                            event.node = Object.assign({}, event.node); // Shallow clone
-                                                            event.node.intelamt = Object.assign({}, event.node.intelamt); // Shallow clone
-                                                            delete event.node.intelamt.pass;
-                                                        }
+                                                        event.node = obj.CloneSafeNode(node);
 
                                                         if (obj.db.changeStream) { event.noact = 1; } // If DB change stream is active, don't use this event to change the node. Another event will come.
                                                         obj.parent.DispatchEvent(['*', node.meshid], obj, event);
