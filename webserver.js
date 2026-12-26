@@ -4420,6 +4420,14 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         }
     }
 
+    // Returns true if this user may use server-wide functions (functions that affect every domain) from this domain: a full administrator
+    // of the default domain, using the default domain, with My Server not disabled. Full administrators of other domains are not server operators.
+    obj.isServerOperator = function (user, domain) {
+        if ((user == null) || (domain == null) || (user.siteadmin !== 0xFFFFFFFF) || (typeof user._id != 'string')) return false;
+        if ((user._id.split('/')[1] !== '') || (domain.id !== '')) return false;
+        return (domain.myserver !== false);
+    }
+
     // Handle translation request
     function handleTranslationsRequest(req, res) {
         const domain = checkUserIpAddress(req, res);
@@ -4441,6 +4449,9 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             if (!user) { parent.debug('web', 'handleTranslationsRequest: user not found.'); res.sendStatus(401); return; }
             if (user.siteadmin != 0xFFFFFFFF) { parent.debug('web', 'handleTranslationsRequest: user not site administrator.'); res.sendStatus(401); return; }
         }
+
+        // Translations are server-wide (shared views/translations/* and <datapath>/translate.json), only the server operator may use them.
+        if (obj.isServerOperator(user, domain) !== true) { parent.debug('web', 'handleTranslationsRequest: user is not the server operator.'); res.sendStatus(401); return; }
 
         var data = '';
         req.setEncoding('utf8');
