@@ -2576,7 +2576,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             if (req.query.port != null) { var qport = 0; try { qport = parseInt(req.query.port); } catch (ex) { } if ((typeof qport == 'number') && (qport > 0) && (qport < 65536)) { port = qport; } }
 
             // Generate a cookie and respond
-            var cookie = parent.encodeCookie({ userid: user._id, domainid: user.domain, nodeid: node._id, tcpport: port }, parent.loginCookieEncryptionKey);
+            var cookie = parent.encodeCookie(obj.addLoginTokenToCookie({ userid: user._id, domainid: user.domain, nodeid: node._id, tcpport: port }, req), parent.loginCookieEncryptionKey);
             render(req, res, getRenderPage(page, req, domain), getRenderArgs({ cookie: cookie, name: encodeURIComponent(node.name).replace(/'/g, '%27'), serverCredentials: serverCredentials, features: features }, req, domain));
         });
     }
@@ -3460,7 +3460,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 const allFeatures = obj.getDomainUserFeatures(domain, dbGetFunc.user, dbGetFunc.req);
 
                 // Create a authentication cookie
-                const authCookie = obj.parent.encodeCookie({ userid: dbGetFunc.user._id, domainid: domain.id, ip: req.clientIp, x: req.session.x }, obj.parent.loginCookieEncryptionKey);
+                const authCookie = obj.parent.encodeCookie(obj.addLoginTokenToCookie({ userid: dbGetFunc.user._id, domainid: domain.id, ip: req.clientIp, x: req.session.x }, req), obj.parent.loginCookieEncryptionKey);
                 const authRelayCookie = obj.parent.encodeCookie({ ruserid: dbGetFunc.user._id, x: req.session.x }, obj.parent.loginCookieEncryptionKey);
 
                 // Send the main web application
@@ -4002,7 +4002,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 if ((domain.ldap == null) && (domain.sspi == null) && (obj.args.user == null) && (obj.args.nousers != true)) { logoutcontrols.logoutUrl = (domain.url + 'logout?' + Math.random() + extras); } // If a default user is in use or no user mode, don't display the logout button
 
                 // Create a authentication cookie
-                const authCookie = obj.parent.encodeCookie({ userid: user._id, domainid: domain.id, ip: req.clientIp, x: req.session.x }, obj.parent.loginCookieEncryptionKey);
+                const authCookie = obj.parent.encodeCookie(obj.addLoginTokenToCookie({ userid: user._id, domainid: domain.id, ip: req.clientIp, x: req.session.x }, req), obj.parent.loginCookieEncryptionKey);
                 const authRelayCookie = obj.parent.encodeCookie({ ruserid: user._id, domainid: domain.id }, obj.parent.loginCookieEncryptionKey);
                 var httpsPort = ((obj.args.aliasport == null) ? obj.args.port : obj.args.aliasport); // Use HTTPS alias port is specified
                 render(req, res, getRenderPage('xterm', req, domain), getRenderArgs({ serverDnsName: obj.getWebServerName(domain, req), serverRedirPort: args.redirport, serverPublicPort: httpsPort, authCookie: authCookie, authRelayCookie: authRelayCookie, logoutControls: encodeURIComponent(JSON.stringify(logoutcontrols)).replace(/'/g, '%27'), name: EscapeHtml(node.name) }, req, domain));
@@ -9477,6 +9477,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                                                         // We are authenticated
                                                         ws._socket.pause();
                                                         ws.removeAllListeners(['message', 'close', 'error']);
+                                                        markLoginTokenSession(req, loginOptions);
                                                         func(ws, req, domain, user, authData);
                                                     }
                                                 }
@@ -9494,6 +9495,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                                             // We are authenticated
                                             ws._socket.pause();
                                             ws.removeAllListeners(['message', 'close', 'error']);
+                                            markLoginTokenSession(req, loginOptions);
                                             func(ws, req, domain, user, twoFactorSkip);
                                         }
                                     }
@@ -9519,6 +9521,24 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
 
         // Resume the socket to perform inner authentication
         try { ws._socket.resume(); } catch (ex) { }
+    }
+
+    // If the login used a login token, mark the session as a login-token session: account-change commands are refused,
+    // and the session's sockets are closed when the token is removed or expires.
+    function markLoginTokenSession(req, loginOptions) {
+        if ((req == null) || (req.session == null) || (loginOptions == null) || (loginOptions.tokenName == null) || (loginOptions.tokenUser == null)) return;
+        req.session.loginToken = loginOptions.tokenUser;
+        if (loginOptions.expire != null) { req.session.expire = loginOptions.expire; }
+    }
+
+    // Cookies issued to a login-token session carry the token user (lt) and expiry (lte), so a WebSocket opened later with that
+    // cookie is still treated as a login-token session (no account changes, closed when the token is removed or expires).
+    obj.addLoginTokenToCookie = function (cookieData, req) {
+        if ((req != null) && (req.session != null) && (typeof req.session.loginToken == 'string')) {
+            cookieData.lt = req.session.loginToken;
+            if (typeof req.session.expire == 'number') { cookieData.lte = req.session.expire; }
+        }
+        return cookieData;
     }
 
     // Device share guest cookies include these fields and are intended for relay sessions only.
@@ -9686,6 +9706,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                                         } else {
                                             req.session.userid = user._id;
                                             req.session.ip = req.clientIp;
+                                            markLoginTokenSession(req, loginOptions);
                                             setSessionRandom(req);
                                             func(ws, req, domain, user, null, authData);
                                         }
@@ -9704,6 +9725,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                                 // We are authenticated
                                 req.session.userid = user._id;
                                 req.session.ip = req.clientIp;
+                                markLoginTokenSession(req, loginOptions);
                                 setSessionRandom(req);
                                 func(ws, req, domain, user);
                             }
@@ -9736,6 +9758,20 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 if ((cookie != null) && (cookie.userid != null) && (obj.users[cookie.userid]) && (cookie.domainid == domain.id) && (cookie.userid.split('/')[1] == domain.id)) {
                     // Valid cookie, we are authenticated. Cookie of format { userid: 'user//name', domain: '' }
                     if ((cookie.x != null) && (req.session != null) && (req.session.x == null)) { req.session.x = cookie.x; } // Cookies issued over this connection stay bound to the same web session
+                    if (typeof cookie.lt == 'string') {
+                        // Cookie issued to a login-token session: check that the token still exists and keep the login-token restrictions.
+                        if ((req.session == null) || ((typeof cookie.lte == 'number') && (cookie.lte <= Date.now()))) { parent.debug('web', 'WSERROR: Session expired.'); try { ws.send(JSON.stringify({ action: 'close', cause: 'expired', msg: 'expired-1' })); ws.close(); ws._socket.resume(); } catch (e) { } return; }
+                        obj.db.Get('logintoken-' + cookie.lt, function (err, docs) {
+                            const token = ((err == null) && (docs != null) && (docs.length == 1)) ? docs[0] : null;
+                            if ((token == null) || (token.tokenUser != cookie.lt) || (token.userid != cookie.userid) || ((token.expire != 0) && (token.expire < Date.now())) || (obj.users[cookie.userid] == null)) {
+                                parent.debug('web', 'WSERROR: Login token removed or expired.'); try { ws.send(JSON.stringify({ action: 'close', cause: 'expired', msg: 'expired-1' })); ws.close(); ws._socket.resume(); } catch (e) { } return;
+                            }
+                            req.session.loginToken = cookie.lt;
+                            if (typeof cookie.lte == 'number') { req.session.expire = cookie.lte; }
+                            func(ws, req, domain, obj.users[cookie.userid], cookie);
+                        });
+                        return;
+                    }
                     func(ws, req, domain, obj.users[cookie.userid], cookie);
                     return;
                 } else if ((cookie != null) && (cookie.a === 3) && (typeof cookie.u == 'string') && (obj.users[cookie.u]) && (cookie.u.split('/')[1] == domain.id)) {
@@ -9823,6 +9859,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                                             parent.debug('web', 'Invalid login, asking for email validation');
                                             try { ws.send(JSON.stringify({ action: 'close', cause: 'emailvalidation', msg: 'emailvalidationrequired', email2fa: email2fa, email2fasent: true, twoFactorCookieDays: twoFactorCookieDays })); ws.close(); } catch (e) { }
                                         } else {
+                                            markLoginTokenSession(req, loginOptions);
                                             func(ws, req, domain, user, null, authData);
                                         }
                                     }
@@ -9840,6 +9877,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                                 if ((loginOptions != null) && (loginOptions.tokenName != null) && (loginOptions.tokenUser != null)) {
                                     req.session.tokenUser = loginOptions.tokenUser;
                                     req.session.tokenName = loginOptions.tokenName;
+                                    markLoginTokenSession(req, loginOptions);
                                 }
                                 setSessionRandom(req);
                                 func(ws, req, domain, user);

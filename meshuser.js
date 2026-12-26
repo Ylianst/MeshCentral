@@ -6812,7 +6812,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
         try {
             ws.send(JSON.stringify({
                 action: 'authcookie',
-                cookie: parent.parent.encodeCookie({ userid: user._id, domainid: domain.id, ip: req.clientIp, x: req.session.x }, parent.parent.loginCookieEncryptionKey),
+                cookie: parent.parent.encodeCookie(parent.addLoginTokenToCookie({ userid: user._id, domainid: domain.id, ip: req.clientIp, x: req.session.x }, req), parent.parent.loginCookieEncryptionKey),
                 rcookie: parent.parent.encodeCookie({ ruserid: user._id, x: req.session.x }, parent.parent.loginCookieEncryptionKey)
             }));
         } catch (ex) { }
@@ -7051,7 +7051,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
             if ((node == null) || ((rights & MESHRIGHT_REMOTECONTROL) == 0) || (visible == false)) return; // Access denied.
 
             // Add a user authentication cookie to a url
-            var cookieContent = { userid: user._id, domainid: user.domain };
+            var cookieContent = parent.addLoginTokenToCookie({ userid: user._id, domainid: user.domain }, req);
             if (command.nodeid) { cookieContent.nodeid = command.nodeid; }
             if (command.tcpaddr) { cookieContent.tcpaddr = command.tcpaddr; } // Indicates the browser want the agent to TCP connect to a remote address
             if (command.tcpport) { cookieContent.tcpport = command.tcpport; } // Indicates the browser want the agent to TCP connect to a remote port
@@ -7265,7 +7265,8 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
     }
 
     function serverCommandLoginCookie(command) {
-        // If allowed, return a login cookie
+        // If allowed, return a login cookie. Not for login-token sessions: the cookie would open a full web session.
+        if (req.session.loginToken != null) return;
         if (parent.parent.config.settings.allowlogintoken === true) {
             obj.send({ action: 'logincookie', cookie: parent.parent.encodeCookie({ u: user._id, a: 3 }, parent.parent.loginCookieEncryptionKey) });
         }
