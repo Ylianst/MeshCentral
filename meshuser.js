@@ -1609,7 +1609,8 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
 
                         // When sending a notification about a group change, we need to send to all the previous and new groups.
                         var allTargetGroups = chguser.groups;
-                        if ((Array.isArray(command.groups)) && ((user._id != command.id) || (user.siteadmin === SITERIGHT_ADMIN))) {
+                        // Only full administrators or unscoped user managers editing another user can change administrative realms.
+                        if ((Array.isArray(command.groups)) && ((user.siteadmin === SITERIGHT_ADMIN) || (((user.groups == null) || (user.groups.length == 0)) && (user._id != chguser._id)))) {
                             if (command.groups.length == 0) {
                                 // Remove the user groups
                                 if (chguser.groups != null) { delete chguser.groups; change = 1; }
