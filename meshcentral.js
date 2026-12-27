@@ -4341,7 +4341,7 @@ function getConfig(createSampleConfig) {
     try { fs.mkdirSync(datapath); } catch (ex) { }
 
     // Read configuration file if present and change arguments.
-    var config = {}, configFilePath = path.join(datapath, 'config.json');
+    var config = {}, configFilePath = path.resolve(datapath, 'config.json');
     if (args.configfile) { configFilePath = common.joinPath(datapath, args.configfile); }
     if (fs.existsSync(configFilePath)) {
         // Load and validate the configuration file
