@@ -350,6 +350,7 @@ module.exports.CreateAmtScanner = function (parent) {
                 // Make the change & save
                 var change = false;
                 if (node.intelamt == undefined) { node.intelamt = {}; }
+                if (node.intelamt.tlsverify == 1) { tls = 1; } // Certificate verification was requested, never downgrade to non-TLS
                 if (node.intelamt.tls != tls) { node.intelamt.tls = tls; change = true; changes.push(tls == 1 ? 'TLS' : 'NoTLS'); }
                 if (obj.compareAmtVersionStr(node.intelamt.ver, version)) { node.intelamt.ver = version; change = true; changes.push('AMT Version ' + version); }
                 if (node.intelamt.state != provisioningState) { node.intelamt.state = provisioningState; change = true; changes.push('AMT State'); }

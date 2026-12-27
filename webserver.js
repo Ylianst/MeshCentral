@@ -140,6 +140,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
     obj.meshIderHandler = require('./amt/amt-ider.js');
     obj.meshUserHandler = require('./meshuser.js');
     obj.interceptor = require('./interceptor');
+    const amtTls = require('./amt/amt-tls');
     obj.uaparser = require('ua-parser-js');
     obj.uaclienthints = require('ua-client-hints-js');
     const constants = (obj.crypto.constants ? obj.crypto.constants : require('constants')); // require('constants') is deprecated in Node 11.10, use require('crypto').constants instead.
@@ -5619,7 +5620,8 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 // Compute target port, look at the CIRA port mappings, if non-TLS is allowed, use that, if not use TLS
                 var port = 16993;
                 //if (node.intelamt.tls == 0) port = 16992; // DEBUG: Allow TLS flag to set TLS mode within CIRA
-                if (ciraconn.tag.boundPorts.indexOf(16992) >= 0) port = 16992; // RELEASE: Always use non-TLS mode if available within CIRA
+                const verifyTls = amtTls.isVerifyRequired(node.intelamt);
+                if (!verifyTls && (ciraconn.tag.boundPorts.indexOf(16992) >= 0)) port = 16992; // RELEASE: Always use non-TLS mode if available within CIRA
                 if (req.query.p == 2) port += 2;
 
                 // Setup a new CIRA channel
@@ -5647,10 +5649,11 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                             } else {
                                 tlsoptions.minVersion = 'TLSv1';
                             }
-                            var tlsock = obj.tls.connect(tlsoptions, function () { parent.debug('webrelay', "CIRA Secure TLS Connection"); ws._socket.resume(); });
+                            const onTlsConnected = function () { parent.debug('webrelay', "CIRA Secure TLS Connection"); ws._socket.resume(); };
+                            var tlsock = verifyTls ? amtTls.connect(tlsoptions, node.intelamt, node.host, amtTls.getServerRoots(obj.parent, node.domain), onTlsConnected) : obj.tls.connect(tlsoptions, onTlsConnected);
                             tlsock.chnl = chnl;
                             tlsock.setEncoding('binary');
-                            tlsock.on('error', function (err) { parent.debug('webrelay', "CIRA TLS Connection Error", err); });
+                            tlsock.on('error', function (err) { parent.debug('webrelay', "CIRA TLS Connection Error", err); if (verifyTls) { try { ws.close(); } catch (e) { } } });
 
                             // Decrypted tunnel from TLS communication to be forwarded to websocket
                             tlsock.on('data', function (data) {
@@ -5960,10 +5963,12 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
 
                 // Compute target port
                 var port = 16992;
-                if (node.intelamt.tls > 0) port = 16993; // This is a direct connection, use TLS when possible
+                const verifyTls = amtTls.isVerifyRequired(node.intelamt);
+                const plainTcp = (node.intelamt.tls == 0) && !verifyTls;
+                if ((node.intelamt.tls > 0) || verifyTls) port = 16993; // This is a direct connection, use TLS when possible
                 if ((req.query.p == 2) || (req.query.p == 4)) port += 2;
 
-                if (node.intelamt.tls == 0) {
+                if (plainTcp) {
                     // If this is TCP (without TLS) set a normal TCP socket
                     ws.forwardclient = new obj.net.Socket();
                     ws.forwardclient.setEncoding('binary');
@@ -5978,12 +5983,19 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                     } else {
                         tlsoptions.minVersion = 'TLSv1';
                     }
-                    ws.forwardclient = obj.tls.connect(port, node.host, tlsoptions, function () {
+                    const onTlsConnected = function () {
                         // The TLS connection method is the same as TCP, but located a bit differently.
                         parent.debug('webrelay', user.name + ' - TLS connected to ' + node.host + ':' + port + '.');
                         ws.forwardclient.xstate = 1;
                         ws._socket.resume();
-                    });
+                    };
+                    if (verifyTls) {
+                        tlsoptions.host = node.host;
+                        tlsoptions.port = port;
+                        ws.forwardclient = amtTls.connect(tlsoptions, node.intelamt, node.host, amtTls.getServerRoots(obj.parent, node.domain), onTlsConnected);
+                    } else {
+                        ws.forwardclient = obj.tls.connect(port, node.host, tlsoptions, onTlsConnected);
+                    }
                     ws.forwardclient.setEncoding('binary');
                     ws.forwardclient.xstate = 0;
                     ws.forwardclient.forwardwsocket = ws;
@@ -6022,7 +6034,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 if (req.query.p == 1) { ws.interceptor = obj.interceptor.CreateHttpInterceptor({ host: node.host, port: port, user: node.intelamt.user, pass: node.intelamt.pass }); }
                 else if (req.query.p == 2) { ws.interceptor = obj.interceptor.CreateRedirInterceptor({ user: node.intelamt.user, pass: node.intelamt.pass }); }
 
-                if (node.intelamt.tls == 0) {
+                if (plainTcp) {
                     // A TCP connection to Intel AMT just connected, start forwarding.
                     ws.forwardclient.connect(port, node.host, function () {
                         parent.debug('webrelay', user.name + ' - TCP relay connected to ' + node.host + ':' + port + '.');

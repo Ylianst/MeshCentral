@@ -35,6 +35,7 @@ module.exports.CreateAmtRedirect = function (module, domain, user, webserver, me
     obj.tls = require('tls');
     obj.crypto = require('crypto');
     const constants = require('constants');
+    const amtTls = require('./amt-tls');
     obj.socket = null;
     obj.amtuser = null;
     obj.amtpass = null;
@@ -142,7 +143,8 @@ module.exports.CreateAmtRedirect = function (module, domain, user, webserver, me
 
                 // Compute target port, look at the CIRA port mappings, if non-TLS is allowed, use that, if not use TLS
                 var port = 16995;
-                if (ciraconn.tag.boundPorts.indexOf(16994) >= 0) port = 16994; // RELEASE: Always use non-TLS mode if available within CIRA
+                const verifyTls = amtTls.isVerifyRequired(node.intelamt);
+                if (!verifyTls && (ciraconn.tag.boundPorts.indexOf(16994) >= 0)) port = 16994; // RELEASE: Always use non-TLS mode if available within CIRA
 
                 // Setup a new CIRA channel
                 if ((port == 16993) || (port == 16995)) {
@@ -169,6 +171,23 @@ module.exports.CreateAmtRedirect = function (module, domain, user, webserver, me
                         Debug(2, 'Relay TLS CIRA state change', state);
                         if (state == 0) { try { ws.close(); } catch (e) { } }
                     };
+
+                    if (verifyTls) {
+                        // Only tls.connect() verifies certificates, start it once the CIRA channel is open
+                        obj.forwardclient = ser;
+                        obj.cirachannel = chnl; // Destroying the TLS socket does not close the channel, Stop() does
+                        chnl.onStateChange = function (ciraconn, state) {
+                            if (state == 0) { obj.Stop(); return; }
+                            if ((state != 2) || (obj.connectstate == -1)) return;
+                            const options = { socket: ser, ciphers: 'RSA+AES:!aNULL:!MD5:!DSS', secureOptions: constants.SSL_OP_NO_SSLv2 | constants.SSL_OP_NO_SSLv3 | constants.SSL_OP_NO_COMPRESSION | constants.SSL_OP_CIPHER_SERVER_PREFERENCE | constants.SSL_OP_ALLOW_UNSAFE_LEGACY_RENEGOTIATION };
+                            if (obj.tls1only == 1) { options.secureProtocol = 'TLSv1_method'; } else { options.minVersion = 'TLSv1'; }
+                            obj.forwardclient = amtTls.connect(options, node.intelamt, node.host, amtTls.getServerRoots(meshcentral, node.domain), function () { obj.xxOnSocketConnected(); });
+                            obj.forwardclient.on('data', function (data) { obj.xxOnSocketData(data.toString('binary')); });
+                            obj.forwardclient.on('error', function (err) { Debug(1, 'CIRA TLS Connection Error ', err); obj.Stop(); });
+                            obj.forwardclient.on('close', function () { obj.Stop(); });
+                        };
+                        return;
+                    }
 
                     // TLSSocket to encapsulate TLS communication, which then tunneled via SerialTunnel an then wrapped through CIRA APF
                     const TLSSocket = require('tls').TLSSocket;
@@ -226,9 +245,10 @@ module.exports.CreateAmtRedirect = function (module, domain, user, webserver, me
 
                 // Compute target port
                 var port = 16994;
-                if (node.intelamt.tls > 0) port = 16995; // This is a direct connection, use TLS when possible
+                const verifyTls = amtTls.isVerifyRequired(node.intelamt);
+                if ((node.intelamt.tls > 0) || verifyTls) port = 16995; // This is a direct connection, use TLS when possible
 
-                if (node.intelamt.tls != 1) {
+                if ((node.intelamt.tls != 1) && !verifyTls) {
                     // If this is TCP (without TLS) set a normal TCP socket
                     obj.forwardclient = new obj.net.Socket();
                     obj.forwardclient.setEncoding('binary');
@@ -240,11 +260,18 @@ module.exports.CreateAmtRedirect = function (module, domain, user, webserver, me
                     } else {
                         tlsoptions.minVersion = 'TLSv1';
                     }
-                    obj.forwardclient = obj.tls.connect(port, node.host, tlsoptions, function () {
+                    const onTlsConnected = function () {
                         // The TLS connection method is the same as TCP, but located a bit differently.
                         Debug(2, 'TLS Intel AMT transport connected to ' + node.host + ':' + port + '.');
                         obj.xxOnSocketConnected();
-                    });
+                    };
+                    if (verifyTls) {
+                        tlsoptions.host = node.host;
+                        tlsoptions.port = port;
+                        obj.forwardclient = amtTls.connect(tlsoptions, node.intelamt, node.host, amtTls.getServerRoots(meshcentral, node.domain), onTlsConnected);
+                    } else {
+                        obj.forwardclient = obj.tls.connect(port, node.host, tlsoptions, onTlsConnected);
+                    }
                     obj.forwardclient.setEncoding('binary');
                 }
 
@@ -270,7 +297,7 @@ module.exports.CreateAmtRedirect = function (module, domain, user, webserver, me
                     obj.Stop();
                 });
 
-                if (node.intelamt.tls == 0) {
+                if ((node.intelamt.tls == 0) && !verifyTls) {
                     // A TCP connection to Intel AMT just connected, start forwarding.
                     obj.forwardclient.connect(port, node.host, function () {
                         Debug(1, 'Intel AMT transport connected to ' + node.host + ':' + port + '.');
@@ -533,6 +560,7 @@ module.exports.CreateAmtRedirect = function (module, domain, user, webserver, me
         obj.connectstate = -1;
         obj.amtaccumulator = '';
         if (obj.forwardclient != null) { try { obj.forwardclient.destroy(); } catch (ex) { } delete obj.forwardclient; }
+        if (obj.cirachannel != null) { const chnl = obj.cirachannel; delete obj.cirachannel; chnl.onStateChange = null; try { chnl.close(); } catch (ex) { } }
         if (obj.amtkeepalivetimer != null) { clearInterval(obj.amtkeepalivetimer); delete obj.amtkeepalivetimer; }
     }
 

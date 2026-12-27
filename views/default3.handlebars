@@ -4757,6 +4757,8 @@
                                     if (message.event.node.intelamt.realm != null) { node.intelamt.realm = message.event.node.intelamt.realm; }
                                     if (message.event.node.intelamt.flags != null) { node.intelamt.flags = message.event.node.intelamt.flags; }
                                     if (message.event.node.intelamt.warn != null) { node.intelamt.warn = message.event.node.intelamt.warn; } else { delete node.intelamt.warn; }
+                                    if (message.event.node.intelamt.tlsverify != null) { node.intelamt.tlsverify = message.event.node.intelamt.tlsverify; } else { delete node.intelamt.tlsverify; }
+                                    if (message.event.node.intelamt.tlsca != null) { node.intelamt.tlsca = message.event.node.intelamt.tlsca; } else { delete node.intelamt.tlsca; }
                                 }
                                 if (message.event.node.av != null) { node.av = message.event.node.av; }
                                 if (message.event.node.lsc != null) { node.lsc = message.event.node.lsc; }
@@ -6684,7 +6686,9 @@
             x += addHtmlFormFloating("Hostname", '<input id=dp1hostname class="form-control" maxlength=32 autocomplete=off placeholder="' + "Same as device name" + '" onchange=validateDeviceToMesh() onkeyup=validateDeviceToMesh() />');
             x += addHtmlFormFloating("Username", '<input id=dp1username class="form-control" maxlength=32 autocomplete=off placeholder="' + "admin" + '" onchange=validateDeviceToMesh() onkeyup=validateDeviceToMesh() />');
             x += addHtmlFormFloating("Password", '<input id=dp1password type=password class="form-control" autocomplete=off maxlength=32 onchange=validateDeviceToMesh() onkeyup=validateDeviceToMesh() />');
-            x += addHtmlFormFloating("Security", '<select id=dp1tls class="form-select"><option value=0>' + "No TLS security" + '</option><option value=1>' + "TLS security required" + '</option></select>');
+            x += addHtmlFormFloating("Security", '<select id=dp1tls class="form-select"><option value=0>' + "No TLS security" + '</option><option value=1>' + "TLS security required" + '</option></select>').replace('id=dp1tls ', 'id=dp1tls onchange=updateDeviceToMeshTls() ');
+            x += '<div id=dp1tlsverifydiv class="form-check mb-3" style=display:none><input type=checkbox id=dp1tlsverify class="form-check-input" onchange=updateDeviceToMeshTls() /><label class="form-check-label" for=dp1tlsverify>' + "Verify Certificates" + '</label></div>';
+            x += '<div id=dp1tlscadiv class="mb-3" style=display:none><label class="form-label" for=dp1tlsca>' + "Certificate Authority" + '</label><textarea id=dp1tlsca class="form-control font-monospace" rows=6 maxlength=65536 spellcheck=false placeholder="-----BEGIN CERTIFICATE-----" onchange=validateDeviceToMesh() oninput=validateDeviceToMesh()></textarea></div>';
 
             setModalContent('xxAddAgent', "Add Intel&reg; AMT device", x);
             showModal('xxAddAgentModal', 'idx_dlgOkButton', () => addDeviceToMeshEx(3, meshid));
@@ -7246,7 +7250,16 @@
         }
 
         function validateDeviceToMesh() {
-            QE('idx_dlgOkButton', (Q('dp1devicename').value.length > 0) && (passwordcheck(Q('dp1password').value)));
+            var ca = ((Q('dp1tls').value == 1) && Q('dp1tlsverify').checked) ? Q('dp1tlsca').value.trim() : '';
+            var caOk = (ca == '') || /^(-----BEGIN CERTIFICATE-----[A-Za-z0-9+\/=\s]+-----END CERTIFICATE-----\s*)+$/.test(ca);
+            QE('idx_dlgOkButton', (Q('dp1devicename').value.length > 0) && (passwordcheck(Q('dp1password').value)) && caOk);
+        }
+
+        function updateDeviceToMeshTls() {
+            var tls = (Q('dp1tls').value == 1);
+            QV('dp1tlsverifydiv', tls);
+            QV('dp1tlscadiv', tls && Q('dp1tlsverify').checked);
+            validateDeviceToMesh();
         }
 
         function addDeviceToMeshEx(button, meshid) {
@@ -7254,7 +7267,7 @@
             if (amtuser == '') amtuser = 'admin';
             var host = Q('dp1hostname').value;
             if (host == '') host = Q('dp1devicename').value;
-            meshserver.send({ action: 'addamtdevice', meshid: meshid, devicename: Q('dp1devicename').value, hostname: host, amtusername: amtuser, amtpassword: Q('dp1password').value, amttls: Q('dp1tls').value });
+            meshserver.send({ action: 'addamtdevice', meshid: meshid, devicename: Q('dp1devicename').value, hostname: host, amtusername: amtuser, amtpassword: Q('dp1password').value, amttls: Q('dp1tls').value, amttlsverify: Q('dp1tlsverify').checked, amttlsca: Q('dp1tlsca').value.trim() });
         }
 
         function deviceHeaderSet() {
@@ -9213,6 +9226,10 @@
                     // If Intel AMT is activated, show additional options
                     if (node.intelamt.state == 2) {
                         if (node.intelamt.tls == 1) { str += ', <span title="' + "Intel&reg; AMT is setup with TLS network security" + '">' + "TLS" + '</span>'; }
+                        // Allow certificate verification to be changed at any time. A certificate warning already links to the same dialog.
+                        if ((node.intelamt.tls == 1) && ((meshrights & 4) != 0) && (((features2 & 1) == 0) || ((node.intelamt.warn & 4) == 0) || (node.intelamt.user == null) || (node.intelamt.user == ''))) {
+                            str += ' (<i style=cursor:pointer;text-decoration:underline title="' + "Intel&reg; AMT certificate verification" + '" onclick=editDeviceAmtTlsSettings("' + node._id + '")>' + ((node.intelamt.tlsverify == 1) ? "certificate check on" : "certificate check off") + '</i>)';
+                        }
 
                         var editUserCredentialsIcon = false;
                         if (node.intelamt.user == null || node.intelamt.user == '') { // If credentials are not set, allow setting them.
@@ -9226,9 +9243,14 @@
                             var warn = null;
                             if ((node.intelamt.warn & 1) != 0) { warn = "Invalid Credentials"; }
                             if ((node.intelamt.warn & 8) != 0) { warn = "Trying Credentials"; }
+                            if ((node.intelamt.warn & 4) != 0) { warn = "Invalid TLS Certificate"; }
                             if (warn != null) {
                                 if ((meshrights & 4) != 0) {
-                                    str += ', <i style=color:#FF0000;cursor:pointer title="' + "Edit Intel&reg; AMT credentials" + '" onclick=editDeviceAmtSettings("' + node._id + '")>' + warn + '</i>';
+                                    if ((node.intelamt.warn & 4) != 0) {
+                                        str += ', <i style=color:#FF0000;cursor:pointer title="' + "Intel&reg; AMT certificate verification" + '" onclick=editDeviceAmtTlsSettings("' + node._id + '")>' + warn + '</i>';
+                                    } else {
+                                        str += ', <i style=color:#FF0000;cursor:pointer title="' + "Edit Intel&reg; AMT credentials" + '" onclick=editDeviceAmtSettings("' + node._id + '")>' + warn + '</i>';
+                                    }
                                     editUserCredentialsIcon = true;
                                 } else {
                                     str += ', <i style=color:#FF0000>' + warn + '</i>';
@@ -10632,6 +10654,38 @@
                 meshserver.send(x);
                 if (tag.func) { setTimeout(function () { tag.func(null, tag.arg); }, 1000); }
             }
+        }
+
+        var editAmtTlsNode = null; // Device being edited in the Intel AMT certificate verification dialog
+        function editDeviceAmtTlsSettings(nodeid) {
+            if (xxdialogMode) return;
+            var x = '', node = getNodeFromId(nodeid);
+            if ((GetNodeRights(node) & 4) == 0) return;
+            x += '<div class="form-check mb-3"><input type=checkbox id=dp10tlsverify class="form-check-input" onchange=validateDeviceAmtTlsSettings() /><label class="form-check-label" for=dp10tlsverify>' + "Verify Certificates" + '</label></div>';
+            x += '<div id=dp10tlscadiv class="mb-3" style=display:none><label class="form-label" for=dp10tlsca>' + "Certificate Authority" + '</label><textarea id=dp10tlsca class="form-control font-monospace" rows=6 maxlength=65536 spellcheck=false placeholder="-----BEGIN CERTIFICATE-----" onchange=validateDeviceAmtTlsSettings() oninput=validateDeviceAmtTlsSettings()></textarea></div>';
+            editAmtTlsNode = node;
+            setModalContent('xxAddAgent', "Intel&reg; AMT certificate verification", x);
+            showModal('xxAddAgentModal', 'idx_dlgOkButton', () => editDeviceAmtTlsSettingsEx(3, node));
+            Q('dp10tlsverify').checked = (node.intelamt.tlsverify == 1);
+            Q('dp10tlsca').value = node.intelamt.tlsca || '';
+            validateDeviceAmtTlsSettings();
+        }
+
+        function getDeviceAmtTlsSettings() {
+            var verify = Q('dp10tlsverify').checked;
+            return { tlsverify: verify, tlsca: verify ? Q('dp10tlsca').value.trim() : '' };
+        }
+
+        function validateDeviceAmtTlsSettings() {
+            var s = getDeviceAmtTlsSettings();
+            QV('dp10tlscadiv', s.tlsverify);
+            var caOk = (s.tlsca == '') || /^(-----BEGIN CERTIFICATE-----[A-Za-z0-9+\/=\s]+-----END CERTIFICATE-----\s*)+$/.test(s.tlsca);
+            var changed = (s.tlsverify != (editAmtTlsNode.intelamt.tlsverify == 1)) || (s.tlsca != (editAmtTlsNode.intelamt.tlsca || '').trim());
+            QE('idx_dlgOkButton', caOk && changed);
+        }
+
+        function editDeviceAmtTlsSettingsEx(button, node) {
+            meshserver.send({ action: 'changedevice', nodeid: node._id, intelamt: getDeviceAmtTlsSettings() });
         }
 
         function p10showSendMqttMsgDialog(nodeids) {
