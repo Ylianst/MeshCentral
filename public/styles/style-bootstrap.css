@@ -803,6 +803,7 @@ body {
 
 .dialogTextLog {
     font-size: 10px;
+    overflow-x: auto;
 }
 
 #dialog1 {

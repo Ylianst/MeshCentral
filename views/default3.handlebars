@@ -4104,8 +4104,8 @@
                 case 'serveragentissues': {
                     if ((xxdialogMode == 2) && (xxdialogTag == 'MeshCentralAgentIssues')) {
                         var x = '<div class=mb-2>' + format("Agent issues and error counters since {0}.", printDateTime(new Date(message.time))) + '</div>';
-                        x += '<strong>' + "Agent errors" + '</strong>' + server_agentIssuesList(message.issues, "No agent errors.") + '<br />';
-                        x += '<strong>' + "Duplicate agents" + '</strong>' + server_agentIssuesList(message.duplicates, "No duplicate agents.") + '<br />';
+                        x += server_agentIssuesList("Agent errors", 'fa-exclamation-triangle', 'warning', message.issues, "No agent errors.");
+                        x += server_agentIssuesList("Duplicate agents", 'fa-copy', 'info', message.duplicates, "No duplicate agents.");
                         x += '<div><label><input id=d2clearAgentIssuesCheck type=checkbox class="form-check-input me-2" onclick=server_showAgentIssuesDlgUpdate() /> ' + "Check and click OK to clear agent issues and reset the agent error counters." + '</label></div>';
                         setModalContent('xxAddAgent', "Agent Issues", x);
                         showModal('xxAddAgentModal', 'idx_dlgOkButton', server_showAgentIssuesDlgEx);
@@ -17883,10 +17883,10 @@
             meshserver.send({ action: 'serveragentissues' });
             return false;
         }
-        function server_agentIssuesList(issues, none) {
-            var x = [];
-            for (var i in issues) { x.push(printDateTime(new Date(issues[i][0])) + ', ' + EscapeHtml(issues[i][1] + ', ' + issues[i][2])); }
-            return '<div class="dialogText dialogTextLog" style=max-height:180px><pre>' + ((x.length == 0) ? none : x.join('\r\n')) + '</pre></div>';
+        function server_agentIssuesList(title, icon, color, issues, none) {
+            var x = '<div class="border border-' + color + ' mb-2"><div class="bg-' + color + '-subtle fw-bold px-2 py-1"><i class="fa-solid ' + icon + ' fa-fw"></i> ' + title + '</div>', lines = [];
+            for (var i in issues) { lines.push(printDateTime(new Date(issues[i][0])) + ', ' + EscapeHtml(issues[i][1] + ', ' + issues[i][2])); }
+            return x + '<pre class="dialogText dialogTextLog p-2 mb-0" style=max-height:15vh>' + ((lines.length == 0) ? none : lines.join('\r\n')) + '</pre></div>';
         }
         function server_showAgentIssuesDlgUpdate() { QE('idx_dlgOkButton', Q('d2clearAgentIssuesCheck').checked); }
         function server_showAgentIssuesDlgEx() { meshserver.send({ action: 'serverclearagentissues' }); }
