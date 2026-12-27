@@ -189,8 +189,9 @@
                             <a id="androidurl">Android APK Download</a>
                         </p>
                         <p>
-                            <a rel="noreferrer noopener" target=_blank href="{{{magenturl}}}">Server Pairing Link</a>
+                            <a id="androidpairinglink" rel="noreferrer noopener" target=_blank href="{{{magenturl}}}">Server Pairing Link</a>
                         </p>
+                        <p><button type="button" onclick="copyTextToClip(magenturl)">Copy Pairing String</button></p>
                     </div>
                 </div>
 
@@ -362,6 +363,12 @@
         // Create the QR code
         new QRCode(Q('android_qrimage'), { text: magenturl, width: 220, height: 220, colorDark: '#000000', colorLight: '#FFF', correctLevel: QRCode.CorrectLevel.M });
         Q('android_qrimage2').setAttribute('href', magenturl)
+
+        // Desktop browsers cut the pairing link when opening it, so copy it instead. Phones open it in the app.
+        if (!/Android|iPhone|iPad/i.test(navigator.userAgent)) {
+            Q('android_qrimage2').onclick = Q('androidpairinglink').onclick = function () { copyTextToClip(magenturl); return false; };
+            Q('android_qrimage').title = Q('androidpairinglink').title = "Copy link to clipboard";
+        }
 
         // Wrap the pairing string so iOS can open links containing custom ports.
         Q('iospairinglink').setAttribute('href', 'mc://pair?link=' + encodeURIComponent(magenturl));
