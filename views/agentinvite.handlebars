@@ -188,8 +188,8 @@
                         <p>
                             <a id="androidurl">Android APK Download</a>
                         </p>
-                        <p>
-                            <a id="androidpairinglink" rel="noreferrer noopener" target=_blank href="{{{magenturl}}}">Server Pairing Link</a>
+                        <p id="androidpairinglink">
+                            <a rel="noreferrer noopener" target=_blank href="{{{magenturl}}}">Server Pairing Link</a>
                         </p>
                         <p><button type="button" onclick="copyPairingLink(magenturl, this)">Copy Pairing String</button></p>
                     </div>
@@ -367,8 +367,8 @@
         // Desktop browsers cut the pairing link when opening it, so copy it instead. Phones open it in the app.
         if (!/Android|iPhone|iPad/i.test(navigator.userAgent)) {
             Q('android_qrimage2').onclick = function () { copyPairingLink(magenturl, Q('android_qrimage'), true); return false; };
-            Q('androidpairinglink').onclick = function () { copyPairingLink(magenturl, this); return false; };
-            Q('android_qrimage').title = Q('androidpairinglink').title = "Copy link to clipboard";
+            Q('android_qrimage').title = "Copy link to clipboard";
+            QV('androidpairinglink', false); // The copy button below does the same on a computer
         }
 
         // Wrap the pairing string so iOS can open links containing custom ports.
