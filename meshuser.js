@@ -2978,9 +2978,9 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                                 return;
                             };
 
-                            // Make sure that we have rights on both source and destination mesh
+                            // Moving a device changes who has access to it, so full rights on the device are needed
                             const targetMeshRights = parent.GetMeshRights(user, command.meshid);
-                            if (((rights & MESHRIGHT_EDITMESH) == 0) || ((targetMeshRights & MESHRIGHT_EDITMESH) == 0)) {
+                            if ((rights != MESHRIGHT_ADMIN) || ((targetMeshRights & MESHRIGHT_EDITMESH) == 0)) {
                                 if (command.responseid != null) { try { ws.send(JSON.stringify({ action: 'changeDeviceMesh', responseid: command.responseid, result: 'Permission denied' })); } catch (ex) { } }
                                 changeDeviceShareMeshIdNodeCount--;
                                 return;
