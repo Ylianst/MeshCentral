@@ -788,6 +788,7 @@ body.night .icon-customization-modal .btn-close:hover,
 
 .dialogTextLog {
     font-size: 10px;
+    overflow-x: auto;
 }
 
 #dialog1 {

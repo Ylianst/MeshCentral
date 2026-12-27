@@ -7464,7 +7464,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
 
     function serverCommandServerAgentIssues(command) {
         // Recent agent issues are shown to the same administrators as the server error log
-        if (userHasSiteUpdate() && domainHasMyServerErrorLog()) { obj.send({ action: 'serveragentissues', issues: parent.getAgentIssues(), time: parent.agentIssuesTime }); }
+        if (userHasSiteUpdate() && domainHasMyServerErrorLog()) { obj.send({ action: 'serveragentissues', issues: parent.getAgentIssues(), duplicates: parent.getDuplicateAgentIssues(), time: parent.agentIssuesTime }); }
     }
 
     function serverCommandServerClearAgentIssues(command) {
@@ -8081,11 +8081,16 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
             parent.clearAgentIssues();
             cmdData.result = 'Done.';
         } else if (cmdData.cmdargs['_'] == '') {
-            var stats = parent.getAgentIssues();
-            if (stats.length == 0) {
+            var stats = parent.getAgentIssues(), duplicates = parent.getDuplicateAgentIssues();
+            if ((stats.length == 0) && (duplicates.length == 0)) {
                 cmdData.result = "No agent issues.";
             } else {
+                cmdData.result = "Agent errors:\r\n";
+                if (stats.length == 0) { cmdData.result += "None\r\n"; }
                 for (var i in stats) { cmdData.result += new Date(stats[i][0]).toLocaleString() + ', ' + stats[i][1] + ', ' + stats[i][2] + '\r\n'; }
+                cmdData.result += "\r\nDuplicate agents:\r\n";
+                if (duplicates.length == 0) { cmdData.result += "None\r\n"; }
+                for (var i in duplicates) { cmdData.result += new Date(duplicates[i][0]).toLocaleString() + ', ' + duplicates[i][1] + ', ' + duplicates[i][2] + '\r\n'; }
             }
         } else {
             cmdData.result = 'Usage: agentissues [clear]';
