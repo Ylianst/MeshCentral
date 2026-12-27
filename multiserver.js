@@ -25,6 +25,16 @@ module.exports.CreateMultiServer = function (parent, args) {
     obj.peerServers = {}; // All connected servers (in & out). Only present in this list if the connection is setup
     obj.serverid = null;
 
+    // Each side signs with its own label, so a signature made by one side (or for an agent) is never valid as the other side's.
+    const peerRoleIn = 'MeshCentral peer handshake, accepting server\0', peerRoleOut = 'MeshCentral peer handshake, connecting server\0';
+    // Compare the key OpenSSL verifies with, not one read by a second parser.
+    function isOwnAgentKey(certPem) {
+        try {
+            const k = function (pem) { return new obj.crypto.X509Certificate(pem).publicKey.export({ type: 'spki', format: 'der' }); };
+            return k(certPem).equals(k(obj.parent.certificates.agent.cert));
+        } catch (ex) { return false; }
+    }
+
     // Create a mesh server module that will connect to other servers
     obj.CreatePeerOutServer = function (parent, serverid, url) {
         var obj = {};
@@ -111,7 +121,7 @@ module.exports.CreateMultiServer = function (parent, args) {
                             obj.servernonce = msg.substring(50);
 
                             // Perform the hash signature using the server agent certificate
-                            obj.parent.parent.certificateOperations.acceleratorPerformSignature(0, msg.substring(2) + obj.nonce, null, function (tag, signature) {
+                            obj.parent.parent.certificateOperations.acceleratorPerformSignature(0, peerRoleOut + msg.substring(2) + obj.nonce, null, function (tag, signature) {
                                 // Send back our certificate + signature
                                 if (obj.ws != null) { obj.ws.send(Buffer.from(obj.common.ShortToStr(2) + obj.common.ShortToStr(obj.agentCertificateAsn1.length) + obj.agentCertificateAsn1 + signature, 'binary')); } // Command 2, certificate + signature
                             });
@@ -125,11 +135,11 @@ module.exports.CreateMultiServer = function (parent, args) {
                             try { serverCert = obj.forge.pki.certificateFromAsn1(obj.forge.asn1.fromDer(msg.substring(4, 4 + certlen))); } catch (e) { }
                             if (serverCert == null) { obj.parent.parent.debug('peer', 'OutPeer: Invalid server certificate.'); disconnect(); return; }
                             var serverid = Buffer.from(obj.forge.pki.getPublicKeyFingerprint(serverCert.publicKey, { encoding: 'binary', md: obj.forge.md.sha384.create() }), 'binary').toString('base64').replace(/\+/g, '@').replace(/\//g, '$');
-                            if (serverid !== obj.agentCertificateHashBase64) { obj.parent.parent.debug('peer', 'OutPeer: Server hash mismatch.'); disconnect(); return; }
+                            if ((serverid !== obj.agentCertificateHashBase64) || (isOwnAgentKey(serverCertPem) == false)) { obj.parent.parent.debug('peer', 'OutPeer: Server hash mismatch.'); disconnect(); return; }
 
                             // Server signature, verify it. This is the fast way, without using forge. (TODO: Use accelerator for this?)
                             const verify = obj.parent.crypto.createVerify('SHA384');
-                            verify.end(Buffer.from(obj.serverCertHash + obj.nonce + obj.servernonce, 'binary'));
+                            verify.end(Buffer.from(peerRoleIn + obj.serverCertHash + obj.nonce + obj.servernonce, 'binary'));
                             if (verify.verify(serverCertPem, Buffer.from(msg.substring(4 + certlen), 'binary')) !== true) { obj.parent.parent.debug('peer', 'OutPeer: Server sign check failed.'); disconnect(); return; }
 
                             // Connection is a success, clean up
@@ -284,7 +294,7 @@ module.exports.CreateMultiServer = function (parent, args) {
                     obj.peernonce = msg.substring(50);
 
                     // Perform the hash signature using the server agent certificate
-                    obj.parent.parent.certificateOperations.acceleratorPerformSignature(0, msg.substring(2) + obj.nonce, null, function (tag, signature) {
+                    obj.parent.parent.certificateOperations.acceleratorPerformSignature(0, peerRoleIn + msg.substring(2) + obj.nonce, null, function (tag, signature) {
                         // Send back our certificate + signature
                         obj.ws.send(Buffer.from(obj.common.ShortToStr(2) + obj.common.ShortToStr(obj.agentCertificateAsn1.length) + obj.agentCertificateAsn1 + signature, 'binary')); // Command 2, certificate + signature
                     });
@@ -349,9 +359,9 @@ module.exports.CreateMultiServer = function (parent, args) {
         function processPeerSignature(msg) {
             // Verify the signature. This is the fast way, without using forge.
             const verify = obj.parent.crypto.createVerify('SHA384');
-            verify.end(Buffer.from(obj.parent.parent.webserver.webCertificateHash + obj.nonce + obj.peernonce, 'binary'));
+            verify.end(Buffer.from(peerRoleOut + obj.parent.parent.webserver.webCertificateHash + obj.nonce + obj.peernonce, 'binary'));
             if (verify.verify(obj.unauth.nodeCertPem, Buffer.from(msg, 'binary')) !== true) { console.log('Peer sign fail 1'); return false; }
-            if (obj.unauth.nodeid !== obj.agentCertificateHashBase64) { console.log('Peer sign fail 2'); return false; }
+            if ((obj.unauth.nodeid !== obj.agentCertificateHashBase64) || (isOwnAgentKey(obj.unauth.nodeCertPem) == false)) { console.log('Peer sign fail 2'); return false; }
 
             // Connection is a success, clean up
             obj.nodeid = obj.unauth.nodeid;
