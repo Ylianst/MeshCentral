@@ -570,6 +570,7 @@ module.exports.CreateMeshMail = function (parent, domain) {
 
     // Load the cookie encryption key from the database
     obj.parent.db.Get('MailCookieEncryptionKey', function (err, docs) {
+        obj.parent.db.checkStartupRead(err);
         if ((docs.length > 0) && (docs[0].key != null) && (obj.parent.mailtokengen == null)) {
             // Key is present, use it.
             obj.mailCookieEncryptionKey = Buffer.from(docs[0].key, 'hex');

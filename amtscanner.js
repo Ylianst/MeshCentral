@@ -335,12 +335,12 @@ module.exports.CreateAmtScanner = function (parent) {
     obj.changeAmtState = function (nodeid, version, provisioningState, tls) {
         //console.log('changeAmtState', nodeid, version, provisioningState, tls);
         obj.parent.db.Get(nodeid, function (err, nodes) {
-            if (nodes.length != 1) return;
+            if ((nodes == null) || (nodes.length != 1)) return;
             var node = nodes[0];
 
             // Get the mesh for this device
             obj.parent.db.Get(node.meshid, function (err, meshes) {
-                if (meshes.length != 1) return;
+                if ((meshes == null) || (meshes.length != 1)) return;
                 var mesh = meshes[0];
 
                 // Ready the node change event

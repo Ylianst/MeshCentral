@@ -414,6 +414,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
 
     // Fetch all users from the database, keep this in memory
     obj.db.GetAllType('user', function (err, docs) {
+        obj.db.checkStartupRead(err);
         obj.common.unEscapeAllLinksFieldName(docs);
         var domainUserCount = {}, i = 0;
         for (i in parent.config.domains) { domainUserCount[i] = 0; }
@@ -430,11 +431,13 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         // As we load things in memory, we will also be doing some cleaning up.
         // We will not save any clean up in the database right now, instead it will be saved next time there is a change.
         obj.db.GetAllType('mesh', function (err, docs) {
+            obj.db.checkStartupRead(err);
             obj.common.unEscapeAllLinksFieldName(docs);
             for (var i in docs) { obj.meshes[docs[i]._id] = docs[i]; } // Get all meshes, including deleted ones.
 
             // Fetch all user groups from the database, keep this in memory
             obj.db.GetAllType('ugrp', function (err, docs) {
+                obj.db.checkStartupRead(err);
                 obj.common.unEscapeAllLinksFieldName(docs);
 
                 // Perform user group link cleanup
@@ -2327,7 +2330,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                     render(req, res, getRenderPage((domain.sitestyle >= 2) ? 'message2' : 'message', req, domain), getRenderArgs({ titleid: 1, msgid: 1, domainurl: encodeURIComponent(domain.url).replace(/'/g, '%27') }, req, domain));
                 } else {
                     obj.db.Get(cookie.u, function (err, docs) {
-                        if (docs.length == 0) {
+                        if ((docs == null) || (docs.length == 0)) {
                             parent.debug('web', 'handleCheckMailRequest: Invalid username.');
                             render(req, res, getRenderPage((domain.sitestyle >= 2) ? 'message2' : 'message', req, domain), getRenderArgs({ titleid: 1, msgid: 2, domainurl: encodeURIComponent(domain.url).replace(/'/g, '%27'), arg1: encodeURIComponent(idsplit[1]).replace(/'/g, '%27') }, req, domain));
                         } else {
@@ -2343,7 +2346,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                                         render(req, res, getRenderPage((domain.sitestyle >= 2) ? 'message2' : 'message', req, domain), getRenderArgs({ titleid: 1, msgid: 4, domainurl: encodeURIComponent(domain.url).replace(/'/g, '%27'), arg1: encodeURIComponent(user.email).replace(/'/g, '%27'), arg2: encodeURIComponent(user.name).replace(/'/g, '%27') }, req, domain));
                                     } else {
                                         obj.db.GetUserWithVerifiedEmail(domain.id, user.email, function (err, docs) {
-                                            if ((docs.length > 0) && (docs.find(function (u) { return (u._id === user._id); }) < 0)) {
+                                            if ((err != null) || ((docs.length > 0) && (docs.find(function (u) { return (u._id === user._id); }) < 0))) {
                                                 parent.debug('web', 'handleCheckMailRequest: email already in use.');
                                                 render(req, res, getRenderPage((domain.sitestyle >= 2) ? 'message2' : 'message', req, domain), getRenderArgs({ titleid: 1, msgid: 5, domainurl: encodeURIComponent(domain.url).replace(/'/g, '%27'), arg1: encodeURIComponent(user.email).replace(/'/g, '%27') }, req, domain));
                                             } else {
@@ -6283,7 +6286,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
 
                                     // See if this node exists in the database
                                     obj.db.Get(nodekey, function (err, nodes) {
-                                        if (nodes.length == 1) {
+                                        if ((nodes != null) && (nodes.length == 1)) {
                                             // Yes, the node exists, compute Intel AMT digest password
                                             var node = nodes[0];
                                             var amtpass = obj.crypto.createHash('sha384').update(auth.username.toLowerCase() + ':' + nodeid + ":" + obj.parent.dbconfig.amtWsEventSecret).digest('base64').substring(0, 12).split('/').join('x').split('\\').join('x');
@@ -7218,7 +7221,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         if ((x.length != 3) || (x[0] != 'node') || (x[1] != domain.id) || (user == null) || (user.links == null)) { res.sendStatus(401); return; }
 
         obj.db.Get(req.query.id, function (err, docs) {
-            if (docs.length != 1) {
+            if ((docs == null) || (docs.length != 1)) {
                 res.sendStatus(401);
             } else {
                 var node = docs[0];

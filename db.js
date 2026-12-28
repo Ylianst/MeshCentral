@@ -62,6 +62,7 @@ module.exports.CreateDB = function (parent, func) {
     obj.dbRecordsEncryptKey = null;
     obj.dbRecordsDecryptKey = null;
     obj.changeStream = false;
+    var mongoDbFailedWrites = 0, mongoDbFailedWritesTime = 0; // Failed MongoDB writes since the last report and when that was
     obj.pluginsActive = ((parent.config) && (parent.config.settings) && (parent.config.settings.plugins != null) && (parent.config.settings.plugins != false) && ((typeof parent.config.settings.plugins != 'object') || (parent.config.settings.plugins.enabled != false)));
     obj.dbCounters = {
         fileSet: 0,
@@ -101,11 +102,15 @@ module.exports.CreateDB = function (parent, func) {
         obj.eventsFilePendingCbs = null;
     }
 
+    // While the server starts, a failed read would pass for an empty database: no device groups, new encryption keys.
+    // End here, the parent process starts the server again.
+    obj.checkStartupRead = function (err) { if (err != null) { console.error('Unable to read the database: ' + err); process.exit(1); } };
+
     obj.SetupDatabase = function (func) {
         // Check if the database unique identifier is present
         // This is used to check that in server peering mode, everyone is using the same database.
         obj.Get('DatabaseIdentifier', function (err, docs) {
-            if (err != null) { parent.debug('db', 'ERROR (Get DatabaseIdentifier): ' + err); }
+            obj.checkStartupRead(err);
             if ((err == null) && (docs.length == 1) && (docs[0].value != null)) {
                 obj.identifier = docs[0].value;
             } else {
@@ -408,7 +413,7 @@ module.exports.CreateDB = function (parent, func) {
                     // Remove all objects that have a "meshid" that no longer points to a valid mesh.
                     // Fix any incorrectly escaped user identifiers
                     obj.GetAllType('mesh', function (err, docs) {
-                        if (err != null) { parent.debug('db', 'ERROR (GetAll mesh): ' + err); }
+                        obj.checkStartupRead(err); // Without the device groups, all devices would be removed
                         var meshlist = [];
                         if ((err == null) && (docs.length > 0)) {
                             for (var i in docs) {
@@ -742,8 +747,8 @@ module.exports.CreateDB = function (parent, func) {
         var useDatabase = 'USE ' + dbname;
         sqlDbQuery(useDatabase, null, function (err, docs) {
             if (err != null) {
-                console.log("Unable to connect to database: " + err);
-                process.exit();
+                console.error("Unable to connect to database: " + err);
+                process.exit(1); // The parent process tries again
             }
             if (err == null) {
                 parent.debug('db', 'Checking tables...');
@@ -1004,7 +1009,7 @@ module.exports.CreateDB = function (parent, func) {
         if (global.TextDecoder == null) { global.TextDecoder = require('util').TextDecoder; }
 
         require('mongodb').MongoClient.connect(parent.args.mongodb, { useNewUrlParser: true, useUnifiedTopology: true, enableUtf8Validation: false }, function (err, client) {
-            if (err != null) { console.log("Unable to connect to database: " + err); process.exit(); return; }
+            if (err != null) { console.error("Unable to connect to database: " + err); process.exit(1); return; } // The parent process tries again
             Datastore = client;
             parent.debug('db', 'Connected to MongoDB database...');
 
@@ -2879,7 +2884,7 @@ module.exports.CreateDB = function (parent, func) {
                 obj.Set = function (data, func) {
                     obj.dbCounters.fileSet++;
                     data = common.escapeLinksFieldNameEx(data);
-                    obj.file.replaceOne({ _id: data._id }, performTypedRecordEncrypt(data), { upsert: true }, func);
+                    obj.file.replaceOne({ _id: data._id }, performTypedRecordEncrypt(data), { upsert: true }, func || mongoDbWriteCompleted);
                 };
                 obj.Get = function (id, func) {
                     if (arguments.length > 2) {
@@ -2958,13 +2963,13 @@ module.exports.CreateDB = function (parent, func) {
                     }
                 };
             } else {
-                obj.Remove = function (id, func) { obj.dbCounters.fileRemove++; obj.file.deleteOne({ _id: id }, func); };
+                obj.Remove = function (id, func) { obj.dbCounters.fileRemove++; obj.file.deleteOne({ _id: id }, func || mongoDbWriteCompleted); };
             }
 
             obj.RemoveAll = function (func) { obj.file.deleteMany({}, { multi: true }, func); };
             obj.RemoveAllOfType = function (type, func) { obj.file.deleteMany({ type: type }, { multi: true }, func); };
             obj.InsertMany = function (data, func) { obj.file.insertMany(data, func); }; // Insert records directly, no link escaping
-            obj.RemoveMeshDocuments = function (id) { obj.file.deleteMany({ meshid: id }, { multi: true }); obj.file.deleteOne({ _id: 'nt' + id }); };
+            obj.RemoveMeshDocuments = function (id) { obj.file.deleteMany({ meshid: id }, { multi: true }, mongoDbWriteCompleted); obj.file.deleteOne({ _id: 'nt' + id }, mongoDbWriteCompleted); };
             obj.MakeSiteAdmin = function (username, domain) { obj.Get('user/' + domain + '/' + username, function (err, docs) { if ((err == null) && (docs.length == 1)) { docs[0].siteadmin = 0xFFFFFFFF; obj.Set(docs[0]); } }); };
             obj.DeleteDomain = function (domain, func) { obj.file.deleteMany({ domain: domain }, { multi: true }, func); };
             obj.SetUser = function (user) { if (user == null) return; if (user.subscriptions != null) { var u = Clone(user); if (u.subscriptions) { delete u.subscriptions; } obj.Set(u); } else { obj.Set(user); } };
@@ -3004,7 +3009,7 @@ module.exports.CreateDB = function (parent, func) {
                     }
                 };
             } else {
-                obj.StoreEvent = function (event, func) { obj.dbCounters.eventsSet++; obj.eventsfile.insertOne(event, func); };
+                obj.StoreEvent = function (event, func) { obj.dbCounters.eventsSet++; obj.eventsfile.insertOne(event, func || mongoDbWriteCompleted); };
             }
 
             obj.GetEvents = function (ids, domain, filter, func) {
@@ -3039,9 +3044,9 @@ module.exports.CreateDB = function (parent, func) {
                 if (filter != null) finddata.action = filter;
                 obj.eventsfile.find(finddata).project({ type: 0, etype: 0, _id: 0, domain: 0, ids: 0, node: 0, nodeid: 0 }).sort({ time: -1 }).limit(limit).toArray(func);
             };
-            obj.RemoveAllEvents = function (domain) { obj.eventsfile.deleteMany({ domain: domain }, { multi: true }); };
-            obj.RemoveAllNodeEvents = function (domain, nodeid) { if ((domain == null) || (nodeid == null)) return; obj.eventsfile.deleteMany({ domain: domain, nodeid: nodeid, time: { $lt: new Date() } }, { multi: true }); }; // The removenode event that follows can reach the database first
-            obj.RemoveAllUserEvents = function (domain, userid) { if ((domain == null) || (userid == null)) return; obj.eventsfile.deleteMany({ domain: domain, userid: userid }, { multi: true }); };
+            obj.RemoveAllEvents = function (domain) { obj.eventsfile.deleteMany({ domain: domain }, { multi: true }, mongoDbWriteCompleted); };
+            obj.RemoveAllNodeEvents = function (domain, nodeid) { if ((domain == null) || (nodeid == null)) return; obj.eventsfile.deleteMany({ domain: domain, nodeid: nodeid, time: { $lt: new Date() } }, { multi: true }, mongoDbWriteCompleted); }; // The removenode event that follows can reach the database first
+            obj.RemoveAllUserEvents = function (domain, userid) { if ((domain == null) || (userid == null)) return; obj.eventsfile.deleteMany({ domain: domain, userid: userid }, { multi: true }, mongoDbWriteCompleted); };
             obj.GetFailedLoginCount = function (userid, domainid, lastlogin, func) {
                 if (obj.eventsfile.countDocuments) {
                     obj.eventsfile.countDocuments({ action: 'authfail', userid: userid, domain: domainid, time: { "$gte": lastlogin } }, function (err, count) { func((err == null) ? count : 0); });
@@ -3072,21 +3077,21 @@ module.exports.CreateDB = function (parent, func) {
                     }
                 };
             } else {
-                obj.storePowerEvent = function (event, multiServer, func) { obj.dbCounters.powerSet++; if (multiServer != null) { event.server = multiServer.serverid; } obj.powerfile.insertOne(event, func); };
+                obj.storePowerEvent = function (event, multiServer, func) { obj.dbCounters.powerSet++; if (multiServer != null) { event.server = multiServer.serverid; } obj.powerfile.insertOne(event, func || mongoDbWriteCompleted); };
             }
 
             obj.getPowerTimeline = function (nodeid, func) { obj.powerfile.find({ nodeid: { $in: ['*', nodeid] } }).project({ _id: 0, nodeid: 0, s: 0 }).sort({ time: 1 }).toArray(func); };
             obj.removeAllPowerEvents = function (func) { obj.powerfile.deleteMany({}, { multi: true }, func); };
-            obj.removeAllPowerEventsForNode = function (nodeid) { if (nodeid == null) return; obj.powerfile.deleteMany({ nodeid: nodeid }, { multi: true }); };
+            obj.removeAllPowerEventsForNode = function (nodeid) { if (nodeid == null) return; obj.powerfile.deleteMany({ nodeid: nodeid }, { multi: true }, mongoDbWriteCompleted); };
 
             // Database actions on the SMBIOS collection
             obj.GetAllSMBIOS = function (func) { obj.smbiosfile.find({}).toArray(func); };
-            obj.SetSMBIOS = function (smbios, func) { obj.smbiosfile.updateOne({ _id: smbios._id }, { $set: smbios }, { upsert: true }, func); };
-            obj.RemoveSMBIOS = function (id) { obj.smbiosfile.deleteOne({ _id: id }); };
+            obj.SetSMBIOS = function (smbios, func) { obj.smbiosfile.updateOne({ _id: smbios._id }, { $set: smbios }, { upsert: true }, func || mongoDbWriteCompleted); };
+            obj.RemoveSMBIOS = function (id) { obj.smbiosfile.deleteOne({ _id: id }, mongoDbWriteCompleted); };
             obj.GetSMBIOS = function (id, func) { obj.smbiosfile.find({ _id: id }).toArray(func); };
 
             // Database actions on the Server Stats collection
-            obj.SetServerStats = function (data, func) { obj.serverstatsfile.insertOne(data, func); };
+            obj.SetServerStats = function (data, func) { obj.serverstatsfile.insertOne(data, func || mongoDbWriteCompleted); };
             obj.GetServerStats = function (hours, func) { var t = new Date(); t.setTime(t.getTime() - (60 * 60 * 1000 * hours)); obj.serverstatsfile.find({ time: { $gt: t } }, { _id: 0, cpu: 0 }).toArray(func); };
 
             // Read a configuration file from the database
@@ -3124,7 +3129,7 @@ module.exports.CreateDB = function (parent, func) {
                 obj.getPlugin = function (id, func) { id = require('mongodb').ObjectId(id); obj.pluginsfile.find({ _id: id }).sort({ name: 1 }).toArray(func); }; // Get plugin
                 obj.deletePlugin = function (id, func) { id = require('mongodb').ObjectId(id); obj.pluginsfile.deleteOne({ _id: id }, func); }; // Delete plugin
                 obj.setPluginStatus = function (id, status, func) { id = require('mongodb').ObjectId(id); obj.pluginsfile.updateOne({ _id: id }, { $set: { status: status } }, func); };
-                obj.updatePlugin = function (id, args, func) { delete args._id; id = require('mongodb').ObjectId(id); obj.pluginsfile.updateOne({ _id: id }, { $set: args }, func); };
+                obj.updatePlugin = function (id, args, func) { delete args._id; id = require('mongodb').ObjectId(id); obj.pluginsfile.updateOne({ _id: id }, { $set: args }, func || mongoDbWriteCompleted); };
                 obj.getPluginPermissions = function (pluginName, func) { obj.pluginpermissionsfile.findOne({ _id: 'pluginpermission//' + pluginName }, function(err, doc) { func(err, doc ? [doc] : []); }); };
                 obj.setPluginPermissions = function (pluginName, data, func) { delete data._id; obj.pluginpermissionsfile.updateOne({ _id: 'pluginpermission//' + pluginName }, { $set: data }, { upsert: true }, func); };
             }
@@ -3645,6 +3650,8 @@ module.exports.CreateDB = function (parent, func) {
 
     // MongoDB pending bulk remove operation, perform fast bulk document removes.
     function fileBulkRemoveCompleted(err) {
+        mongoDbWriteCompleted(err);
+
         // Send out callbacks
         for (var i in obj.filePendingRemoves) {
             for (var j in obj.filePendingRemoves[i]) {
@@ -3663,8 +3670,20 @@ module.exports.CreateDB = function (parent, func) {
         }
     }
 
+    // Callback for MongoDB writes that have none, without it a failed write is a promise rejection that nothing handles.
+    function mongoDbWriteCompleted(err) {
+        if (!err) return;
+        mongoDbFailedWrites++;
+        if (Date.now() < (mongoDbFailedWritesTime + 60000)) return; // Every write fails while the database is away, one line a minute is enough
+        parent.logError('MongoDB write failed: ' + err + ((mongoDbFailedWrites > 1) ? (' (' + mongoDbFailedWrites + ' failed writes since the last report)') : ''));
+        mongoDbFailedWritesTime = Date.now();
+        mongoDbFailedWrites = 0;
+    }
+
     // MongoDB pending bulk write operation, perform fast bulk document replacement.
     function fileBulkWriteCompleted(err) {
+        mongoDbWriteCompleted(err);
+
         // Callbacks
         if (obj.filePendingCbs != null) {
             for (var i in obj.filePendingCbs) { if (typeof obj.filePendingCbs[i] == 'function') { obj.filePendingCbs[i](err); } }
@@ -3686,7 +3705,9 @@ module.exports.CreateDB = function (parent, func) {
     }
 
     // MongoDB pending bulk write operation, perform fast bulk document replacement.
-    function eventsFileBulkWriteCompleted() {
+    function eventsFileBulkWriteCompleted(err) {
+        mongoDbWriteCompleted(err);
+
         // Callbacks
         if (obj.eventsFilePendingCbs != null) { for (var i in obj.eventsFilePendingCbs) { obj.eventsFilePendingCbs[i](); } obj.eventsFilePendingCbs = null; }
         if (obj.eventsFilePendingSets != null) {
@@ -3705,7 +3726,9 @@ module.exports.CreateDB = function (parent, func) {
     }
 
     // MongoDB pending bulk write operation, perform fast bulk document replacement.
-    function powerFileBulkWriteCompleted() {
+    function powerFileBulkWriteCompleted(err) {
+        mongoDbWriteCompleted(err);
+
         // Callbacks
         if (obj.powerFilePendingCbs != null) { for (var i in obj.powerFilePendingCbs) { obj.powerFilePendingCbs[i](); } obj.powerFilePendingCbs = null; }
         if (obj.powerFilePendingSets != null) {

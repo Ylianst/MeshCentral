@@ -1301,7 +1301,7 @@ function CreateMeshRelayEx2(parent, ws, req, domain, user, cookie) {
             // We have routing instructions in the cookie, but first, check user access for this node.
             parent.db.Get(cookie.nodeid, function (err, docs) {
                 if (obj.req == null) return; // This connection was closed.
-                if (docs.length == 0) { console.log('ERR: Node not found'); try { obj.close(); } catch (e) { } return; } // Disconnect websocket
+                if ((docs == null) || (docs.length == 0)) { console.log('ERR: Node not found'); try { obj.close(); } catch (e) { } return; } // Disconnect websocket
                 const node = docs[0];
 
                 // Check if this user has permission to manage this computer
@@ -1324,7 +1324,7 @@ function CreateMeshRelayEx2(parent, ws, req, domain, user, cookie) {
             // We have routing instructions in the URL arguments, but first, check user access for this node.
             parent.db.Get(obj.req.query.nodeid, function (err, docs) {
                 if (obj.req == null) return; // This connection was closed.
-                if (docs.length == 0) { console.log('ERR: Node not found'); try { obj.close(); } catch (e) { } return; } // Disconnect websocket
+                if ((docs == null) || (docs.length == 0)) { console.log('ERR: Node not found'); try { obj.close(); } catch (e) { } return; } // Disconnect websocket
                 const node = docs[0];
 
                 // Check if this user has permission to manage this computer
@@ -1353,7 +1353,7 @@ function CreateMeshRelayEx2(parent, ws, req, domain, user, cookie) {
             if ((typeof cookie.p != 'number') || ((cookie.p & 2) == 0)) { console.log('ERR: Invalid protocol usage'); try { obj.close(); } catch (ex) { } return obj; } // This share does not include the desktop
             parent.db.Get(cookie.nid, function (err, docs) {
                 if (obj.req == null) return; // This connection was closed.
-                if (docs.length == 0) { console.log('ERR: Node not found'); try { obj.close(); } catch (e) { } return; } // Disconnect websocket
+                if ((docs == null) || (docs.length == 0)) { console.log('ERR: Node not found'); try { obj.close(); } catch (e) { } return; } // Disconnect websocket
                 const node = docs[0];
 
                 // Check if this user has permission to manage this computer
