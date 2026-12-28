@@ -4592,7 +4592,7 @@ function mainStart() {
         if (sessionRecording == true) { modules.push('image-size@2.0.2'); } // Need to get the remote desktop JPEG sizes to index the recording file.
         if (config.letsencrypt != null) { modules.push('acme-client@4.2.5'); } // Add acme-client module. We need to force v4.2.4 or higher since olver versions using SHA-1 which is no longer supported by Let's Encrypt.
         if (config.settings.mqtt != null) { modules.push('aedes@0.51.3'); } // Add MQTT Modules
-        if (config.settings.mysql != null) { modules.push('mysql2@3.15.1'); } // Add MySQL.
+        if (config.settings.mysql != null) { modules.push('mysql2@3.27.0'); } // Add MySQL.
         //if (config.settings.mysql != null) { modules.push('@mysql/xdevapi@8.0.33'); } // Add MySQL, official driver (https://dev.mysql.com/doc/dev/connector-nodejs/8.0/)
         if (config.settings.mongodb != null) { modules.push('mongodb@4.17.2'); modules.push('@mongodb-js/saslprep@1.3.1')} // Add MongoDB, official driver.
         if (config.settings.postgres != null) { modules.push('pg@8.16.3') } // Add Postgres, official driver.
