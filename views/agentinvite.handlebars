@@ -173,7 +173,7 @@
                 <div id="androtab" class="tabcontent" style="background-color:white;color:black">
                     <h3>Android</h3>
                     <div id=agins_qrcode style=min-height:220px;min-width:220px;float:right>
-                        <a id=android_qrimage2 href="{{{magenturl}}}" rel="noreferrer noopener" target=_blank>
+                        <a id=android_qrimage2 rel="noreferrer noopener" target=_blank>
                             <div id=android_qrimage style=float:right;margin-left:10px;width:220px;height:220px;cursor:pointer;margin-left:25px></div>
                         </a>
                     </div>
@@ -189,7 +189,7 @@
                             <a id="androidurl">Android APK Download</a>
                         </p>
                         <p id="androidpairinglink">
-                            <a rel="noreferrer noopener" target=_blank href="{{{magenturl}}}">Server Pairing Link</a>
+                            <a id=androidpairinglink_a rel="noreferrer noopener" target=_blank>Server Pairing Link</a>
                         </p>
                         <p><button type="button" onclick="copyPairingLink(magenturl, this)">Copy Pairing String</button></p>
                     </div>
@@ -362,13 +362,15 @@
 
         // Create the QR code
         new QRCode(Q('android_qrimage'), { text: magenturl, width: 220, height: 220, colorDark: '#000000', colorLight: '#FFF', correctLevel: QRCode.CorrectLevel.M });
-        Q('android_qrimage2').setAttribute('href', magenturl)
 
         // Desktop browsers cut the pairing link when opening it, so copy it instead. Phones open it in the app.
         if (!/Android|iPhone|iPad/i.test(navigator.userAgent)) {
             Q('android_qrimage2').onclick = function () { copyPairingLink(magenturl, Q('android_qrimage'), true); return false; };
             Q('android_qrimage').title = "Copy link to clipboard";
             QV('androidpairinglink', false); // The copy button below does the same on a computer
+        } else {
+            Q('android_qrimage2').setAttribute('href', getMobileAgentLink(magenturl));
+            Q('androidpairinglink_a').setAttribute('href', getMobileAgentLink(magenturl));
         }
 
         // Wrap the pairing string so iOS can open links containing custom ports.

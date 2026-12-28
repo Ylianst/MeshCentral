@@ -7042,11 +7042,12 @@
             // Create the QR code
             var pairingLink = serverinfo.magenturl + ',' + serverinfo.agentCertHash + ',' + meshid.split('/')[2];
             new QRCode(Q('agins_qrimage'), { text: pairingLink, width: 180, height: 180, colorDark: '#000000', colorLight: '#EEE', correctLevel: QRCode.CorrectLevel.M });
-            Q('agins_qrimage_a').setAttribute('href', pairingLink);
             // Desktop browsers cut the pairing link when opening it, so copy it instead. Phones open it in the app.
             if (!/Android|iPhone|iPad/i.test(navigator.userAgent)) {
                 Q('agins_qrimage_a').onclick = function () { copyPairingLink(pairingLink, Q('agins_qrimage')); return false; };
                 Q('agins_qrimage').title = "Copy link to clipboard";
+            } else {
+                Q('agins_qrimage_a').setAttribute('href', getMobileAgentLink(pairingLink));
             }
 
             if ((features & 0x2000) == 0) {
