@@ -147,11 +147,6 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
     // Check if we are a cross-domain administrator
     if (parent.parent.config.settings.managecrossdomain && (parent.parent.config.settings.managecrossdomain.indexOf(user._id) >= 0)) { obj.crossDomain = true; }
 
-    // Server side Intel AMT stack
-    const WsmanComm = require('./amt/amt-wsman-comm.js');
-    const Wsman = require('./amt/amt-wsman.js');
-    const Amt = require('./amt/amt.js');
-
     // If this session has an expire time, setup a timer now.
     if ((req.session != null) && (typeof req.session.expire == 'number')) {
         var delta = (req.session.expire - Date.now());
@@ -4981,32 +4976,6 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                 });
                 break;
             }
-            case 'amt': {
-                if (common.validateString(command.nodeid, 1, 1024) == false) break; // Check nodeid
-                if (common.validateInt(command.mode, 0, 3) == false) break; // Check connection mode
-                // Validate if communication mode is possible                
-                if (command.mode == null || command.mode == 0) {
-                    break; //unsupported
-                } else if (command.mode == 1) {
-                    var state = parent.parent.GetConnectivityState(command.nodeid);
-                    if ((state == null) || (state.connectivity & 4) == 0) break;
-                } else if (command.mode == 2) {
-                    if (parent.parent.mpsserver.ciraConnections[command.nodeid] == null) break;
-                }
-                /*
-                else if (command.mode == 3) {
-                    if (parent.parent.apfserver.apfConnections[command.nodeid] == null) break;
-                }
-                */
-
-                // Get the node and the rights for this node
-                parent.GetNodeWithRights(domain, user, command.nodeid, function (node, rights, visible) {
-                    if ((node == null) || (node.intelamt == null) || ((rights & MESHRIGHT_REMOTECONTROL) == 0)) return;
-                    if ((rights != MESHRIGHT_ADMIN) && ((rights & MESHRIGHT_NOAMT) != 0)) return;
-                    handleAmtCommand(command, node);
-                });
-                break;
-            }
             case 'distributeCore': {
                 // This is only available when plugins are enabled since it could cause stress on the server
                 if ((user.siteadmin != SITERIGHT_ADMIN) || (parent.parent.pluginHandler == null)) break; // Must be full admin with plugins enabled
@@ -9093,32 +9062,6 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
     function findOne(arr1, arr2) { if ((arr1 == null) || (arr2 == null)) return false; return arr2.some(function (v) { return arr1.indexOf(v) >= 0; }); };
 
     function getRandomPassword() { return Buffer.from(parent.crypto.randomBytes(9), 'binary').toString('base64').split('/').join('@'); }
-
-    function handleAmtCommand(cmd, node) {
-        if (cmd == null) return;
-        var host = cmd.nodeid;
-        if (cmd.mode == 1) { host = node.host; }
-        var tlsoptions = null;
-        var wsman = new Wsman(WsmanComm, host, node.intelamt.tls ? 16993 : 16992, node.intelamt.user, node.intelamt.pass,
-            node.intelamt.tls, tlsoptions, parent.parent, cmd.mode);
-        var amt = new Amt(wsman);
-        switch (cmd.command) {
-            case 'Get-GeneralSettings': {
-                amt.Get('AMT_GeneralSettings', function (obj, name, response, status) {
-                    if (status == 200) {
-                        var resp = { action: 'amt', nodeid: cmd.nodeid, command: 'Get-GeneralSettings', value: response.Body }
-                        ws.send(JSON.stringify(resp));
-                    } else {
-                        ws.send(JSON.stringify({ 'error': error }));
-                    }
-                });
-                break;
-            }
-            default: {
-                // Do nothing
-            }
-        }
-    }
 
     // Return the number of 2nd factor for this account
     function count2factoraAuths() {
