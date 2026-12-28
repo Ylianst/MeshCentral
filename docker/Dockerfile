@@ -198,7 +198,7 @@ RUN case "$INCLUDE_MARIADB_TOOLS" in \
             apk add --no-cache mariadb-client && \
             cd meshcentral && \
             echo -e "----------\nPREINSTALLING MARIADB/MYSQL LIBRARIES...\n----------"; \
-            npm install mariadb@3.4.5 mysql2@3.15.1;; \
+            npm install mariadb@3.4.5 mysql2@3.27.0;; \
         false|no|FALSE|NO) \
             echo "Not including MariaDB/MySQL Tools.";; \
         *) \
