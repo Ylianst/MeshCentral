@@ -76,6 +76,12 @@
             $button.add_Click({ $f = $this.FindForm(); $f.Tag = $this.Tag; $f.Close() })
             $form.Controls[0].Controls[1].Controls.Add($button)
         }
+
+        # The agent's own dialog also runs without elevation when the UAC prompt is refused
+        function Start-MeshTempAgent([string]$exe, [int]$exitPid) {
+            $start = @{ FilePath = $exe; ArgumentList = 'connect', '--disableUpdate=1', '--hideConsole=1', "--exitPID=$exitPid"; WindowStyle = 'Hidden'; PassThru = $true }
+            try { Start-Process @start -Verb RunAs -ErrorAction Stop } catch { Start-Process @start -ErrorAction Stop }
+        }
     }
     . $formCode
 
@@ -85,10 +91,10 @@
         $helper = $null
         $agent = $null
         try {
-            # The elevated agent ends when the process named in --exitPID ends, and this PowerShell may not stop it directly.
+            # The agent ends when the process named in --exitPID ends, and this PowerShell may not stop an elevated agent directly.
             # So that process is a hidden helper that waits for this PowerShell: stopping the helper disconnects.
             $helper = Start-Process powershell.exe -ArgumentList '-NoProfile', '-NonInteractive', '-Command', "Wait-Process -Id $PID" -WindowStyle Hidden -PassThru
-            $agent = Start-Process $exe -ArgumentList 'connect', '--disableUpdate=1', '--hideConsole=1', "--exitPID=$($helper.Id)" -Verb RunAs -WindowStyle Hidden -PassThru
+            $agent = Start-MeshTempAgent $exe $helper.Id
             $form = New-MeshForm $title "Connected to device group $groupName as a temporary agent.`r`n`r`nClick Disconnect or close this window to stop the agent."
             Add-MeshButton $form 'Disconnect' $null
             # Closes the window when the agent stops by itself
@@ -101,7 +107,7 @@
             $timer.Dispose()
             $form.Dispose()
         } catch {
-            # Nothing else of this PowerShell is visible, a refused UAC prompt included
+            # Nothing else of this PowerShell is visible
             [void][Windows.Forms.MessageBox]::Show($_.Exception.Message, $title)
         } finally {
             if ($helper -ne $null) { Stop-Process -Id $helper.Id -Force -ErrorAction SilentlyContinue }
@@ -169,13 +175,18 @@
             }
         }
 
-        if ($action -eq 'install') {
+        if (($action -eq 'install') -or ($action -eq 'uninstall')) {
             # Without --copy-msh the installed service gets no settings, because the .msh is not inside the agent
-            $p = Start-Process $exe -ArgumentList '-fullinstall', '--copy-msh=1' -Verb RunAs -Wait -PassThru
-            Write-Host "The installer ended with exit code $($p.ExitCode)."
-        } elseif ($action -eq 'uninstall') {
-            $p = Start-Process $exe -ArgumentList '-fulluninstall' -Verb RunAs -Wait -PassThru
-            Write-Host "The uninstaller ended with exit code $($p.ExitCode)."
+            $exeArgs = if ($action -eq 'install') { '-fullinstall', '--copy-msh=1' } else { '-fulluninstall' }
+            # The result goes into $LASTEXITCODE, because exit would close the PowerShell that runs this script
+            try {
+                $p = Start-Process $exe -ArgumentList $exeArgs -Verb RunAs -Wait -PassThru
+                $global:LASTEXITCODE = $p.ExitCode
+                Write-Host "The $($action)er ended with exit code $($p.ExitCode)."
+            } catch {
+                $global:LASTEXITCODE = 1
+                throw "The $($action)er did not run. $($_.Exception.Message)"
+            }
         } elseif (($action -eq 'connect') -and $gui) {
             $quote = { "'" + ([string]$args[0]).Replace("'", "''") + "'" }
             $code = "`$ErrorActionPreference = 'Stop'`r`nAdd-Type -AssemblyName System.Windows.Forms, System.Drawing`r`n" + $formCode.ToString() + "`r`n& {" + $connectCode.ToString() + "} " + (& $quote $exe) + ' ' + (& $quote $dir) + ' ' + (& $quote $settings['MeshName']) + ' ' + (& $quote $title)
@@ -189,10 +200,10 @@
             $detached = $true
             Write-Host "The agent is started from a separate $title window. This window can be closed."
         } elseif ($action -eq 'connect') {
-            # The elevated agent ends when the process named in --exitPID ends, and this PowerShell may not stop it directly.
+            # The agent ends when the process named in --exitPID ends, and this PowerShell may not stop an elevated agent directly.
             # So that process is a hidden helper that waits for this PowerShell: stopping the helper disconnects, and so does closing the window.
             $helper = Start-Process powershell.exe -ArgumentList '-NoProfile', '-NonInteractive', '-Command', "Wait-Process -Id $PID" -WindowStyle Hidden -PassThru
-            $agent = Start-Process $exe -ArgumentList 'connect', '--disableUpdate=1', '--hideConsole=1', "--exitPID=$($helper.Id)" -Verb RunAs -WindowStyle Hidden -PassThru
+            $agent = Start-MeshTempAgent $exe $helper.Id
             if ([Console]::IsInputRedirected) {
                 Write-Host 'Connected as a temporary agent. Press Enter or close this window to disconnect.'
                 [void][Console]::In.ReadLine()

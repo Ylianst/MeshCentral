@@ -563,9 +563,10 @@
         function copyToClipWinInstall() { copyTextToClip(winInstall); }
 
         // Windows PowerShell skips the check only through ServicePointManager, PowerShell 7 only through -SkipCertificateCheck, which the script's own downloads also get
+        // The callback is a compiled delegate, because .NET calls it on a thread without a runspace, where a script block fails
         function updateWinInstall(skipCert) {
             winInstall = winInstallPlain;
-            if (skipCert) { winInstall = '& { $PSDefaultParameterValues = @{ \'Invoke-*:SkipCertificateCheck\' = $true }; [Net.ServicePointManager]::ServerCertificateValidationCallback = { $true }; try { ' + winInstallPlain + ' } finally { [Net.ServicePointManager]::ServerCertificateValidationCallback = $null } }'; }
+            if (skipCert) { winInstall = '& { $PSDefaultParameterValues = @{ \'Invoke-*:SkipCertificateCheck\' = $true }; $skipExpr = [Linq.Expressions.Expression]; $skipType = [Net.Security.RemoteCertificateValidationCallback]; [Net.ServicePointManager]::ServerCertificateValidationCallback = $skipExpr::Lambda($skipType, $skipExpr::Constant($true), [Linq.Expressions.ParameterExpression[]]($skipType.GetMethod(\'Invoke\').GetParameters() | % { $skipExpr::Parameter($_.ParameterType) })).Compile(); try { ' + winInstallPlain + ' } finally { [Net.ServicePointManager]::ServerCertificateValidationCallback = $null } }'; }
             Q('winpsinstall64').textContent = Q('winpsinstall32').textContent = Q('winpsinstallarm64').textContent = winInstall;
             Q('winpsskipcert64').checked = Q('winpsskipcert32').checked = Q('winpsskipcertarm64').checked = skipCert;
         }
