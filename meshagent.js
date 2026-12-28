@@ -170,7 +170,11 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
             delete obj.agentCoreUpdateTaskId;
         }
 
-        // If the meshcore was testing an agent update, clean that up.
+        // If the meshcore was testing an agent update, clean that up. A test without an answer counts as a try, and so does one that could not get the file.
+        if ((obj.agentUpdateHold != null) && ((obj.agentPreflight != null) || (obj.agentPreflightErrors > 0))) {
+            const hash = obj.agentUpdateHold, preflight = parent.agentUpdatePreflights[obj.dbNodeKey];
+            if ((preflight == null) || (preflight.hash != hash)) { parent.agentUpdatePreflights[obj.dbNodeKey] = { hash: hash, tries: 1 }; } else if (preflight.ok == null) { preflight.tries++; }
+        }
         agentUpdateHoldEnd();
 
         // Perform timer cleanup
@@ -331,8 +335,8 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                         // Mesh agent update required, do it using task limiter so not to flood the network. Medium priority task.
                         parent.parent.taskLimiter.launch(function (argument, taskid, taskLimiterQueue) {
                             if (obj.authenticated != 2) { parent.parent.taskLimiter.completed(taskid); return; } // If agent disconnection, complete and exit now.
-                            // The update test can still report a failure while this task waits its turn
-                            if ((obj.agentExeInfo == null) || agentUpdateFailed()) { parent.parent.taskLimiter.completed(taskid); return; }
+                            // The update test can still report a failure while this task waits its turn, and the file can be replaced
+                            if ((obj.agentExeInfo == null) || agentUpdateFailed() || agentUpdateReplaced(argument)) { parent.parent.taskLimiter.completed(taskid); return; }
                             if (obj.nodeid != null) { parent.parent.debug('agent', "Agent update required, NodeID=0x" + obj.nodeid.substring(0, 16) + ', ' + obj.agentExeInfo.desc); }
                             parent.agentStats.agentBinaryUpdate++;
                             if ((obj.agentExeInfo.data == null) && (((obj.agentInfo.capabilities & 0x100) == 0) || (obj.agentExeInfo.zdata == null))) {
@@ -340,6 +344,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                                 parent.fs.open(obj.agentExeInfo.path, 'r', function (err, fd) {
                                     if (obj.agentExeInfo == null) return; // Agent disconnected during this call.
                                     if (err) { parent.parent.debug('agentupdate', "ERROR: " + err); return console.error(err); }
+                                    if (agentUpdateReplaced(argument)) { try { parent.fs.close(fd); } catch (ex) { } parent.parent.taskLimiter.completed(taskid); return; }
                                     obj.agentUpdate = { ptr: 0, buf: Buffer.alloc(parent.parent.agentUpdateBlockSize + 4), fd: fd, taskid: taskid };
 
                                     // MeshCommand_CoreModule, ask mesh agent to clear the core.
@@ -415,7 +420,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                                     delete obj.agentUpdate;
                                 }
                             }
-                        }, null, 1);
+                        }, getAgentUpdateHash(), 1);
 
                     } else if (obj.agentExeMissing !== true) { // An agent that connected before its binary loaded had its core checked then
                         // Check the mesh core, if the agent is capable of running one
@@ -1074,8 +1079,12 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
         const missing = (obj.agentExeInfo == null);
         obj.agentExeInfo = parent.parent.meshAgentBinaries[obj.agentInfo.agentId];
         if (domain.meshAgentBinaries && domain.meshAgentBinaries[obj.agentInfo.agentId]) { obj.agentExeInfo = domain.meshAgentBinaries[obj.agentInfo.agentId]; }
-        // An update test in progress was for the file this replaces, the new file is tested when the agent connects again
-        if ((obj.agentUpdateHold != null) && ((obj.agentExeInfo == null) || (getAgentUpdateHash() != obj.agentUpdateHold))) { agentUpdateHoldEnd(); }
+        // The update on hold was for the file this replaces, check the agent against the new one. Its core was checked before the hold.
+        if ((obj.agentUpdateHold != null) && ((obj.agentExeInfo == null) || (getAgentUpdateHash() != obj.agentUpdateHold))) {
+            agentUpdateHoldEnd();
+            obj.agentExeMissing = true;
+            if (obj.agentExeInfo != null) { obj.sendBinary(common.ShortToStr(12) + common.ShortToStr(0)); } // Command 12, ask for the agent binary hash.
+        }
         if (missing && (obj.agentExeInfo != null)) {
             // Do the checks this agent skipped when it connected without a binary
             if (obj.agentExeInfo.update == true) {
@@ -1139,9 +1148,9 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
             return;
         }
 
-        // An agent update waiting on the meshcore to test the new agent
+        // An agent update waiting on the meshcore to test the new agent. A test that was running stopped with the core this one replaced.
         obj.agentCoreStable = true;
-        if (obj.agentUpdatePreflightPending === true) { delete obj.agentUpdatePreflightPending; startAgentUpdatePreflight(); }
+        if ((obj.agentUpdatePreflightPending === true) || (obj.agentPreflight != null)) { startAgentUpdatePreflight(); }
 
         // Fetch the the diagnostic agent nodeid
         db.Get('ra' + obj.dbNodeKey, function (err, nodes) {
@@ -1767,7 +1776,21 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                 }
                 case 'agentpreflight': {
                     // The meshcore ran the agent update file with -info, for a preflight or right before replacing the agent with it
-                    if ((obj.agentExeInfo == null) || (command.hash !== getAgentUpdateHash())) break;
+                    if (typeof command.result != 'string') break;
+                    if (command.repeated === true) {
+                        // The core repeats a failure when it connects, the first one can get lost with the connection. Nothing new when this server has it or did not ask.
+                        const lost = parent.agentUpdatePreflights[obj.dbNodeKey];
+                        if ((lost == null) || (lost.hash !== command.hash) || (lost.ok === false)) break;
+                    }
+                    if ((obj.agentExeInfo == null) || (command.hash !== getAgentUpdateHash())) {
+                        // The file was replaced meanwhile. If the recovery core stopped with the old one, check the agent against the new one or put the normal core back.
+                        if (((command.result == 'failed') || (command.result == 'error')) && (obj.agentCoreUpdate === true)) {
+                            obj.agentCoreUpdate = false;
+                            delete obj.agentExeMissing;
+                            obj.sendBinary(common.ShortToStr((obj.agentExeInfo != null) ? 12 : 11) + common.ShortToStr(0));
+                        }
+                        break;
+                    }
                     if ((obj.agentPreflight != null) && (obj.agentPreflight.hash == command.hash)) {
                         parent.parent.taskLimiter.completed(obj.agentPreflight.taskid);
                         delete obj.agentPreflight;
@@ -1783,11 +1806,17 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                             const event = { etype: 'node', action: 'agentlog', nodeid: obj.dbNodeKey, domain: domain.id, msgid: 167, msgArgs: [preflightReason], msg: 'Agent update not installed: ' + preflightReason };
                             parent.parent.DispatchEvent(parent.CreateMeshDispatchTargets(obj.dbMeshKey, [obj.dbNodeKey]), obj, event);
                         }
-                        // The meshcore update method swapped in the recovery core to update with, put the normal core back
-                        if (obj.agentCoreUpdate === true) { obj.agentCoreUpdate = false; obj.sendBinary(common.ShortToStr(11) + common.ShortToStr(0)); }
-                    } else if ((command.result == 'ok') || (command.result == 'error')) {
-                        agentUpdateAllowed();
+                    } else if (obj.agentUpdateHold == command.hash) { // Without a hold the update is already on its way
+                        if (((command.result == 'busy') && (++obj.agentPreflightBusy < 10)) || ((command.result == 'error') && (++obj.agentPreflightErrors < 3))) {
+                            // The core can be busy with an earlier file and a failed download can clear up by itself, test again in a minute
+                            if (obj.agentUpdatePreflightTimer != null) { clearTimeout(obj.agentUpdatePreflightTimer); }
+                            obj.agentUpdatePreflightTimer = setTimeout(startAgentUpdatePreflight, 60000);
+                        } else if ((command.result == 'ok') || (command.result == 'busy') || (command.result == 'error')) {
+                            agentUpdateAllowed(command.result == 'ok');
+                        }
                     }
+                    // The meshcore update method swapped in the recovery core to update with, put the normal core back once it stopped
+                    if ((obj.agentCoreUpdate === true) && ((command.result == 'failed') || (command.result == 'error'))) { obj.agentCoreUpdate = false; obj.sendBinary(common.ShortToStr(11) + common.ShortToStr(0)); }
                     break;
                 }
                 case 'errorlog': { // This is the agent error log
@@ -2345,7 +2374,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
     function getAgentUpdateUrl() {
         // A domain without its own DNS name serves its agent files under its path
         const xdomain = ((domain.dns == null) && (domain.id != '')) ? (domain.id + '/') : '';
-        return '*/' + xdomain + 'meshagents' + new URL(obj.agentExeInfo.url).search + '&auth=' + encodeURIComponent(parent.parent.encodeCookie({ a: 'aupd', i: obj.agentExeInfo.id }, parent.parent.loginCookieEncryptionKey));
+        return '*/' + xdomain + 'meshagents?id=' + obj.agentExeInfo.id + '&auth=' + encodeURIComponent(parent.parent.encodeCookie({ a: 'aupd', i: obj.agentExeInfo.id }, parent.parent.loginCookieEncryptionKey));
     }
 
     // The hash the meshcore checks a downloaded agent update against
@@ -2364,20 +2393,20 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
     function agentUpdateHeld(agentUpdateMethod) {
         if (args.agentupdatepreflight === false) return false;
         const hash = getAgentUpdateHash(), preflight = parent.agentUpdatePreflights[obj.dbNodeKey];
-        var tries = 0, failed = false;
+        var tries = 0;
         if ((preflight != null) && (preflight.hash == hash)) {
             if (preflight.ok === true) return false;
-            if (preflight.ok === false) { if ((Date.now() - preflight.time) < 86400000) return true; failed = true; } else { tries = preflight.tries; }
+            if (preflight.ok === false) { if ((Date.now() - preflight.time) < 86400000) return true; } else { tries = preflight.tries; }
         }
         if (agentUpdateMethod === 2) return false; // The meshcore update tests the file itself
         if (((obj.agentInfo.capabilities & 16) == 0) || (obj.agentInfo.capabilities & 0x40) || (parent.parent.meshAgentsArchitectureNumbers[obj.agentInfo.agentId].core == null) || (typeof obj.agentExeInfo.url != 'string')) return false;
         if (obj.agentUpdateHold == hash) return true;
 
         // The test needs the current core running on this agent, where the update used to come before the core. A device
-        // that dropped twice before any result, as when it cannot run that core, gets its update first again.
+        // that dropped twice before its test was over, as when it cannot run that core, gets its update first again.
         if (tries >= 2) return false;
-        if (failed == false) { parent.agentUpdatePreflights[obj.dbNodeKey] = { hash: hash, tries: tries + 1, time: Date.now() }; }
         obj.agentUpdateHold = hash;
+        obj.agentPreflightBusy = obj.agentPreflightErrors = 0;
 
         // An agent whose binary loaded after it connected can already have a running core
         if (obj.agentCoreStable === true) { startAgentUpdatePreflight(); } else { obj.agentUpdatePreflightPending = true; agentUpdateFallback(); }
@@ -2391,7 +2420,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
             delete obj.agentUpdatePreflightTimer;
             if ((obj.agentUpdateHold == null) || (obj.agentExeInfo == null)) return;
             parent.parent.debug('agentupdate', "Agent update not tested, no result within 10 minutes, NodeID=0x" + obj.nodeid.substring(0, 16));
-            agentUpdateAllowed();
+            agentUpdateAllowed(false);
         }, 600000);
     }
 
@@ -2403,8 +2432,10 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
         delete obj.agentUpdateHold;
     }
 
-    // The native update goes ahead once the file started on the device, or when the meshcore could not test it
-    function agentUpdateAllowed() {
+    // The native update goes ahead once the file started on the device, or when the meshcore could not test it. A file
+    // that already failed on this device stays on hold until it passes a test.
+    function agentUpdateAllowed(tested) {
+        if ((tested !== true) && agentUpdateFailed()) return;
         agentUpdateHoldEnd();
         parent.agentUpdatePreflights[obj.dbNodeKey] = { hash: getAgentUpdateHash(), ok: true, time: Date.now() };
         if ((obj.agentUpdate == null) && (obj.agentCoreUpdate !== true)) { obj.sendBinary(common.ShortToStr(12) + common.ShortToStr(0)); } // Command 12, ask for the agent binary hash.
@@ -2416,13 +2447,22 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
         return (args.agentupdatepreflight !== false) && (preflight != null) && (preflight.ok === false) && (preflight.hash == getAgentUpdateHash());
     }
 
+    // True when the update file is not the one this agent was checked against anymore. The new file needs its own test, so the agent is checked again.
+    function agentUpdateReplaced(hash) {
+        if ((args.agentupdatepreflight === false) || (getAgentUpdateHash() == hash)) return false;
+        obj.sendBinary(common.ShortToStr(12) + common.ShortToStr(0)); // Command 12, ask for the agent binary hash.
+        return true;
+    }
+
     // Ask the meshcore to download the agent update and run it with -info, the update goes ahead once the file started
     function startAgentUpdatePreflight() {
         // The fallback runs from when the test is sent, the wait for a task limiter slot is the server's own
         if (obj.agentUpdatePreflightTimer != null) { clearTimeout(obj.agentUpdatePreflightTimer); delete obj.agentUpdatePreflightTimer; }
+        if (obj.agentPreflight != null) { parent.parent.taskLimiter.completed(obj.agentPreflight.taskid); delete obj.agentPreflight; }
+        delete obj.agentUpdatePreflightPending;
         parent.parent.taskLimiter.launch(function (argument, taskid, taskLimiterQueue) { // Medium priority task
-            // If agent disconnection, complete and exit now. The same when the wait for this file ended meanwhile.
-            if ((obj.authenticated != 2) || (obj.agentExeInfo == null) || (obj.agentUpdateHold != getAgentUpdateHash())) { parent.parent.taskLimiter.completed(taskid); return; }
+            // If agent disconnection, complete and exit now. The same when the wait for this file ended meanwhile, or when a second task was queued for it.
+            if ((obj.authenticated != 2) || (obj.agentExeInfo == null) || (obj.agentUpdateHold != getAgentUpdateHash()) || (obj.agentPreflight != null)) { parent.parent.taskLimiter.completed(taskid); return; }
             obj.agentPreflight = { hash: obj.agentUpdateHold, taskid: taskid };
             const cmd = { action: 'agentpreflight', url: getAgentUpdateUrl(), hash: obj.agentPreflight.hash, archids: getAgentUpdateArchIds() };
             parent.parent.debug('agentupdate', "Sending agent update test url: " + cmd.url);

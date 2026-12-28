@@ -537,6 +537,14 @@ function isControlChannelCert(cert) {
 function agentUpdate_Start(updateurl, updateoptions) {
     // If this value is null
     var sessionid = (updateoptions != null) ? updateoptions.sessionid : null; // If this is null, messages will be broadcast. Otherwise they will be unicasted
+    // The server puts the normal core back once it is told that the update stopped. It holds the update for a day when the file failed, after an error it tries again on the next connect.
+    function updateStopped(result, reason, archid)
+    {
+        agentUpdate_Start._selfupdate = null;
+        if ((updateoptions != null) && (updateoptions.hash != null)) { try { require('MeshAgent').SendCommand({ action: 'agentpreflight', hash: updateoptions.hash, result: result, reason: reason, archid: archid }); } catch (e) { } }
+        sendConsoleText('Self Update stopped, ' + reason, sessionid);
+        sendAgentMessage('Self Update stopped, ' + reason, 3);
+    }
 
     // If the url starts with *, switch it to use the same protoco, host and port as the control channel.
     if (updateurl != null) {
@@ -631,6 +639,8 @@ function agentUpdate_Start(updateurl, updateoptions) {
                 }
             }
             options.checkServerIdentity.servertlshash = (updateoptions != null ? updateoptions.tlshash : null);
+            // Closed after the download, Linux agents built since September 2026 abort when a connection that is kept open times out (MeshAgent#447)
+            options.agent = require('https').Agent({ keepAlive: false });
             agentUpdate_Start._selfupdate = require('https').get(options);
             agentUpdate_Start._selfupdate.on('error', function (e) {
                 sendConsoleText('Self Update failed, because there was a problem trying to download the update from ' + updateurl, sessionid);
@@ -642,7 +652,7 @@ function agentUpdate_Start(updateurl, updateoptions) {
                 if (img.statusCode != 200)
                 {
                     // Saving an error page fails the hash check, or replaces the agent when there is no hash to check
-                    // The agent discards the unread body, abort() here would pool a dead socket and hang the next download
+                    // The agent discards the unread body
                     agentUpdate_Start._selfupdate = null;
                     sendConsoleText('Self Update failed, because the server replied with HTTP ' + img.statusCode + ', URL: ' + (updateurl != null ? updateurl : options.path), sessionid);
                     sendAgentMessage('Self Update failed, because the server replied with HTTP ' + img.statusCode + ', URL: ' + (updateurl != null ? updateurl : options.path), 3);
@@ -663,8 +673,18 @@ function agentUpdate_Start(updateurl, updateoptions) {
                     return;
                 }
                 var self = this;
-                // Not inherited by child processes: one started during the download would keep the file open and it could not be run
-                this._file = require('fs').createWriteStream(agentfilename + (process.platform=='win32'?'.update.exe':'.update'), { flags: (process.platform=='win32'?'wbN':'wbe') });
+                try
+                {
+                    // Not inherited by child processes: one started during the download would keep the file open and it could not be run
+                    var updatepath = agentfilename + (process.platform=='win32'?'.update.exe':'.update');
+                    try { this._file = require('fs').createWriteStream(updatepath, { flags: (process.platform=='win32'?'wbN':'wbe') }); }
+                    catch (e) { this._file = require('fs').createWriteStream(updatepath, { flags: 'wb' }); } // An agent that opens every file that way can refuse the extra flag
+                }
+                catch (e)
+                {
+                    updateStopped('error', 'the file could not be saved');
+                    return;
+                }
                 this._filehash = require('SHA384Stream').create();
                 this._filehash.on('hash', function (h)
                 {
@@ -730,10 +750,7 @@ function agentUpdate_Start(updateurl, updateoptions) {
                         if (error != null)
                         {
                             try { require('fs').unlinkSync(updatefile); } catch (e) { }
-                            agentUpdate_Start._selfupdate = null;
-                            if ((updateoptions != null) && (updateoptions.hash != null)) { try { require('MeshAgent').SendCommand({ action: 'agentpreflight', hash: updateoptions.hash, result: 'failed', reason: error, archid: archid }); } catch (e) { } }
-                            sendConsoleText('Self Update stopped, ' + error, sessionid);
-                            sendAgentMessage('Self Update stopped, ' + error, 3);
+                            updateStopped('failed', error, archid);
                             return;
                         }
 
@@ -829,8 +846,6 @@ function agentUpdate_Start(updateurl, updateoptions) {
 
 // Return p number of spaces 
 function addPad(p, ret) { var r = ''; for (var i = 0; i < p; i++) { r += ret; } return r; }
-
-setInterval(function () { sendConsoleText('Timer!'); }, 2000);
 
 var path =
     {
