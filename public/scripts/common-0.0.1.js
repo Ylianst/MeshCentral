@@ -115,6 +115,13 @@ function isAlphaNumeric(str) { if (typeof str == 'number') { return true; } retu
 function isSafeString(str) { return ((typeof str == 'string') && (str.indexOf('<') == -1) && (str.indexOf('>') == -1) && (str.indexOf('&') == -1) && (str.indexOf('"') == -1) && (str.indexOf('\'') == -1) && (str.indexOf('+') == -1) && (str.indexOf('(') == -1) && (str.indexOf(')') == -1) && (str.indexOf('#') == -1) && (str.indexOf('%') == -1) && (str.indexOf(':') == -1)) };
 function isSafeString2(str) { return ((typeof str == 'string') && (str.indexOf('<') == -1) && (str.indexOf('>') == -1) && (str.indexOf('&') == -1) && (str.indexOf('"') == -1) && (str.indexOf('\'') == -1) && (str.indexOf('+') == -1) && (str.indexOf('(') == -1) && (str.indexOf(')') == -1) && (str.indexOf('#') == -1) && (str.indexOf('%') == -1)) };
 
+// Browsers take everything before the last @ of a mc:// link for a login and encode the other @, so the mobile agent got a wrong
+// server hash or group. An intent: link on Android and the link= form of the iOS agent hand over the pairing string as it is.
+function getMobileAgentLink(magenturl) {
+  if (/Android/i.test(navigator.userAgent)) { return 'intent:' + magenturl + '#Intent;end'; }
+  return 'mc://pair?link=' + encodeURIComponent(magenturl);
+}
+
 // Parse URL arguments, only keep safe values
 function parseUriArgs(decodeUrl) {
   var href = window.document.location.href;
