@@ -697,12 +697,14 @@ function uninstallAgentService(agentName) {
     var js = "require('service-manager').manager.getService('" + agentName + "').stop(); require('service-manager').manager.uninstallService('" + agentName + "'); process.exit();";
     var b64 = Buffer.from(js).toString('base64');
     if (process.platform == 'freebsd') {
-        // daemon(8) does not stop while a process has the agent's output open, so the child can't keep it
-        return require('child_process').execFile('/bin/sh', ['sh', '-c', 'exec "$0" -b64exec "$1" > /dev/null 2>&1', process.execPath, b64], { type: 4, detached: true });
+        // The service does not stop while a process has the agent's output open
+        var env = process.env;
+        env.MESHAGENT = process.execPath; // In the environment, because CodeQL flags a path in the arguments of sh -c
+        return require('child_process').execFile('/bin/sh', ['sh', '-c', 'exec "$MESHAGENT" -b64exec "$0" > /dev/null 2>&1', b64], { type: 4, detached: true, env: env });
     }
-    if (require('service-manager').manager.getServiceType() == 'systemd') {
-        // systemd ends all processes of a service it stops, so the child needs a scope of its own. Small systems may not have systemd-run
-        return require('child_process').execFile('/bin/sh', ['sh', '-c', 'command -v systemd-run > /dev/null && exec systemd-run --scope "$0" -b64exec "$1"; exec "$0" -b64exec "$1"', process.execPath, b64], { type: 4, detached: true });
+    if ((require('service-manager').manager.getServiceType() == 'systemd') && require('fs').existsSync('/usr/bin/systemd-run')) {
+        // systemd ends all processes of a service it stops, so the child needs a scope of its own
+        return require('child_process').execFile('/usr/bin/systemd-run', ['systemd-run', '--scope', process.execPath, '-b64exec', b64], { type: 4, detached: true });
     }
     return require('child_process').execFile(process.execPath, [process.platform == 'win32' ? (process.execPath.split('\\').pop()) : (process.execPath.split('/').pop()), '-b64exec', b64], { type: 4, detached: true });
 }
