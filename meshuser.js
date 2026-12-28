@@ -1103,6 +1103,13 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         if (url == null) break; // Bad URL
                         if (url.searchParams.get('nodeid') && (url.searchParams.get('nodeid') != command.nodeid)) break; // Bad NodeID in URL query string
 
+                        // Rebuild the query string with only the parameters a tunnel needs and one value for each,
+                        // so that the checks below, the device and the web server all read the same protocol from this URL.
+                        const tunnelArgs = new URLSearchParams();
+                        for (const name of ['p', 'nodeid', 'id', 'rauth']) { const value = url.searchParams.get(name); if (value != null) { tunnelArgs.set(name, value); } }
+                        command.value = command.value.split(/[?#]/)[0] + '?' + tunnelArgs.toString();
+                        url = new URL(command.value, 'http://localhost');
+
                         // Check rights
                         if (url.searchParams.get('p') == '1') { requiredNonRights = MESHRIGHT_NOTERMINAL; }
                         else if (url.searchParams.get('p') == '4') { requiredNonRights = MESHRIGHT_NOREGISTRY; }
