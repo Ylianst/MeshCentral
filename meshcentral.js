@@ -1943,8 +1943,8 @@ function CreateMeshCentralServer(config, args) {
             obj.certificateOperations.loadIntelAmtAcmCerts(obj.config.domains[i].amtacmactivation);
             if (obj.config.domains[i].amtacmactivation.acmCertErrors != null) { for (var j in obj.config.domains[i].amtacmactivation.acmCertErrors) { obj.addServerWarning(obj.config.domains[i].amtacmactivation.acmCertErrors[j]); } }
             if (obj.config.domains[i].certurl != null) {
-                // certurl is one URL or an array of URLs, one for each certificate agents can see. Turn it into an array and add 'https://' if needed
-                const certurls = [].concat(obj.config.domains[i].certurl).filter(function (u) { return (typeof u == 'string') && (u != ''); }).map(function (u) { return (u.indexOf('://') < 0) ? ('https://' + u) : u; });
+                // certurl is one URL, a comma separated list or an array of URLs, one for each certificate agents can see. Turn it into an array and add 'https://' if needed
+                const certurls = [].concat(obj.config.domains[i].certurl).filter(function (u) { return typeof u == 'string'; }).join(',').split(',').map(function (u) { return u.trim(); }).filter(function (u) { return u != ''; }).map(function (u) { return (u.indexOf('://') < 0) ? ('https://' + u) : u; });
                 if (certurls.length > 0) {
                     obj.config.domains[i].certurl = certurls;
                     obj.supportsProxyCertificatesRequest = true; // If a certurl is set, enable proxy cert requests
