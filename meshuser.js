@@ -3212,9 +3212,9 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                                 if ((nodeifs != null) && (nodeifs.length == 1)) {
                                     var macs = [], nodeif = nodeifs[0];
                                     if (nodeif.netif) {
-                                        for (var j in nodeif.netif) { if (nodeif.netif[j].mac && (nodeif.netif[j].mac != '00:00:00:00:00:00') && (macs.indexOf(nodeif.netif[j].mac) == -1)) { macs.push(nodeif.netif[j].mac); } }
+                                        for (var j in nodeif.netif) { if ((nodeif.netif[j] != null) && nodeif.netif[j].mac && (typeof nodeif.netif[j].mac == 'string') && (nodeif.netif[j].mac != '00:00:00:00:00:00') && (macs.indexOf(nodeif.netif[j].mac) == -1)) { macs.push(nodeif.netif[j].mac); } }
                                     } else if (nodeif.netif2) {
-                                        for (var j in nodeif.netif2) { for (var k in nodeif.netif2[j]) { if ((nodeif.netif2[j][k] != null) && nodeif.netif2[j][k].mac && (nodeif.netif2[j][k].mac != '00:00:00:00:00:00') && (macs.indexOf(nodeif.netif2[j][k].mac) == -1)) { macs.push(nodeif.netif2[j][k].mac); } } }
+                                        for (var j in nodeif.netif2) { for (var k in nodeif.netif2[j]) { if ((nodeif.netif2[j][k] != null) && nodeif.netif2[j][k].mac && (typeof nodeif.netif2[j][k].mac == 'string') && (nodeif.netif2[j][k].mac != '00:00:00:00:00:00') && (macs.indexOf(nodeif.netif2[j][k].mac) == -1)) { macs.push(nodeif.netif2[j][k].mac); } } }
                                     }
                                     if (macs.length == 0) {
                                         if (command.nodeids.length == 1) { try { ws.send(JSON.stringify({ action: 'wakedevices', responseid: command.responseid, result: 'No known MAC addresses for this device' })); } catch (ex) { } }
@@ -5577,6 +5577,9 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
 
                         getDeviceDetailedInfo(command.nodeids, command.type, function (results, type) {
                             for (var i = 0; i < results.length; i++) {
+                                // What an older server has stored was not checked
+                                if (common.validateJsonObject(results[i].sys, 64) == false) { delete results[i].sys; }
+
                                 // Remove any device system and network information is we do not have details rights to this device
                                 if ((parent.GetNodeRights(user, results[i].node.meshid, results[i].node._id) & MESHRIGHT_DEVICEDETAILS) == 0) {
                                     delete results[i].sys; delete results[i].net;
@@ -5887,6 +5890,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                                     if (bvols) {
                                         for (var a in bvols) {
                                             var bv = bvols[a];
+                                            if (bv == null) continue;
                                             if (bv.dType) (bv.dType = driveType[bv.dType] ? driveType[bv.dType] : 'Unknown');
                                             delete bv.recoveryPassword; // never include raw recovery keys in a report
                                             if ((bv.volumeStatus == null) && (bv.protectionStatus == null)) continue;
@@ -7096,7 +7100,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
             if ((visible == false) || ((rights & MESHRIGHT_DEVICEDETAILS) == 0)) { obj.send({ action: 'getsysinfo', nodeid: command.nodeid, tag: command.tag, noinfo: true, result: 'Invalid device id' }); return; }
             // Query the database system information
             db.Get('si' + command.nodeid, function (err, docs) {
-                if ((docs != null) && (docs.length > 0)) {
+                if ((docs != null) && (docs.length > 0) && common.validateJsonObject(docs[0], 64)) {
                     var doc = docs[0];
                     doc.action = 'getsysinfo';
                     doc.nodeid = node._id;
@@ -7130,7 +7134,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                                     volumeInfo.volumeStatus = conversionStatus[volumeInfo.volumeStatus] ?? 'Unknown';
                                     if (volumeInfo.protectionStatus && typeof volumeInfo.protectionStatus == 'number') { volumeInfo.protectionStatus = protectionStatus[volumeInfo.protectionStatus] ?? 'Unknown'; }     
                                     if (volumeInfo.encryptionMethod) { volumeInfo.encryptionMethod = encMethod[volumeInfo.encryptionMethod] ?? 'Unknown'; } 
-                                    if ((rights == MESHRIGHT_ADMIN) && volumeInfo.identifier && !(volumeInfo.hasOwnProperty('recoveryPassword')) && doc.hardware.windows?.bitlocker?.[volumeInfo.identifier])
+                                    if ((rights == MESHRIGHT_ADMIN) && volumeInfo.identifier && (volumeInfo.recoveryPassword == null) && doc.hardware.windows?.bitlocker?.[volumeInfo.identifier])
                                         { volumeInfo.recoveryPassword = doc.hardware.windows.bitlocker[volumeInfo.identifier].rp; }
                                 }
                             }
@@ -7138,7 +7142,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         var b;
                         if ((rights == MESHRIGHT_ADMIN) && (b = doc.hardware?.windows?.bitlocker)) {
                             for (const robj of Object.values(b)) {
-                                if (robj == null) continue;
+                                if ((robj == null) || (typeof robj != 'object')) continue;
                                 robj.recoveryPassword = robj.rp; delete robj.rp;
                                 robj.lastSeen = new Date(robj.t); delete robj.t;
                             }
