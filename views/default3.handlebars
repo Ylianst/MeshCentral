@@ -10482,7 +10482,7 @@
                 Q('d3auth').value = authCookie;
                 Q('d3filter').value = '.efi';
                 Q('d3attrib').value = currentNode._id;
-                setModalContent('xxAddAgent', "Intel&reg; AMT One Click Recovery", x);
+                setModalContent('xxAddAgent', "Intel&reg; AMT One Click Recovery", 3);
                 showModal('xxAddAgentModal', 'idx_dlgOkButton', () => deviceActionOneClickRecovery());
                 d3init();
             } else if (op == 302) { // Intel AMT power on
