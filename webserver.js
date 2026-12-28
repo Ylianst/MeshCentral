@@ -9970,7 +9970,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         if (agent == null) return;
 
         // Check we have agent rights
-        if (((obj.GetMeshRights(user, agent.dbMeshKey) & MESHRIGHT_AGENTCONSOLE) != 0) || (user.siteadmin == 0xFFFFFFFF)) { agent.close(disconnectMode); }
+        if (((obj.GetNodeRights(user, agent.dbMeshKey, agent.dbNodeKey) & MESHRIGHT_AGENTCONSOLE) != 0) || (user.siteadmin == 0xFFFFFFFF)) { agent.close(disconnectMode); }
     };
 
     // Send the core module to the mesh agent
@@ -9984,7 +9984,8 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         if (agent == null) return;
 
         // Check we have agent rights
-        if (((obj.GetMeshRights(user, agent.dbMeshKey) & MESHRIGHT_AGENTCONSOLE) != 0) || (user.siteadmin == 0xFFFFFFFF)) {
+        const rights = obj.GetNodeRights(user, agent.dbMeshKey, agent.dbNodeKey);
+        if (((rights & MESHRIGHT_AGENTCONSOLE) != 0) || (user.siteadmin == 0xFFFFFFFF)) {
             if (coretype == 'clear') {
                 // Clear the mesh agent core
                 agent.agentCoreCheck = 1000; // Tell the agent object we are using a custom core.
@@ -10001,7 +10002,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 // Reset to tiny core
                 agent.agentCoreCheck = 1011; // Tell the agent object we are using the tiny core.
                 agent.send(obj.common.ShortToStr(11) + obj.common.ShortToStr(0)); // Command 11, ask for mesh core hash.
-            } else if (coretype == 'custom') {
+            } else if ((coretype == 'custom') && (rights == MESHRIGHT_ADMIN)) { // This needs full rights on the device, just like uploadmeshcorefile.ashx
                 agent.agentCoreCheck = 1000; // Tell the agent object we are using a custom core.
                 var buf = Buffer.from(coredata, 'utf8');
                 const hash = obj.crypto.createHash('sha384').update(buf).digest().toString('binary'); // Perform a SHA384 hash on the core module
