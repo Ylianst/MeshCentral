@@ -154,6 +154,8 @@ module.exports.CreateMpsServer = function (parent, db, args, certificates) {
 
     // Add a CIRA connection to the connection list
     function addCiraConnection(socket) {
+        if (socket.xxClosed == 1) return; // Disconnected before the device was added
+
         // Check if there is already a connection of the same type
         var sameType = false, connections = obj.ciraConnections[socket.tag.nodeid];
         if (connections != null) { for (var i in connections) { var conn = connections[i]; if (conn.tag.connType === socket.tag.connType) { sameType = true; } } }
@@ -186,6 +188,8 @@ module.exports.CreateMpsServer = function (parent, db, args, certificates) {
 
     // Remove a CIRA connection from the connection list
     function removeCiraConnection(socket) {
+        socket.xxClosed = 1;
+
         // If the AMT manager is present, stop management of this device
         if (obj.parent.amtManager != null) { obj.parent.amtManager.stopAmtManagement(socket.tag.nodeid, socket.tag.connType, socket); }
 
@@ -340,6 +344,7 @@ module.exports.CreateMpsServer = function (parent, db, args, certificates) {
 
     // Called when a new TLS/TCP connection is accepted
     function onConnection(socket) {
+        if (socket.remoteAddress == null) { socket.destroy(); return; } // Already disconnected
         connectionCount++;
         // connType: 0 = CIRA, 1 = Relay, 2 = LMS
         if (obj.args.mpstlsoffload) {
@@ -455,7 +460,7 @@ module.exports.CreateMpsServer = function (parent, db, args, certificates) {
                     socket.tag.domainid = domainid;
                     socket.tag.meshid = 'mesh/' + domainid + '/' + meshid;
                     socket.tag.nodeid = 'node/' + domainid + '/' + require('crypto').createHash('sha384').update(common.hex2rstr(socket.tag.clientCert.modulus, 'binary')).digest('base64').replace(/\+/g, '@').replace(/\//g, '$');
-                    socket.tag.name = socket.tag.clientCert.subject.CN;
+                    socket.tag.name = (typeof socket.tag.clientCert.subject.CN == 'string') ? socket.tag.clientCert.subject.CN : '';
                     socket.tag.connectTime = Date.now();
                     socket.tag.host = '';
 
@@ -480,13 +485,13 @@ module.exports.CreateMpsServer = function (parent, db, args, certificates) {
                                             obj.close(socket);
                                         } else {
                                             // Attempts reverse DNS loopup on the device IP address
-                                            require('dns').reverse(socket.remoteAddr, function (err, hostnames) {
+                                            reverseDnsLookup(socket.remoteAddr, function (err, hostnames) {
                                                 var hostname = socket.remoteAddr;
                                                 if ((err == null) && (hostnames != null) && (hostnames.length > 0)) { hostname = hostnames[0]; }
 
                                                 // We are under the limit, create the new device.
                                                 // Node is not in the database, add it. Credentials will be empty until added by the user.
-                                                var device = { type: 'node', mtype: 1, _id: socket.tag.nodeid, meshid: socket.tag.meshid, name: socket.tag.name, icon: (socket.tag.meiState.isBatteryPowered) ? 2 : 1, host: hostname, domain: domainid, intelamt: { user: (typeof socket.tag.meiState.amtuser == 'string') ? socket.tag.meiState.amtuser : '', pass: (typeof socket.tag.meiState.amtpass == 'string') ? socket.tag.meiState.amtpass : '', tls: 0, state: 2 } };
+                                                var device = { type: 'node', mtype: 1, _id: socket.tag.nodeid, meshid: socket.tag.meshid, name: socket.tag.name, icon: (socket.tag.meiState && socket.tag.meiState.isBatteryPowered) ? 2 : 1, host: hostname, domain: domainid, intelamt: { user: ((socket.tag.meiState) && (typeof socket.tag.meiState.amtuser == 'string')) ? socket.tag.meiState.amtuser : '', pass: ((socket.tag.meiState) && (typeof socket.tag.meiState.amtpass == 'string')) ? socket.tag.meiState.amtpass : '', tls: 0, state: 2 } };
                                                 if (socket.tag.meiState != null) {
                                                     if ((typeof socket.tag.meiState.desc == 'string') && (socket.tag.meiState.desc.length > 0) && (socket.tag.meiState.desc.length < 1024)) { device.desc = socket.tag.meiState.desc; }
                                                     if ((typeof socket.tag.meiState.Versions == 'object') && (typeof socket.tag.meiState.Versions.Sku == 'string')) { device.intelamt.sku = parseInt(socket.tag.meiState.Versions.Sku); }
@@ -506,12 +511,12 @@ module.exports.CreateMpsServer = function (parent, db, args, certificates) {
                                     return;
                                 } else {
                                     // Attempts reverse DNS loopup on the device IP address
-                                    require('dns').reverse(socket.remoteAddr, function (err, hostnames) {
+                                    reverseDnsLookup(socket.remoteAddr, function (err, hostnames) {
                                         var hostname = socket.remoteAddr;
                                         if ((err == null) && (hostnames != null) && (hostnames.length > 0)) { hostname = hostnames[0]; }
 
                                         // Node is not in the database, add it. Credentials will be empty until added by the user.
-                                        var device = { type: 'node', mtype: 1, _id: socket.tag.nodeid, meshid: socket.tag.meshid, name: socket.tag.name, icon: (socket.tag.meiState.isBatteryPowered) ? 2 : 1, host: hostname, domain: domainid, intelamt: { user: (typeof socket.tag.meiState.amtuser == 'string') ? socket.tag.meiState.amtuser : '', pass: (typeof socket.tag.meiState.amtpass == 'string') ? socket.tag.meiState.amtpass : '', tls: 0, state: 2 } };
+                                        var device = { type: 'node', mtype: 1, _id: socket.tag.nodeid, meshid: socket.tag.meshid, name: socket.tag.name, icon: (socket.tag.meiState && socket.tag.meiState.isBatteryPowered) ? 2 : 1, host: hostname, domain: domainid, intelamt: { user: ((socket.tag.meiState) && (typeof socket.tag.meiState.amtuser == 'string')) ? socket.tag.meiState.amtuser : '', pass: ((socket.tag.meiState) && (typeof socket.tag.meiState.amtpass == 'string')) ? socket.tag.meiState.amtpass : '', tls: 0, state: 2 } };
                                         if (socket.tag.meiState != null) {
                                             if ((typeof socket.tag.meiState.desc == 'string') && (socket.tag.meiState.desc.length > 0) && (socket.tag.meiState.desc.length < 1024)) { device.desc = socket.tag.meiState.desc; }
                                             if ((typeof socket.tag.meiState.Versions == 'object') && (typeof socket.tag.meiState.Versions.Sku == 'string')) { device.intelamt.sku = parseInt(socket.tag.meiState.Versions.Sku); }
@@ -522,7 +527,11 @@ module.exports.CreateMpsServer = function (parent, db, args, certificates) {
                                         addedTlsDeviceCount++;
                                         var change = 'CIRA added device ' + socket.tag.name + ' to mesh ' + mesh.name;
                                         obj.parent.DispatchEvent(['*', socket.tag.meshid], obj, { etype: 'node', action: 'addnode', node: parent.webserver.CloneSafeNode(device), msg: change, domain: domainid });
+
+                                        // Add the connection to the MPS connection list
+                                        addCiraConnection(socket);
                                     });
+                                    return;
                                 }
                             } else {
                                 // New CIRA connection for unknown node, disconnect.
@@ -712,7 +721,7 @@ module.exports.CreateMpsServer = function (parent, db, args, certificates) {
                                         obj.close(socket);
                                     } else {
                                         // Attempts reverse DNS loopup on the device IP address
-                                        require('dns').reverse(socket.remoteAddr, function (err, hostnames) {
+                                        reverseDnsLookup(socket.remoteAddr, function (err, hostnames) {
                                             var hostname = socket.remoteAddr;
                                             if ((err == null) && (hostnames != null) && (hostnames.length > 0)) { hostname = hostnames[0]; }
 
@@ -721,7 +730,7 @@ module.exports.CreateMpsServer = function (parent, db, args, certificates) {
 
                                             // We are under the limit, create the new device.
                                             // Node is not in the database, add it. Credentials will be empty until added by the user.
-                                            var device = { type: 'node', mtype: 1, _id: socket.tag.nodeid, meshid: socket.tag.meshid, name: socket.tag.name, icon: (socket.tag.meiState.isBatteryPowered) ? 2 : 1, host: hostname, domain: initialMesh.domain, intelamt: { user: (typeof socket.tag.meiState.amtuser == 'string') ? socket.tag.meiState.amtuser : '', pass: (typeof socket.tag.meiState.amtpass == 'string') ? socket.tag.meiState.amtpass : '', tls: 0, state: 2 } };
+                                            var device = { type: 'node', mtype: 1, _id: socket.tag.nodeid, meshid: socket.tag.meshid, name: socket.tag.name, icon: (socket.tag.meiState && socket.tag.meiState.isBatteryPowered) ? 2 : 1, host: hostname, domain: initialMesh.domain, intelamt: { user: ((socket.tag.meiState) && (typeof socket.tag.meiState.amtuser == 'string')) ? socket.tag.meiState.amtuser : '', pass: ((socket.tag.meiState) && (typeof socket.tag.meiState.amtpass == 'string')) ? socket.tag.meiState.amtpass : '', tls: 0, state: 2 } };
                                             if (socket.tag.meiState != null) {
                                                 if ((typeof socket.tag.meiState.desc == 'string') && (socket.tag.meiState.desc.length > 0) && (socket.tag.meiState.desc.length < 1024)) { device.desc = socket.tag.meiState.desc; }
                                                 if ((typeof socket.tag.meiState.Versions == 'object') && (typeof socket.tag.meiState.Versions.Sku == 'string')) { device.intelamt.sku = parseInt(socket.tag.meiState.Versions.Sku); }
@@ -761,8 +770,13 @@ module.exports.CreateMpsServer = function (parent, db, args, certificates) {
                                     addedDeviceCount++;
                                     var change = 'Added CIRA device ' + socket.tag.name + ' to group ' + initialMesh.name;
                                     obj.parent.DispatchEvent(['*', socket.tag.meshid], obj, { etype: 'node', action: 'addnode', node: parent.webserver.CloneSafeNode(device), msg: change, domain: initialMesh.domain });
+
+                                    // Add the connection to the MPS connection list
+                                    addCiraConnection(socket);
+                                    SendUserAuthSuccess(socket); // Notify the auth success on the CIRA connection
                                 }
-                                try { require('dns').reverse(socket.remoteAddr, reverseDnsLookupHandler); } catch (ex) { reverseDnsLookupHandler(ex, null); }
+                                reverseDnsLookup(socket.remoteAddr, reverseDnsLookupHandler);
+                                return;
                             }
                         } else {
                             // Node is already present
@@ -799,7 +813,7 @@ module.exports.CreateMpsServer = function (parent, db, args, certificates) {
                                         obj.close(socket);
                                     } else {
                                         // Attempts reverse DNS loopup on the device IP address
-                                        require('dns').reverse(socket.remoteAddr, function (err, hostnames) {
+                                        reverseDnsLookup(socket.remoteAddr, function (err, hostnames) {
                                             var hostname = socket.remoteAddr;
                                             if ((err == null) && (hostnames != null) && (hostnames.length > 0)) { hostname = hostnames[0]; }
 
@@ -836,7 +850,7 @@ module.exports.CreateMpsServer = function (parent, db, args, certificates) {
                                 return;
                             } else {
                                 // Attempts reverse DNS loopup on the device IP address
-                                require('dns').reverse(socket.remoteAddr, function (err, hostnames) {
+                                reverseDnsLookup(socket.remoteAddr, function (err, hostnames) {
                                     var hostname = socket.remoteAddr;
                                     if ((err == null) && (hostnames != null) && (hostnames.length > 0)) { hostname = hostnames[0]; }
 
@@ -1161,8 +1175,8 @@ module.exports.CreateMpsServer = function (parent, db, args, certificates) {
                             break;
                         case 'meiState':
                             if (socket.tag.connType != 2) break; // Only accept MEI state on CIRA-LMS connection
-                            socket.tag.meiState = jsondata.value;
-                            if (((socket.tag.name == '') || (socket.tag.name == null)) && (typeof jsondata.value.OsHostname == 'string')) { socket.tag.name = jsondata.value.OsHostname; }
+                            socket.tag.meiState = cleanMeiState(jsondata.value);
+                            if (((socket.tag.name == '') || (socket.tag.name == null)) && (socket.tag.meiState != null) && (typeof socket.tag.meiState.OsHostname == 'string')) { socket.tag.name = socket.tag.meiState.OsHostname; }
                             if (obj.parent.amtManager != null) { obj.parent.amtManager.mpsControlMessage(socket.tag.nodeid, socket, socket.tag.connType, jsondata); }
                             break;
                         case 'deactivate':
@@ -1489,6 +1503,21 @@ module.exports.CreateMpsServer = function (parent, db, args, certificates) {
 
     // Clean a IPv6 address that encodes a IPv4 address
     function cleanRemoteAddr(addr) { if (typeof addr != 'string') { return null; } if (addr.indexOf('::ffff:') == 0) { return addr.substring(7); } else { return addr; } }
+
+    // Perform a reverse DNS lookup, the address may not be valid when it was provided by a reverse-proxy
+    function reverseDnsLookup(addr, func) { try { require('dns').reverse(addr, func); } catch (ex) { func(ex, null); } }
+
+    // Clean a MEI state received from a device, values that don't have the type we expect are removed
+    function cleanMeiState(state) {
+        if (common.validateObject(state) == false) return null;
+        const types = { 'core-ver': 'number', Flags: 'number', ProvisioningState: 'number', OsHostname: 'string', OsDnsSuffix: 'string', DnsSuffix: 'string', UUID: 'string', desc: 'string', amtuser: 'string', amtpass: 'string' };
+        for (var i in types) { if (typeof state[i] != types[i]) { delete state[i]; } }
+        if (common.validateObject(state.Versions) == false) { delete state.Versions; }
+        if ((common.validateObject(state.OsAdmin) == false) || (typeof state.OsAdmin.user != 'string') || (typeof state.OsAdmin.pass != 'string')) { delete state.OsAdmin; }
+        if (common.validateArray(state.Hashes) == false) { delete state.Hashes; }
+        else { state.Hashes = state.Hashes.filter(function (x) { return common.validateObject(x) && (typeof x.isActive == 'number') && (typeof x.hashAlgorithmStr == 'string') && (typeof x.certificateHash == 'string'); }); }
+        return state;
+    }
 
     // Example, this will add a file to stream, served 2 times max and 3 minutes max.
     //obj.addHttpFileResponse('/a.png', 'c:\\temp\\MC2-LetsEncrypt.png', 2, 3);
