@@ -3357,6 +3357,12 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                                         return;
                                     }
 
+                                    // Intel AMT only devices and IP-KVM/PDU ports have no agent
+                                    if (node.agent == null) {
+                                        if (command.responseid != null) { try { ws.send(JSON.stringify({ action: 'runcommands', responseid: command.responseid, result: 'Agent not connected' })); } catch (ex) { } }
+                                        return;
+                                    }
+
                                     if (typeof command.reply != 'boolean') command.reply = false;
                                     if (typeof command.responseid != 'string') command.responseid = null;
                                     var msgid = 24; // "Running commands"
