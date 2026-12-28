@@ -692,6 +692,21 @@ function removeRegisteredApp(pipe) {
     if (pipe._registered != null) updateRegisteredAppsToServer();
 }
 
+// The agent ends with its service, so a child process stops and removes the service
+function uninstallAgentService(agentName) {
+    var js = "require('service-manager').manager.getService('" + agentName + "').stop(); require('service-manager').manager.uninstallService('" + agentName + "'); process.exit();";
+    var b64 = Buffer.from(js).toString('base64');
+    if (process.platform == 'freebsd') {
+        // daemon(8) does not stop while a process has the agent's output open, so the child can't keep it
+        return require('child_process').execFile('/bin/sh', ['sh', '-c', 'exec "$0" -b64exec "$1" > /dev/null 2>&1', process.execPath, b64], { type: 4, detached: true });
+    }
+    if (require('service-manager').manager.getServiceType() == 'systemd') {
+        // systemd ends all processes of a service it stops, so the child needs a scope of its own. Small systems may not have systemd-run
+        return require('child_process').execFile('/bin/sh', ['sh', '-c', 'command -v systemd-run > /dev/null && exec systemd-run --scope "$0" -b64exec "$1"; exec "$0" -b64exec "$1"', process.execPath, b64], { type: 4, detached: true });
+    }
+    return require('child_process').execFile(process.execPath, [process.platform == 'win32' ? (process.execPath.split('\\').pop()) : (process.execPath.split('/').pop()), '-b64exec', b64], { type: 4, detached: true });
+}
+
 function diagnosticAgent_uninstall() {
     // Stop the Diagnostic Agent first and remember its folder, uninstallService() only removes the service and the executable
     var workingPath = null;
@@ -2143,8 +2158,7 @@ function handleServerCommand(data) {
 
                 if (require('service-manager').manager.getService(agentName).isMe()) {
                     try { diagnosticAgent_uninstall(); } catch (ex) { }
-                    var js = "require('service-manager').manager.getService('" + agentName + "').stop(); require('service-manager').manager.uninstallService('" + agentName + "'); process.exit();";
-                    this.child = require('child_process').execFile(process.execPath, [process.platform == 'win32' ? (process.execPath.split('\\').pop()) : (process.execPath.split('/').pop()), '-b64exec', Buffer.from(js).toString('base64')], { type: 4, detached: true });
+                    this.child = uninstallAgentService(agentName);
                 }
                 break;
             case 'poweraction': {
@@ -6220,8 +6234,7 @@ function processConsoleCommand(cmd, args, rights, sessionid) {
                     response = 'Uininstall failed, this instance is not the service instance';
                 } else {
                     try { diagnosticAgent_uninstall(); } catch (ex) { }
-                    var js = "require('service-manager').manager.getService('" + agentName + "').stop(); require('service-manager').manager.uninstallService('" + agentName + "'); process.exit();";
-                    this.child = require('child_process').execFile(process.execPath, [process.platform == 'win32' ? (process.execPath.split('\\').pop()) : (process.execPath.split('/').pop()), '-b64exec', Buffer.from(js).toString('base64')], { type: 4, detached: true });
+                    this.child = uninstallAgentService(agentName);
                 }
                 break;
             case 'notify': { // Send a notification message to the mesh
