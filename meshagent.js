@@ -157,12 +157,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
         obj.authenticated = -1;
 
         // If we where updating the agent using native method, clean that up.
-        if (obj.agentUpdate != null) {
-            if (obj.agentUpdate.fd) { try { parent.fs.close(obj.agentUpdate.fd); } catch (ex) { } }
-            parent.parent.taskLimiter.completed(obj.agentUpdate.taskid); // Indicate this task complete
-            delete obj.agentUpdate.buf;
-            delete obj.agentUpdate;
-        }
+        nativeUpdateEnd();
 
         // If we where updating the agent meshcore method, clean that up.
         if (obj.agentCoreUpdateTaskId != null) {
@@ -195,7 +190,8 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
         if (msg.length < 2) return;
         if (typeof msg == 'object') { msg = msg.toString('binary'); } // TODO: Could change this entire method to use Buffer instead of binary string
         if (obj.authenticated == 2) { // We are authenticated
-            if ((obj.agentUpdate == null) && (msg.charCodeAt(0) == 123)) { processAgentData(msg); } // Only process JSON messages if meshagent update is not in progress
+            if ((obj.nativeUpdateTimer != null) && (msg.charCodeAt(0) == 123) && (msg.indexOf('Self-Update FAILED') >= 0)) { nativeUpdateFailed('the agent could not write the file'); }
+            if (((obj.agentUpdate == null) || (obj.agentUpdate.coreCleared !== true)) && (msg.charCodeAt(0) == 123)) { processAgentData(msg); } // Only process JSON messages if meshagent update did not clear the core
             if (msg.length < 2) return;
             const cmdid = common.ReadShort(msg, 0);
             if (cmdid == 11) { // MeshCommand_CoreModuleHash
@@ -204,6 +200,9 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
 
                 // If we are performing an agent update, don't update the core.
                 if (obj.agentUpdate != null) { return; }
+
+                // The agent has all of the update, but goes on without it.
+                if (obj.nativeUpdateTimer != null) { nativeUpdateFailed('the agent did not accept the file'); return; }
 
                 // If we are using a custom core, don't try to update it.
                 if (obj.agentCoreCheck == 1000) {
@@ -333,12 +332,10 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                                 // Read the agent from disk
                                 parent.fs.open(obj.agentExeInfo.path, 'r', function (err, fd) {
                                     if (obj.agentExeInfo == null) return; // Agent disconnected during this call.
+                                    if (err) { parent.parent.taskLimiter.completed(taskid); checkAgentCore(); } // Go on without the update
                                     if (err) { parent.parent.debug('agentupdate', "ERROR: " + err); return console.error(err); }
                                     obj.agentUpdate = { ptr: 0, buf: Buffer.alloc(parent.parent.agentUpdateBlockSize + 4), fd: fd, taskid: taskid };
-
-                                    // MeshCommand_CoreModule, ask mesh agent to clear the core.
-                                    // The new core will only be sent after the agent updates.
-                                    obj.sendBinary(common.ShortToStr(10) + common.ShortToStr(0));
+                                    nativeUpdateStarted();
 
                                     // We got the agent file open on the server side, tell the agent we are sending an update ending with the SHA384 hash of the result
                                     //console.log("Agent update file open.");
@@ -353,11 +350,8 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                                         if (obj.agentUpdate == null) return;
                                         if ((err != null) || (bytesRead == 0)) {
                                             // Error reading the agent file, stop here.
-                                            try { parent.fs.close(obj.agentUpdate.fd); } catch (ex) { }
-                                            parent.parent.taskLimiter.completed(obj.agentUpdate.taskid); // Indicate this task complete
                                             parent.parent.debug('agentupdate', "ERROR: Unable to read first block of agent binary from disk.");
-                                            delete obj.agentUpdate.buf;
-                                            delete obj.agentUpdate;
+                                            nativeUpdateFailed('the server could not read the file');
                                         } else {
                                             // Send the first block to the agent
                                             obj.agentUpdate.ptr += bytesRead;
@@ -369,10 +363,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                             } else {
                                 // Send the agent from RAM
                                 obj.agentUpdate = { ptr: 0, buf: Buffer.alloc(parent.parent.agentUpdateBlockSize + 4), taskid: taskid };
-
-                                // MeshCommand_CoreModule, ask mesh agent to clear the core.
-                                // The new core will only be sent after the agent updates.
-                                obj.sendBinary(common.ShortToStr(10) + common.ShortToStr(0));
+                                nativeUpdateStarted();
 
                                 // We got the agent file open on the server side, tell the agent we are sending an update ending with the SHA384 hash of the result
                                 obj.sendBinary(common.ShortToStr(13) + common.ShortToStr(0)); // Command 13, start mesh agent download
@@ -404,18 +395,13 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                                 } else {
                                     // Error
                                     parent.parent.debug('agentupdate', "ERROR: Len of " + len + " is invalid.");
-                                    parent.parent.taskLimiter.completed(obj.agentUpdate.taskid); // Indicate this task complete
-                                    delete obj.agentUpdate.buf;
-                                    delete obj.agentUpdate;
+                                    nativeUpdateFailed('the server could not read the file');
                                 }
                             }
                         }, null, 1);
 
                     } else if (obj.agentExeMissing !== true) { // An agent that connected before its binary loaded had its core checked then
-                        // Check the mesh core, if the agent is capable of running one
-                        if (((obj.agentInfo.capabilities & 16) != 0) && (parent.parent.meshAgentsArchitectureNumbers[obj.agentInfo.agentId].core != null)) {
-                            obj.sendBinary(common.ShortToStr(11) + common.ShortToStr(0)); // Command 11, ask for mesh core hash.
-                        }
+                        checkAgentCore();
                     }
                 }
             }
@@ -423,6 +409,14 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                 if ((msg.length == 4) && (obj.agentUpdate != null)) {
                     const status = common.ReadShort(msg, 2);
                     if (status == 1) {
+                        nativeUpdateWait();
+                        if ((obj.agentUpdate.coreCleared !== true) && (obj.agentUpdate.ptr >= 524288)) {
+                            // MeshCommand_CoreModule, ask mesh agent to clear the core.
+                            // The new core will only be sent after the agent updates.
+                            // Not before this much is written: if the update fails the agent has to store a core again, and can lose its database if there is no room for one.
+                            obj.agentUpdate.coreCleared = true;
+                            obj.sendBinary(common.ShortToStr(10) + common.ShortToStr(0));
+                        }
                         if (obj.agentExeInfo.data == null) {
                             // Read the agent from disk
                             parent.fs.read(obj.agentUpdate.fd, obj.agentUpdate.buf, 4, parent.parent.agentUpdateBlockSize, obj.agentUpdate.ptr, function (err, bytesRead, buffer) {
@@ -430,10 +424,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                                 if ((err != null) || (bytesRead < 0)) {
                                     // Error reading the agent file, stop here.
                                     parent.parent.debug('agentupdate', "ERROR: Unable to read agent #" + obj.agentExeInfo.id + " binary from disk.");
-                                    try { parent.fs.close(obj.agentUpdate.fd); } catch (ex) { }
-                                    parent.parent.taskLimiter.completed(obj.agentUpdate.taskid); // Indicate this task complete
-                                    delete obj.agentUpdate.buf;
-                                    delete obj.agentUpdate;
+                                    nativeUpdateFailed('the server could not read the file');
                                 } else {
                                     // Send the next block to the agent
                                     parent.parent.debug('agentupdate', "Sending disk agent #" + obj.agentExeInfo.id + " block, ptr=" + obj.agentUpdate.ptr + ", len=" + bytesRead + ".");
@@ -2322,6 +2313,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
         // If we are testing the agent update system, always return true
         if ((args.agentupdatetest === true) || (args.agentupdatetest === 1)) return 1;
         if (args.agentupdatetest === 2) return 2;
+        if (agentExeInfo.hash == agentHash) { delete parent.nativeUpdates[obj.dbNodeKey]; }
         // If the hash matches or is null, no update required.
         if ((agentExeInfo.hash == agentHash) || (agentHash == '\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0')) return 0;
         // If this is a macOS x86 or ARM agent type and it matched the universal binary, no update required.
@@ -2339,7 +2331,73 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
         // NOTE: Windows agents with no commit dates may have bad native update system, so use meshcore system instead.
         // NOTE: Windows agents with commit date prior to 1612740413000 did not kill all "meshagent.exe" processes and update could fail as a result executable being locked, meshcore system will do this.
         if (((obj.AgentCommitDate == null) || (obj.AgentCommitDate < 1612740413000)) && ((agentExeInfo.id == 3) || (agentExeInfo.id == 4))) return 2; // For older Windows agents, use the meshcore update technique.
+        if (nativeUpdateHeld(agentExeInfo.hash)) return 0; // This agent could not install it, leave it as it is for now.
         return 1; // By default, use the native update technique.
+    }
+
+    // Check the mesh core, if the agent is capable of running one
+    function checkAgentCore() {
+        if (((obj.agentInfo.capabilities & 16) != 0) && (parent.parent.meshAgentsArchitectureNumbers[obj.agentInfo.agentId].core != null)) {
+            obj.sendBinary(common.ShortToStr(11) + common.ShortToStr(0)); // Command 11, ask for mesh core hash.
+        }
+    }
+
+    // A native update takes the core from the agent until it restarts as the new agent. Most agents don't say so when that does not
+    // work out, and would stay connected without a core.
+    function nativeUpdateStarted() {
+        const hash = obj.agentExeInfo.hash;
+        var update = parent.nativeUpdates[obj.dbNodeKey];
+        if ((update == null) || (update.hash != hash)) { update = parent.nativeUpdates[obj.dbNodeKey] = { hash: hash, tries: 0 }; }
+        update.tries++;
+        update.time = Date.now();
+        nativeUpdateWait();
+    }
+
+    // Wait for the agent to confirm a block, or to disconnect after the last one. On Linux, macOS and FreeBSD an agent that can't write
+    // is silent for 5 minutes before it says so, the pings keep the connection open until then.
+    function nativeUpdateWait() {
+        if (obj.nativeUpdateTimer != null) { clearInterval(obj.nativeUpdateTimer); }
+        const bytesRead = ws._socket.bytesRead;
+        var minutes = 0;
+        obj.nativeUpdateTimer = setInterval(function () {
+            if (++minutes < 6) { try { ws.ping(); } catch (ex) { } return; }
+            if (ws._socket.bytesRead == bytesRead) { obj.close(1); return; } // Not even a pong, the agent is gone.
+            nativeUpdateFailed('no answer from the agent');
+        }, 60000);
+    }
+
+    function nativeUpdateEnd() {
+        if (obj.nativeUpdateTimer != null) { clearInterval(obj.nativeUpdateTimer); delete obj.nativeUpdateTimer; }
+        if (obj.agentUpdate == null) return;
+        if (obj.agentUpdate.fd) { try { parent.fs.close(obj.agentUpdate.fd); } catch (ex) { } }
+        parent.parent.taskLimiter.completed(obj.agentUpdate.taskid); // Indicate this task complete
+        delete obj.agentUpdate.buf;
+        delete obj.agentUpdate;
+    }
+
+    // Go on without the update, the agent gets its core back.
+    function nativeUpdateFailed(reason) {
+        nativeUpdateEnd();
+        nativeUpdateNotInstalled(reason);
+        checkAgentCore();
+    }
+
+    function nativeUpdateNotInstalled(reason) {
+        const update = parent.nativeUpdates[obj.dbNodeKey];
+        if (update != null) { update.failed = true; update.time = Date.now(); }
+        parent.parent.debug('agentupdate', "Agent update not installed, NodeID=0x" + obj.nodeid.substring(0, 16) + ', ' + reason);
+        obj.sendBinary(common.ShortToStr(13) + common.ShortToStr(0)); // Command 13, start of a download. The agent deletes what it has of this one.
+        parent.parent.DispatchEvent(parent.CreateMeshDispatchTargets(obj.dbMeshKey, [obj.dbNodeKey]), obj, { etype: 'node', action: 'agentlog', nodeid: obj.dbNodeKey, domain: domain.id, msgid: 167, msgArgs: [reason], msg: 'Agent update not installed: ' + reason });
+    }
+
+    // Return true if this agent could not install this update in the last 24 hours. Every try can leave it without a core for minutes.
+    function nativeUpdateHeld(hash) {
+        const update = parent.nativeUpdates[obj.dbNodeKey];
+        if ((update == null) || (update.hash != hash) || ((Date.now() - update.time) > 86400000)) { delete parent.nativeUpdates[obj.dbNodeKey]; return false; }
+        if (update.failed === true) return true;
+        if (update.tries < 3) return false; // The connection or the agent was lost during the last one
+        nativeUpdateNotInstalled('the agent came back without it 3 times');
+        return true;
     }
 
     // Request that the core dump file on this agent be uploaded to the server

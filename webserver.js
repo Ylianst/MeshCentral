@@ -354,6 +354,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
     obj.wsagentsWithBadWebCerts = {}; // NodeId --> Agent
     obj.wsagentsDisconnections = {};
     obj.wsagentsDisconnectionsTimer = null;
+    obj.nativeUpdates = {};           // NodeId --> Last native update sent to an agent that does not run it yet
     obj.duplicateAgentsLog = {};
     obj.agentsOnHold = {};            // Error --> Number of agent connections held because of it
     obj.wssessions = {};              // UserId --> Array Of Sessions
