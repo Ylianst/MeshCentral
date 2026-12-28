@@ -243,6 +243,13 @@
         var serverHttps = '{{{serverhttps}}}';
         var serverNoProxy = '{{{servernoproxy}}}';
         var installFlags = '{{{installflags}}}';
+        // Mesh agent installation types, keyed by the agent "installflags" value, in display order, with plain-language names and explanations.
+        // Keep in sync with agentInstallTypes in default3.handlebars (each page holds its own copy so the text gets translated).
+        var agentInstallTypes = [
+            { flags: 0, name: "Let the user choose (install or connect once)", help: "When the file is run, the person at the computer chooses: install it permanently, or just connect for this one session without installing anything." },
+            { flags: 2, name: "Install permanently (always reachable)", help: "Installs the agent as a background service. The computer stays reachable at all times, even after a restart and when nobody is signed in. Best for computers you manage." },
+            { flags: 1, name: "Connect once, no install (temporary help)", help: "Nothing is installed. The computer is only reachable while the person keeps the program open. Best for one-time remote help." }
+        ];
         var showAgents = parseInt('{{{showagents}}}'); // 0 = Show all agents, 1 = Windows only, 2 = Linux only, 4 = MacOS only, 8 = Assistant only, 16 = Android, 32 = iOS
         var magenturl = '{{{magenturl}}}';
         var groupName = decodeURIComponent('{{{meshname}}}');
@@ -338,7 +345,8 @@
             x += addHtmlValue("System Type", '<select id=aginsSysType onchange=addAgentToMeshClick() style=width:236px>' + moreoptions + '</select>');
             x += '</div>';
             x += '<div id=aginsTypeDiv>';
-            x += addHtmlValue("Installation Type", '<select id=aginsType onchange=addAgentToMeshClick() style=width:236px><option value=0>' + "Background & interactive" + '</option><option value=2>' + "Background only" + '</option><option value=1>' + "Interactive only" + '</option></select>');
+            x += addHtmlValue("Installation Type", '<select id=aginsType onchange="setAgentInstallTypeHelp(agentInstallTypes, \'aginsType\');addAgentToMeshClick()" style=min-width:236px>' + agentInstallTypeOptions(agentInstallTypes) + '</select>');
+            x += '<div id=aginsTypeHelp style="margin-left:124px;max-width:360px;font-size:smaller;color:#555;margin-bottom:6px">' + EscapeHtml(agentInstallTypes[0].help) + '</div>';
             x += '</div><hr>';
             x += '<div id=agins_linux_inst style=display:none>' + "This is a executable on OS's with graphical user interfaces" + '<br /><br />' + "Apple macOS executables will need to be removed from quarantine by running 'xattr -r -d com.apple.quarantine meshagent'." + '<br /><br />' + "You need to run 'chmod +x meshagent', and then run this file." + '<br /><br />';
             x += addHtmlValue("Mesh Agent", '<a id=aginsbinlnk name="meshagents?id=' + meshid + '&installflags=0' + (urlargs.key?('&key=' + urlargs.key):'') + '">' + "meshagent" + '</a> <img src=images/link4.png height=10 width=10 title="' + "Copy agent URL to clipboard" + '" style=cursor:pointer onclick=copyAgentUrl("meshagents?id=' + meshid + '&installflags=",1)>');
@@ -349,7 +357,7 @@
         }
 
         function addAgentToMeshClick() {
-            if (installFlags != 0) { Q('aginsType').value = installFlags; }
+            if (installFlags != 0) { Q('aginsType').value = installFlags; setAgentInstallTypeHelp(agentInstallTypes, 'aginsType'); }
             var v = Q('aginsSelect').value;
             QV('agins_linux_un', v == 4);
             QV('agins_linux_inst', v == 5);
