@@ -939,7 +939,7 @@ body {
 }
 
 .night .deviceBarCheckbox {
-    background-color: black;
+    background-color: var(--bs-body-bg);
 }
 
 #devs {
@@ -954,7 +954,7 @@ body {
 }
 
 .night .deviceBarIcon {
-    background-color: black;
+    background-color: var(--bs-body-bg);
 }
 
 #devListToolbarViewIcons {
@@ -2398,7 +2398,7 @@ nav .lbbuttonsel2 {
 }
 
 .night .style10 {
-    background-color: #333;
+    background-color: var(--bs-secondary-bg);
     color: #CCC;
 }
 
@@ -2407,7 +2407,7 @@ nav .lbbuttonsel2 {
 }
 
 .night .style10s {
-    background-color: #444;
+    background-color: var(--bs-border-color);
 }
 
 .style11 {
@@ -2566,7 +2566,7 @@ nav .lbbuttonsel2 {
 }
 
 .night .g1t {
-    background-image: linear-gradient(to right, #000 0%, #333 100%);
+    background-image: linear-gradient(to right, var(--bs-body-bg) 0%, var(--bs-secondary-bg) 100%);
 }
 
 .g1 {
@@ -2584,7 +2584,7 @@ nav .lbbuttonsel2 {
 }
 
 .night .g1 {
-    background-image: linear-gradient(to right, #000 0%, #333 100%);
+    background-image: linear-gradient(to right, var(--bs-body-bg) 0%, var(--bs-secondary-bg) 100%);
 }
 
 #p3events .g1 {
@@ -2609,7 +2609,7 @@ nav .lbbuttonsel2 {
 }
 
 .night .g1s {
-    background-image: linear-gradient(to right, #000 0%, #444 100%);
+    background-image: linear-gradient(to right, var(--bs-body-bg) 0%, var(--bs-border-color) 100%);
 }
 
 .g2t {
@@ -2626,7 +2626,7 @@ nav .lbbuttonsel2 {
 }
 
 .night .g2t {
-    background-image: linear-gradient(to right, #333 0%, #000 100%);
+    background-image: linear-gradient(to right, var(--bs-secondary-bg) 0%, var(--bs-body-bg) 100%);
 }
 
 .g2 {
@@ -2644,7 +2644,7 @@ nav .lbbuttonsel2 {
 }
 
 .night .g2 {
-    background-image: linear-gradient(to right, #333 0%, #000 100%);
+    background-image: linear-gradient(to right, var(--bs-secondary-bg) 0%, var(--bs-body-bg) 100%);
 }
 
 #p3events .g2 {
@@ -2669,7 +2669,7 @@ nav .lbbuttonsel2 {
 }
 
 .night .g2s {
-    background-image: linear-gradient(to right, #444 0%, #000 100%);
+    background-image: linear-gradient(to right, var(--bs-border-color) 0%, var(--bs-body-bg) 100%);
 }
 
 #agins_linux_area,
@@ -2894,6 +2894,17 @@ body[data-bs-theme="light"] {
 [data-bs-theme="dark"] input[type="checkbox"] {
     opacity: 1 !important;
     appearance: checkbox !important;
+}
+
+/* Some themes (Sketchy) make checkboxes 0x0 and draw their own, keep the native one visible */
+input[type="checkbox"] {
+    width: 1em;
+    height: 1em;
+}
+
+[data-bs-theme] input[type="checkbox"]::before,
+[data-bs-theme] input[type="checkbox"]::after {
+    content: none !important;
 }
 
 .modal-content input[type="checkbox"],
@@ -3221,7 +3232,7 @@ body[data-bs-theme="light"] {
 
 .night .e2t {
     color: #CCC;
-    background-color: #333;
+    background-color: var(--bs-secondary-bg);
 }
 
 .e2s {
@@ -3229,7 +3240,7 @@ body[data-bs-theme="light"] {
 }
 
 .night .e2s {
-    background-color: #444;
+    background-color: var(--bs-border-color);
 }
 
 .bar {
@@ -3293,7 +3304,7 @@ body[data-bs-theme="light"] {
 }
 
 .night .bar18 {
-    background-color: #333;
+    background-color: var(--bs-secondary-bg);
     color: #CCC;
 }
 
