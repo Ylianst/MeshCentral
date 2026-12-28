@@ -1651,8 +1651,8 @@ module.exports.CreateDB = function (parent, func) {
                 var Promises = [];
                 for (var i in queries) { if (typeof queries[i] == 'string') { Promises.push(connection.promise().query(queries[i])); } else { Promises.push(connection.promise().query(queries[i][0], queries[i][1])); } }
                 Promise.all(Promises)
-                    .then(function (error, results, fields) { connection.release(); if (func) { try { func(error, results); } catch (ex) { console.log(ex); } } })
-                    .catch(function (error, results, fields) { connection.release(); if (func) { try { func(error); } catch (ex) { console.log(ex); } } });
+                    .then(function (results) { connection.release(); if (func) { try { func(null, results); } catch (ex) { console.log(ex); } } })
+                    .catch(function (error) { connection.release(); if (func) { try { func(error); } catch (ex) { console.log(ex); } } });
             });
         } else if (obj.databaseType == DB_POSTGRESQL) { // Postgres
             var Promises = [];
