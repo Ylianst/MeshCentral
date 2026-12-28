@@ -205,7 +205,7 @@ module.exports.CreateServer = function (parent) {
             // Receives incoming messages, ignore for now
             discordClient.on('messageCreate', function(message) {
                 if (message.author.bot) return false;
-                console.log(`Discord message from ${message.author.username}: ${message.content}`, message.channel.type);
+                parent.debug('email', `Discord message from ${message.author.username}: ${message.content}`, message.channel.type);
                 //message.channel.send("Channel Hello");
                 //message.author.send('Private Hello');
             });
@@ -331,7 +331,6 @@ module.exports.CreateServer = function (parent) {
             sendXmppMessage(to, msg, func);
         } else if ((to.startsWith('callmebot:')) && (obj.callMeBotClient != null)) { // CallMeBot
             parent.debug('email', 'Sending CallMeBot message to: ' + to.substring(10) + ': ' + msg);
-            console.log('Sending CallMeBot message to: ' + to.substring(10) + ': ' + msg);
             var toData = to.substring(10).split('|');
             if ((toData[0] == 'signal') && (toData.length == 3)) {
                 var url = 'https://signal.callmebot.com/signal/send.php?phone=' + encodeURIComponent(toData[1]) + '&apikey=' + encodeURIComponent(toData[2]) + '&text=' + encodeURIComponent(msg);

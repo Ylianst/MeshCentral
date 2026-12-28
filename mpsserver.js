@@ -441,7 +441,7 @@ module.exports.CreateMpsServer = function (parent, db, args, certificates) {
                 // Setup this node with certificate authentication
                 // Note: getPeerCertificate() returns subject.O as an array when the certificate
                 // carries repeated O attributes; require a string so the .split() below cannot throw.
-                if (socket.tag.clientCert && socket.tag.clientCert.subject && (typeof socket.tag.clientCert.subject.O == 'string') && socket.tag.clientCert.subject.O.length == 64) {
+                if (socket.tag.clientCert && socket.tag.clientCert.subject && (typeof socket.tag.clientCert.subject.O == 'string') && /^[^\u0000-\u001F\u007F-\u009F]{64}$/.test(socket.tag.clientCert.subject.O)) {
                     // This is a node where the MeshID is indicated within the CIRA certificate
                     var domainid = '', meshid;
                     var xx = socket.tag.clientCert.subject.O.split('/');
