@@ -1658,8 +1658,8 @@ module.exports.CreateDB = function (parent, func) {
             var Promises = [];
             for (var i in queries) { if (typeof queries[i] == 'string') { Promises.push(Datastore.query(queries[i])); } else { Promises.push(Datastore.query(queries[i][0], queries[i][1])); } }
             Promise.all(Promises)
-                .then(function (error, results, fields) { if (func) { try { func(error, results); } catch (ex) { console.log(ex); } } })
-                .catch(function (error, results, fields) { if (func) { try { func(error); } catch (ex) { console.log(ex); } } });
+                .then(function (results) { if (func) { try { func(null, results); } catch (ex) { console.log(ex); } } })
+                .catch(function (error) { if (func) { try { func(error); } catch (ex) { console.log(ex); } } });
         }
     }
 
