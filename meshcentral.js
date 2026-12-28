@@ -1942,10 +1942,15 @@ function CreateMeshCentralServer(config, args) {
             if (obj.config.domains[i].amtacmactivation == null) { obj.config.domains[i].amtacmactivation = {}; }
             obj.certificateOperations.loadIntelAmtAcmCerts(obj.config.domains[i].amtacmactivation);
             if (obj.config.domains[i].amtacmactivation.acmCertErrors != null) { for (var j in obj.config.domains[i].amtacmactivation.acmCertErrors) { obj.addServerWarning(obj.config.domains[i].amtacmactivation.acmCertErrors[j]); } }
-            if (typeof obj.config.domains[i].certurl == 'string') {
-                obj.supportsProxyCertificatesRequest = true; // If a certurl is set, enable proxy cert requests
-                // Then, fix the URL and add 'https://' if needed
-                if (obj.config.domains[i].certurl.indexOf('://') < 0) { obj.config.domains[i].certurl = 'https://' + obj.config.domains[i].certurl; }
+            if (obj.config.domains[i].certurl != null) {
+                // certurl is one URL or an array of URLs, one for each certificate agents can see. Turn it into an array and add 'https://' if needed
+                const certurls = [].concat(obj.config.domains[i].certurl).filter(function (u) { return (typeof u == 'string') && (u != ''); }).map(function (u) { return (u.indexOf('://') < 0) ? ('https://' + u) : u; });
+                if (certurls.length > 0) {
+                    obj.config.domains[i].certurl = certurls;
+                    obj.supportsProxyCertificatesRequest = true; // If a certurl is set, enable proxy cert requests
+                } else {
+                    delete obj.config.domains[i].certurl;
+                }
             }
         }
 
@@ -2410,46 +2415,60 @@ function CreateMeshCentralServer(config, args) {
         for (var i in obj.config.domains) {
             if (obj.config.domains[i].certurl != null) {
                 // Load web certs
-                obj.pendingProxyCertificatesRequests++;
                 var dnsname = obj.config.domains[i].dns;
                 if ((dnsname == null) && (obj.config.settings.cert != null)) { dnsname = obj.config.settings.cert; }
-                obj.certificateOperations.loadCertificate(obj.config.domains[i].certurl, dnsname, obj.config.domains[i], function (url, cert, xhostname, xdomain) {
-                    obj.pendingProxyCertificatesRequests--;
-                    if (cert != null) {
-                        // Hash the entire cert
-                        const hash = obj.crypto.createHash('sha384').update(Buffer.from(cert, 'binary')).digest('hex');
-                        if (xdomain.certhash != hash) { // The certificate has changed.
-                            xdomain.certkeyhash = hash;
-                            xdomain.certhash = hash;
-
-                            try {
-                                // Decode a RSA certificate and hash the public key, if this is not RSA, skip this.
-                                const forgeCert = obj.certificateOperations.forge.pki.certificateFromAsn1(obj.certificateOperations.forge.asn1.fromDer(cert));
-                                xdomain.certkeyhash = obj.certificateOperations.forge.pki.getPublicKeyFingerprint(forgeCert.publicKey, { md: obj.certificateOperations.forge.md.sha384.create(), encoding: 'hex' });
-                                obj.webserver.webCertificateExpire[xdomain.id] = Date.parse(forgeCert.validity.notAfter); // Update certificate expire time
-                                //console.log('V1: ' + xdomain.certkeyhash);
-                            } catch (ex) {
-                                delete obj.webserver.webCertificateExpire[xdomain.id]; // Remove certificate expire time
-                                delete xdomain.certkeyhash;
-                            }
-
-                            if (obj.webserver) {
-                                obj.webserver.webCertificateHashs[xdomain.id] = obj.webserver.webCertificateFullHashs[xdomain.id] = Buffer.from(hash, 'hex').toString('binary');
-                                if (xdomain.certkeyhash != null) { obj.webserver.webCertificateHashs[xdomain.id] = Buffer.from(xdomain.certkeyhash, 'hex').toString('binary'); }
-
-                                // Disconnect all agents with bad web certificates
-                                for (var i in obj.webserver.wsagentsWithBadWebCerts) { obj.webserver.wsagentsWithBadWebCerts[i].close(1); }
-                            }
-
-                            console.log(obj.common.format("Loaded web certificate from \"{0}\", host: \"{1}\"", url, xhostname));
-                            console.log(obj.common.format("  SHA384 cert hash: {0}", xdomain.certhash));
-                            if ((xdomain.certkeyhash != null) && (xdomain.certhash != xdomain.certkeyhash)) { console.log(obj.common.format("  SHA384 key hash: {0}", xdomain.certkeyhash)); }
+                for (var j in obj.config.domains[i].certurl) {
+                    obj.pendingProxyCertificatesRequests++;
+                    obj.certificateOperations.loadCertificate(obj.config.domains[i].certurl[j], dnsname, obj.config.domains[i], function (url, cert, xhostname, xdomain) {
+                        obj.pendingProxyCertificatesRequests--;
+                        if (cert != null) {
+                            setProxyCertificate(xdomain, url, cert, xhostname);
+                        } else {
+                            console.log(obj.common.format("Failed to load web certificate at: \"{0}\", host: \"{1}\"", url, xhostname));
                         }
-                    } else {
-                        console.log(obj.common.format("Failed to load web certificate at: \"{0}\", host: \"{1}\"", url, xhostname));
-                    }
-                });
+                    });
+                }
             }
+        }
+    }
+
+    // Record the certificate loaded from one of the certurl's of a domain. If a URL fails to load, the last certificate seen on it is kept.
+    function setProxyCertificate(domain, url, cert, hostname) {
+        // Hash the entire cert
+        const info = { hash: obj.crypto.createHash('sha384').update(Buffer.from(cert, 'binary')).digest('hex') };
+        if (domain.proxycerts == null) { domain.proxycerts = {}; }
+        if ((domain.proxycerts[url] != null) && (domain.proxycerts[url].hash == info.hash)) return; // The certificate has not changed.
+        domain.proxycerts[url] = info;
+
+        info.keyhash = info.hash;
+        try {
+            // Decode a RSA certificate and hash the public key, if this is not RSA, skip this.
+            const forgeCert = obj.certificateOperations.forge.pki.certificateFromAsn1(obj.certificateOperations.forge.asn1.fromDer(cert));
+            info.keyhash = obj.certificateOperations.forge.pki.getPublicKeyFingerprint(forgeCert.publicKey, { md: obj.certificateOperations.forge.md.sha384.create(), encoding: 'hex' });
+            info.expire = Date.parse(forgeCert.validity.notAfter);
+        } catch (ex) { }
+
+        console.log(obj.common.format("Loaded web certificate from \"{0}\", host: \"{1}\"", url, hostname));
+        console.log(obj.common.format("  SHA384 cert hash: {0}", info.hash));
+        if (info.hash != info.keyhash) { console.log(obj.common.format("  SHA384 key hash: {0}", info.keyhash)); }
+
+        // The first certurl that loaded gives the primary certificate of the domain, all of them are accepted.
+        const loaded = domain.certurl.map(function (u) { return domain.proxycerts[u]; }).filter(function (c) { return c != null; });
+        domain.certhash = loaded[0].hash;
+        domain.certkeyhash = loaded[0].keyhash;
+
+        if (obj.webserver) {
+            const binary = function (hex) { return Buffer.from(hex, 'hex').toString('binary'); };
+            obj.webserver.webCertificateFullHashs[domain.id] = binary(loaded[0].hash);
+            obj.webserver.webCertificateHashs[domain.id] = binary(loaded[0].keyhash);
+            obj.webserver.webCertificateProxyHashs[domain.id] = loaded.map(function (c) { return { full: binary(c.hash), key: binary(c.keyhash) }; });
+
+            // Keep the expire time of the certificate that expires first
+            const expires = loaded.map(function (c) { return c.expire; }).filter(function (e) { return e != null; });
+            if (expires.length > 0) { obj.webserver.webCertificateExpire[domain.id] = Math.min.apply(null, expires); } else { delete obj.webserver.webCertificateExpire[domain.id]; }
+
+            // Disconnect all agents with bad web certificates
+            for (var i in obj.webserver.wsagentsWithBadWebCerts) { obj.webserver.wsagentsWithBadWebCerts[i].close(1); }
         }
     }
 

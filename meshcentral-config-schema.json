@@ -1850,9 +1850,16 @@
             "description": "0 = System Tray, Connect on user request, 1 = System Tray, Always Connected, 2 = Application, Connect on user request, 3 = Application, Always connected, 4 = System Tray, Monitor Only"
           },
           "certUrl": {
-            "type": "string",
+            "type": [
+              "string",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uri"
+            },
             "format": "uri",
-            "description": "https url when to get the TLS certificate that MeshAgent's will see when connecting to this server. This setting is used when a reverse proxy like NGINX is used in front of MeshCentral. You can set this to file:// but it must be followed by the full path to the certificate file."
+            "description": "https url when to get the TLS certificate that MeshAgent's will see when connecting to this server. This setting is used when a reverse proxy like NGINX is used in front of MeshCentral. You can set this to file:// but it must be followed by the full path to the certificate file. Use an array of urls if agents can see different certificates, for example with split DNS or more than one reverse proxy. The first url gives the primary certificate and all of them are accepted."
           },
           "myServer": {
             "type": [

@@ -1381,6 +1381,14 @@ function isControlChannelCert(cert)
     return false;
 }
 
+// Check if this is one of the certificates the server listed, used when the server is reachable with more than one certificate
+function isListedServerCert(cert)
+{
+    var hashes = obj.serverInfo.tlsCertHashes;
+    if ((hashes == null) || (cert.digest == null)) return false;
+    return (hashes.indexOf(cert.digest.split(':').join('').toLowerCase()) >= 0);
+}
+
 function tunnel_checkServerIdentity(certs, servertlshash)
 {
     /*
@@ -1395,7 +1403,7 @@ function tunnel_checkServerIdentity(certs, servertlshash)
     if ((require('MeshAgent').ServerInfo == null) || (require('MeshAgent').ServerInfo.ControlChannelCertificate === undefined) || (certs[0].digest == null)) { sendAgentMessage("This agent is using insecure tunnels, consider updating.", 3, 119, true); return; }
 
     // If the tunnel certificate matches the control channel certificate, accept the connection
-    if (isControlChannelCert(certs[0])) return;
+    if (isControlChannelCert(certs[0]) || isListedServerCert(certs[0])) return;
 
     // Check that the certificate is the one expected by the server
     if ((servertlshash != null) && (servertlshash.toLowerCase() == certs[0].digest.split(':').join('').toLowerCase())) return;
@@ -2316,7 +2324,7 @@ function downloadFile(downloadoptions) {
     options.rejectUnauthorized = false;
     options.checkServerIdentity = function checkServerIdentity(certs) {
         // If the tunnel certificate matches the control channel certificate, accept the connection
-        if (isControlChannelCert(certs[0])) return;
+        if (isControlChannelCert(certs[0]) || isListedServerCert(certs[0])) return;
         // Check that the certificate is the one expected by the server, fail if not.
         if (checkServerIdentity.servertlshash == null) { if (require('MeshAgent').ServerInfo == null || require('MeshAgent').ServerInfo.ControlChannelCertificate === undefined) return; throw new Error('BadCert'); }
         if (certs[0].digest == null) return;
@@ -7437,7 +7445,7 @@ function agentUpdate_Start(updateurl, updateoptions) {
             options.rejectUnauthorized = false;
             options.checkServerIdentity = function checkServerIdentity(certs) {
                 // If the tunnel certificate matches the control channel certificate, accept the connection
-                if (isControlChannelCert(certs[0])) return;
+                if (isControlChannelCert(certs[0]) || isListedServerCert(certs[0])) return;
 
                 // Check that the certificate is the one expected by the server, fail if not.
                 if (checkServerIdentity.servertlshash == null) {

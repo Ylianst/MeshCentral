@@ -501,7 +501,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                 } else {
                     // Check that the server hash matches our own web certificate hash (SHA384)
                     obj.agentSeenCerthash = msg.substring(2, 50);
-                    if ((getWebCertHash(domain) != obj.agentSeenCerthash) && (getWebCertFullHash(domain) != obj.agentSeenCerthash) && (parent.defaultWebCertificateHash != obj.agentSeenCerthash) && (parent.defaultWebCertificateFullHash != obj.agentSeenCerthash)) {
+                    if ((getWebCertHash(domain) != obj.agentSeenCerthash) && (getWebCertFullHash(domain) != obj.agentSeenCerthash) && (parent.defaultWebCertificateHash != obj.agentSeenCerthash) && (parent.defaultWebCertificateFullHash != obj.agentSeenCerthash) && !parent.isProxyCertificateHash(domain.id, obj.agentSeenCerthash)) {
                         if (parent.parent.supportsProxyCertificatesRequest !== false) {
                             obj.badWebCert = Buffer.from(parent.crypto.randomBytes(16), 'binary').toString('base64');
                             parent.wsagentsWithBadWebCerts[obj.badWebCert] = obj; // Add this agent to the list of of agents with bad web certificates.
@@ -1228,6 +1228,9 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
         if (domain.agentselfguestsharing) { serverInfo.agentSelfGuestSharing = true; }
         // The certificate this agent sees is not checked, so the core accepts any tunnel certificate
         if (isIgnoreHashCheck()) { serverInfo.ignoreAgentHashCheck = true; }
+        // With more than one certurl, tunnels and downloads can land on a different certificate than the control channel
+        const proxyCerts = parent.webCertificateProxyHashs[domain.id];
+        if ((proxyCerts != null) && (proxyCerts.length > 1)) { serverInfo.tlsCertHashes = proxyCerts.map(function (c) { return Buffer.from(c.full, 'binary').toString('hex'); }); }
         obj.send(JSON.stringify(serverInfo));
 
         // Plug in handler

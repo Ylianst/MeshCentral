@@ -303,6 +303,13 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
     obj.webCertificateHashBase64 = Buffer.from(obj.webCertificateHash, 'binary').toString('base64').replace(/\+/g, '@').replace(/\//g, '$');
     obj.webCertificateFullHash = parent.certificateOperations.getCertHashBinary(obj.certificates.web.cert);
     obj.webCertificateFullHashs = { '': obj.webCertificateFullHash };
+    obj.webCertificateProxyHashs = {}; // Per domain, the certificates loaded from the certurl's: [{ full, key }]
+
+    // Returns true if this is the full or public key hash of a certificate loaded from one of the domain's certurl's
+    obj.isProxyCertificateHash = function (domainid, hash) {
+        const certs = obj.webCertificateProxyHashs[domainid];
+        return (certs != null) && certs.some(function (c) { return (c.full == hash) || (c.key == hash); });
+    };
     obj.webCertificateExpire = { '': parent.certificateOperations.getCertificateExpire(parent.certificates.web.cert) };
     obj.agentCertificateHashHex = parent.certificateOperations.getPublicKeyHash(obj.certificates.agent.cert);
     obj.agentCertificateHashBase64 = Buffer.from(obj.agentCertificateHashHex, 'hex').toString('base64').replace(/\+/g, '@').replace(/\//g, '$');
@@ -9382,7 +9389,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
 
                     // Check that the TLS hash is an acceptable one.
                     var h = Buffer.from(command.tlshash, 'hex').toString('binary');
-                    if ((obj.webCertificateHashs[domain.id] != h) && (obj.webCertificateFullHashs[domain.id] != h) && (obj.defaultWebCertificateHash != h) && (obj.defaultWebCertificateFullHash != h)) {
+                    if ((obj.webCertificateHashs[domain.id] != h) && (obj.webCertificateFullHashs[domain.id] != h) && (obj.defaultWebCertificateHash != h) && (obj.defaultWebCertificateFullHash != h) && !obj.isProxyCertificateHash(domain.id, h)) {
                         try { ws.send(JSON.stringify({ action: 'close', cause: 'noauth', msg: 'badtlscert' })); } catch (ex) { }
                         try { ws.close(); } catch (ex) { }
                         return;
