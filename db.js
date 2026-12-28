@@ -4524,6 +4524,8 @@ module.exports.CreateDB = function (parent, func) {
         const muser = parent.webserver.users[user._id];
         if (muser != null) {
             // Update an existing user
+            // Event subscriptions are only kept in memory, set them from the new rights or the loop below removes them
+            if (muser.subscriptions != null) { user.subscriptions = parent.webserver.GetUserSubscriptions(user); }
             for (var i in user) { muser[i] = user[i]; }
             for (var i in muser) { if (user[i] == null) { delete muser[i]; } }
         } else {
