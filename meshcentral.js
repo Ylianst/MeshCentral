@@ -601,15 +601,18 @@ function CreateMeshCentralServer(config, args) {
         }
 
         // If "--launch" is in the arguments, launch now
-        if (obj.args.launch) {
+        if (obj.args.launch && (obj.args.launch !== process.ppid)) {
+            if (obj.args.launch == 'older') { addServerWarning("Restart the MeshCentral service to complete the last update.", 28); }
             if (obj.args.vault) { obj.StartVault(); } else { obj.StartEx(); }
         } else {
             // if "--launch" is not specified, launch the server as a child process.
+            // Older versions pass their pid. Such a parent process stays after a self-update until the service is restarted, so take its place.
+            if (obj.args.launch && process.stdin.unref) { process.stdin.unref(); } // Only there to see the older one end, don't keep running for it.
             const startArgs = [];
             for (const flag of process.execArgv) { startArgs.push(flag); }
             startArgs.push(process.argv[1]);
-            for (let i = 2; i < process.argv.length; i++) { startArgs.push(process.argv[i]); }
-            startArgs.push('--launch', process.pid.toString());
+            for (let i = 2; (i < process.argv.length) && (process.argv[i] != '--launch'); i++) { startArgs.push(process.argv[i]); }
+            startArgs.push('--launch', obj.args.launch ? 'older' : 'now');
             obj.launchChildServer(startArgs);
         }
     };
@@ -618,19 +621,45 @@ function CreateMeshCentralServer(config, args) {
     obj.launchChildServer = function (startArgs) {
         const child_process = require('child_process');
         const isInspectorAttached = (()=> { try { return require('node:inspector').url() !== undefined; } catch (_) { return false; } }).call();
-        const logFromChildProcess = isInspectorAttached ? () => {} : console.log.bind(console);
+        const logFromChildProcess = isInspectorAttached ? () => {} : function (data) {
+            // These messages are for us, an older parent process would look for them too.
+            if (obj.args.launch) { data = data.replace(/(Updating settings folder|Updating server certificates|Server Ctrl-C exit|Server restart|Starting self upgrade)(?=\.\.\.| to: )/g, '$1 '); }
+            console.log(data);
+        };
         if (!startArgs.includes('--disable-proto=delete')) { startArgs.unshift('--disable-proto=delete'); }
-        childProcess = child_process.execFile(process.argv[0], startArgs, { maxBuffer: Infinity, cwd: obj.parentpath }, function (error, stdout, stderr) {
-            if (childProcess.xrestart == 1) {
+        var partialOutput = [], lastLine = '';
+        childProcess = child_process.spawn(process.argv[0], startArgs, { cwd: obj.parentpath });
+        childProcess.on('error', function (error) { console.log(error); }); // Unable to start, the close event is next.
+        childProcess.on('close', function (code, signal) {
+            if (partialOutput.length > 0) { logFromChildProcess(partialOutput.join('')); lastLine = ''; }
+
+            // The exit code tells what to do next: 0 is exit, 123 is restart and 200 is self-update with the version in the last line.
+            // Older versions also restart with 0 and 200, there the last line tells the difference.
+            var xrestart = 0, version = '';
+            if (code === 123) { xrestart = 1; }
+            else if ((code === 0) && (lastLine == 'Server restart...')) { xrestart = 1; }
+            else if ((code === 0) && (lastLine == 'Server Ctrl-C exit...')) { xrestart = 2; }
+            else if ((code === 200) && (lastLine == 'Updating server certificates...')) { xrestart = 1; }
+            else if ((code === 200) && (lastLine == 'Starting self upgrade...')) { xrestart = 3; }
+            else if ((code === 200) && /^Starting self upgrade to: [0-9\.\-]+$/.test(lastLine)) {
+                const specificupdate = lastLine.substring(26), currentVersion = getCurrentVersion();
+                if (common.versionAtLeast(currentVersion.split('-')[0], specificupdate.split('-')[0])) {
+                    console.log('ERROR: Downgrade from ' + currentVersion + ' to ' + specificupdate + ' is not allowed.');
+                    xrestart = 1;
+                } else {
+                    version = '@' + specificupdate;
+                    xrestart = 3;
+                }
+            }
+
+            if (xrestart == 1) {
                 setTimeout(function () { obj.launchChildServer(startArgs); }, 500); // This is an expected restart.
-            } else if (childProcess.xrestart == 2) {
+            } else if (xrestart == 2) {
                 console.log('Expected exit...');
                 process.exit(); // User CTRL-C exit.
-            } else if (childProcess.xrestart == 3) {
+            } else if (xrestart == 3) {
                 // Server self-update exit
-                var version = '';
                 if (typeof obj.args.selfupdate == 'string') { version = '@' + obj.args.selfupdate; }
-                else if (typeof obj.args.specificupdate == 'string') { version = '@' + obj.args.specificupdate; delete obj.args.specificupdate; }
                 const child_process = require('child_process');
                 const npmpath = ((typeof obj.args.npmpath == 'string') ? obj.args.npmpath : 'npm');
                 const npmproxy = ((typeof obj.args.npmproxy == 'string') ? (' --proxy ' + obj.args.npmproxy) : '');
@@ -688,9 +717,9 @@ function CreateMeshCentralServer(config, args) {
                     });
                 });
             } else {
-                if (error != null) {
+                if (code !== 0) {
                     // This is an un-expected restart
-                    console.log(error);
+                    console.log('Server process ended with ' + ((signal != null) ? ('signal ' + signal) : ('exit code ' + code)) + '.');
                     const restartOnServerError = (obj.config.settings.restartonservererror !== false);
                     if (restartOnServerError) {
                         console.log('ERROR: MeshCentral failed with critical error, check mesherrors.txt. Restarting in 5 seconds...');
@@ -710,46 +739,17 @@ function CreateMeshCentralServer(config, args) {
                 }
             }
         });
-        var partialOutput = [];
+        childProcess.stdout.setEncoding('utf8');
         childProcess.stdout.on('data', function (data) {
-            if (data[data.length - 1] != '\n') { partialOutput.push(data); return; } // Large output arrives in chunks (64k), wait for the end of the line
-            if (partialOutput.length > 0) { data = partialOutput.join('') + data; partialOutput = []; }
-            if (data[data.length - 1] == '\n') { data = data.substring(0, data.length - 1); }
-            if (data.indexOf('Updating settings folder...') >= 0) { childProcess.xrestart = 1; }
-            else if (data.indexOf('Updating server certificates...') >= 0) { childProcess.xrestart = 1; }
-            else if (data.indexOf('Server Ctrl-C exit...') >= 0) { childProcess.xrestart = 2; }
-            else if (data.indexOf('Starting self upgrade...') >= 0) { childProcess.xrestart = 3; }
-            else if (data.indexOf('Server restart...') >= 0) { childProcess.xrestart = 1; }
-            else if (data.indexOf('Starting self upgrade to: ') >= 0) {
-                const specificupdate = data.substring(data.indexOf('Starting self upgrade to: ') + 26).split('\r')[0].split('\n')[0];
-                if (/^[0-9\.\-]+$/i.test(specificupdate)) {
-                    var isUpgrade = false;
-                    try {
-                        var currentVersion = getCurrentVersion();
-                        if (currentVersion) {
-                            var sVer = specificupdate.split('-')[0].split('.');
-                            var cVer = currentVersion.split('-')[0].split('.');
-                            for (var i = 0; i <= 2; i++) {
-                                var sVal = parseInt(sVer[i] || 0);
-                                var cVal = parseInt(cVer[i] || 0);
-                                if (sVal > cVal) { isUpgrade = true; break; }
-                                else if (sVal < cVal) { break; }
-                            }
-                        }
-                    } catch (ex) { }
-                    if (isUpgrade) {
-                        obj.args.specificupdate = specificupdate;
-                        childProcess.xrestart = 3;
-                    } else {
-                        data += '\nERROR: Downgrade from ' + currentVersion + ' to ' + specificupdate + ' is not allowed.';
-                        childProcess.xrestart = 1;
-                    }
-                }
-            }
-            var datastr = data;
+            const end = data.lastIndexOf('\n');
+            if (end < 0) { partialOutput.push(data); return; } // Large output arrives in chunks (64k), wait for the end of the line
+            var datastr = partialOutput.join('') + data.substring(0, end);
+            partialOutput = (end < (data.length - 1)) ? [data.substring(end + 1)] : [];
+            lastLine = datastr.substring(datastr.lastIndexOf('\n') + 1);
             while (datastr.endsWith('\r') || datastr.endsWith('\n')) { datastr = datastr.substring(0, datastr.length - 1); }
             logFromChildProcess(datastr);
         });
+        childProcess.stderr.setEncoding('utf8');
         childProcess.stderr.on('data', function (data) {
             var datastr = data;
             while (datastr.endsWith('\r') || datastr.endsWith('\n')) { datastr = datastr.substring(0, datastr.length - 1); }
@@ -758,7 +758,6 @@ function CreateMeshCentralServer(config, args) {
             if (data[data.length - 1] == '\n') { data = data.substring(0, data.length - 1); }
             obj.logError(data);
         });
-        childProcess.on('close', function (code) { if (partialOutput.length > 0) { logFromChildProcess(partialOutput.join('')); } if ((code != 0) && (code != 123)) { /* console.log("Exited with code " + code); */ } });
     };
 
     obj.logError = function (err) {
@@ -888,12 +887,12 @@ function CreateMeshCentralServer(config, args) {
     obj.performServerUpdate = function (version) {
         if (obj.serverSelfWriteAllowed != true) return false;
         if ((version == null) || (version == '') || (typeof version != 'string')) { console.log('Starting self upgrade...'); } else { console.log('Starting self upgrade to: ' + version); }
-        process.exit(200);
+        process.exit((process.stdout.writableLength > 0) ? 123 : 200); // What is still waiting to be written is lost, only restart if the parent process can't get the line above.
         return true;
     };
 
     // Initiate server self-update
-    obj.performServerCertUpdate = function () { console.log('Updating server certificates...'); process.exit(200); };
+    obj.performServerCertUpdate = function () { console.log('Updating server certificates...'); process.exit(123); };
 
     // Start by loading configuration from Vault
     obj.StartVault = function () {
@@ -2519,7 +2518,7 @@ function CreateMeshCentralServer(config, args) {
         obj.db.storePowerEvent({ time: new Date(), nodeid: '*', power: 0, s: 2 }, obj.multiServer, function () {  // s:2 indicates that the server is shutting down.
             if (restoreFile) {
                 obj.debug('main', obj.common.format("Server stopped, updating settings: {0}", restoreFile));
-                console.log("Updating settings folder...");     // do not alter. This specific log message, with the process.exit(123) further on, triggers a process restart. See obj.launchChildServer>childProcess.stdout.on function
+                console.log("Updating settings folder...");     // The process.exit(123) further on triggers a process restart. See obj.launchChildServer
                 const webBase = obj.webOverrideBasePath;
                 const destinations = {
                     'meshcentral-views': obj.webViewsOverridePath || obj.path.join(webBase, 'views'),
@@ -4491,7 +4490,8 @@ var ServerWarnings = {
     24: "Unable to load agent logo file: {0}.",
     25: "This NodeJS version does not support OpenID.",
     26: "This NodeJS version does not support Discord.js.",
-    27: "Firebase now requires a service account JSON file, Firebase disabled."
+    27: "Firebase now requires a service account JSON file, Firebase disabled.",
+    28: "Restart the MeshCentral service to complete the last update."
 };
 */
 

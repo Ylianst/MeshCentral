@@ -8455,7 +8455,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
 
     function serverUserCommandResetServer(cmdData) {
         console.log("Server restart...");
-        process.exit(0);
+        process.exit(123);
     }
 
     function serverUserCommandTaskLimiter(cmdData) {
