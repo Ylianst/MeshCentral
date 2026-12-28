@@ -934,6 +934,7 @@ var net = require('net');
 var fs = require('fs');
 var rtc = require('ILibWebRTC');
 var amt = null;
+var amtSkuProbe = null;
 var processManager = require('process-manager');
 var wifiScannerLib = null;
 var wifiScanner = null;
@@ -1034,14 +1035,33 @@ try {
                 SMBiosTables = require('smbios').parse(data)
                 if (mesh.isControlChannelConnected) { mesh.SendCommand({ action: 'smbios', value: SMBiosTablesRaw }); }
 
-                // If SMBios tables say that Intel AMT is present, try to connect MEI
-                if (SMBiosTables.amtInfo && (SMBiosTables.amtInfo.AMT == true)) {
+                var startAmt = function () {
                     var amtmodule = require('amt-manage');
                     amt = new amtmodule(mesh, db, false);
                     amt.on('portBinding_LMS', function (map) { mesh.SendCommand({ action: 'lmsinfo', value: { ports: map.keys() } }); });
                     amt.on('stateChange_LMS', function (v) { if (!meshCoreObj.intelamt) { meshCoreObj.intelamt = {}; } meshCoreObj.intelamt.microlms = v; meshCoreObjChanged(); }); // 0 = Disabled, 1 = Connecting, 2 = Connected
                     amt.onStateChange = function (state) { if (state == 2) { sendPeriodicServerUpdate(1); } } // MEI State
                     amt.reset();
+                };
+
+                // If SMBios tables say that Intel AMT is present, try to connect MEI
+                if (SMBiosTables.amtInfo && (SMBiosTables.amtInfo.AMT == true)) {
+                    startAmt();
+                } else {
+                    // Intel Standard Manageability machines can report no AMT in SMBios, so ask the ME which SKU it is
+                    try {
+                        var amtMeiLib = require('amt-mei');
+                        amtSkuProbe = new amtMeiLib(); // Held in a global so it is not garbage collected before it answers
+                        // amt-mei reports connection errors to the first instance created, so pass them on to amt-manage
+                        amtSkuProbe.on('error', function (e) { if ((amt != null) && (amt.amtMei != null)) { amt.amtMei.emit('error', e); } });
+                        amtSkuProbe.getVersion(function (result) {
+                            if ((result == null) || (result.Versions == null)) return;
+                            for (var i in result.Versions) {
+                                // SKU bits: 0x08 = Intel AMT, 0x10 = Intel Standard Manageability
+                                if ((result.Versions[i].Description == 'Sku') && ((parseInt(result.Versions[i].Version) & 0x18) != 0)) { startAmt(); break; }
+                            }
+                        });
+                    } catch (ex) { } // No MEI driver on this machine
                 }
             }
         });
