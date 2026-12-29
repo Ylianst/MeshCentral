@@ -34070,6 +34070,36 @@
       ]
     },
     {
+      "bs": "Prisilno prekinuta sesija registra korisnika {0}",
+      "ca": "Sessió de registre desconnectada per la força de l'usuari {0}",
+      "cs": "Násilně odpojená relace registru uživatele {0}",
+      "da": "Tvangsafbrudt registersession for bruger {0}",
+      "de": "Registrierungssitzung von Benutzer {0} zwangsweise getrennt",
+      "en": "Forcibly disconnected registry session of user {0}",
+      "es": "Sesión de registro desconectada a la fuerza del usuario {0}",
+      "fi": "Käyttäjän {0} väkisin katkaistu rekisteri-istunto",
+      "fr": "Déconnexion forcée de la session de registre pour l'utilisateur {0}",
+      "hi": "उपयोगकर्ता {0} का जबरन डिस्कनेक्ट किया गया रजिस्ट्री सत्र",
+      "hu": "A {0} felhasználó regisztrációs munkamenetének erőszakos szétkapcsolása",
+      "it": "Sessione del registro dell'utente {0} disconnessa forzatamente",
+      "ja": "ユーザー{0}のレジストリセッションを強制的に切断しました",
+      "ko": "사용자 {0}의 레지스트리 세션이 강제로 연결 해제되었습니다.",
+      "nl": "Geforceerd verbroken registersessie van gebruiker {0}",
+      "pl": "Wymuszone rozłączenie sesji rejestru użytkownika {0}",
+      "pt": "Sessão de registo desconectada à força do usuário {0}",
+      "pt-br": "Sessão de registro do usuário {0} desconectada a força",
+      "ru": "Принудительно отключен сеанс реестра пользователя {0}",
+      "sv": "Tvångsfrånkopplade registersession för användaren {0}",
+      "tr": "{0} kullanıcısının bağlantısı zorla kesilen kayıt oturumu",
+      "uk": "Примусово перервано сеанс реєстру користувача {0}",
+      "zh-chs": "强制断开用户 {0} 的注册表会话",
+      "zh-cht": "強制斷開用戶 {0} 的登錄檔會話",
+      "xloc": [
+        "default.handlebars->121->2894",
+        "default3.handlebars->123->2910"
+      ]
+    },
+    {
       "bs": "Prisilno prekinuta sesija usmjeravanja korisnika {0}",
       "ca": "Sessió d'encaminament desconnectada per la força de l'usuari {0}",
       "cs": "Násilně odpojená relace směrování uživatele {0}",
