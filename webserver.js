@@ -3215,6 +3215,10 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 if ((target.origin == base.origin) && (target.pathname == base.pathname) && (target.username == '') && (target.password == '')) { url = target.pathname + target.search; }
             } catch (ex) { }
         }
+
+        // This user is signed in now, don't let the URL do it again with another account. Uses the parser of req.query, it takes "[user]" for "user"
+        const query = req.app.get('query parser fn')(url.substring(url.indexOf('?') + 1));
+        if (query.user && query.pass) { url = domain.url; }
         res.end('<html><head><meta http-equiv="refresh" content="0;url=' + EscapeHtml(url) + '"></head><body></body></html>');
     }
 
@@ -3243,6 +3247,8 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             var q = new URL(req.url, 'http://localhost');
             if (!q.pathname.endsWith('/login')) { res.redirect(domain.unknownuserrootredirect + getQueryPortion(req)); return; }
         }
+
+        if (req.query.user && req.query.pass && isLoginFromOtherSite(domain, req)) { redirectToLoginPage(domain, req, res); return; }
 
         if ((domain.sspi != null) && ((req.query.login == null) || (obj.parent.loginCookieEncryptionKey == null))) {
             // Login using SSPI
@@ -6947,6 +6953,23 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         return (obj.getWebServerName(domain, req) == originUrl.hostname); // Match the server hostname
     }
 
+    // Return true if another web site sent this login. Our own login forms have "Origin: null" because of the referrer policy, so only Sec-Fetch-Site can tell.
+    // Desktop apps, older browsers and plain HTTP connections don't have this header.
+    function isLoginFromOtherSite(domain, req) {
+        if (['cross-site', 'same-site'].indexOf(req.headers['sec-fetch-site']) == -1) return false;
+        if ((domain.allowedorigin !== true) && !Array.isArray(domain.allowedorigin)) return true; // No default list here, web pages of relayed devices can have our own hostname
+        return (obj.CheckWebServerOriginName(domain, { headers: { origin: req.headers.origin || req.headers.referer || 'null' } }) == false); // Links have no origin header
+    }
+
+    // Show the login page without handling the login. The user name and password can't stay in the URL, the next reload would use them.
+    function redirectToLoginPage(domain, req, res) {
+        parent.debug('web', 'redirectToLoginPage: login from another web site, ' + (req.headers.origin || req.headers.referer));
+        const query = [];
+        for (var i in req.query) { if ((i != 'user') && (i != 'pass') && (typeof req.query[i] == 'string')) { query.push(encodeURIComponent(i) + '=' + encodeURIComponent(req.query[i])); } }
+        req.session = {}; // Forms of other sites come without our session cookie, don't replace the one this browser has
+        res.redirect(domain.url + 'login' + ((query.length > 0) ? ('?' + query.join('&')) : ''));
+    }
+
     // Create a OSX mesh agent installer
     obj.handleMeshOsxAgentRequest = function (req, res) {
         const domain = getDomain(req, res);
@@ -7734,6 +7757,11 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 if ((parent.config.domains[i].dns != null) || (parent.config.domains[i].share != null)) { continue; } // This is a subdomain with a DNS name, no added HTTP bindings needed.
                 var domain = parent.config.domains[i];
                 var url = domain.url;
+                // Has to be in front of the handlers of these forms
+                obj.app.post([url, url + 'login', url + 'tokenlogin', url + 'changepassword', url + 'deleteaccount', url + 'createaccount', url + 'resetpassword', url + 'resetaccount'], function (req, res, next) {
+                    const domain = getDomain(req);
+                    if (isLoginFromOtherSite(domain, req)) { redirectToLoginPage(domain, req, res); } else { next(); }
+                });
                 if (typeof domain.rootredirect == 'string') {
                     // Root page redirects the user to a different URL
                     obj.app.get(url, handleRootRedirect);
