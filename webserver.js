@@ -9756,7 +9756,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                     // Valid cookie, we are authenticated. Cookie of format { u: 'user//name', a: 3 }
                     func(ws, req, domain, obj.users[cookie.u], cookie);
                     return;
-                } else if ((cookie != null) && (cookie.nouser === 1)) {
+                } else if ((cookie != null) && (cookie.nouser === 1) && (cookie.chat !== 1)) {
                     // This is a valid cookie, but no user. This is used for agent self-sharing.
                     func(ws, req, domain, null, cookie);
                     return;

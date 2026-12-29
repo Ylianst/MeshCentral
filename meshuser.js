@@ -2279,8 +2279,8 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         if (xdomain != '') xdomain += "/";
                         var url = "https://" + parent.getWebServerName(domain, req) + ":" + httpsPort + "/" + xdomain + "messenger?id=meshmessenger/" + encodeURIComponent(command.nodeid) + "/" + encodeURIComponent(user._id);
 
-                        // The device side has no user session, give it a relay identity (no user) so the relay accepts it.
-                        var rauth = parent.parent.encodeCookie({ nouser: 1 }, parent.parent.loginCookieEncryptionKey);
+                        // The device side has no user session, give it a relay identity (no user) so the relay accepts it. This cookie is only valid for chat.
+                        var rauth = parent.parent.encodeCookie({ nouser: 1, chat: 1 }, parent.parent.loginCookieEncryptionKey);
                         if (rauth != null) { url += '&rauth=' + rauth; }
 
                         // Open a web page on the remote device
