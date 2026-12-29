@@ -431,7 +431,7 @@
             var i;
             var messageid = parseInt('{{{messageid}}}');
             var okmessages = ['', "If valid, reset mail sent.", "Email sent.", "Email verification required, check your mailbox and click the confirmation link.", "SMS sent.", "Sending notification...", "Message sent."];
-            var failmessages = ["Unable to create account.", "Account limit reached.", "Existing account with this email address.", "Invalid account creation token.", "Username already exists.", "Password rejected, use a different one.", "Invalid email.", "Account not found.", "Invalid token, try again.", "Unable to sent email.", "Account locked.", "Access denied.", "Login failed, check username and password.", "Password change requested.", "IP address blocked, try again later.", "Server under maintenance.", "Unable to send device notification.", "Invalid security check."];
+            var failmessages = ["Unable to create account.", "Account limit reached.", "Existing account with this email address.", "Invalid account creation token.", "Username already exists.", "Password rejected, use a different one.", "Invalid email.", "Account not found.", "Invalid token, try again.", "Unable to sent email.", "Account locked.", "Access denied.", "Login failed, check username and password.", "Password change requested.", "IP address blocked, try again later.", "Server under maintenance.", "Unable to send device notification.", "Invalid security check.", "Unable to authenticate."];
             if (messageid > 0) {
                 var msg = '';
                 if ((messageid < 100) && (messageid < okmessages.length)) { msg = okmessages[messageid]; }
@@ -994,7 +994,7 @@
         }
 
         function changeEmailAddress() {
-            var email = Q('unconfirmedEmail').innerHTML;
+            var email = EscapeHtml(Q('unconfirmedEmail').textContent);
             var x = addHtmlValue("Email", '<input id=dp1email style=width:230px maxlength=256 value="' + email + '" {{{autocomplete}}}=off onchange=validateEmailAddress() onkeyup=validateEmailAddress() />');
             setDialogMode(1, "Email Confirmation", 3, changeEmailAddressEx, x);
             validateEmailAddress();
@@ -1006,12 +1006,12 @@
 
         function changeEmailAddressEx() {
             Q('checkEmailVal').value = Q('dp1email').value;
-            QH('unconfirmedEmail', Q('dp1email').value);
+            QH('unconfirmedEmail', EscapeHtml(Q('dp1email').value));
             Q('checkEmailButton').click();
         }
 
         function resentEmailConfirmation() {
-            Q('checkEmailVal').value = Q('unconfirmedEmail').innerHTML;
+            Q('checkEmailVal').value = Q('unconfirmedEmail').textContent;
             Q('checkEmailButton').click();
         }
 

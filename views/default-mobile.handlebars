@@ -1654,7 +1654,7 @@
                 }
                 case 'userinfo': {
                     userinfo = message.userinfo;
-                    QH('p3userName', userinfo.name);
+                    QH('p3userName', EscapeHtml(userinfo.name));
                     //updateSiteAdmin();
                     if (serverinfo != null) updateSelf();
                     // The server only accepts account security commands until a second factor is set up, so start there
