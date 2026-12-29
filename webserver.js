@@ -3017,7 +3017,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                         parent.authLog('handleStrategyLogin', `${req.user.strategy.toUpperCase()}: GROUPS: USER: "${req.user.sid}" Login denied. No membership to required group.`);
                         req.session.loginmode = 1;
                         req.session.messageid = 111; // Access Denied.
-                        res.redirect(domain.url + getQueryPortion(req));
+                        res.redirect(getStrategyLoginUrl(domain, req));
                         return;
                     }
                 }
@@ -3148,7 +3148,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                     parent.authLog('handleStrategyLogin', `${req.user.strategy.toUpperCase()}: LOGIN FAILED: USER: "${req.user.sid}" New accounts are not allowed`);
                     req.session.loginmode = 1;
                     req.session.messageid = 100; // Unable to create account.
-                    res.redirect(domain.url + getQueryPortion(req));
+                    res.redirect(getStrategyLoginUrl(domain, req));
                     return;
                 }
             } else { // Login success
@@ -3216,6 +3216,26 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             } catch (ex) { }
         }
         res.end('<html><head><meta http-equiv="refresh" content="0;url=' + EscapeHtml(url) + '"></head><body></body></html>');
+    }
+
+    // Get the address of the login page after a failed strategy login. If a login key is used, it's in the callback URL or in the RelayState of SAML.
+    function getStrategyLoginUrl(domain, req) {
+        let key = req.query.key;
+        if ((key == null) && (req.body != null) && (typeof req.body.RelayState == 'string')) { try { key = new URL(decodeURIComponent(req.body.RelayState)).searchParams.get('key'); } catch (ex) { } }
+        return domain.url + 'login' + ((key != null) ? ('?key=' + encodeURIComponent(key)) : ''); // Not the root page, unknownUserRootRedirect can send it right back to the provider.
+    }
+
+    // Called when a strategy login failed, shows the login page instead of an internal error page
+    function handleStrategyError(strategy) {
+        return function (err, req, res, next) {
+            const domain = getDomain(req), cause = err.oauthError || err; // The OAuth modules put the reason in oauthError.
+            parent.authLog('handleStrategyError', `${strategy}: LOGIN FAILED: ${cause.message || cause.code || cause.data || err}`.substring(0, 1000)); // Can be a whole page if a proxy answered.
+            parent.debug('error', `${strategy}: LOGIN FAILED: ${err.stack ? err.stack : err}`);
+            if ((domain == null) || (res.headersSent === true)) { next(err); return; }
+            req.session.loginmode = 1;
+            req.session.messageid = (req.query.error == 'access_denied') ? 111 : 118; // Access denied / Unable to authenticate.
+            res.redirect(getStrategyLoginUrl(domain, req));
+        };
     }
 
     // Indicates that any request to "/" should render "default" or "login" depending on login state
@@ -7933,8 +7953,8 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                         obj.app.get(url + 'auth-twitter', function (req, res, next) {
                             var domain = getDomain(req);
                             if (domain.passport == null) { next(); return; }
-                            domain.passport.authenticate('twitter-' + domain.id)(req, res, function (err) { console.log('c1', err, req.session); next(); });
-                        });
+                            domain.passport.authenticate('twitter-' + domain.id)(req, res, next);
+                        }, handleStrategyError('TWITTER'));
                         obj.app.get(url + 'auth-twitter-callback', function (req, res, next) {
                             var domain = getDomain(req);
                             if (domain.passport == null) { next(); return; }
@@ -7945,9 +7965,9 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                                 res.set('Content-Type', 'text/html');
                                 res.end('<html><head><meta http-equiv="refresh" content=0;url="' + encodeURIComponent(url) + '"></head><body></body></html>');
                             } else {
-                                domain.passport.authenticate('twitter-' + domain.id, { failureRedirect: domain.url })(req, res, function (err) { if (err != null) { console.log(err); } next(); });
+                                domain.passport.authenticate('twitter-' + domain.id, { failureRedirect: getStrategyLoginUrl(domain, req) })(req, res, next);
                             }
-                        }, handleStrategyLogin);
+                        }, handleStrategyLogin, handleStrategyError('TWITTER'));
                     }
 
                     // Google
@@ -7956,12 +7976,12 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                             var domain = getDomain(req);
                             if (domain.passport == null) { next(); return; }
                             domain.passport.authenticate('google-' + domain.id, { scope: ['profile', 'email'] })(req, res, next);
-                        });
+                        }, handleStrategyError('GOOGLE'));
                         obj.app.get(url + 'auth-google-callback', function (req, res, next) {
                             var domain = getDomain(req);
                             if (domain.passport == null) { next(); return; }
-                            domain.passport.authenticate('google-' + domain.id, { failureRedirect: domain.url })(req, res, function (err) { if (err != null) { console.log(err); } next(); });
-                        }, handleStrategyLogin);
+                            domain.passport.authenticate('google-' + domain.id, { failureRedirect: getStrategyLoginUrl(domain, req) })(req, res, next);
+                        }, handleStrategyLogin, handleStrategyError('GOOGLE'));
                     }
 
                     // GitHub
@@ -7970,12 +7990,12 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                             var domain = getDomain(req);
                             if (domain.passport == null) { next(); return; }
                             domain.passport.authenticate('github-' + domain.id, { scope: ['user:email'] })(req, res, next);
-                        });
+                        }, handleStrategyError('GITHUB'));
                         obj.app.get(url + 'auth-github-callback', function (req, res, next) {
                             var domain = getDomain(req);
                             if (domain.passport == null) { next(); return; }
-                            domain.passport.authenticate('github-' + domain.id, { failureRedirect: domain.url })(req, res, next);
-                        }, handleStrategyLogin);
+                            domain.passport.authenticate('github-' + domain.id, { failureRedirect: getStrategyLoginUrl(domain, req) })(req, res, next);
+                        }, handleStrategyLogin, handleStrategyError('GITHUB'));
                     }
 
                     // Azure
@@ -7984,7 +8004,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                             var domain = getDomain(req);
                             if (domain.passport == null) { next(); return; }
                             domain.passport.authenticate('azure-' + domain.id, { state: obj.parent.encodeCookie({ 'p': 'azure' }, obj.parent.loginCookieEncryptionKey) })(req, res, next);
-                        });
+                        }, handleStrategyError('AZURE'));
                         obj.app.get(url + 'auth-azure-callback', function (req, res, next) {
                             var domain = getDomain(req);
                             if (domain.passport == null) { next(); return; }
@@ -7997,11 +8017,11 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                             } else {
                                 if (req.query.state != null) {
                                     var c = obj.parent.decodeCookie(req.query.state, obj.parent.loginCookieEncryptionKey, 10); // 10 minute timeout
-                                    if ((c != null) && (c.p == 'azure')) { domain.passport.authenticate('azure-' + domain.id, { failureRedirect: domain.url })(req, res, next); return; }
+                                    if ((c != null) && (c.p == 'azure')) { domain.passport.authenticate('azure-' + domain.id, { failureRedirect: getStrategyLoginUrl(domain, req) })(req, res, next); return; }
                                 }
-                                next();
+                                next(new Error('Invalid or expired state'));
                             }
-                        }, handleStrategyLogin);
+                        }, handleStrategyLogin, handleStrategyError('AZURE'));
                     }
 
                     // Setup OpenID Connect URLs
@@ -8014,11 +8034,11 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                             if (domain.authstrategies.oidc.setupComplete !== true) {
                                 parent.authLog('setupHTTPHandlers', 'OIDC: Login requested before issuer discovery completed.');
                                 if (typeof req.flash == 'function') { req.flash('error', 'OpenID Connect is not ready yet. Please try again.'); }
-                                res.redirect(domain.url);
+                                res.redirect(getStrategyLoginUrl(domain, req));
                                 return;
                             }
-                            domain.passport.authenticate(`oidc-${domain.id}`, { failureRedirect: domain.url, failureFlash: true })(req, res, next);
-                        });
+                            domain.passport.authenticate(`oidc-${domain.id}`, { failureRedirect: getStrategyLoginUrl(domain, req), failureFlash: true })(req, res, next);
+                        }, handleStrategyError('OIDC'));
                         let redirectPath;
                         const oidcClient = domain.authstrategies.oidc.client || {};
                         if (typeof oidcClient.redirect_uri == 'string') {
@@ -8032,29 +8052,18 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                         obj.app.get(redirectPath, obj.bodyParser.urlencoded({ extended: false }), function (req, res, next) {
                             var domain = getDomain(req);
                             if (domain.passport == null) { next(); return; }
-                            if (domain.authstrategies.oidc.setupComplete !== true) { res.redirect(domain.url); return; }
+                            if (domain.authstrategies.oidc.setupComplete !== true) { res.redirect(getStrategyLoginUrl(domain, req)); return; }
                             if (req.session && req.session.userid) { next(); return; } // already logged in so dont authenticate just carry on
                             if (typeof req.query.error == 'string') { // The identity provider refused the login, for example when the user has no application role assigned.
-                                parent.authLog('oidcCallback', `OIDC: LOGIN FAILED: Identity provider returned an error: ${req.query.error}${(typeof req.query.error_description == 'string') ? ' - ' + req.query.error_description : ''}`);
-                                req.session.loginmode = 1;
-                                req.session.messageid = 111; // Access denied.
-                                res.redirect(domain.url);
+                                next(new Error(`Identity provider returned an error: ${req.query.error}${(typeof req.query.error_description == 'string') ? ' - ' + req.query.error_description : ''}`));
                                 return;
                             }
                             if (req.session && req.session['oidc-' + domain.id]) { // we have a request to login so do authenticate
-                                domain.passport.authenticate(`oidc-${domain.id}`, { failureRedirect: domain.url, failureFlash: true })(req, res, next);
+                                domain.passport.authenticate(`oidc-${domain.id}`, { failureRedirect: getStrategyLoginUrl(domain, req), failureFlash: true })(req, res, next);
                             } else { // no idea so carry on
                                 next(); return;
                             }
-                        }, handleStrategyLogin, function (err, req, res, next) { // Show the login page instead of an internal error page when the login could not be completed.
-                            var domain = getDomain(req);
-                            parent.authLog('oidcCallback', `OIDC: LOGIN FAILED: ${(err != null) ? (err.message ? err.message : err) : 'Unknown error'}`);
-                            parent.debug('error', `OIDC: LOGIN FAILED: ${(err != null) ? (err.stack ? err.stack : err) : 'Unknown error'}`);
-                            if ((domain == null) || (res.headersSent === true)) { next(err); return; }
-                            req.session.loginmode = 1;
-                            req.session.messageid = 111; // Access denied.
-                            res.redirect(domain.url);
-                        });
+                        }, handleStrategyLogin, handleStrategyError('OIDC'));
                     }
 
                     // Generic SAML
@@ -8068,13 +8077,13 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                                 for (var i in req.query) { if ((i != 'RelayState') && (typeof req.query[i] == 'string')) { target.searchParams.set(i, req.query[i]); } }
                                 req.query.RelayState = encodeURIComponent(target.href);
                             }
-                            domain.passport.authenticate('saml-' + domain.id, { failureRedirect: domain.url, failureFlash: true })(req, res, next);
-                        });
+                            domain.passport.authenticate('saml-' + domain.id, { failureRedirect: getStrategyLoginUrl(domain, req), failureFlash: true })(req, res, next);
+                        }, handleStrategyError('SAML'));
                         obj.app.post(url + 'auth-saml-callback', obj.bodyParser.urlencoded({ extended: false }), function (req, res, next) {
                             var domain = getDomain(req);
                             if (domain.passport == null) { next(); return; }
-                            domain.passport.authenticate('saml-' + domain.id, { failureRedirect: domain.url, failureFlash: true })(req, res, next);
-                        }, handleStrategyLogin);
+                            domain.passport.authenticate('saml-' + domain.id, { failureRedirect: getStrategyLoginUrl(domain, req), failureFlash: true })(req, res, next);
+                        }, handleStrategyLogin, handleStrategyError('SAML'));
                     }
 
                     // Intel SAML
@@ -8082,13 +8091,13 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                         obj.app.get(url + 'auth-intel', function (req, res, next) {
                             var domain = getDomain(req);
                             if (domain.passport == null) { next(); return; }
-                            domain.passport.authenticate('isaml-' + domain.id, { failureRedirect: domain.url, failureFlash: true })(req, res, next);
-                        });
+                            domain.passport.authenticate('isaml-' + domain.id, { failureRedirect: getStrategyLoginUrl(domain, req), failureFlash: true })(req, res, next);
+                        }, handleStrategyError('INTEL'));
                         obj.app.post(url + 'auth-intel-callback', obj.bodyParser.urlencoded({ extended: false }), function (req, res, next) {
                             var domain = getDomain(req);
                             if (domain.passport == null) { next(); return; }
-                            domain.passport.authenticate('isaml-' + domain.id, { failureRedirect: domain.url, failureFlash: true })(req, res, next);
-                        }, handleStrategyLogin);
+                            domain.passport.authenticate('isaml-' + domain.id, { failureRedirect: getStrategyLoginUrl(domain, req), failureFlash: true })(req, res, next);
+                        }, handleStrategyLogin, handleStrategyError('INTEL'));
                     }
 
                     // JumpCloud SAML
@@ -8096,13 +8105,13 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                         obj.app.get(url + 'auth-jumpcloud', function (req, res, next) {
                             var domain = getDomain(req);
                             if (domain.passport == null) { next(); return; }
-                            domain.passport.authenticate('jumpcloud-' + domain.id, { failureRedirect: domain.url, failureFlash: true })(req, res, next);
-                        });
+                            domain.passport.authenticate('jumpcloud-' + domain.id, { failureRedirect: getStrategyLoginUrl(domain, req), failureFlash: true })(req, res, next);
+                        }, handleStrategyError('JUMPCLOUD'));
                         obj.app.post(url + 'auth-jumpcloud-callback', obj.bodyParser.urlencoded({ extended: false }), function (req, res, next) {
                             var domain = getDomain(req);
                             if (domain.passport == null) { next(); return; }
-                            domain.passport.authenticate('jumpcloud-' + domain.id, { failureRedirect: domain.url, failureFlash: true })(req, res, next);
-                        }, handleStrategyLogin);
+                            domain.passport.authenticate('jumpcloud-' + domain.id, { failureRedirect: getStrategyLoginUrl(domain, req), failureFlash: true })(req, res, next);
+                        }, handleStrategyLogin, handleStrategyError('JUMPCLOUD'));
                     }
                 }
 
