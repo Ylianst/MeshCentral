@@ -1517,7 +1517,8 @@ function handleServerCommand(data) {
                         // Terminate one or more tunnels
                         if ((data.rights != 4294967295) && (data.xuserid != data.userid)) return; // This command requires full admin rights on the device or user self-closes it's own sessions
                         for (var i in tunnels) {
-                            if ((tunnels[i].userid == data.xuserid) && (tunnels[i].guestname == data.guestname)) {
+                            var xuserid = (tunnels[i].guestname == null) ? tunnels[i].userid : tunnels[i].guestuserid; // A guest tunnel only has the id of the user that shared the device
+                            if ((xuserid == data.xuserid) && (tunnels[i].guestname == data.guestname)) {
                                 var disconnect = false, msgid = 0;
                                 if ((data.protocol == 'kvm') && (tunnels[i].protocol == 2)) { msgid = 134; disconnect = true; }
                                 else if ((data.protocol == 'terminal') && (tunnels[i].protocol == 1)) { msgid = 135; disconnect = true; }
@@ -1529,7 +1530,7 @@ function handleServerCommand(data) {
 
                                     // Log tunnel disconnection
                                     var xusername = data.xuserid.split('/')[2];
-                                    if (data.guestname != null) { xusername += '/' + guestname; }
+                                    if (data.guestname != null) { xusername += '/' + data.guestname; }
                                     MeshServerLogEx(msgid, [xusername], "Forcibly disconnected session of user: " + xusername, data);
                                 }
                             }
@@ -2838,7 +2839,7 @@ function terminal_end()
     if (this.httprequest.connectionPromise) { this.httprequest.connectionPromise._rej('Closed'); }
 
     // Remove the terminal session to the count to update the server
-    if (this.httprequest.userid != null)
+    if ((this.httprequest.userid != null) || (this.httprequest.guestuserid != null))
     {
         var userid = getUserIdAndGuestNameFromHttpRequest(this.httprequest);
         if (tunnelUserCount.terminal[userid] != null) { tunnelUserCount.terminal[userid]--; if (tunnelUserCount.terminal[userid] <= 0) { delete tunnelUserCount.terminal[userid]; } }
@@ -2967,7 +2968,7 @@ function terminal_promise_connection_resolved(term)
     this.ws.pipe(stdinstream, { dataTypeSkip: 1, end: false }); // 0 = Binary, 1 = Text. 
 
     // Add the terminal session to the count to update the server
-    if (this.ws.httprequest.userid != null)
+    if ((this.ws.httprequest.userid != null) || (this.ws.httprequest.guestuserid != null))
     {
         var userid = getUserIdAndGuestNameFromHttpRequest(this.ws.httprequest);
         if (tunnelUserCount.terminal[userid] == null) { tunnelUserCount.terminal[userid] = 1; } else { tunnelUserCount.terminal[userid]++; }
@@ -4189,7 +4190,7 @@ function onTunnelData(data)
                 this.tsid = tsid;
 
                 // Add the files session to the count to update the server
-                if (this.httprequest.userid != null) {
+                if ((this.httprequest.userid != null) || (this.httprequest.guestuserid != null)) {
                     var userid = getUserIdAndGuestNameFromHttpRequest(this.httprequest);
                     if (tunnelUserCount.files[userid] == null) { tunnelUserCount.files[userid] = 1; } else { tunnelUserCount.files[userid]++; }
                     try { mesh.SendCommand({ action: 'sessions', type: 'files', value: tunnelUserCount.files }); } catch (ex) { }
@@ -4199,7 +4200,7 @@ function onTunnelData(data)
                 this.end = function ()
                 {
                     // Remove the files session from the count to update the server
-                    if (this.httprequest.userid != null) {
+                    if ((this.httprequest.userid != null) || (this.httprequest.guestuserid != null)) {
                         var userid = getUserIdAndGuestNameFromHttpRequest(this.httprequest);
                         if (tunnelUserCount.files[userid] != null) { tunnelUserCount.files[userid]--; if (tunnelUserCount.files[userid] <= 0) { delete tunnelUserCount.files[userid]; } }
                         try { mesh.SendCommand({ action: 'sessions', type: 'files', value: tunnelUserCount.files }); } catch (ex) { }

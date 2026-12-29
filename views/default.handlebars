@@ -5451,7 +5451,7 @@
 
         function endDeviceSession(protocol, nodeid, userid) {
             var userIdSplit = decodeURIComponent(userid).split('/'), uid = userIdSplit[0] + '/' + userIdSplit[1] + '/' + userIdSplit[2], guestname = null;
-            if ((userIdSplit.length == 4) && (userIdSplit[3].startsWith('guest:'))) { guestname = atob(userIdSplit[3].substring(6)); }
+            if ((userIdSplit.length >= 4) && (userIdSplit[3].startsWith('guest:'))) { guestname = decode_utf8(atob(userIdSplit.slice(3).join('/').substring(6))); } // Base64 can have a / in it
             if (protocol == 'multidesk') {
                 meshserver.send({ action: 'endDesktopMultiplex', nodeid: decodeURIComponent(nodeid), xuserid: uid, guestname, guestname });
             } else {
@@ -22143,7 +22143,7 @@
         function encodeURIComponentEx(txt) { return encodeURIComponent(txt).replace(/'/g,'%27'); };
         function getUserName(userid, node) {
             var useridsplit = userid.split('/'), userid2 = useridsplit[0] + '/' + useridsplit[1] + '/' + useridsplit[2], guestname = '';
-            if ((useridsplit.length == 4) && (useridsplit[3].startsWith('guest:'))) { guestname = ' - ' + EscapeHtml(decode_utf8(atob(useridsplit[3].substring(6)))); }
+            if ((useridsplit.length >= 4) && (useridsplit[3].startsWith('guest:'))) { guestname = ' - ' + EscapeHtml(decode_utf8(atob(useridsplit.slice(3).join('/').substring(6)))); } // Base64 can have a / in it
             if (users && users[userid2] != null) { if (users[userid2].realname != null) return (EscapeHtml(users[userid2].realname) + guestname); else return (EscapeHtml(users[userid2].name) + guestname); }
             if (node && node.sessionNames && (typeof node.sessionNames[userid2] == 'string')) { return (EscapeHtml(node.sessionNames[userid2]) + guestname); }
             if (currentNode && currentNode.sessionNames && (typeof currentNode.sessionNames[userid2] == 'string')) { return (EscapeHtml(currentNode.sessionNames[userid2]) + guestname); }
