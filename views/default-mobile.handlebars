@@ -1215,7 +1215,7 @@
     </div>
     <div id=dialog style="display:none">
         <div style="width:100%;background-color:#003366;color:#FFF;border-radius:5px 5px 0 0">
-            <div id=id_dialogclose style=float:right;padding:5px;cursor:pointer onclick=setDialogMode()><b>X</b></div>
+            <div id=id_dialogclose style=float:right;padding:5px;cursor:pointer onclick=dialoghide()><b>X</b></div>
             <div id=id_dialogtitle style=padding:5px></div>
             <div style=width:100%;margin:6px></div>
         </div>
@@ -8346,6 +8346,9 @@
             setDialogMode();
             if (((b & 8) || x) && f) f(x, t);
         }
+
+        // The X hides a dialog and a file transfer goes on without it, but a hidden SSH login would leave its connection waiting
+        function dialoghide() { if (xxdialogTag == 'ssh') { dialogclose(0); } else { setDialogMode(); } }
 
         //
         // Access Control Functions
