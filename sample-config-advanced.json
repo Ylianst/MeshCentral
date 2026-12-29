@@ -558,6 +558,7 @@
         },
         "jumpcloud": {
           "_callbackurl": "https://server/auth-jumpcloud-callback",
+          "_disableRequestedAuthnContext": true,
           "newAccounts": true,
           "_newAccountsUserGroups": [ "ugrp//xxxxxxxxxxxxxxxxx" ],
           "_newAccountsRights": [ "nonewgroups", "notools" ],
