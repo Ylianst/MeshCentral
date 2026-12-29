@@ -4350,6 +4350,11 @@
                 }
                 case 'verifyMessaging': {
                     if (xxdialogMode && (xxdialogTag != 'verifyMessaging')) return;
+                    if (!message.success) {
+                        setModalContent('xxAddAgent', "Messaging Notifications", '<b style=color:red>' + "Unable to send verification message." + '</b> ' + "Try again.");
+                        showModal('xxAddAgentModal', 'idx_dlgOkButton');
+                        break;
+                    }
                     var x = '<table><tr><td><img src="images/messaging40.png" style=padding:8px>';
                     x += '<td>' + "Check your messaging application and enter the verification code.";
                     x += '<br /><br /><div style=width:100%;text-align:center>' + "Verification code:" + ' <input type=tel pattern="[0-9]" inputmode="number" maxlength=6 id=d2phoneCodeInput onKeyUp=account_managePhoneCodeValidate() onkeypress="if (event.key==\'Enter\') account_managePhoneCodeValidate(1)"></div></table>';

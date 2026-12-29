@@ -718,7 +718,7 @@
       "token": "xxxxxxxxxxxxxxxxxxxxxxxxxxxx.xxxxxxxxxxxxxxxxxxxxxxxxxxxx"
     },
     "_ntfy": {
-      "host": "https://[my]ntfy.sh",
+      "host": "[my]ntfy.sh",
       "userurl": "https://[my]ntfy.sh/userhelp",
       "authorization": "Basic xxxxxxxxxxxxxxxxxxxx" 
     }
