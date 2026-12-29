@@ -2589,8 +2589,9 @@
                     if (seconds < 0) { QH('p2nextPasswordUpdateTime', " - Reset on next login."); }
                     else if (seconds < 3600) { var secs = Math.floor(seconds / 60); QH('p2nextPasswordUpdateTime',format((secs == 1)?" - Reset in 1 minute.":" - Reset in {0} minutes.", secs)); }
                     else if (seconds < 86400) { var hours = Math.floor(seconds / 3600); QH('p2nextPasswordUpdateTime', format((hours == 1) ? " - Reset in 1 hour." : " - Reset in {0} hours.", hours)); }
-                    else { var days = Math.floor(seconds / 86400); QH('p2nextPasswordUpdateTime', format((hours == 1) ? " - Reset in 1 day." : " - Reset in {0} days.", days)); }
+                    else { var days = Math.floor(seconds / 86400); QH('p2nextPasswordUpdateTime', format((days == 1) ? " - Reset in 1 day." : " - Reset in {0} days.", days)); }
                 }
+                else { QH('p2nextPasswordUpdateTime', ''); }
             }
 
             // Adjust "My Users" tabs

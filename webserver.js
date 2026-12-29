@@ -3399,6 +3399,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         if (domain.passwordrequirements != null) {
             if (domain.passrequirementstr == null) {
                 var passRequirements = {};
+                if (typeof domain.passwordrequirements.reset == 'number') { passRequirements.reset = domain.passwordrequirements.reset; }
                 if (typeof domain.passwordrequirements.min == 'number') { passRequirements.min = domain.passwordrequirements.min; }
                 if (typeof domain.passwordrequirements.max == 'number') { passRequirements.max = domain.passwordrequirements.max; }
                 if (typeof domain.passwordrequirements.upper == 'number') { passRequirements.upper = domain.passwordrequirements.upper; }
