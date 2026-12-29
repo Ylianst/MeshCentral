@@ -214,8 +214,8 @@
                 x += '</div>';
             }
             setDialogMode(2, "Authentication", 11, func, x, 'ssh');
-            Q('dp2user').focus();
             sshAuthUpdate();
+            Q(j.askkeypass ? 'dp2keypass2' : 'dp2user').focus();
             setTimeout(sshAuthUpdate, 50);
         }
 

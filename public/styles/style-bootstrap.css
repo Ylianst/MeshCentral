@@ -776,6 +776,11 @@ body {
     color: inherit !important;
 }
 
+/* No clicks for a dialog that is still or already transparent */
+.modal.fade:not(.show) .modal-content {
+    pointer-events: none;
+}
+
 #id_dialogclose {
     float: right;
     padding: 3px;

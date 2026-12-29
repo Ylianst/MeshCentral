@@ -7069,6 +7069,8 @@
         var xxModal;
         var xxModalShown = false;   // true once the current modal's Bootstrap show transition has completed
         var xxModalHidePending = false; // a hide() was requested while the modal was still fading in
+        var xxModalFocus = null;    // the last field or button of the current dialog that got the focus
+        var xxModalKey = null;      // the last key that went down in the current dialog
 
         // A dialog/modal opening over the active remote desktop swallows the in-flight key-up (the
         // ondockey* handlers stop forwarding once xxdialogMode is set), leaving that key held down on
@@ -7087,6 +7089,7 @@
             if (modalConfigurableElement && modalTitleElement) {
                 // Set the modal title
                 modalTitleElement.innerHTML = title;
+                xxModalFocus = xxModalKey = null;
 
                 // Set the modal body content based on the bodyContent Type
                 if (typeof bodyContent == 'number') {
@@ -7154,6 +7157,22 @@
                     if (xxModalPendingOpen) { var fn = xxModalPendingOpen; xxModalPendingOpen = null; fn(); }
                 };
                 document.getElementById(modalId).addEventListener('hidden.bs.modal', hiddenModal);
+                // Bootstrap displays the dialog when its backdrop has faded in, and takes the focus for the dialog itself at the end.
+                // Display it at once, so that a field can get the focus right after showModal(), and leave the focus there.
+                var modal = Q(modalId), content = Q(modalId + 'Conf');
+                xxModal._focustrap._config.autofocus = false;
+                modal.addEventListener('show.bs.modal', function () {
+                    modal.style.display = 'block';
+                    modal.removeAttribute('aria-hidden');
+                    modal.setAttribute('aria-modal', true);
+                    modal.setAttribute('role', 'dialog');
+                    if (xxModalFocus) { xxModalFocus.focus(); }
+                });
+                content.addEventListener('focusin', function (e) { xxModalFocus = e.target; });
+                modal.addEventListener('shown.bs.modal', function () { if (!content.contains(document.activeElement)) { (xxModalFocus || modal).focus(); } });
+                // The Enter that opened the dialog goes up in the field, where it would start a scan or go on to the next field
+                modal.addEventListener('keydown', function (e) { if (!e.repeat) { xxModalKey = e.keyCode; } }, true);
+                modal.addEventListener('keyup', function (e) { if ((e.keyCode == 13) && (xxModalKey != 13)) { e.stopPropagation(); } }, true);
             }
             ['idx_dlgOkButton', 'idx_dlgCancelButton', 'idx_dlgDeleteButton'].forEach(function (id) { // clear existing onclick, enable buttons and show them
                 Q(id).onclick = null;
@@ -8869,6 +8888,7 @@
             setModalContent('xxAddAgent', "Select a node to place", x + '</div>');
             showModal('xxAddAgentModal', 'idx_dlgOkButton', () => placeNodeEx(3, coords));
             onPlaceNodeInputChange();
+            Q('selectnode-search').focus();
         }
 
         function placeNodeEx(button, coords) {
@@ -10331,6 +10351,7 @@
             showModal('xxAddAgentModal', 'idx_dlgOkButton', () => showShareDeviceEx('', xxdialogTag));
 
             showShareDeviceValidate();
+            Q('d2inviteName').focus();
             var tomorrow = new Date();
             tomorrow.setDate(tomorrow.getDate() + 1);
             var rangeStartTime = flatpickr('#d2timeRangeStartSelector', {
@@ -10640,6 +10661,7 @@
             if ((node.intelamt.user != null) && (node.intelamt.user != '')) { Q('dp10username').value = node.intelamt.user; } else { Q('dp10username').value = 'admin'; }
             if ((features2 & 1) == 0) { Q('dp10tls').value = node.intelamt.tls; }
             validateDeviceAmtSettings();
+            Q('dp10password').focus();
         }
 
         function validateDeviceAmtSettings() {
@@ -11514,6 +11536,7 @@
             x += MoreEnd();
             setModalContent('xxAddAgent', "RDP Credentials", x);
             showModal('xxAddAgentModal', 'idx_dlgOkButton', () => askRdpCredentialsEx());
+            Q('d2domain').focus();
         }
 
         function askRdpCredentialsValidate() {
@@ -12279,6 +12302,7 @@
             showModal('xxAddAgentModal', 'idx_dlgOkButton', () => deskCustomizeStringsEx());
             deskUpdateStringsList();
             deskCustomizeStringsUpdate();
+            Q('d2shortcutname').focus();
         }
 
         function deskCustomizeStringsUpdate() {
@@ -13510,8 +13534,8 @@
                 document.getElementById('xxAddAgentModal').removeEventListener('hide.bs.modal', closeFunc);
                 func(11, 'ssh');
             });
-            Q('dp2user').focus();
             sshAuthUpdate();
+            Q(j.askkeypass ? 'dp2keypass2' : 'dp2user').focus();
             setTimeout(sshAuthUpdate, 50);
         }
 
