@@ -154,9 +154,18 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
 
     // If this session has an expire time, setup a timer now.
     if ((req.session != null) && (typeof req.session.expire == 'number')) {
-        var delta = (req.session.expire - Date.now());
-        if (delta <= 0) { req.session = {}; try { ws.close(); } catch (ex) { } return; } // Session is already expired, close now.
-        obj.expireTimer = setTimeout(function () { for (var i in req.session) { delete req.session[i]; } obj.close(); }, delta);
+        if (req.session.expire <= Date.now()) { req.session = {}; try { ws.close(); } catch (ex) { } return; } // Session is already expired, close now.
+        setExpireTimer(req.session.expire);
+    }
+
+    // Set the session expire timer
+    function setExpireTimer(expire) {
+        const timeToExpire = (expire - Date.now());
+        if (timeToExpire >= 0x7FFFFFFF) {
+            obj.expireTimer = setTimeout(setExpireTimer, 0x7FFFFFFF, expire); // Since expire timer can't be larger than 0x7FFFFFFF, reset timer after that time.
+        } else {
+            obj.expireTimer = setTimeout(function () { for (var i in req.session) { delete req.session[i]; } obj.close(); }, timeToExpire);
+        }
     }
 
     // Send data through the websocket
@@ -426,6 +435,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
             if (((typeof domain.limits.maxusersessions == 'number') && (domainUserSessionCount >= domain.limits.maxusersessions)) || ((typeof domain.limits.maxsingleusersessions == 'number') && (selfUserSessionCount >= domain.limits.maxsingleusersessions))) {
                 try { ws.send(JSON.stringify({ action: 'stopped', msg: 'Session count exceed' })); } catch (ex) { }
                 try { ws.close(); } catch (e) { }
+                clearTimeout(obj.expireTimer);
                 return;
             }
         }

@@ -104,11 +104,18 @@ module.exports.CreateWebRelaySession = function (parent, db, req, args, domain, 
     obj.webCookies = {};
 
     // Setup an expire time if needed
-    if (expire != null) {
+    if (expire != null) { setExpireTimer(); }
+
+    // Set the session expire timer
+    function setExpireTimer() {
         var timeout = (expire - Date.now());
         if (timeout < 10) { timeout = 10; }
         parent.parent.debug('webrelay', 'timeout set to ' + Math.floor(timeout / 1000) + ' second(s).');
-        obj.expireTimer = setTimeout(function () { parent.parent.debug('webrelay', 'timeout'); close(); }, timeout);
+        if (timeout >= 0x7FFFFFFF) {
+            obj.expireTimer = setTimeout(setExpireTimer, 0x7FFFFFFF); // Since expire timer can't be larger than 0x7FFFFFFF, reset timer after that time.
+        } else {
+            obj.expireTimer = setTimeout(function () { parent.parent.debug('webrelay', 'timeout'); close(); }, timeout);
+        }
     }
     
     // Events
