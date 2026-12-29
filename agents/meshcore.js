@@ -4736,6 +4736,28 @@ function tunnel_webrtc_OnDataChannel(rtcchannel)
     this.websocket.write('{\"ctrlChannel\":\"102938\",\"type\":\"webrtc0\"}'); // Indicate we are ready for WebRTC switch-over.
 }
 
+// STUN servers from the server's webrtcConfig setting, as the 'host:port' strings setStunServers() takes. TURN is not supported by the agent.
+function getWebRtcStunServers() {
+    var r = [], config = obj.serverInfo.webrtcconfig;
+    if ((config == null) || !Array.isArray(config.iceServers)) return r;
+    config.iceServers.forEach(function (server) {
+        var urls = (server == null) ? [] : (Array.isArray(server.urls) ? server.urls : [server.urls]);
+        urls.forEach(function (url) {
+            var m = (typeof url == 'string') ? /^stun:([^:?\[\]]+)(?::(\d+))?(?:\?.*)?$/i.exec(url) : null;
+            if (m != null) { r.push(m[1] + ':' + (m[2] ? m[2] : '3478')); }
+        });
+    });
+    return r;
+}
+
+// STUN found a public address for this agent after the answer was sent, pass it to the browser.
+function tunnel_webrtc_OnCandidate(address) {
+    var ws = this.websocket;
+    if ((ws == null) || (address == null) || (address.host == null) || !address.port) return;
+    var candidate = 'candidate:1 1 UDP 1694498815 ' + address.host + ' ' + address.port + ' typ srflx raddr 0.0.0.0 rport 0';
+    try { ws.write({ type: 'candidate', ctrlChannel: '102938', candidate: candidate }); } catch (ex) { }
+}
+
 function tunnel_webrtc_OnFinalized()
 {
     console.info1('WebRTC Connection Finalized');
@@ -4899,6 +4921,13 @@ function onTunnelControlData(data, ws) {
             //ws.webrtc.on('connected', function () { /*sendConsoleText('Tunnel #' + this.websocket.tunnel.index + ' WebRTC connected');*/ });
             //ws.webrtc.on('disconnected', function () { /*sendConsoleText('Tunnel #' + this.websocket.tunnel.index + ' WebRTC disconnected');*/ });
             ws.webrtc.on('dataChannel', tunnel_webrtc_OnDataChannel);
+            if (typeof ws.webrtc.setStunServers == 'function') { // Older agents only offer their local addresses
+                var stunServers = getWebRtcStunServers();
+                if (stunServers.length > 0) {
+                    ws.webrtc.on('candidate', tunnel_webrtc_OnCandidate);
+                    try { ws.webrtc.setStunServers(stunServers); } catch (ex) { }
+                }
+            }
 
             var sdp = null;
             try { sdp = ws.webrtc.setOffer(obj.sdp); } catch (ex) { }
