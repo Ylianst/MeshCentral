@@ -173,6 +173,31 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
     obj.oidcLogoutUrls = {};                    // UserID --> OIDC end session URL from the last login
     obj.meshes = {};                            // MeshID --> Mesh (also called device group)
     obj.userGroups = {};                        // UGrpID --> User Group
+    obj.ApplyUserGroupSiteRights = function (user) {
+        if (user == null) return 0;
+        if (typeof user.siteadminDirect != 'number') {
+            user.siteadminDirect = (typeof user.siteadmin == 'number') ? user.siteadmin : 0;
+        } else if (user.siteadmin !== user.siteadminEffective) {
+            user.siteadminDirect = (typeof user.siteadmin == 'number') ? user.siteadmin : 0;
+        }
+
+        var groupRights = 0, hasGroupServerRights = false;
+        if (user.links != null) {
+            for (var groupid in user.links) {
+                if (groupid.startsWith('ugrp/')) {
+                    const group = obj.userGroups[groupid];
+                    if ((group != null) && (typeof group.siteadmin == 'number')) {
+                        groupRights |= group.siteadmin;
+                        hasGroupServerRights = true;
+                    }
+                }
+            }
+        }
+        var rights = ((user.groupwinsoveruser === true) && hasGroupServerRights) ? groupRights : user.siteadminDirect;
+        user.siteadmin = rights >>> 0;
+        user.siteadminEffective = user.siteadmin;
+        return user.siteadmin;
+    };
     obj.useNodeDefaultTLSCiphers = args.usenodedefaulttlsciphers; // Use TLS ciphers provided by node
     obj.tlsCiphers = args.tlsciphers;           // List of TLS ciphers to use
     obj.userAllowedIp = args.userallowedip;     // List of allowed IP addresses for users
@@ -274,6 +299,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
     const MESHRIGHT_RELAY = 0x00200000;
     const MESHRIGHT_NOREGISTRY = 0x00400000;
     const MESHRIGHT_NOSOFTWARE = 0x00800000;
+    const MESHRIGHT_NOPORTRELAY = 0x02000000;
     const MESHRIGHT_ADMIN = 0xFFFFFFFF;
 
     // Site rights
@@ -488,6 +514,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                         }
                         //if (Object.keys(user.links).length == 0) { delete user.links; }
                     }
+                    obj.ApplyUserGroupSiteRights(user);
                 }
 
                 // We loaded the users, device groups and user group state, start the server
@@ -796,6 +823,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                     var user = { type: 'user', _id: userid, name: username, creation: Math.floor(Date.now() / 1000), login: Math.floor(Date.now() / 1000), access: Math.floor(Date.now() / 1000), domain: domain.id };
                     if (email) { user['email'] = email; user['emailVerified'] = true; }
                     if (domain.newaccountsrights) { user.siteadmin = domain.newaccountsrights; }
+                    if (domain.newaccountsgroupwinsoveruser === true) { user.groupwinsoveruser = true; }
                     if (obj.common.validateStrArray(domain.newaccountrealms)) { user.groups = domain.newaccountrealms; }
                     var usercount = 0;
                     for (var i in obj.users) { if (obj.users[i].domain == domain.id) { usercount++; } }
@@ -842,6 +870,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                     // Sync the user with LDAP matching user groups
                     if (syncExternalUserGroups(domain, user, userMemberships, 'ldap') == true) { userChanged = true; }
 
+                    obj.ApplyUserGroupSiteRights(user);
                     obj.users[user._id] = user;
                     obj.db.SetUser(user);
                     var event = { etype: 'user', userid: user._id, username: user.name, account: obj.CloneSafeUser(user), action: 'accountcreate', msgid: 128, msgArgs: [user.name], msg: 'Account created, name is ' + user.name, domain: domain.id };
@@ -1925,6 +1954,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                             } else {
                                 var user = { type: 'user', _id: 'user/' + domain.id + '/' + req.body.username.toLowerCase(), name: req.body.username, email: req.body.email, creation: Math.floor(Date.now() / 1000), login: Math.floor(Date.now() / 1000), access: Math.floor(Date.now() / 1000), domain: domain.id };
                                 if (domain.newaccountsrights) { user.siteadmin = domain.newaccountsrights; }
+                                if (domain.newaccountsgroupwinsoveruser === true) { user.groupwinsoveruser = true; }
                                 if (obj.common.validateStrArray(domain.newaccountrealms)) { user.groups = domain.newaccountrealms; }
                                 if ((domain.passwordrequirements != null) && (domain.passwordrequirements.hint === true) && (req.body.apasswordhint)) { var hint = req.body.apasswordhint; if (hint.length > 250) { hint = hint.substring(0, 250); } user.passhint = hint; }
                                 if (domainUserCount == 0) { user.siteadmin = 4294967295; /*if (domain.newaccounts === 2) { delete domain.newaccounts; }*/ } // If this is the first user, give the account site admin.
@@ -1952,6 +1982,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                                     }
                                 }
 
+                                obj.ApplyUserGroupSiteRights(user);
                                 obj.users[user._id] = user;
                                 req.session.userid = user._id;
                                 req.session.ip = req.clientIp; // Bind this session to the IP address of the request
@@ -3074,7 +3105,12 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                     user = { type: 'user', _id: userid, name: req.user.name, email: req.user.email, creation: Math.floor(Date.now() / 1000), login: Math.floor(Date.now() / 1000), access: Math.floor(Date.now() / 1000), domain: domain.id };
                     if (req.user.email != null) { user.email = req.user.email; user.emailVerified = req.user.email_verified ? req.user.email_verified : true; }
                     if (domain.newaccountsrights) { user.siteadmin = domain.newaccountsrights; } // New accounts automatically assigned server rights.
-                    if (domain.authstrategies[req.user.strategy].newaccountsrights) { user.siteadmin = obj.common.meshServerRightsArrayToNumber(domain.authstrategies[req.user.strategy].newaccountsrights); } // If there are specific SSO server rights, use these instead.
+                    if (domain.newaccountsgroupwinsoveruser === true) { user.groupwinsoveruser = true; }
+                    if (domain.authstrategies[req.user.strategy].newaccountsrights) {
+                        var strategyRights = domain.authstrategies[req.user.strategy].newaccountsrights;
+                        user.siteadmin = obj.common.meshServerRightsArrayToNumber(strategyRights); // If there are specific SSO server rights, use these instead.
+                        user.groupwinsoveruser = ((typeof strategyRights == 'string') && (strategyRights.toLowerCase() == 'groupwinsoveruser')) || (Array.isArray(strategyRights) && strategyRights.some(function (right) { return (typeof right == 'string') && (right.toLowerCase() == 'groupwinsoveruser'); }));
+                    }
                     if (newAccountRealms) { user.groups = newAccountRealms; } // New accounts automatically part of some groups (Realms).
                     obj.users[userid] = user;
 
@@ -3104,6 +3140,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                         }
                     }
 
+                    obj.ApplyUserGroupSiteRights(user);
                     if (groups.enabled === true) {
                         // Sync the user groups if enabled
                         if (groups.syncEnabled === true) {
@@ -3350,6 +3387,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                     // Create the domain user
                     var usercount = 0, user2 = { type: 'user', _id: req.session.userid, name: req.connection.user, domain: domain.id, sid: req.session.usersid, creation: Math.floor(Date.now() / 1000), login: Math.floor(Date.now() / 1000), access: Math.floor(Date.now() / 1000) };
                     if (domain.newaccountsrights) { user2.siteadmin = domain.newaccountsrights; }
+                    if (domain.newaccountsgroupwinsoveruser === true) { user2.groupwinsoveruser = true; }
                     if (obj.common.validateStrArray(domain.newaccountrealms)) { user2.groups = domain.newaccountrealms; }
                     for (var i in obj.users) { if (obj.users[i].domain == domain.id) { usercount++; } }
                     if (usercount == 0) { user2.siteadmin = 4294967295; } // If this is the first user, give the account site admin.
@@ -3377,6 +3415,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                         }
                     }
 
+                    obj.ApplyUserGroupSiteRights(user2);
                     obj.users[req.session.userid] = user2;
                     obj.db.SetUser(user2);
                     var event = { etype: 'user', userid: req.session.userid, username: req.connection.user, account: obj.CloneSafeUser(user2), action: 'accountcreate', msg: 'Domain account created, user ' + req.connection.user, domain: domain.id };
@@ -6709,6 +6748,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 obj.db.Get(req.query.nodeid, function (err, nodes) {
                     if ((err != null) || (nodes.length != 1)) { try { res.sendStatus(401); } catch (ex) { } return; }
                     var node = nodes[0];
+                    if ((obj.GetNodeRights(user, node.meshid, node._id) & MESHRIGHT_NOPORTRELAY) != 0) { try { res.sendStatus(401); } catch (ex) { } return; }
 
                     // Create the meshaction.txt file for meshcmd.exe
                     var meshaction = {
@@ -10121,6 +10161,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         if ((user.removeRights & 0x00000400) != 0) { add += 0x00000400; } // No Files
         if ((user.removeRights & 0x00400000) != 0) { add += 0x00400000; } // No Registry
         if ((user.removeRights & 0x00800000) != 0) { add += 0x00800000; } // No Software
+        if ((user.removeRights & MESHRIGHT_NOPORTRELAY) != 0) { add += MESHRIGHT_NOPORTRELAY; } // No Port Relay
         if ((user.removeRights & 0x00000010) != 0) { substract += 0x00000010; } // No Console
         if ((user.removeRights & 0x00008000) != 0) { substract += 0x00008000; } // No Uninstall
         if ((user.removeRights & 0x00020000) != 0) { substract += 0x00020000; } // No Remote Command
@@ -10138,7 +10179,6 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         }
         return rights;
     }
-
 
     // Return the node and rights for a array of nodeids
     obj.GetNodesWithRights = function (domain, user, nodeids, func) {
@@ -10480,6 +10520,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
     // Clone a safe version of a user object, remove everything that is secret.
     obj.CloneSafeUser = function (user) {
         if (typeof user != 'object') { return user; }
+        obj.ApplyUserGroupSiteRights(user);
         var user2 = Object.assign({}, user); // Shallow clone
         delete user2.hash;
         delete user2.passhint;
@@ -10487,6 +10528,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         delete user2.oldpasswords;
         delete user2.type;
         delete user2.domain;
+        delete user2.siteadminEffective;
         delete user2.subscriptions;
         delete user2.passtype;
         delete user2.otpsms;
@@ -11597,6 +11639,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 // This user is not part of the user group, add it.
                 if (user.links == null) { user.links = {}; }
                 user.links[ugrp._id] = { rights: 1 };
+                obj.ApplyUserGroupSiteRights(user);
                 userChanged = true;
                 db.SetUser(user);
                 parent.DispatchEvent([user._id], obj, 'resubscribe');
@@ -11630,6 +11673,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             parent.authLog('https', userMembershipType.toUpperCase() + ': Removing ' + user.name + ' from user group ' + ugrp.name + '.');
             if ((user.links != null) && (user.links[ugrpid] != null)) {
                 delete user.links[ugrpid];
+                obj.ApplyUserGroupSiteRights(user);
 
                 // Notify user change
                 var targets = ['*', 'server-users', user._id, user._id];

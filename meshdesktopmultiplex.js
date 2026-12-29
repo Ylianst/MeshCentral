@@ -1086,6 +1086,7 @@ function CreateMeshRelayEx2(parent, ws, req, domain, user, cookie) {
     const MESHRIGHT_WAKEDEVICE = 64;
     const MESHRIGHT_SETNOTES = 128;
     const MESHRIGHT_REMOTEVIEW = 256;
+    const MESHRIGHT_NOPORTRELAY = 0x02000000;
 
     // Site rights
     const SITERIGHT_SERVERBACKUP = 1;
@@ -1305,7 +1306,9 @@ function CreateMeshRelayEx2(parent, ws, req, domain, user, cookie) {
                 const node = docs[0];
 
                 // Check if this user has permission to manage this computer
-                if ((obj.nouser !== true) && ((parent.GetNodeRights(user, node.meshid, node._id) & MESHRIGHT_REMOTECONTROL) == 0)) { console.log('ERR: Access denied (1)'); try { obj.close(); } catch (e) { } return; }
+                const rights = parent.GetNodeRights(user, node.meshid, node._id);
+                if ((obj.nouser !== true) && ((rights & MESHRIGHT_REMOTECONTROL) == 0)) { console.log('ERR: Access denied (1)'); try { obj.close(); } catch (e) { } return; }
+                if ((obj.nouser !== true) && ((rights & MESHRIGHT_NOPORTRELAY) != 0)) { console.log('ERR: Access denied (3)'); try { obj.close(); } catch (e) { } return; }
 
                 // Send connection request to agent
                 const rcookieData = { nodeid: node._id };
@@ -1328,7 +1331,9 @@ function CreateMeshRelayEx2(parent, ws, req, domain, user, cookie) {
                 const node = docs[0];
 
                 // Check if this user has permission to manage this computer
-                if ((obj.nouser !== true) && ((parent.GetNodeRights(user, node.meshid, node._id) & MESHRIGHT_REMOTECONTROL) == 0)) { console.log('ERR: Access denied (2)'); try { obj.close(); } catch (e) { } return; }
+                const rights = parent.GetNodeRights(user, node.meshid, node._id);
+                if ((obj.nouser !== true) && ((rights & MESHRIGHT_REMOTECONTROL) == 0)) { console.log('ERR: Access denied (2)'); try { obj.close(); } catch (e) { } return; }
+                if ((obj.nouser !== true) && ((rights & MESHRIGHT_NOPORTRELAY) != 0)) { console.log('ERR: Access denied (3)'); try { obj.close(); } catch (e) { } return; }
 
                 // Send connection request to agent
                 if (obj.id == null) { obj.id = ('' + Math.random()).substring(2); } // If there is no connection id, generate one.

@@ -1664,7 +1664,9 @@ function CreateMeshCentralServer(config, args) {
             if (obj.config.domains[i].sitestyle == null) { obj.config.domains[i].sitestyle = 2; } // Default to site style #2
 
             // Convert newAccountsRights from a array of strings to flags number.
-            obj.config.domains[i].newaccountsrights = obj.common.meshServerRightsArrayToNumber(obj.config.domains[i].newaccountsrights);
+            var newAccountRights = obj.config.domains[i].newaccountsrights;
+            obj.config.domains[i].newaccountsgroupwinsoveruser = ((typeof newAccountRights == 'string') && (newAccountRights.toLowerCase() == 'groupwinsoveruser')) || (Array.isArray(newAccountRights) && newAccountRights.some(function (right) { return (typeof right == 'string') && (right.toLowerCase() == 'groupwinsoveruser'); }));
+            obj.config.domains[i].newaccountsrights = obj.common.meshServerRightsArrayToNumber(newAccountRights);
             if (typeof (obj.config.domains[i].newaccountsrights) != 'number') { delete obj.config.domains[i].newaccountsrights; }
 
             // Check if there is a web views path and/or web public path for this domain
