@@ -2030,18 +2030,17 @@ module.exports.CreateSshFilesRelay = function (parent, db, ws, req, domain, user
                 if (data[0] == 123) {
                     data = data.toString();
                 } else if ((obj.sftp != null) && (obj.uploadHandle != null)) {
-                    const off = (data[0] == 0) ? 1 : 0;
-                    obj.sftp.write(obj.uploadHandle, data, off, data.length - off, obj.uploadPosition, function (err) {
+                    const off = (data[0] == 0) ? 1 : 0, handle = obj.uploadHandle;
+                    obj.uploadPendingBlockCount++;
+                    obj.sftp.write(handle, data, off, data.length - off, obj.uploadPosition, function (err) {
+                        if (obj.uploadHandle !== handle) return; // Late answer for an upload that is over
                         if (err != null) {
-                            obj.sftp.close(obj.uploadHandle, function () { });
-                            try { obj.ws.send(Buffer.from(JSON.stringify({ action: 'uploaddone', reqid: obj.uploadReqid }))) } catch (ex) { }
-                            delete obj.uploadHandle;
-                            delete obj.uploadFullpath;
-                            delete obj.uploadSize;
-                            delete obj.uploadReqid;
-                            delete obj.uploadPosition;
+                            // The browser cancels the upload then, this removes the incomplete file
+                            try { obj.ws.send(Buffer.from(JSON.stringify({ action: 'uploaderror', reqid: obj.uploadReqid }))) } catch (ex) { }
                         } else {
+                            obj.uploadPendingBlockCount--;
                             try { obj.ws.send(Buffer.from(JSON.stringify({ action: 'uploadack', reqid: obj.uploadReqid }))) } catch (ex) { }
+                            checkUploadDone();
                         }
                     });
                     obj.uploadPosition += (data.length - off);
@@ -2092,15 +2091,13 @@ module.exports.CreateSshFilesRelay = function (parent, db, ws, req, domain, user
                             if (err != null) {
                                 // To-do: Report error?
                             } else {
-                                obj.uploadHandle = handle;
-                                if (obj.uploadHandle != null) {
-                                    obj.sftp.close(obj.uploadHandle, function () {
+                                if (handle != null) {
+                                    obj.sftp.close(handle, function () {
                                         // Event the file create
                                         const targets = ['*', 'server-users'];
                                         if (user.groups) { for (var i in user.groups) { targets.push('server-users:' + i); } }
                                         parent.parent.DispatchEvent(targets, obj, { etype: 'node', action: 'agentlog', nodeid: obj.nodeid, userid: user._id, username: user.name, msgid: 164, msgArgs: [requestedPath], msg: 'Create file: \"' + requestedPath + '\"', domain: domain.id });    
                                     });
-                                    delete obj.uploadHandle;
                                 }
                             }
                         });
@@ -2141,12 +2138,21 @@ module.exports.CreateSshFilesRelay = function (parent, db, ws, req, domain, user
                         if (obj.sftp == null) return;
                         var requestedPath = msg.path;
                         if (requestedPath.startsWith('/') == false) { requestedPath = '/' + requestedPath; }
+                        endUpload();
                         obj.uploadFullpath = obj.path.join(requestedPath, msg.name).split('\\').join('/');
                         obj.uploadSize = msg.size;
                         obj.uploadReqid = msg.reqid;
                         obj.uploadPosition = 0;
-                        obj.sftp.open(obj.uploadFullpath, 'w', 0o666, function (err, handle) {
-                            if (err != null) {
+                        obj.uploadPendingBlockCount = 0;
+                        obj.uploadRequest = msg;
+                        const fullpath = obj.uploadFullpath;
+                        obj.sftp.open(fullpath, 'w', 0o666, function (err, handle) {
+                            if (obj.uploadRequest !== msg) {
+                                // Canceled while the file was opening. Remove it now, unless the next upload is for the same file.
+                                if ((err != null) || (obj.sftp == null)) return;
+                                obj.sftp.close(handle, function () { });
+                                if (obj.uploadFullpath != fullpath) { obj.sftp.unlink(fullpath, function (err) { }); }
+                            } else if (err != null) {
                                 try { obj.ws.send(Buffer.from(JSON.stringify({ action: 'uploaderror', reqid: obj.uploadReqid }))) } catch (ex) { }
                             } else {
                                 obj.uploadHandle = handle;
@@ -2162,15 +2168,7 @@ module.exports.CreateSshFilesRelay = function (parent, db, ws, req, domain, user
                     }
                     case 'uploaddone': {
                         if (obj.sftp == null) return;
-                        if (obj.uploadHandle != null) {
-                            obj.sftp.close(obj.uploadHandle, function () { });
-                            try { obj.ws.send(Buffer.from(JSON.stringify({ action: 'uploaddone', reqid: obj.uploadReqid }))) } catch (ex) { }
-                            delete obj.uploadHandle;
-                            delete obj.uploadFullpath;
-                            delete obj.uploadSize;
-                            delete obj.uploadReqid;
-                            delete obj.uploadPosition;
-                        }
+                        if (obj.uploadHandle != null) { obj.uploadDone = true; checkUploadDone(); }
                         break;
                     }
                     case 'uploadcancel': {
@@ -2180,11 +2178,14 @@ module.exports.CreateSshFilesRelay = function (parent, db, ws, req, domain, user
                             obj.sftp.unlink(obj.uploadFullpath, function (err) { });
                             try { obj.ws.send(Buffer.from(JSON.stringify({ action: 'uploadcancel', reqid: obj.uploadReqid }))) } catch (ex) { }
                             delete obj.uploadHandle;
-                            delete obj.uploadFullpath;
-                            delete obj.uploadSize;
-                            delete obj.uploadReqid;
-                            delete obj.uploadPosition;
                         }
+                        endUpload();
+                        break;
+                    }
+                    case 'uploadhash': {
+                        if (obj.sftp == null) return;
+                        // SFTP can't hash a file and reading it back takes as long as sending it. Without a hash, the browser sends the whole file.
+                        try { obj.ws.send(Buffer.from(JSON.stringify({ action: 'uploadhash', reqid: msg.reqid, path: msg.path, name: msg.name, tag: msg.tag, hash: null }))) } catch (ex) { }
                         break;
                     }
                     case 'download': {
@@ -2193,14 +2194,17 @@ module.exports.CreateSshFilesRelay = function (parent, db, ws, req, domain, user
                             case 'start': {
                                 var requestedPath = msg.path;
                                 if (requestedPath.startsWith('/') == false) { requestedPath = '/' + requestedPath; }
-                                obj.downloadFullpath = requestedPath;
+                                endDownload();
                                 obj.downloadId = msg.id;
-                                obj.downloadPosition = 0;
-                                obj.downloadBuffer = Buffer.alloc(16384);
-                                obj.sftp.open(obj.downloadFullpath, 'r', function (err, handle) {
+                                obj.sftp.open(requestedPath, 'r', function (err, handle) {
+                                    if (obj.downloadId != msg.id) { if ((err == null) && (obj.sftp != null)) { obj.sftp.close(handle, function () { }); } return; } // Canceled while the file was opening
                                     if (err != null) {
                                         try { obj.ws.send(Buffer.from(JSON.stringify({ action: 'download', sub: 'cancel', id: obj.downloadId }))) } catch (ex) { }
                                     } else {
+                                        // A read of the previous download can still be answered until now, it must not find a buffer
+                                        obj.downloadFullpath = requestedPath;
+                                        obj.downloadPosition = 0;
+                                        obj.downloadBuffer = Buffer.alloc(16384);
                                         obj.downloadHandle = handle;
                                         try { obj.ws.send(JSON.stringify({ action: 'download', sub: 'start', id: obj.downloadId })) } catch (ex) { }
 
@@ -2223,15 +2227,9 @@ module.exports.CreateSshFilesRelay = function (parent, db, ws, req, domain, user
                                 if (obj.downloadPendingBlockCount == 0) { obj.downloadPendingBlockCount = 1; uploadNextBlock(); }
                                 break;
                             }
+                            case 'cancel':
                             case 'stop': {
-                                if ((obj.downloadHandle == null) || (obj.downloadId != msg.id)) break;
-                                if (obj.downloadHandle != null) { obj.sftp.close(obj.downloadHandle, function () { }); }
-                                delete obj.downloadId;
-                                delete obj.downloadBuffer;
-                                delete obj.downloadHandle;
-                                delete obj.downloadFullpath;
-                                delete obj.downloadPosition;
-                                delete obj.downloadPendingBlockCount;
+                                if (obj.downloadId == msg.id) { endDownload(); }
                                 break;
                             }
                         }
@@ -2313,6 +2311,37 @@ module.exports.CreateSshFilesRelay = function (parent, db, ws, req, domain, user
             delete obj.downloadPosition;
             delete obj.downloadPendingBlockCount;
         });
+    }
+
+    // An upload is done when the browser says so and all of its blocks are written
+    function checkUploadDone() {
+        if ((obj.uploadDone !== true) || (obj.uploadPendingBlockCount > 0)) return;
+        try { obj.ws.send(Buffer.from(JSON.stringify({ action: 'uploaddone', reqid: obj.uploadReqid }))) } catch (ex) { }
+        endUpload();
+    }
+
+    // Close the file of the current upload and forget about it
+    function endUpload() {
+        if ((obj.sftp != null) && (obj.uploadHandle != null)) { obj.sftp.close(obj.uploadHandle, function () { }); }
+        delete obj.uploadRequest;
+        delete obj.uploadHandle;
+        delete obj.uploadFullpath;
+        delete obj.uploadSize;
+        delete obj.uploadReqid;
+        delete obj.uploadPosition;
+        delete obj.uploadPendingBlockCount;
+        delete obj.uploadDone;
+    }
+
+    // Close the file of the current download and forget about it
+    function endDownload() {
+        if (obj.downloadHandle != null) { obj.sftp.close(obj.downloadHandle, function () { }); }
+        delete obj.downloadId;
+        delete obj.downloadBuffer;
+        delete obj.downloadHandle;
+        delete obj.downloadFullpath;
+        delete obj.downloadPosition;
+        delete obj.downloadPendingBlockCount;
     }
 
     // If error, do nothing
