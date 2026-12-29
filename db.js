@@ -39,6 +39,8 @@ module.exports.CreateDB = function (parent, func) {
     let databaseName = 'meshcentral';
     let datapathParentPath = path.dirname(parent.datapath);
     let datapathFoldername = path.basename(parent.datapath);
+    const removedUsers = {}; // User accounts removed since the server started, UserId --> Creation time --> 1
+    const userWrites = {};   // User accounts that are written to the database, UserId --> Writes that wait for this one
     const SQLITE_AUTOVACUUM = ['none', 'full', 'incremental'];
     const SQLITE_SYNCHRONOUS = ['off', 'normal', 'full', 'extra'];
     obj.sqliteConfig = {
@@ -1102,11 +1104,7 @@ module.exports.CreateDB = function (parent, func) {
                                     parent.DispatchEvent(['*', change.documentKey._id], obj, { etype: 'mesh', action: 'deletemesh', meshid: change.documentKey._id, domain: splitId[1] });
                                     break;
                                 }
-                                case 'user': {
-                                    //Not Good: This is not a perfect user removal because we don't know what groups the user was in.
-                                    //parent.DispatchEvent(['*', 'server-users'], obj, { etype: 'user', action: 'accountremove', userid: change.documentKey._id, domain: splitId[1], username: splitId[2] });
-                                    break;
-                                }
+                                case 'user': { dbUserRemove(change.documentKey._id); break; } // A user account was removed
                                 case 'ugrp': {
                                     parent.DispatchEvent(['*', change.documentKey._id], obj, { etype: 'ugrp', action: 'deleteusergroup', ugrpid: change.documentKey._id, domain: splitId[1] });
                                     break;
@@ -1787,7 +1785,6 @@ module.exports.CreateDB = function (parent, func) {
             obj.RemoveMeshDocuments = function (id, func) { sqlDbQuery('DELETE FROM main WHERE extra = $1', [id], function () { sqlDbQuery('DELETE FROM main WHERE id = $1', ['nt' + id], func); }); };
             obj.MakeSiteAdmin = function (username, domain) { obj.Get('user/' + domain + '/' + username, function (err, docs) { if ((err == null) && (docs.length == 1)) { docs[0].siteadmin = 0xFFFFFFFF; obj.Set(docs[0]); } }); };
             obj.DeleteDomain = function (domain, func) { sqlDbQuery('DELETE FROM main WHERE domain = $1', [domain], func); };
-            obj.SetUser = function (user) { if (user == null) return; if (user.subscriptions != null) { var u = Clone(user); if (u.subscriptions) { delete u.subscriptions; } obj.Set(u); } else { obj.Set(user); } };
             obj.dispose = function () { for (var x in obj) { if (obj[x].close) { obj[x].close(); } delete obj[x]; } };
             obj.getLocalAmtNodes = function (func) {
                 sqlDbQuery('SELECT doc FROM main WHERE (type = \'node\') AND (extraex IS NULL)', null, function (err, docs) {
@@ -2070,7 +2067,6 @@ module.exports.CreateDB = function (parent, func) {
             obj.RemoveMeshDocuments = function (id) { obj.file.query('meshcentral').filter('meshid', '==', id).remove(); obj.file.ref('meshcentral').child(encodeURIComponent('nt' + id)).remove(); };
             obj.MakeSiteAdmin = function (username, domain) { obj.Get('user/' + domain + '/' + username, function (err, docs) { if ((err == null) && (docs.length == 1)) { docs[0].siteadmin = 0xFFFFFFFF; obj.Set(docs[0]); } }); };
             obj.DeleteDomain = function (domain, func) { obj.file.query('meshcentral').filter('domain', '==', domain).remove().then(function () { if (func) { func(); } }); };
-            obj.SetUser = function (user) { if (user == null) return; if (user.subscriptions != null) { var u = Clone(user); if (u.subscriptions) { delete u.subscriptions; } obj.Set(u); } else { obj.Set(user); } };
             obj.dispose = function () { for (var x in obj) { if (obj[x].close) { obj[x].close(); } delete obj[x]; } };
             obj.getLocalAmtNodes = function (func) { obj.file.query('meshcentral').filter('type', '==', 'node').filter('host', 'exists').filter('host', '!=', null).filter('intelamt', 'exists').get(function (snapshots) { const docs = []; for (var i in snapshots) { docs.push(snapshots[i].val()); } func(null, performTypedRecordDecrypt(docs)); }); };
             obj.getAmtUuidMeshNode = function (domainid, mtype, uuid, func) { obj.file.query('meshcentral').filter('type', '==', 'node').filter('domain', '==', domainid).filter('mtype', '!=', mtype).filter('intelamt.uuid', '==', uuid).get(function (snapshots) { const docs = []; for (var i in snapshots) { docs.push(snapshots[i].val()); } func(null, performTypedRecordDecrypt(docs)); }); };
@@ -2371,7 +2367,6 @@ module.exports.CreateDB = function (parent, func) {
             obj.RemoveMeshDocuments = function (id, func) { sqlDbQuery('DELETE FROM main WHERE extra = $1', [id], function () { sqlDbQuery('DELETE FROM main WHERE id = $1', ['nt' + id], func); }); };
             obj.MakeSiteAdmin = function (username, domain) { obj.Get('user/' + domain + '/' + username, function (err, docs) { if ((err == null) && (docs.length == 1)) { docs[0].siteadmin = 0xFFFFFFFF; obj.Set(docs[0]); } }); };
             obj.DeleteDomain = function (domain, func) { sqlDbQuery('DELETE FROM main WHERE domain = $1', [domain], func); };
-            obj.SetUser = function (user) { if (user == null) return; if (user.subscriptions != null) { var u = Clone(user); if (u.subscriptions) { delete u.subscriptions; } obj.Set(u); } else { obj.Set(user); } };
             obj.dispose = function () { for (var x in obj) { if (obj[x].close) { obj[x].close(); } delete obj[x]; } };
             obj.getLocalAmtNodes = function (func) { sqlDbQuery('SELECT doc FROM main WHERE (type = \'node\') AND (extraex IS NULL)', null, function (err, docs) { var r = []; if (err == null) { for (var i in docs) { if (docs[i].host != null && docs[i].intelamt != null) { r.push(docs[i]); } } } func(err, r); }); };
             obj.getAmtUuidMeshNode = function (domainid, mtype, uuid, func) { sqlDbQuery('SELECT doc FROM main WHERE domain = $1 AND extraex = $2', [domainid, 'uuid/' + uuid], func); };
@@ -2643,7 +2638,6 @@ module.exports.CreateDB = function (parent, func) {
             obj.RemoveMeshDocuments = function (id, func) { sqlDbQuery('DELETE FROM main WHERE extra = ?', [id], function () { sqlDbQuery('DELETE FROM main WHERE id = ?', ['nt' + id], func); } ); };
             obj.MakeSiteAdmin = function (username, domain) { obj.Get('user/' + domain + '/' + username, function (err, docs) { if ((err == null) && (docs.length == 1)) { docs[0].siteadmin = 0xFFFFFFFF; obj.Set(docs[0]); } }); };
             obj.DeleteDomain = function (domain, func) { sqlDbQuery('DELETE FROM main WHERE domain = ?', [domain], func); };
-            obj.SetUser = function (user) { if (user == null) return; if (user.subscriptions != null) { var u = Clone(user); if (u.subscriptions) { delete u.subscriptions; } obj.Set(u); } else { obj.Set(user); } };
             obj.dispose = function () { for (var x in obj) { if (obj[x].close) { obj[x].close(); } delete obj[x]; } };
             obj.getLocalAmtNodes = function (func) { sqlDbQuery('SELECT doc FROM main WHERE (type = "node") AND (extraex IS NULL)', null, function (err, docs) { var r = []; if (err == null) { for (var i in docs) { if (docs[i].host != null && docs[i].intelamt != null) { r.push(docs[i]); } } } func(err, r); }); };
             obj.getAmtUuidMeshNode = function (domainid, mtype, uuid, func) { sqlDbQuery('SELECT doc FROM main WHERE domain = ? AND extraex = ?', [domainid, 'uuid/' + uuid], func); };
@@ -2967,7 +2961,6 @@ module.exports.CreateDB = function (parent, func) {
             obj.RemoveMeshDocuments = function (id) { obj.file.deleteMany({ meshid: id }, { multi: true }); obj.file.deleteOne({ _id: 'nt' + id }); };
             obj.MakeSiteAdmin = function (username, domain) { obj.Get('user/' + domain + '/' + username, function (err, docs) { if ((err == null) && (docs.length == 1)) { docs[0].siteadmin = 0xFFFFFFFF; obj.Set(docs[0]); } }); };
             obj.DeleteDomain = function (domain, func) { obj.file.deleteMany({ domain: domain }, { multi: true }, func); };
-            obj.SetUser = function (user) { if (user == null) return; if (user.subscriptions != null) { var u = Clone(user); if (u.subscriptions) { delete u.subscriptions; } obj.Set(u); } else { obj.Set(user); } };
             obj.dispose = function () { for (var x in obj) { if (obj[x].close) { obj[x].close(); } delete obj[x]; } };
             obj.getLocalAmtNodes = function (func) { obj.file.find({ type: 'node', host: { $exists: true, $ne: null }, intelamt: { $exists: true } }).toArray(func); };
             obj.getAmtUuidMeshNode = function (domainid, mtype, uuid, func) { obj.file.find({ type: 'node', domain: domainid, mtype: mtype, 'intelamt.uuid': uuid }).toArray(func); };
@@ -3198,7 +3191,6 @@ module.exports.CreateDB = function (parent, func) {
             obj.RemoveMeshDocuments = function (id) { obj.file.remove({ meshid: id }, { multi: true }); obj.file.remove({ _id: 'nt' + id }); };
             obj.MakeSiteAdmin = function (username, domain) { obj.Get('user/' + domain + '/' + username, function (err, docs) { if ((err == null) && (docs.length == 1)) { docs[0].siteadmin = 0xFFFFFFFF; obj.Set(docs[0]); } }); };
             obj.DeleteDomain = function (domain, func) { obj.file.remove({ domain: domain }, { multi: true }, func); };
-            obj.SetUser = function (user) { if (user == null) return; if (user.subscriptions != null) { var u = Clone(user); if (u.subscriptions) { delete u.subscriptions; } obj.Set(u); } else { obj.Set(user); } };
             obj.dispose = function () { for (var x in obj) { if (obj[x].close) { obj[x].close(); } delete obj[x]; } };
             obj.getLocalAmtNodes = function (func) { obj.file.find({ type: 'node', host: { $exists: true, $ne: null }, intelamt: { $exists: true } }, func); };
             obj.getAmtUuidMeshNode = function (domainid, mtype, uuid, func) { obj.file.find({ type: 'node', domain: domainid, mtype: mtype, 'intelamt.uuid': uuid }, func); };
@@ -3351,6 +3343,52 @@ module.exports.CreateDB = function (parent, func) {
                 }
                 func(r);
             });
+        }
+
+        // Save a user account. A request can still be running when its account is removed, this must not bring the account back.
+        obj.SetUser = function (user) {
+            if ((user == null) || obj.IsUserRemoved(user)) return;
+            if (user.subscriptions != null) { user = Clone(user); delete user.subscriptions; }
+            writeUser(user._id, user);
+        };
+
+        // Remove a user account
+        obj.RemoveUser = function (userid, creation, fromPeerServer) {
+            const user = parent.webserver.users[userid];
+            if (removedUsers[userid] == null) { removedUsers[userid] = {}; }
+            removedUsers[userid][creation] = 1;
+            if ((user != null) && (user.creation === creation)) { delete parent.webserver.users[userid]; }
+            writeUser(userid, null, creation);
+            if ((fromPeerServer == null) && (parent.multiServer != null)) { parent.multiServer.DispatchMessage({ action: 'removeUser', userid: userid, creation: creation }); }
+        };
+
+        // True if this user account was removed. A new account with the same name has a different creation time.
+        obj.IsUserRemoved = function (user) {
+            if ((removedUsers[user._id] == null) || (removedUsers[user._id][user.creation] == null)) return false;
+            const muser = parent.webserver.users[user._id];
+            return (muser == null) || (muser.creation !== user.creation);
+        };
+
+        // Save a user account, or remove it when user is null. One after the other for each account, the database can finish them in another order.
+        function writeUser(userid, user, creation) {
+            const waiting = userWrites[userid];
+            if (waiting != null) {
+                if ((user != null) && (waiting.length > 0) && (waiting[waiting.length - 1].user != null)) { waiting.pop(); } // Only the last save is needed
+                waiting.push({ user: Clone(user), creation: creation });
+                return;
+            }
+            userWrites[userid] = [];
+            const done = function (err) {
+                if (err) { parent.logError('Unable to write user account ' + userid + ': ' + err); }
+                const next = userWrites[userid];
+                delete userWrites[userid];
+                for (var i in next) { writeUser(userid, next[i].user, next[i].creation); }
+            };
+            try {
+                if (user != null) { obj.Set(user, done); }
+                else if (obj.databaseType == DB_MONGODB) { obj.file.deleteOne({ _id: userid, creation: creation }, done); } // A peer server can have a new account with the same name already
+                else { obj.Remove(userid, done); }
+            } catch (ex) { done(ex); }
         }
 
         func(obj); // Completed function setup
@@ -4519,7 +4557,8 @@ module.exports.CreateDB = function (parent, func) {
         if (parent.webserver == null) return;
         common.unEscapeLinksFieldName(userChange.fullDocument);
         const user = performTypedRecordDecrypt([userChange.fullDocument])[0];
-        
+        if (obj.IsUserRemoved(user)) return; // This change was made before the account was removed
+
         // Update the user object in memory
         const muser = parent.webserver.users[user._id];
         if (muser != null) {
@@ -4535,6 +4574,20 @@ module.exports.CreateDB = function (parent, func) {
         var targets = ['*', 'server-users', user._id];
         if (user.groups) { for (var i in user.groups) { targets.push('server-users:' + i); } }
         parent.DispatchEvent(targets, obj, { etype: 'user', userid: user._id, username: user.name, account: parent.webserver.CloneSafeUser(user), action: (added ? 'accountcreate' : 'accountchange'), domain: user.domain, nolog: 1 });
+    }
+
+    // Called when a user account was removed
+    function dbUserRemove(userid) {
+        if (parent.webserver == null) return;
+        const user = parent.webserver.users[userid];
+        if ((user == null) || (removedUsers[userid] != null)) return; // This removal is known, there can be a new account with the same name
+        obj.RemoveUser(userid, user.creation, true); // The database tells peer servers too
+
+        // Send the user removal
+        var targets = ['*', 'server-users'];
+        if (user.groups) { for (var i in user.groups) { targets.push('server-users:' + i); } }
+        parent.DispatchEvent(targets, obj, { etype: 'user', userid: userid, username: user.name, action: 'accountremove', domain: user.domain, nolog: 1, nopeers: 1 });
+        parent.DispatchEvent([userid], obj, 'close', true);
     }
 
     // Called when a user group has changed

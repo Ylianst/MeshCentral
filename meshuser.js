@@ -225,12 +225,12 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
         obj.ws.xclosed = 9; // DEBUG
 
         // If we have peer servers, inform them of the disconnected session
-        if (parent.parent.multiServer != null) { parent.parent.multiServer.DispatchMessage({ action: 'sessionEnd', sessionid: ws.sessionId }); }
+        if ((parent.parent.multiServer != null) && (ws.sessionId != null)) { parent.parent.multiServer.DispatchMessage({ action: 'sessionEnd', sessionid: ws.sessionId }); }
 
         obj.ws.xclosed = 10; // DEBUG
 
         // Update user last access time
-        if (obj.user != null) {
+        if ((obj.user != null) && (parent.users[obj.user._id] === obj.user)) {
             const timeNow = Math.floor(Date.now() / 1000);
             if (obj.user.access < (timeNow - 300)) { // Only update user access time if longer than 5 minutes
                 obj.user.access = timeNow;
@@ -253,7 +253,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
         delete obj.ws.clientIp;
         delete obj.ws.sessionId;
         delete obj.ws.HandleEvent;
-        obj.ws.removeAllListeners(['message', 'close', 'error']);
+        obj.ws.removeAllListeners('message'); // The other side can still send until it has answered
 
         obj.ws.xclosed = 11; // DEBUG
     };
@@ -1442,8 +1442,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         if (deluserpath != null) { parent.deleteFolderRec(deluserpath); }
                     } catch (e) { }
 
-                    db.Remove(deluserid);
-                    delete parent.users[deluserid];
+                    db.RemoveUser(deluserid, deluser.creation);
 
                     var targets = ['*', 'server-users'];
                     if (deluser.groups) { for (var i in deluser.groups) { targets.push('server-users:' + i); } }
@@ -2067,6 +2066,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                                 } else {
                                     // Update the password
                                     require('./pass').hash(command.newpass, function (err, salt, hash, tag) {
+                                        if (parent.users[user._id] !== user) return; // The account was removed in the meantime
                                         if (err) {
                                             // Send user notification of error
                                             displayNotificationMessage("Error, password not changed.", "Account Settings", 'ServerNotify', 4, 19);
@@ -2144,6 +2144,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
 
                         // Compute the password hash & save it
                         require('./pass').hash(command.pass, function (err, salt, hash, tag) {
+                            if (parent.users[chguser._id] !== chguser) return; // The account was removed in the meantime
                             if (!err) {
                                 if (command.pass != '') { chguser.salt = salt; chguser.hash = hash; }
                                 if ((domain.passwordrequirements != null) && (domain.passwordrequirements.hint === true) && (command.hint != null)) {
@@ -2325,6 +2326,8 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
 
                     // We only create Agent-less Intel AMT mesh (Type1), or Agent mesh (Type2)
                     parent.crypto.randomBytes(48, function (err, buf) {
+                        if (parent.users[user._id] !== user) return; // The account was removed in the meantime
+
                         // Create new device group identifier
                         meshid = 'mesh/' + domain.id + '/' + buf.toString('base64').replace(/\+/g, '@').replace(/\//g, '$');
 
@@ -3054,6 +3057,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         if (--removeDevicesPending > 0) return;
                         for (var uid in removeDevicesChangedUsers) {
                             var cuser = removeDevicesChangedUsers[uid];
+                            if (parent.users[uid] !== cuser) continue; // The account was removed in the meantime
                             db.SetUser(cuser);
 
                             // Notify user change
@@ -4258,6 +4262,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     // Query the YubiKey server to validate the OTP
                     yub.init(domain.yubikey.id, domain.yubikey.secret);
                     yub.verify(command.otp, function (err, results) {
+                        if (parent.users[user._id] !== user) return; // The account was removed in the meantime
                         if ((results != null) && (results.status == 'OK')) {
                             var keyIndex = parent.crypto.randomBytes(4).readUInt32BE(0);
                             var keyId = command.otp.substring(0, 12);
@@ -6594,7 +6599,9 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
 
                 // Create a user, generate a salt and hash the password
                 require('./pass').hash(command.pass, function (err, salt, hash, tag) {
-                    if (err == null) {
+                    if (parent.users[newuserid] !== newuser) {
+                        if (command.responseid != null) { obj.send({ action: 'adduser', responseid: command.responseid, result: 'Account removed' }); }
+                    } else if (err == null) {
                         newuser.salt = salt;
                         newuser.hash = hash;
                         db.SetUser(newuser);
@@ -6685,6 +6692,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         // Create a user, generate a salt and hash the password
                         require('./pass').hash(command.users[i].pass, function (err, salt, hash, newuser) {
                             if (err) throw err;
+                            if (parent.users[newuser._id] !== newuser) return; // The account was removed in the meantime
                             newuser.salt = salt;
                             newuser.hash = hash;
                             db.SetUser(newuser);
@@ -6838,6 +6846,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
         if (obj.user.email != command.email) {
             // Check if this email is already validated on a different account
             db.GetUserWithVerifiedEmail(domain.id, command.email, function (err, docs) {
+                if (parent.users[user._id] !== user) return; // The account was removed in the meantime
                 if ((docs != null) && (docs.length > 0)) {
                     // Notify the duplicate email error
                     obj.send({ action: 'msg', type: 'notify', title: 'Account Settings', id: Math.random(), tag: 'ServerNotify', value: 'Failed to change email address, another account already using: ' + command.email + '.', titleid: 4, msgid: 13, args: [command.email] });
