@@ -595,6 +595,7 @@
             var ok = false;
             if (features & 0x200000) { ok = true; } else { ok = (Q('ausername').value.length > 0) && (Q('ausername').value.indexOf(' ') == -1) && (Q('ausername').value.indexOf('"') == -1) && (Q('ausername').value.indexOf(',') == -1); }
             ok &= ((validateEmail(Q('aemail').value) == true) && (Q('apassword1').value.length > 0) && (Q('apassword2').value == Q('apassword1').value));
+            if ((passRequirements.hint === true) && (Q('apasswordhint').value == Q('apassword1').value)) { ok = false; }
             if ((newAccountPass == 1) && (Q('anewaccountpass').value.length == 0)) { ok = false; }
             if (Q('apassword1').value == '') {
                 QH('passWarning', '');
@@ -639,11 +640,13 @@
             setDialogMode(0);
             var pass1ok = (Q('rapassword1').value.length > 0);
             var pass2ok = (Q('rapassword2').value.length > 0) && (Q('rapassword2').value == Q('rapassword1').value);
-            var ok = (pass1ok && pass2ok);
+            var hintok = (passRequirements.hint !== true) || !pass1ok || (Q('rapasswordhint').value != Q('rapassword1').value);
+            var ok = (pass1ok && pass2ok && hintok);
 
             // Color the fields
             QS('rnuPass1').color = pass1ok ? 'black' : '#7b241c';
             QS('rnuPass2').color = pass2ok ? 'black' : '#7b241c';
+            QS('rnuHint').color = hintok ? 'black' : '#7b241c';
 
             if (Q('rapassword1').value == '') {
                 QH('rpassWarning', '');
@@ -675,7 +678,7 @@
                 if (box == 2) { Q('rapassword1').focus(); }
                 if (box == 3) { Q('rapassword2').focus(); }
                 if (box == 4) { Q('rapasswordhint').focus(); }
-                if (box == 6) { Q('resetPassButton').click(); }
+                if ((box == 5) && ok) { Q('resetPassButton').click(); }
             }
             if (e != null) { haltEvent(e); }
             QE('resetPassButton', ok);

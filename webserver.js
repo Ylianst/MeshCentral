@@ -2049,7 +2049,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
 
                             if (domain.passwordrequirements != null) {
                                 // Save password hint if this feature is enabled
-                                if ((domain.passwordrequirements.hint === true) && (req.body.apasswordhint)) { var hint = req.body.apasswordhint; if (hint.length > 250) hint = hint.substring(0, 250); user.passhint = hint; } else { delete user.passhint; }
+                                if ((domain.passwordrequirements.hint === true) && (req.body.rpasswordhint)) { var hint = req.body.rpasswordhint; if (hint.length > 250) hint = hint.substring(0, 250); user.passhint = hint; } else { delete user.passhint; }
 
                                 // Save previous password if this feature is enabled
                                 if ((typeof domain.passwordrequirements.oldpasswordban == 'number') && (domain.passwordrequirements.oldpasswordban > 0)) {
@@ -3405,6 +3405,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 if (typeof domain.passwordrequirements.lower == 'number') { passRequirements.lower = domain.passwordrequirements.lower; }
                 if (typeof domain.passwordrequirements.numeric == 'number') { passRequirements.numeric = domain.passwordrequirements.numeric; }
                 if (typeof domain.passwordrequirements.nonalpha == 'number') { passRequirements.nonalpha = domain.passwordrequirements.nonalpha; }
+                if (domain.passwordrequirements.hint === true) { passRequirements.hint = true; }
                 domain.passwordrequirementsstr = encodeURIComponent(JSON.stringify(passRequirements));
             }
             passRequirements = domain.passwordrequirementsstr;
