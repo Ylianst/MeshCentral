@@ -145,7 +145,13 @@ module.exports.CreateAmtRemoteIder = function (webserver, meshcentral) {
     obj.Stop = function () {
         if (obj.debug) console.log('IDER-Stop');
         //if (obj.pingTimer) { clearInterval(obj.pingTimer); obj.pingTimer = null; }
+        if (g_media === null) { closeDisks(); } // Otherwise once the read operation is done
         obj.parent.Stop();
+    }
+
+    function closeDisks() {
+        if (obj.floppy != null) { try { fs.closeSync(obj.floppy.ptr); } catch (ex) { } obj.floppy = null; }
+        if (obj.cdrom != null) { try { fs.closeSync(obj.cdrom.ptr); } catch (ex) { } obj.cdrom = null; }
     }
 
     // Private method
@@ -233,7 +239,7 @@ module.exports.CreateAmtRemoteIder = function (webserver, meshcentral) {
                     if (obj.debug) console.log("Unknown proto", obj.iderinfo.proto);
                     obj.Stop();
                 }
-                if (obj.iderinfo.readbfr > 8192) {
+                if ((obj.iderinfo.readbfr == 0) || (obj.iderinfo.readbfr > 8192)) {
                     if (obj.debug) console.log("Illegal read buffer size", obj.iderinfo.readbfr);
                     obj.Stop();
                 }
@@ -304,6 +310,7 @@ module.exports.CreateAmtRemoteIder = function (webserver, meshcentral) {
                 return 8;
             case 0x50: // COMMAND WRITTEN
                 if (obj.acc.length < 28) return 0;
+                if (obj.iderinfo == null) { obj.Stop(); return 0; } // No session open
                 var device = (obj.acc[14] & 0x10) ? 0xB0 : 0xA0;
                 var deviceFlags = obj.acc[14];
                 var cdb = obj.acc.slice(16, 28);
@@ -629,6 +636,7 @@ module.exports.CreateAmtRemoteIder = function (webserver, meshcentral) {
 
         var buffer = Buffer.alloc(len);
         fs.read(g_media.ptr, buffer, 0, len, lba, function (error, bytesRead, buffer) {
+            if (obj.parent.forwardclient == null) { closeDisks(); return; } // Closed while reading
             obj.SendDataToHost(g_dev, (g_len == 0), buffer, featureRegister & 1);
             if ((g_len > 0) && (g_reset == false)) {
                 sendDiskDataEx(featureRegister);
