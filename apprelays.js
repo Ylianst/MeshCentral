@@ -270,6 +270,8 @@ module.exports.CreateWebRelay = function (parent, db, args, domain, mtype) {
     obj.onconnect = null;
     obj.onNextRequest = null;
 
+    const blockedCookies = ['xid', 'xid.sig', 'xrid', 'xrid.sig', 'twofactor']; // These are cookies of this server, we do not forward them to the device
+
     // Called when we need to close the tunnel because the response stream has closed
     function handleResponseClosure() { obj.close(); }
 
@@ -300,7 +302,7 @@ module.exports.CreateWebRelay = function (parent, db, args, domain, mtype) {
         var cookieStr = '';
         for (var i in parent.webCookies) { if (cookieStr != '') { cookieStr += '; ' } cookieStr += (i + '=' + parent.webCookies[i].value); }
         var reqCookies = parseRequestCookies(req.headers.cookie);
-        for (var i in reqCookies) { if ((i != 'xid') && (i != 'xid.sig')) { if (cookieStr != '') { cookieStr += '; ' } cookieStr += (i + '=' + reqCookies[i]); } }
+        for (var i in reqCookies) { if (blockedCookies.indexOf(i) == -1) { if (cookieStr != '') { cookieStr += '; ' } cookieStr += (i + '=' + reqCookies[i]); } }
         if (cookieStr.length > 0) { request += 'cookie: ' + cookieStr + '\r\n' } // If we have session cookies, set them in the header here
         request += '\r\n';
 
@@ -350,7 +352,7 @@ module.exports.CreateWebRelay = function (parent, db, args, domain, mtype) {
         for (var i in parent.webCookies) { if (cookieStr != '') { cookieStr += '; ' } cookieStr += (i + '=' + parent.webCookies[i].value); }
         if (cookieStr.length > 0) { request += 'cookie: ' + cookieStr + '\r\n' } // If we have session cookies, set them in the header here
         var reqCookies = parseRequestCookies(req.headers.cookie);
-        for (var i in reqCookies) { if ((i != 'xid') && (i != 'xid.sig')) { if (cookieStr != '') { cookieStr += '; ' } cookieStr += (i + '=' + reqCookies[i]); } }
+        for (var i in reqCookies) { if (blockedCookies.indexOf(i) == -1) { if (cookieStr != '') { cookieStr += '; ' } cookieStr += (i + '=' + reqCookies[i]); } }
         if (cookieStr.length > 0) { request += 'cookie: ' + cookieStr + '\r\n' } // If we have session cookies, set them in the header here
         request += '\r\n';
         send(Buffer.from(request));

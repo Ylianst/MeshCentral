@@ -7431,7 +7431,11 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             sameSite: (obj.args.sessionsamesite ? obj.args.sessionsamesite : 'lax')
         }
         if (obj.args.sessiontime != null) { sessionOptions.maxAge = (obj.args.sessiontime * 60000); } // sessiontime is minutes
-        obj.app.use(require('cookie-session')(sessionOptions));
+        const webSessionHandler = require('cookie-session')(sessionOptions);
+        const relaySessionHandler = require('cookie-session')(Object.assign({}, sessionOptions, { name: 'xrid' })); // The web relay has a session cookie of its own, same name as in webrelayserver.js
+        obj.app.use(function (req, res, next) {
+            if ((obj.webRelayRouter != null) && (obj.args.relaydns.indexOf(req.hostname) >= 0)) { relaySessionHandler(req, res, next); } else { webSessionHandler(req, res, next); }
+        });
         obj.app.use(function (request, response, next) { // Patch for passport 0.6.0 - https://github.com/jaredhanson/passport/issues/904
             // Behind a TLS offloader, mark the cookie Secure only on requests the proxy reports as HTTPS. Setting it on a plain request would throw.
             if ((obj.args.sessionsecure === true) && (request.sessionOptions != null) && (request.protocol == 'https')) { request.sessionOptions.secure = true; }
@@ -9337,6 +9341,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             var relaySession = webRelaySessions[webRelaySessionId + '/' + req.hostname];
             if (relaySession != null) {
                 // The web relay session is valid, use it
+                req.session.t = Math.floor(Date.now() / 60e3); // Extend the session time by forcing a change to the session every minute.
                 relaySession.handleRequest(req, res);
             } else {
                 // No web relay session with this relay identifier, close the HTTP request.
