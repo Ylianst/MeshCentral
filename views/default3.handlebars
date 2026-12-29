@@ -273,6 +273,12 @@
                         class="position-absolute top-1 start-100 translate-middle badge rounded-pill bg-danger">0</span>
                 </div>
 
+                <div id="nightModeSwitch" class="mc-mode" role="group" style="display:none">
+                    <button type="button" value="2" class="mc-mode-sun" title="Light" onclick="MeshCentralTheme.selectNightMode('2')"></button>
+                    <button type="button" value="0" class="mc-mode-desktop" title="Same as the system" onclick="MeshCentralTheme.selectNightMode('0')"></button>
+                    <button type="button" value="1" class="mc-mode-moon" title="Dark" onclick="MeshCentralTheme.selectNightMode('1')"></button>
+                </div>
+
                 <div class="user-menu-container">
                     <div id="userDropdown">
                         <div id="userDropdownButton">
@@ -3213,6 +3219,7 @@
                 document.documentElement.setAttribute('data-bs-theme', 'light');
                 QC('body').remove('night'); QS('body')['background-color'] = '#d3d9d6';
             }
+            if (typeof MeshCentralTheme !== 'undefined') { MeshCentralTheme.showNightModeSwitch(); }
             return nightMode;
         }
 
@@ -17417,6 +17424,7 @@
             if (xxdialogMode) return false;
             var themes = [
                 { value: 'default', label: "Default" },
+                { value: 'skyline', label: "Skyline" },
                 { value: 'cerulean', label: "Cerulean" },
                 { value: 'cosmo', label: "Cosmo" },
                 { value: 'cyborg', label: "Cyborg" },
