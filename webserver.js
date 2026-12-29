@@ -4769,6 +4769,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                     // Server features
                     var features2 = 0;
                     if (obj.args.allowhighqualitydesktop !== false) { features2 += 1; } // Enable AllowHighQualityDesktop (Default true)
+                    if (authCookieData.nouser === 1) { features2 += 2; } // Guest without an account, devicefile.ashx needs one. Download files over the relay.
 
                     // Lets respond by sending out the desktop viewer.
                     var httpsPort = ((obj.args.aliasport == null) ? obj.args.port : obj.args.aliasport); // Use HTTPS alias port is specified
