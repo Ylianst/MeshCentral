@@ -7813,10 +7813,19 @@ function sendPeriodicServerUpdate(flags, force) {
                 try {
                     require('MeshAgent')._securitycenter = require('win-securitycenter').status();
                     meshCoreObj['wsc'] = require('MeshAgent')._securitycenter; // Windows Security Central (WSC)
+                    var wscTimer = null;
                     require('win-securitycenter').on('changed', function () {
-                        require('MeshAgent')._securitycenter = require('win-securitycenter').status();
-                        meshCoreObj['wsc'] = require('MeshAgent')._securitycenter; // Windows Security Central (WSC)
-                        require('MeshAgent').SendCommand({ action: 'coreinfo', wsc: require('MeshAgent')._securitycenter });
+                        // Don't query WSC from inside its own change callback: the callback thread is blocked until
+                        // this handler returns, which can deadlock the agent (#8619). Read the status a bit later.
+                        if (wscTimer != null) { clearTimeout(wscTimer); }
+                        wscTimer = setTimeout(function () { // Keep the reference, or the timer gets garbage collected
+                            wscTimer = null;
+                            try {
+                                require('MeshAgent')._securitycenter = require('win-securitycenter').status();
+                                meshCoreObj['wsc'] = require('MeshAgent')._securitycenter; // Windows Security Central (WSC)
+                                require('MeshAgent').SendCommand({ action: 'coreinfo', wsc: require('MeshAgent')._securitycenter });
+                            } catch (ex) { }
+                        }, 5000);
                     });
                 } catch (ex) { }
             }
