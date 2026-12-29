@@ -1750,6 +1750,7 @@ function CreateMeshCentralServer(config, args) {
 
         // Look at passed in arguments
         if ((obj.args.user != null) && (typeof obj.args.user != 'string')) { delete obj.args.user; }
+        if (obj.args.sessionkey === '') { delete obj.args.sessionkey; } // Empty is not set, a random key is used then
         if ((obj.args.ciralocalfqdn != null) && ((obj.args.lanonly == true) || (obj.args.wanonly == true))) { addServerWarning("CIRA local FQDN's ignored when server in LAN-only or WAN-only mode.", 7); }
         if ((obj.args.ciralocalfqdn != null) && (obj.args.ciralocalfqdn.split(',').length > 4)) { addServerWarning("Can't have more than 4 CIRA local FQDN's. Ignoring value.", 8); obj.args.ciralocalfqdn = null; }
         if (obj.args.ignoreagenthashcheck === true) { addServerWarning("Agent hash checking is being skipped, this is unsafe.", 9); }
@@ -2053,6 +2054,12 @@ function CreateMeshCentralServer(config, args) {
                         if (typeof obj.args.sessionkey != 'string') { console.log("ERROR: Multi-server support requires \"SessionKey\" be set in the settings section of config.json, same key for all servers."); process.exit(0); return; }
                         obj.serverId = obj.multiServer.serverid;
                         for (var serverid in obj.config.peers.servers) { obj.peerConnectivityByNode[serverid] = {}; }
+                    }
+
+                    // The keys in the sample config and in the documentation are public
+                    if ((obj.args.sessionkey == 'MyReallySecretPassword') || (obj.args.sessionkey == 'MyReallySecretPassword1')) {
+                        addServerWarning("The \"sessionKey\" in config.json is a publicly known sample, please set your own.");
+                        if (obj.multiServer == null) { delete obj.args.sessionkey; } // Peer servers all need the same key
                     }
 
                     // If the server is set to "nousers", allow only loopback unless IP filter is set
@@ -4340,6 +4347,7 @@ function getEnvArgs(names) {
     const ENVVAR_PREFIX = "meshcentral_"
     let envArgs = []
     for (let [envvar, envval] of Object.entries(process.env)) {
+        if (envvar.toLocaleLowerCase() == 'meshcentral_user') { continue; } // Agents set this in their terminals, it's not the default user
         if (envvar.toLocaleLowerCase().startsWith(ENVVAR_PREFIX)) {
             let argname = envvar.slice(ENVVAR_PREFIX.length).toLocaleLowerCase()
             if (!!argname && !(names.indexOf(argname) == -1) && (envval != '')) {
