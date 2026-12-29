@@ -3936,3 +3936,21 @@ a {
     line-height: 14px;
     vertical-align: middle;
 }
+
+.sessionUserKick {
+    display: inline-block;
+    margin-left: 6px;
+    margin-right: -4px;
+    padding: 0 4px;
+    border-radius: 8px;
+    font-weight: bold;
+    line-height: 14px;
+    opacity: 0.8;
+    cursor: pointer;
+    vertical-align: middle;
+}
+
+.sessionUserKick:hover {
+    opacity: 1;
+    background-color: rgba(255,255,255,0.3);
+}

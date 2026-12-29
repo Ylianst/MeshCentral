@@ -11501,7 +11501,7 @@
                 if ((split.length == 4) && split[3].startsWith('guest:')) {
                     // Guest connected using a sharing link: show the name the guest was given, and remember who shared the device
                     e.guest = true; e.count = users[i]; e.owner = getUserName(split[0] + '/' + split[1] + '/' + split[2]); // Each connection on a sharing link is a separate guest
-                    try { e.name = EscapeHtml(decode_utf8(atob(split[3].substring(6)))); } catch (ex) { }
+                    try { e.guestname = decode_utf8(atob(split[3].substring(6))); e.name = EscapeHtml(e.guestname); } catch (ex) { }
                     if (!e.name) { e.name = "Guest"; }
                 } else { e.name = ((names != null) && (typeof names[i] == 'string')) ? EscapeHtml(names[i]) : getUserName(i); }
                 r.push(e);
@@ -11529,15 +11529,16 @@
         // Show the users connected to a session on the toolbar: a tooltip on the status, and bubbles if the server has sessionUsersDisplay set to 'bubbles'
         function showSessionUsersOnToolbar(cid, sessionUsers, statusIds, bubblesId) {
             var names = [], bubbles = '', bubbleMode = ((serverinfo != null) && (serverinfo.sessionUsersDisplay == 'bubbles')), maxBubbles = 4;
+            sessionUsersShown[cid] = sessionUsers; // Remembered so the disconnect buttons can find the user
             for (var i = 0; i < sessionUsers.length; i++) {
                 names.push(htmlUnescapeText(sessionUsers[i].name) + (sessionUsers[i].guest ? (' (' + ((sessionUsers[i].count > 1) ? format("{0} guests", sessionUsers[i].count) : "guest") + ')') : ''));
-                if (i < maxBubbles) { bubbles += '<span class="sessionUserBubble" onclick=showSessionUsers(' + cid + ') title="' + EscapeHtml(sessionUserTitle(sessionUsers[i])) + '"><span class="sessionUserName">' + sessionUsers[i].name + '</span>' + sessionGuestTag(sessionUsers[i]) + '</span>'; }
+                if (i < maxBubbles) { bubbles += '<span class="sessionUserBubble" onclick=showSessionUsers(' + cid + ') title="' + EscapeHtml(sessionUserTitle(sessionUsers[i])) + '"><span class="sessionUserName">' + sessionUsers[i].name + '</span>' + sessionGuestTag(sessionUsers[i]) + sessionKickButton(cid, i, sessionUsers[i]) + '</span>'; }
             }
             if (sessionUsers.length > maxBubbles) { bubbles += '<span class="sessionUserBubble sessionUserBubbleMore" onclick=showSessionUsers(' + cid + ') title="' + EscapeHtml(names.slice(maxBubbles).join('\n')) + '">' + format("+{0} more", sessionUsers.length - maxBubbles) + '</span>'; }
             var title = (names.length > 0) ? (sessionUsersSummary(sessionUsers) + '\n' + names.join('\n')) : '';
             for (var i in statusIds) { if (Q(statusIds[i])) { Q(statusIds[i]).title = title; } }
             if (Q(bubblesId)) { QH(bubblesId, bubbleMode ? bubbles : ''); QV(bubblesId, bubbleMode && (bubbles != '')); }
-            if (xxdialogTag == ('sessionUsers' + cid)) { showSessionUsers(cid); }
+            if (isSessionUsersDialogOpen(cid)) { showSessionUsers(cid); }
         }
 
         function updateMetadata(conn, elementid) {
@@ -11559,20 +11560,20 @@
 
         // Show all users connected to a session, in the order they joined. cid: 1 = Desktop, 2 = Terminal, 3 = Files
         function showSessionUsers(cid) {
-            if (xxdialogMode && (xxdialogTag != ('sessionUsers' + cid))) return;
+            if ((xxModal != null) && xxModal._isShown && (xxdialogTag != ('sessionUsers' + cid))) return; // Another dialog is open
             var sessionUsers = getSessionUsers(cid), x = '';
-            if (sessionUsers.length == 0) { if (xxdialogTag == ('sessionUsers' + cid)) { setDialogMode(0); } return; }
-            if (xxdialogMode) { setDialogMode(0); }
+            sessionUsersShown[cid] = sessionUsers;
+            if (sessionUsers.length == 0) { if (isSessionUsersDialogOpen(cid)) { hideModal(); } return; }
             if ((cid == 1) && desktop.metadata && desktop.metadata.startTime) { x += addHtmlValue4("Start Time", printDateTime(new Date(desktop.metadata.startTime))); }
             if (cid == 2) { x += '<div style="font-size:small">' + "Users with a terminal session open on this device" + '</div>'; }
             if (cid == 3) { x += '<div style="font-size:small">' + "Users with a files session open on this device" + '</div>'; }
             x += '<div style="max-height:300px;overflow-y:auto;margin-top:6px">';
             for (var i = 0; i < sessionUsers.length; i++) {
-                x += '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:3px 0"><span class="sessionUserBubble" style="cursor:default;max-width:260px" title="' + EscapeHtml(sessionUserTitle(sessionUsers[i])) + '"><span class="sessionUserName" style="max-width:220px">' + sessionUsers[i].name + '</span>' + sessionGuestTag(sessionUsers[i]) + '</span><span style="font-size:small;white-space:nowrap">' + ((sessionUsers[i].time != null) ? format("Connected since {0}", printTime(new Date(sessionUsers[i].time))) : '') + '</span></div>';
+                x += '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:3px 0"><span class="sessionUserBubble" style="cursor:default;max-width:260px" title="' + EscapeHtml(sessionUserTitle(sessionUsers[i])) + '"><span class="sessionUserName" style="max-width:220px">' + sessionUsers[i].name + '</span>' + sessionGuestTag(sessionUsers[i]) + sessionKickButton(cid, i, sessionUsers[i]) + '</span><span style="font-size:small;white-space:nowrap">' + ((sessionUsers[i].time != null) ? format("Connected since {0}", printTime(new Date(sessionUsers[i].time))) : '') + '</span></div>';
             }
             x += '</div>';
             var counts = countSessionUsers(sessionUsers);
-            setDialogMode(2, (counts.guests > 0) ? format("Connected Users ({0} users, {1} guests)", counts.users, counts.guests) : format("Connected Users ({0})", counts.users), 1, null, x, 'sessionUsers' + cid);
+            openSessionUsersDialog(cid, (counts.guests > 0) ? format("Connected Users ({0} users, {1} guests)", counts.users, counts.guests) : format("Connected Users ({0})", counts.users), x);
         }
 
         // Tooltip text for a connected session user (plain text, not HTML)
@@ -11584,6 +11585,56 @@
             }
             if (u.time != null) { t += ' - ' + format("Connected since {0}", htmlUnescapeText(printTime(new Date(u.time)))); }
             return t;
+        }
+
+        // The Modern UI shows dialogs with a Bootstrap modal
+        function isSessionUsersDialogOpen(cid) { return (xxdialogTag == ('sessionUsers' + cid)) && (xxModal != null) && (xxModal._isShown == true); }
+        function openSessionUsersDialog(cid, title, x) {
+            xxdialogTag = 'sessionUsers' + cid;
+            setModalContent('xxAddAgent', title, x);
+            showModal('xxAddAgentModal', 'idx_dlgOkButton');
+        }
+
+        var sessionUsersShown = {}; // cid -> users last shown on that toolbar or dialog
+
+        // Device of a session. cid: 1 = Desktop, 2 = Terminal, 3 = Files
+        function getSessionNode(cid) {
+            var node = (cid == 1) ? desktopNode : ((cid == 2) ? terminalNode : filesNode);
+            if (node == null) return null;
+            var xnode = getNodeFromId(node._id);
+            return (xnode != null) ? xnode : node;
+        }
+
+        // Guests using a sharing link can be disconnected by any logged in user in the session,
+        // other users only by someone with full rights on the device (the server and agent check this again).
+        function canDisconnectSessionUser(cid, u) {
+            if (u.guest) return (u.guestname != null);
+            var node = getSessionNode(cid);
+            return (node != null) && (u.id != userinfo._id) && (GetNodeRights(node) == 0xFFFFFFFF);
+        }
+
+        // Small x on a bubble that disconnects that user or guest from the session
+        function sessionKickButton(cid, i, u) {
+            if (!canDisconnectSessionUser(cid, u)) return '';
+            var t = u.guest ? format("Disconnect guest {0}", htmlUnescapeText(u.name)) : format("Disconnect {0}", htmlUnescapeText(u.name));
+            return '<span class="sessionUserKick" role="button" title="' + EscapeHtml(t) + '" onclick="return disconnectSessionUser(' + cid + ',' + i + ',event)">&times;</span>';
+        }
+
+        function disconnectSessionUser(cid, i, e) {
+            if (e) { haltEvent(e); }
+            var u = (sessionUsersShown[cid] != null) ? sessionUsersShown[cid][i] : null, node = getSessionNode(cid);
+            if ((u == null) || (node == null) || !canDisconnectSessionUser(cid, u)) return false;
+            if (e && e.target && e.target.parentNode) { e.target.parentNode.style.opacity = 0.5; } // Show the click was taken, the list updates once the session closes
+            var protocol = (cid == 1) ? 'desktop' : ((cid == 2) ? 'terminal' : 'files');
+            if (u.guest) {
+                var split = u.id.split('/');
+                meshserver.send({ action: 'endGuestSession', nodeid: node._id, protocol: protocol, xuserid: split[0] + '/' + split[1] + '/' + split[2], guestname: u.guestname });
+            } else if (cid == 1) {
+                meshserver.send({ action: 'endDesktopMultiplex', nodeid: node._id, xuserid: u.id });
+            } else {
+                meshserver.send({ action: 'msg', type: 'endtunnel', nodeid: node._id, xuserid: u.id, protocol: protocol });
+            }
+            return false;
         }
 
         // Small tag shown inside a guest's bubble: "guest", or "3 guests" when several people use the same sharing link

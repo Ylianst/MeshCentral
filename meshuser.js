@@ -5941,6 +5941,55 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
 
                 break;
             }
+            case 'endGuestSession': {
+                // Disconnect a guest using a device sharing link from a desktop, terminal or files session.
+                // Any user who can remote control or view the device may do this, full device rights are not needed.
+                if ((common.validateString(command.nodeid, 1, 1024) == false) || (common.validateString(command.xuserid, 1, 1024) == false) || (common.validateString(command.guestname, 1, 1024) == false)) break;
+                if (['desktop', 'terminal', 'files'].indexOf(command.protocol) == -1) break;
+                if (command.nodeid.indexOf('/') == -1) { command.nodeid = 'node/' + domain.id + '/' + command.nodeid; }
+                const guestUserSplit = command.xuserid.split('/');
+                if ((guestUserSplit.length != 3) || (guestUserSplit[0] != 'user')) break;
+                if ((obj.crossDomain !== true) && (guestUserSplit[1] != domain.id)) break; // Operation only valid for current domain
+                parent.GetNodeWithRights(domain, user, command.nodeid, function (node, rights, visible) {
+                    if ((node == null) || (visible == false)) return;
+                    if ((rights != MESHRIGHT_ADMIN) && ((rights & (MESHRIGHT_REMOTECONTROL | MESHRIGHT_REMOTEVIEWONLY)) == 0)) return;
+                    var peersToClose = [], msgid = 134, msgtype = 'desktop';
+                    if (command.protocol == 'desktop') {
+                        // Guest viewers of the desktop multiplexor
+                        const desktopRelay = parent.desktoprelays[command.nodeid];
+                        if ((desktopRelay == null) || (desktopRelay === 1) || (desktopRelay.viewers == null)) return;
+                        for (var i = 0; i < desktopRelay.viewers.length; i++) {
+                            const viewer = desktopRelay.viewers[i];
+                            if ((viewer.user != null) && (viewer.user._id == command.xuserid) && (viewer.guestName == command.guestname)) { peersToClose.push(viewer); }
+                        }
+                    } else {
+                        // Guest browser side of terminal (p=1) and files (p=5) relays
+                        const p = (command.protocol == 'terminal') ? '1' : '5';
+                        msgid = (command.protocol == 'terminal') ? 135 : 136; msgtype = command.protocol;
+                        for (var i in parent.wsrelays) {
+                            const relay = parent.wsrelays[i];
+                            if ((relay == null) || (typeof relay != 'object')) continue;
+                            const peers = [relay.peer1, relay.peer2];
+                            for (var j in peers) {
+                                const peer = peers[j];
+                                if ((peer == null) || (peer.guestname !== command.guestname) || (peer.nodeid != command.nodeid) || (peer.user == null) || (peer.user._id != command.xuserid)) continue;
+                                if ((peer.req == null) || (peer.req.query == null) || (String(peer.req.query.p) != p)) continue;
+                                if (peersToClose.indexOf(peer) == -1) { peersToClose.push(peer); }
+                            }
+                        }
+                    }
+                    if (peersToClose.length == 0) return;
+                    for (var i = 0; i < peersToClose.length; i++) { try { peersToClose[i].close(); } catch (ex) { } } // Close after enumerating, closing changes the lists
+
+                    // Log the guest disconnection
+                    const xusername = guestUserSplit[2] + '/' + command.guestname;
+                    var event = { etype: 'user', userid: user._id, username: user.name, nodeid: command.nodeid, xuserid: command.xuserid, guestname: command.guestname, action: 'endsession', msgid: msgid, msgArgs: [xusername], msg: 'Forcibly disconnected ' + msgtype + ' session of user ' + xusername, domain: domain.id };
+                    if ((user._id === req.session.userid) && (req.session.tokenUser != null) && (req.session.tokenName != null)) { event.tokenName = req.session.tokenName; event.tokenUser = req.session.tokenUser; }
+                    if (db.changeStream) { event.noact = 1; } // If DB change stream is active, don't use this event to change the user. Another event will come.
+                    parent.parent.DispatchEvent(['*', user._id, command.xuserid], obj, event);
+                });
+                break;
+            }
             case 'satellite': {
                 // Command indicates this is a MeshCentral Satellite session and what featues it supports
                 if ((command.setFlags != null) && (typeof command.setFlags == 'number')) { obj.ws.satelliteFlags = command.setFlags; }
