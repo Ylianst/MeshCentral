@@ -22120,7 +22120,7 @@
         // Agent installation types, keep in sync with agentInstallTypes in default3.handlebars (each page holds its own copy so the text gets translated)
         var agentInstallTypes = [
             { flags: 0, name: "Let the user choose (install or connect once)", help: "When the file is run, the person at the computer chooses: install it permanently, or just connect for this one session without installing anything." },
-            { flags: 2, name: "Install permanently (always reachable)", help: "Installs the agent as a background service. The computer stays reachable at all times, even after a restart and when nobody is signed in. Best for computers you manage." },
+            { flags: 2, name: "Install permanently (background access)", help: "Installs the agent as a background service. The computer can be reached after a restart and when nobody is signed in. Best for computers you manage." },
             { flags: 1, name: "Connect once, no install (temporary help)", help: "Nothing is installed. The computer is only reachable while the person keeps the program open. Best for one-time remote help." }
         ];
         function addAgentInstallTypeSelect(id, onchange) {
