@@ -380,11 +380,9 @@
             // Set the file editor
             d4EditWrapVal = Number(getstore('editorWrap', 0));
             d4EditSizeVal = Number(getstore('editorSize', 0));
-            d4EditEncodingVal = Number(getstore('editorEncoding', 0));
             d4EditLineBreakVal = Number(getstore('editorLineBreak', 0));
             d4ToggleWrap(true);
             d4ToggleSize(true);
-            d4ToggleEncoding(true);
             d4ToggleLineBreak(true);
 
             // Set the document title
@@ -2114,6 +2112,7 @@
                     QS('dialog').width = 'auto';
                     QS('dialog').bottom = '80px';
                     QS('dialog').top = QS('dialog').left = QS('dialog').right = '100px';
+                    d4SetEncoding(gdownloadFile.data);
                     Q('d4editorarea').value = (d4EditEncodingVal == 1) ? decode_utf8(gdownloadFile.data) : gdownloadFile.data;
                     gdownloadFile = null;
                 } else {
@@ -2145,17 +2144,25 @@
             putstore('editorSize', d4EditSizeVal);
         }
 
+        // Valid UTF-8 is shown as text, all other files as RAW with one character for each byte
+        function d4SetEncoding(data) {
+            d4EditEncodingVal = 1;
+            try { decode_utf8(data); } catch (ex) { d4EditEncodingVal = 0; }
+            d4ToggleEncoding(true);
+            Q('d4editorarea').readOnly = ((d4EditEncodingVal == 1) ? /\r\0/ : /\0/).test(data); // UTF-16 or binary, the text box would change the line breaks
+            QE('idx_dlgOkButton', !Q('d4editorarea').readOnly);
+        }
+
         function d4ToggleEncoding(update) {
             if (!update) {
                 d4EditEncodingVal = ++d4EditEncodingVal % 2;
                 if (d4EditEncodingVal == 1) {
-                    Q('d4editorarea').value = decode_utf8(Q('d4editorarea').value);
+                    try { Q('d4editorarea').value = decode_utf8(Q('d4editorarea').value); } catch (ex) { d4EditEncodingVal = 0; } // Not UTF-8, stay in RAW
                 } else {
                     Q('d4editorarea').value = encode_utf8(Q('d4editorarea').value);
                 }
             }
             Q('d4EncodingButton').value = ["Encoding: RAW","Encoding: UTF8"][d4EditEncodingVal];
-            putstore('editorEncoding', d4EditEncodingVal);
         }
 
         function d4ToggleLineBreak(update) {
@@ -2175,7 +2182,7 @@
             if (d4EditEncodingVal == 1) {
                 data = new TextEncoder().encode(value); // UTF8 encoding
             } else {
-                data = new TextEncoder().encode(decode_utf8(value)); // RAW encoding
+                data = Uint8Array.from(value.replace(/[^\x00-\xff]+/g, encode_utf8), function (c) { return c.charCodeAt(0); }); // RAW encoding, characters that are not a byte are saved as UTF-8
             }
             p13uploadFileContinue(1, [{ name: tag, size: data.byteLength, type: 'text/plain', xdata: data }]);
         }
