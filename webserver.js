@@ -8670,6 +8670,97 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         jumpCloudSaml: 256
     }
 
+    // An external login can only be finished by the browser that started it, the answer of the provider alone doesn't say whose login it is.
+    // Each login leaves a cookie named after its id. It can't be in the session, SAML providers answer with a POST that comes without the session cookie.
+    function getStrategyLogins(req) {
+        return (req.headers.cookie || '').split(/; */).map(function (cookie) { return cookie.split('=')[0]; }).filter(function (name) { return name.startsWith('xsso-'); });
+    }
+
+    function getStrategyLoginName(id) { return 'xsso-' + obj.crypto.createHash('sha384').update(id).digest('hex').substring(0, 32); }
+
+    function setStrategyLoginCookie(req, name, maxAge, lax) {
+        const secure = (obj.args.tlsoffload == null) || (req.protocol == 'https');
+        req.res.cookie(name, '1', { maxAge: maxAge, httpOnly: true, secure: secure, sameSite: lax ? 'lax' : (secure ? 'none' : false) }); // Browsers only take SameSite=None together with Secure
+    }
+
+    function addStrategyLogin(req, id, lax) {
+        for (const name of getStrategyLogins(req).slice(0, -9)) { setStrategyLoginCookie(req, name, 0); } // Given up, browsers send the oldest cookies first
+        setStrategyLoginCookie(req, getStrategyLoginName(id), 3600000, lax);
+    }
+
+    function isStrategyLogin(req, id) { return (typeof id == 'string') && (getStrategyLogins(req).indexOf(getStrategyLoginName(id)) >= 0); }
+
+    function endStrategyLogin(req, id) {
+        if (!isStrategyLogin(req, id)) return false;
+        setStrategyLoginCookie(req, getStrategyLoginName(id), 0);
+        return true;
+    }
+
+    // The login wasn't started by this browser, let it start one. A user who is signed in at the provider doesn't notice.
+    function restartStrategyLogin(domain, name, req, args) {
+        parent.authLog('restartStrategyLogin', `${name.toUpperCase()}: Not started by this browser, starting again`);
+        req.session = {}; // Don't replace the session cookie, it can be missing in this request
+        req.res.set('Content-Type', 'text/html');
+        req.res.end('<html><head><meta http-equiv="refresh" content="0;url=' + EscapeHtml(domain.url + 'auth-' + name + args) + '"></head><body></body></html>');
+    }
+
+    // Starting again can't help or didn't
+    function refuseStrategyLogin(domain, name, req) {
+        parent.authLog('refuseStrategyLogin', `${name.toUpperCase()}: LOGIN FAILED: Not started by this browser, or it doesn't keep cookies`);
+        for (const cookie of getStrategyLogins(req)) { setStrategyLoginCookie(req, cookie, 0); }
+        if (req.session.userid == null) { req.session.loginmode = 1; req.session.messageid = 118; } // Unable to authenticate.
+        req.res.redirect(domain.url + 'login' + ((req.query.key != null) ? ('?key=' + encodeURIComponent(req.query.key)) : ''));
+    }
+
+    // Bind the logins of an OAuth strategy to the browser. The id is the state, for Twitter it's the request token.
+    function bindOAuthStrategy(domain, name, strategy) {
+        const authenticate = strategy.authenticate, twitter = (name == 'twitter');
+        strategy.authenticate = function (req, options) {
+            const id = req.query[twitter ? 'oauth_token' : 'state'];
+            if (req.query[twitter ? 'oauth_token' : 'code'] == null) {
+                const redirect = this.redirect;
+                if (!twitter) { options.state = obj.parent.encodeCookie({ p: name, nmr: (req.query.nmr != null) }, obj.parent.loginCookieEncryptionKey); }
+                this.redirect = function (url) { addStrategyLogin(req, twitter ? new URL(url).searchParams.get('oauth_token') : options.state, obj.args.sessionsamesite != 'none'); redirect.call(this, url); };
+            } else if (!endStrategyLogin(req, id)) {
+                // A state made by this server can be from a login that was started under another name of the server, or more than an hour ago
+                const cookie = (twitter || (typeof id != 'string')) ? null : obj.parent.decodeCookie(id, obj.parent.loginCookieEncryptionKey, 1440);
+                if ((cookie != null) && (cookie.p == name) && !cookie.nmr) { restartStrategyLogin(domain, name, req, '?nmr=1'); } else { refuseStrategyLogin(domain, name, req); }
+                return;
+            }
+            authenticate.call(this, req, options);
+        };
+        return strategy;
+    }
+
+    // Get the options of a SAML strategy for one request, this binds the logins to the browser. The id is the one of the SAML request, the answer has it in InResponseTo.
+    // The tile of a company portal sends an answer that nobody asked for. The browser starts a login of its own then.
+    // Not all providers send InResponseTo, so that login has a second id in the RelayState.
+    function getSamlOptions(domain, name, req, func) {
+        const options = { validateInResponseTo: true, cacheProvider: { saveAsync: async function (id) { addStrategyLogin(req, id); }, getAsync: async function () { return null; }, removeAsync: async function () { return null; } } };
+        let target = new URL(obj.generateBaseURL(domain, req));
+        for (var i in req.query) { if ((i != 'RelayState') && (i != 'tile') && (typeof req.query[i] == 'string')) { target.searchParams.set(i, req.query[i]); } }
+
+        if ((req.body != null) && (typeof req.body.SAMLResponse == 'string')) {
+            try { const relay = new URL(decodeURIComponent(req.body.RelayState)); if ((relay.origin == target.origin) && (relay.pathname == target.pathname)) { target = relay; } } catch (ex) { }
+            const request = /\sInResponseTo\s*=\s*["']([^"']+)/.exec(Buffer.from(req.body.SAMLResponse, 'base64').toString()), nmr = target.searchParams.get('nmr');
+            if ([request ? request[1] : null, nmr].filter(function (id) { return endStrategyLogin(req, id); }).length == 0) {
+                const id = obj.crypto.randomBytes(8).toString('hex');
+                if (nmr == null) { addStrategyLogin(req, id); } // Only once, the next request is refused without the cookie
+                target.searchParams.set('nmr', id);
+                if (request == null) { target.searchParams.set('tile', '1'); }
+                restartStrategyLogin(domain, name, req, target.search);
+                return;
+            }
+            if (nmr != null) { target.searchParams.delete('nmr'); req.body.RelayState = encodeURIComponent(target.href); }
+            options.validateInResponseTo = false; // Done here
+        } else if (req.query.nmr != null) {
+            if (!isStrategyLogin(req, req.query.nmr) || (getStrategyLogins(req).length > 9)) { refuseStrategyLogin(domain, name, req); return; } // Too many when the provider doesn't send any of the ids back
+            req.query.RelayState = encodeURIComponent(target.href);
+            if (req.query.tile != null) { options.identifierFormat = null; options.disableRequestAcsUrl = options.disableRequestedAuthnContext = true; } // Get the same answer as from the tile
+        }
+        func(null, options);
+    }
+
     // Setup auth strategies for a domain
     async function setupDomainAuthStrategy(domain) {
         // Return binary flags representing all auth strategies that have been setup
@@ -8691,14 +8782,14 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             let options = { consumerKey: domain.authstrategies.twitter.clientid, consumerSecret: domain.authstrategies.twitter.clientsecret };
             if (typeof domain.authstrategies.twitter.callbackurl == 'string') { options.callbackURL = domain.authstrategies.twitter.callbackurl; } else { options.callbackURL = url + 'auth-twitter-callback'; }
             parent.authLog('setupDomainAuthStrategy', 'Adding Twitter SSO with options: ' + obj.common.StringifyRedacted(options));
-            passport.use('twitter-' + domain.id, new TwitterStrategy(options,
+            passport.use('twitter-' + domain.id, bindOAuthStrategy(domain, 'twitter', new TwitterStrategy(options,
                 function (token, tokenSecret, profile, cb) {
                     parent.authLog('setupDomainAuthStrategy', 'Twitter profile: ' + JSON.stringify(profile));
                     var user = { sid: '~twitter:' + profile.id, name: profile.displayName, strategy: 'twitter' };
                     if ((typeof profile.emails == 'object') && (profile.emails[0] != null) && (typeof profile.emails[0].value == 'string')) { user.email = profile.emails[0].value; }
                     return cb(null, user);
                 }
-            ));
+            )));
             authStrategyFlags |= domainAuthStrategyConsts.twitter;
         }
 
@@ -8708,14 +8799,14 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             let options = { clientID: domain.authstrategies.google.clientid, clientSecret: domain.authstrategies.google.clientsecret };
             if (typeof domain.authstrategies.google.callbackurl == 'string') { options.callbackURL = domain.authstrategies.google.callbackurl; } else { options.callbackURL = url + 'auth-google-callback'; }
             parent.authLog('setupDomainAuthStrategy', 'Adding Google SSO with options: ' + obj.common.StringifyRedacted(options));
-            passport.use('google-' + domain.id, new GoogleStrategy(options,
+            passport.use('google-' + domain.id, bindOAuthStrategy(domain, 'google', new GoogleStrategy(options,
                 function (token, tokenSecret, profile, cb) {
                     parent.authLog('setupDomainAuthStrategy', 'Google profile: ' + JSON.stringify(profile));
                     var user = { sid: '~google:' + profile.id, name: profile.displayName, strategy: 'google' };
                     if ((typeof profile.emails == 'object') && (profile.emails[0] != null) && (typeof profile.emails[0].value == 'string') && (profile.emails[0].verified == true)) { user.email = profile.emails[0].value; }
                     return cb(null, user);
                 }
-            ));
+            )));
             authStrategyFlags |= domainAuthStrategyConsts.google;
         }
 
@@ -8730,14 +8821,14 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             if (typeof domain.authstrategies.github.userprofileurl == 'string') { options.userProfileURL = domain.authstrategies.github.userprofileurl; }
             if (typeof domain.authstrategies.github.useremailurl == 'string') { options.userEmailURL = domain.authstrategies.github.useremailurl; }
             parent.authLog('setupDomainAuthStrategy', 'Adding Github SSO with options: ' + obj.common.StringifyRedacted(options));
-            passport.use('github-' + domain.id, new GitHubStrategy(options,
+            passport.use('github-' + domain.id, bindOAuthStrategy(domain, 'github', new GitHubStrategy(options,
                 function (token, tokenSecret, profile, cb) {
                     parent.authLog('setupDomainAuthStrategy', 'Github profile: ' + JSON.stringify(profile));
                     var user = { sid: '~github:' + profile.id, name: profile.displayName, strategy: 'github' };
                     if ((typeof profile.emails == 'object') && (profile.emails[0] != null) && (typeof profile.emails[0].value == 'string')) { user.email = profile.emails[0].value; }
                     return cb(null, user);
                 }
-            ));
+            )));
             authStrategyFlags |= domainAuthStrategyConsts.github;
         }
 
@@ -8747,7 +8838,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             let options = { clientID: domain.authstrategies.azure.clientid, clientSecret: domain.authstrategies.azure.clientsecret, tenant: domain.authstrategies.azure.tenantid };
             if (typeof domain.authstrategies.azure.callbackurl == 'string') { options.callbackURL = domain.authstrategies.azure.callbackurl; } else { options.callbackURL = url + 'auth-azure-callback'; }
             parent.authLog('setupDomainAuthStrategy', 'Adding Azure SSO with options: ' + obj.common.StringifyRedacted(options));
-            passport.use('azure-' + domain.id, new AzureOAuth2Strategy(options,
+            passport.use('azure-' + domain.id, bindOAuthStrategy(domain, 'azure', new AzureOAuth2Strategy(options,
                 function (accessToken, refreshtoken, params, profile, done) {
                     var userex = null;
                     try { userex = require('jwt-simple').decode(params.id_token, '', true); } catch (ex) { }
@@ -8759,7 +8850,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                     }
                     return done(null, user);
                 }
-            ));
+            )));
             authStrategyFlags |= domainAuthStrategyConsts.azure;
         }
 
@@ -8781,7 +8872,8 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                     if (typeof domain.authstrategies.saml.maxAssertionAgeMs == 'number') { options.maxAssertionAgeMs = domain.authstrategies.saml.maxAssertionAgeMs; }
                     parent.authLog('setupDomainAuthStrategy', 'Adding SAML SSO with options: ' + JSON.stringify(options));
                     options.cert = cert.toString().split('-----BEGIN CERTIFICATE-----').join('').split('-----END CERTIFICATE-----').join('');
-                    const SamlStrategy = require('passport-saml').Strategy;
+                    options.getSamlOptions = function (req, func) { getSamlOptions(domain, 'saml', req, func); };
+                    const SamlStrategy = require('passport-saml').MultiSamlStrategy;
                     passport.use('saml-' + domain.id, new SamlStrategy(options,
                         function (profile, done) {
                             parent.authLog('setupDomainAuthStrategy', 'SAML profile: ' + JSON.stringify(profile));
@@ -8816,7 +8908,8 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                     if (typeof domain.authstrategies.intel.entityid == 'string') { options.issuer = domain.authstrategies.intel.entityid; }
                     parent.authLog('setupDomainAuthStrategy', 'Adding Intel SSO with options: ' + JSON.stringify(options));
                     options.cert = cert.toString().split('-----BEGIN CERTIFICATE-----').join('').split('-----END CERTIFICATE-----').join('');
-                    const SamlStrategy = require('passport-saml').Strategy;
+                    options.getSamlOptions = function (req, func) { getSamlOptions(domain, 'intel', req, func); };
+                    const SamlStrategy = require('passport-saml').MultiSamlStrategy;
                     passport.use('isaml-' + domain.id, new SamlStrategy(options,
                         function (profile, done) {
                             parent.authLog('setupDomainAuthStrategy', 'Intel profile: ' + JSON.stringify(profile));
@@ -8848,7 +8941,8 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                     if (typeof domain.authstrategies.jumpcloud.entityid == 'string') { options.issuer = domain.authstrategies.jumpcloud.entityid; }
                     parent.authLog('setupDomainAuthStrategy', 'Adding JumpCloud SSO with options: ' + JSON.stringify(options));
                     options.cert = cert.toString().split('-----BEGIN CERTIFICATE-----').join('').split('-----END CERTIFICATE-----').join('');
-                    const SamlStrategy = require('passport-saml').Strategy;
+                    options.getSamlOptions = function (req, func) { getSamlOptions(domain, 'jumpcloud', req, func); };
+                    const SamlStrategy = require('passport-saml').MultiSamlStrategy;
                     passport.use('jumpcloud-' + domain.id, new SamlStrategy(options,
                         function (profile, done) {
                             parent.authLog('setupDomainAuthStrategy', 'JumpCloud profile: ' + JSON.stringify(profile));
