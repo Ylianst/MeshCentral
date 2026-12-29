@@ -144,6 +144,9 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
     obj.deviceFilter = null; // Device name filter applied by the server before paging, only used in paging mode
     if (domain.maxdeviceview != null) { obj.deviceLimit = domain.maxdeviceview; }
 
+    // Check if email addresses are verified on this server, the link in the email needs a server name
+    const emailcheck = ((domain.mailserver != null) && (domain.auth != 'sspi') && (domain.auth != 'ldap') && (args.lanonly != true) && (args.nousers !== true) && (parent.certificates.CommonName != null) && (parent.certificates.CommonName.indexOf('.') != -1));
+
     // Check if we are a cross-domain administrator
     if (parent.parent.config.settings.managecrossdomain && (parent.parent.config.settings.managecrossdomain.indexOf(user._id) >= 0)) { obj.crossDomain = true; }
 
@@ -604,7 +607,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                 mpsport: mpsport,
                 mpspass: args.mpspass,
                 port: httpport,
-                emailcheck: ((domain.mailserver != null) && (domain.auth != 'sspi') && (domain.auth != 'ldap') && (args.lanonly != true) && (parent.certificates.CommonName != null) && (parent.certificates.CommonName.indexOf('.') != -1) && (user._id.split('/')[2].startsWith('~') == false)),
+                emailcheck: emailcheck,
                 domainauth: (domain.auth == 'sspi'),
                 serverTime: Date.now(),
                 features: allFeatures.features,
@@ -1716,7 +1719,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         }
 
                         // In some situations, we need a verified email address to create a device group.
-                        if ((err == null) && (domain.mailserver != null) && (ugrpdomain.auth != 'sspi') && (ugrpdomain.auth != 'ldap') && (user.emailVerified !== true) && (user.siteadmin != SITERIGHT_ADMIN)) { err = "Email verification required"; } // User must verify it's email first.
+                        if ((err == null) && emailcheck && (ugrpdomain.auth != 'sspi') && (ugrpdomain.auth != 'ldap') && (user.emailVerified !== true) && (user.siteadmin != SITERIGHT_ADMIN)) { err = "Email verification required"; } // User must verify it's email first.
                     } catch (ex) { err = "Validation exception: " + ex; }
 
                     // Handle any errors
@@ -2299,7 +2302,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         if ((user.siteadmin != SITERIGHT_ADMIN) && ((user.siteadmin & 64) != 0)) { err = 'Permission denied'; }
 
                         // In some situations, we need a verified email address to create a device group.
-                        else if ((domain.mailserver != null) && (domain.auth != 'sspi') && (domain.auth != 'ldap') && (user.emailVerified !== true) && (user.siteadmin != SITERIGHT_ADMIN)) { err = 'Email verification required'; } // User must verify it's email first.
+                        else if (emailcheck && (user.emailVerified !== true) && (user.siteadmin != SITERIGHT_ADMIN)) { err = 'Email verification required'; } // User must verify it's email first.
 
                         // Create mesh
                         else if (common.validateString(command.meshname, 1, 128) == false) { err = 'Invalid group name'; } // Meshname is between 1 and 128 characters

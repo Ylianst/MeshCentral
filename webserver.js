@@ -1669,7 +1669,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
 
                 // Check if email address needs to be confirmed
                 const emailcheck = ((domain.mailserver != null) && (obj.parent.certificates.CommonName != null) && (obj.parent.certificates.CommonName.indexOf('.') != -1) && (obj.args.lanonly != true) && (domain.auth != 'sspi') && (domain.auth != 'ldap'))
-                if (emailcheck && (user.emailVerified !== true)) {
+                if (emailcheck && (!(user._id.split('/')[2].startsWith('~'))) && (user.emailVerified !== true)) {
                     parent.debug('web', 'Redirecting using ' + user.name + ' to email check login page');
                     req.session.messageid = 3; // "Email verification required" message
                     req.session.loginmode = 7;
@@ -2329,7 +2329,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             var cookie = obj.parent.decodeCookie(req.query.c, domain.mailserver.mailCookieEncryptionKey, 30);
             if ((cookie != null) && (cookie.u != null) && (cookie.u.startsWith('user/')) && (cookie.e != null)) {
                 var idsplit = cookie.u.split('/');
-                if ((idsplit.length != 3) || (idsplit[1] != domain.id)) {
+                if ((idsplit.length < 3) || (idsplit[1] != domain.id)) {
                     parent.debug('web', 'handleCheckMailRequest: Invalid domain.');
                     render(req, res, getRenderPage((domain.sitestyle >= 2) ? 'message2' : 'message', req, domain), getRenderArgs({ titleid: 1, msgid: 1, domainurl: encodeURIComponent(domain.url).replace(/'/g, '%27') }, req, domain));
                 } else {
@@ -3079,7 +3079,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                     // Create the user
                     parent.authLog('handleStrategyLogin', `${req.user.strategy.toUpperCase()}: USER: "${req.user.sid}" Creating new login user: "${userid}"`);
                     user = { type: 'user', _id: userid, name: req.user.name, email: req.user.email, creation: Math.floor(Date.now() / 1000), login: Math.floor(Date.now() / 1000), access: Math.floor(Date.now() / 1000), domain: domain.id };
-                    if (req.user.email != null) { user.email = req.user.email; user.emailVerified = req.user.email_verified ? req.user.email_verified : true; }
+                    if (req.user.email != null) { user.email = req.user.email; user.emailVerified = (req.user.emailVerified !== false); }
                     if (domain.newaccountsrights) { user.siteadmin = domain.newaccountsrights; } // New accounts automatically assigned server rights.
                     if (domain.authstrategies[req.user.strategy].newaccountsrights) { user.siteadmin = obj.common.meshServerRightsArrayToNumber(domain.authstrategies[req.user.strategy].newaccountsrights); } // If there are specific SSO server rights, use these instead.
                     if (newAccountRealms) { user.groups = newAccountRealms; } // New accounts automatically part of some groups (Realms).
@@ -3155,7 +3155,8 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 // Check for basic changes
                 var userChanged = false;
                 if ((req.user.name != null) && (req.user.name != user.name)) { user.name = req.user.name; userChanged = true; }
-                if ((req.user.email != null) && (req.user.email != user.email)) { user.email = req.user.email; user.emailVerified = true; userChanged = true; }
+                if ((req.user.email != null) && (req.user.email != user.email)) { user.email = req.user.email; user.emailVerified = (req.user.emailVerified !== false); userChanged = true; }
+                else if ((req.user.emailVerified === true) && (user.emailVerified !== true)) { user.emailVerified = true; userChanged = true; } // Verified at the provider since the last login
 
                 if (groups.enabled === true) {
                     // Sync the user groups if enabled
@@ -9176,7 +9177,12 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                     return done(new Error('OIDC: No valid user identifier found in profile'));
                 }
                 
-                user.emailVerified = profile && profile.email_verified ? profile.email_verified : obj.common.validateEmail(user.email);
+                if (user.email) {
+                    user.email = user.email.toLowerCase(); // Stored addresses are lowercase, any other spelling would look like a changed address
+                    // email_verified is about the email claim, so it says nothing about an address from another claim. Some providers send it as text.
+                    const verified = String(profile.email_verified).toLowerCase();
+                    if ((user.email == String(profile.email).toLowerCase()) && ((verified == 'true') || (verified == 'false'))) { user.emailVerified = (verified == 'true'); }
+                }
                 user.groups = profile && obj.common.validateStrArray(profile.groups, 1) ? profile.groups : null;
                 user.roles = profile && obj.common.validateStrArray(profile.roles, 1) ? profile.roles : null;
                 user.preset = obj.common.validateString(strategy.custom.preset) ? strategy.custom.preset : null;
