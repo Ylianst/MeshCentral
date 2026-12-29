@@ -59,33 +59,35 @@
                                 <form method=post>
                                     <input type=hidden name=action value=login />
                                     <div id=message1></div>
-                                    <div>
-                                        <b>Log In</b>
-                                    </div>
-                                    <table>
-                                        <tr>
-                                            <td id=loginusername align=right width=100>Username:</td>
-                                            <td><input id=username type=text autocomplete="username" maxlength=64 name=username required onchange=validateLogin(1) onkeyup=validateLogin(1,event)  /></td>
-                                        </tr>
-                                        <tr>
-                                            <td align=right>Password:</td>
-                                            <td><input id=password type=password autocomplete="current-password" maxlength=256 name=password autocomplete=off required onchange=validateLogin(2) onkeyup=validateLogin(2,event)  /></td>
-                                        </tr>
-                                        <tr>
-                                            <td><div id=showPassHintLink style=display:none><a onclick=showPassHint() style="cursor:pointer">Show Hint</a></div></td>
-                                            <td align=right><input id=loginButton type=submit value="Log In" /></td>
-                                        </tr>
-                                    </table>
-                                    <div id="hrAccountDiv" style="display:none"><hr /></div>
-                                    <div id="resetAccountDiv" style="display:none;padding:2px">
-                                        <span id="resetAccountSpan">Forgot user/password?</span> <a onclick=xgo(3) style=cursor:pointer>Reset account</a>.
-                                    </div>
-                                    <div id="newAccountDiv" style="display:none;padding:2px">
-                                        Don&#39;t have an account? <a onclick=xgo(2) style=cursor:pointer>Create one</a>.
+                                    <div id="loginuserpassdiv" style="display:none">
+                                        <div>
+                                            <b>Log In</b>
+                                        </div>
+                                        <table>
+                                            <tr>
+                                                <td id=loginusername align=right width=100>Username:</td>
+                                                <td><input id=username type=text autocomplete="username" maxlength=64 name=username required onchange=validateLogin(1) onkeyup=validateLogin(1,event)  /></td>
+                                            </tr>
+                                            <tr>
+                                                <td align=right>Password:</td>
+                                                <td><input id=password type=password autocomplete="current-password" maxlength=256 name=password autocomplete=off required onchange=validateLogin(2) onkeyup=validateLogin(2,event)  /></td>
+                                            </tr>
+                                            <tr>
+                                                <td><div id=showPassHintLink style=display:none><a onclick=showPassHint() style="cursor:pointer">Show Hint</a></div></td>
+                                                <td align=right><input id=loginButton type=submit value="Log In" /></td>
+                                            </tr>
+                                        </table>
+                                        <div id="hrAccountDiv" style="display:none"><hr /></div>
+                                        <div id="resetAccountDiv" style="display:none;padding:2px">
+                                            <span id="resetAccountSpan">Forgot user/password?</span> <a onclick=xgo(3) style=cursor:pointer>Reset account</a>.
+                                        </div>
+                                        <div id="newAccountDiv" style="display:none;padding:2px">
+                                            Don&#39;t have an account? <a onclick=xgo(2) style=cursor:pointer>Create one</a>.
+                                        </div>
                                     </div>
                                     <input id=loginformargs name="urlargs" type="hidden" value="" />
                                     <div id="authStrategies" style="display:none">
-                                        <hr />
+                                        <hr id="loginuserpasshr" style="display:none" />
                                         <div style="margin-bottom:8px">Log in using an existing account</div>
                                         <a id="auth-twitter" href="auth-twitter" style="display:none"><img src="images/login/twitter32.png" width="32" height="32" style="margin-left:3px;margin-right:3px;border-radius:3px;box-shadow:2px 2px 5px black;cursor:pointer" title="Sign-in using Twitter" /></a>
                                         <a id="auth-google" href="auth-google" style="display:none"><img src="images/login/google32.png" width="32" height="32" style="margin-left:3px;margin-right:3px;border-radius:3px;box-shadow:2px 2px 5px black;cursor:pointer" title="Sign-in using Google" /></a>
@@ -324,6 +326,7 @@
     <script>
         'use strict';
         var random = '{{{randomlength}}}' // Random length string for BREACH mitigation
+        var passlogin = '{{{passlogin}}}';
         var loginMode = '{{{loginmode}}}';
         var newAccount = '{{{newAccount}}}';
         var passhint = '{{{passhint}}}';
@@ -397,6 +400,14 @@
                 try { loc = top.location.toString().toLowerCase(); } catch (e) { }
                 if (top != self && (loc == null || top.active == false)) { top.location = self.location; return; }
             }
+
+            // Show user/pass login
+            var urlargs = parseUriArgs();
+            passlogin = (passlogin == 'true');
+            if (urlargs.passlogin === 1) { passlogin = true; }
+            if (urlargs.passlogin === 0) { passlogin = false; }
+            QV('loginuserpassdiv', passlogin);
+            QV('loginuserpasshr', passlogin);
 
             if (features & 0x200000) { // Email is username
                 QH('loginusername', "Email:");
