@@ -1158,7 +1158,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 if (cookies[i].startsWith('twofactor=')) {
                     var twoFactorCookie = null;
                     try { twoFactorCookie = obj.parent.decodeCookie(decodeURIComponent(cookies[i].substring(10)), obj.parent.loginCookieEncryptionKey, (30 * 24 * 60)); } catch (ex) { }
-                    if ((twoFactorCookie != null) && ((twoFactorCookie.ip == null) || checkCookieIp(twoFactorCookie.ip, req.clientIp)) && (twoFactorCookie.userid == user._id)) { return { twoFactorType: 'cookie' }; }
+                    if ((twoFactorCookie != null) && (twoFactorCookie.a == 'twoFactor') && ((twoFactorCookie.ip == null) || checkCookieIp(twoFactorCookie.ip, req.clientIp)) && (twoFactorCookie.userid == user._id)) { return { twoFactorType: 'cookie' }; }
                 }
             }
         }
@@ -1183,7 +1183,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 if (cookies[i].startsWith('twofactor=')) {
                     var twoFactorCookie = null;
                     try { twoFactorCookie = obj.parent.decodeCookie(decodeURIComponent(cookies[i].substring(10)), obj.parent.loginCookieEncryptionKey, (30 * 24 * 60)); } catch (ex) { }
-                    if ((twoFactorCookie != null) && ((twoFactorCookie.ip == null) || checkCookieIp(twoFactorCookie.ip, req.clientIp)) && (twoFactorCookie.userid == user._id)) { return false; }
+                    if ((twoFactorCookie != null) && (twoFactorCookie.a == 'twoFactor') && ((twoFactorCookie.ip == null) || checkCookieIp(twoFactorCookie.ip, req.clientIp)) && (twoFactorCookie.userid == user._id)) { return false; }
                 }
             }
         }
@@ -1226,8 +1226,8 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         if (typeof token != 'string') { token = null; } // A repeated form field arrives as an array
         if (typeof hwtoken != 'string') { hwtoken = null; }
 
-        // Count bad tokens here so the websocket logins share the limit with the login page. Asking for a code to be sent is not an attempt.
-        const func2 = func, attempted = (((token != null) && (token != '') && (['**email**', '**sms**', '**msg**'].indexOf(token) == -1)) || ((hwtoken != null) && (hwtoken != '') && (['**sms**', '**msg**'].indexOf(hwtoken) == -1)));
+        // Count bad tokens here so the websocket logins share the limit with the login page. Asking for a code to be sent is not an attempt, an old cookie is not one either.
+        const func2 = func, attempted = (((token != null) && (token != '') && (token.startsWith('cookie=') == false) && (['**email**', '**sms**', '**msg**'].indexOf(token) == -1)) || ((hwtoken != null) && (hwtoken != '') && (['**sms**', '**msg**'].indexOf(hwtoken) == -1)));
         func = function (result, authData) { if ((result !== true) && attempted) { obj.setbad2Fa(req); } func2(result, authData); }
 
         // Check if we can use OTP tokens with email
@@ -1242,7 +1242,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         if ((token != null) && (token.startsWith('cookie='))) {
             var twoFactorCookie = null;
             try { twoFactorCookie = obj.parent.decodeCookie(decodeURIComponent(token.substring(7)), obj.parent.loginCookieEncryptionKey, (30 * 24 * 60)); } catch (ex) { }
-            if ((twoFactorCookie != null) && ((twoFactorCookie.ip == null) || checkCookieIp(twoFactorCookie.ip, req.clientIp)) && (twoFactorCookie.userid == user._id)) { func(true, { twoFactorType: 'cookie' }); return; }
+            if ((twoFactorCookie != null) && (twoFactorCookie.a == 'twoFactor') && ((twoFactorCookie.ip == null) || checkCookieIp(twoFactorCookie.ip, req.clientIp)) && (twoFactorCookie.userid == user._id)) { func(true, { twoFactorType: 'cookie' }); return; }
         }
 
         // Check email key
@@ -1642,7 +1642,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                             if ((req.body.remembertoken === 'on') && ((domain.twofactorcookiedurationdays == null) || (domain.twofactorcookiedurationdays > 0))) {
                                 var maxCookieAge = domain.twofactorcookiedurationdays;
                                 if (typeof maxCookieAge != 'number') { maxCookieAge = 30; }
-                                const twoFactorCookie = obj.parent.encodeCookie({ userid: user._id, expire: maxCookieAge * 24 * 60 /*, ip: req.clientIp*/ }, obj.parent.loginCookieEncryptionKey);
+                                const twoFactorCookie = obj.parent.encodeCookie({ a: 'twoFactor', userid: user._id, expire: maxCookieAge * 24 * 60 /*, ip: req.clientIp*/ }, obj.parent.loginCookieEncryptionKey);
                                 res.cookie('twofactor', twoFactorCookie, { maxAge: (maxCookieAge * 24 * 60 * 60 * 1000), httpOnly: true, sameSite: parent.config.settings.sessionsamesite, secure: true });
                             }
 
@@ -3943,7 +3943,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                         if ((req.body.remembertoken === 'on') && ((domain.twofactorcookiedurationdays == null) || (domain.twofactorcookiedurationdays > 0))) {
                             var maxCookieAge = domain.twofactorcookiedurationdays;
                             if (typeof maxCookieAge != 'number') { maxCookieAge = 30; }
-                            const twoFactorCookie = obj.parent.encodeCookie({ userid: cookie.u, expire: maxCookieAge * 24 * 60 /*, ip: req.clientIp*/ }, obj.parent.loginCookieEncryptionKey);
+                            const twoFactorCookie = obj.parent.encodeCookie({ a: 'twoFactor', userid: cookie.u, expire: maxCookieAge * 24 * 60 /*, ip: req.clientIp*/ }, obj.parent.loginCookieEncryptionKey);
                             res.cookie('twofactor', twoFactorCookie, { maxAge: (maxCookieAge * 24 * 60 * 60 * 1000), httpOnly: true, sameSite: parent.config.settings.sessionsamesite, secure: true });
                         }
                         var user = obj.users[cookie.u];
@@ -8189,7 +8189,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                                                 // Set the two-factor cookie to remember this device, same as the token login flow
                                                 var maxCookieAge = domain.twofactorcookiedurationdays;
                                                 if (typeof maxCookieAge != 'number') { maxCookieAge = 30; }
-                                                const twoFactorCookie = obj.parent.encodeCookie({ userid: userid, expire: maxCookieAge * 24 * 60 /*, ip: req.clientIp*/ }, obj.parent.loginCookieEncryptionKey);
+                                                const twoFactorCookie = obj.parent.encodeCookie({ a: 'twoFactor', userid: userid, expire: maxCookieAge * 24 * 60 /*, ip: req.clientIp*/ }, obj.parent.loginCookieEncryptionKey);
                                                 res.cookie('twofactor', twoFactorCookie, { maxAge: (maxCookieAge * 24 * 60 * 60 * 1000), httpOnly: true, sameSite: parent.config.settings.sessionsamesite, secure: true });
                                             }
                                             obj.parent.authLog('https', 'Accepted Duo authentication for ' + userid + ' from ' + req.clientIp + ':' + req.connection.remotePort, { useragent: req.headers['user-agent'], sessionid: req.session.x });
