@@ -38,6 +38,12 @@ function Clone(v) { return JSON.parse(JSON.stringify(v)); }
 function EscapeHtml(x) { if (typeof x == 'string') return x.replace(/&/g, '&amp;').replace(/>/g, '&gt;').replace(/</g, '&lt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;'); if (typeof x == 'boolean') return x; if (typeof x == 'number') return x; }
 function EscapeHtmlBreaks(x) { if (typeof x == 'string') return x.replace(/&/g, '&amp;').replace(/>/g, '&gt;').replace(/</g, '&lt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;').replace(/\r/g, '<br />').replace(/\n/g, '').replace(/\t/g, '&nbsp;&nbsp;'); if (typeof x == 'boolean') return x; if (typeof x == 'number') return x; }
 
+// Mesh agent installation types. "types" is the page's list of { flags, name, help }, kept in each page so its text gets translated.
+// "flags" is the agent installflags value: 0 = background & interactive, 1 = interactive only, 2 = background only.
+function getAgentInstallType(types, flags) { flags = parseInt(flags) & 3; for (var i in types) { if (types[i].flags == flags) return types[i]; } return types[0]; }
+function agentInstallTypeOptions(types) { var x = ''; for (var i in types) { x += '<option value="' + types[i].flags + '">' + EscapeHtml(types[i].name) + '</option>'; } return x; }
+function setAgentInstallTypeHelp(types, id) { var s = Q(id), h = Q(id + 'Help'); if ((s != null) && (h != null)) { h.textContent = getAgentInstallType(types, s.value).help; } }
+
 // Move an element from one position in an array to a new position
 function ArrayElementMove(arr, from, to) { arr.splice(to, 0, arr.splice(from, 1)[0]); };
 
