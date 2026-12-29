@@ -3284,11 +3284,8 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         var webRelayDns = (args.relaydns != null) ? args.relaydns[0] : parent.getWebServerName(domain, req);
                         var webRelayPort = ((args.relaydns != null) ? ((typeof args.aliasport == 'number') ? args.aliasport : args.port) : ((parent.webrelayserver != null) ? ((typeof args.relayaliasport == 'number') ? args.relayaliasport : parent.webrelayserver.port) : 0));
                         if (webRelayPort == 0) { try { ws.send(JSON.stringify({ action: 'webrelay',  responseid: command.responseid, result: 'WebRelay Disabled' })); return; } catch (ex) { } }
-                        const authRelayCookie = parent.parent.encodeCookie({ ruserid: user._id, x: req.session.x }, parent.parent.loginCookieEncryptionKey);
-                        var url = 'https://' + webRelayDns + ':' + webRelayPort + '/control-redirect.ashx?n=' + command.nodeid + '&p=' + command.port + '&appid=' + command.appid + '&c=' + authRelayCookie;
-                        if (addr != null) { url += '&addr=' + addr; }
-                        if (relayid != null) { url += '&relayid=' + relayid }
-                        command.url = url;
+                        const webRelayCookie = encodeWebRelayCookie((relayid != null) ? relayid : command.nodeid, addr, command.port, command.appid);
+                        command.url = 'https://' + webRelayDns + ':' + webRelayPort + '/control-redirect.ashx?n=' + command.nodeid + '&c=' + webRelayCookie;
                         if (command.responseid != null) { command.result = 'OK'; }
                         try { ws.send(JSON.stringify(command)); } catch (ex) { }
                     });
@@ -7044,9 +7041,25 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
         });
     }
 
+    // Create the cookie of a web relay link. The device, address and port are in the cookie so that the link is not good for anything else.
+    function encodeWebRelayCookie(nodeid, addr, port, appid) {
+        return parent.parent.encodeCookie({ a: 'webrelay', uid: user._id, x: req.session.x, nid: nodeid, addr: addr, port: parseInt(port), appid: appid }, parent.parent.loginCookieEncryptionKey);
+    }
+
     function serverCommandGetCookie(command) {
         // Check if this user has rights on this nodeid
         if (common.validateString(command.nodeid, 1, 1024) == false) return; // Check nodeid
+
+        // The web relay checks the rights when the link is opened
+        if (command.tag == 'webrelay') {
+            if (common.validateInt(parseInt(command.tcpport), 1, 65535) == false) return; // Check port
+            if ((command.tcpaddr != null) && (common.validateString(command.tcpaddr, 1, 1024) == false)) return; // Check address
+            if ((command.protocol != 1) && (command.protocol != 2)) return; // 1 = HTTP, 2 = HTTPS
+            command.cookie = encodeWebRelayCookie(command.nodeid, command.tcpaddr, command.tcpport, command.protocol);
+            obj.send(command);
+            return;
+        }
+
         parent.GetNodeWithRights(domain, user, command.nodeid, function (node, rights, visible) {
             if ((node == null) || ((rights & MESHRIGHT_REMOTECONTROL) == 0) || (visible == false)) return; // Access denied.
 
