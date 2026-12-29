@@ -2990,12 +2990,14 @@ function terminal_promise_connection_resolved(term)
     }
     this.ws = null;
 }
+// True if the local user declined the message-box prompt, and not if it timed out. Windows returns IDNO (7), the other platforms 'denied'.
+function isConsentDeclined(e) { return ((e.toString() == '7') || (e.toString() == 'denied')); }
 function terminal_promise_consent_rejected(e)
 {
     // DO NOT start terminal
     if (this.that) {
         if(this.that.httprequest){ // User Consent Denied
-            if ((this.that.httprequest.oldStyle === true) && (this.that.httprequest.consentAutoAccept === true) && (e.toString() != "7")) {
+            if ((this.that.httprequest.oldStyle === true) && (this.that.httprequest.consentAutoAccept === true) && !isConsentDeclined(e)) {
                 terminal_promise_consent_resolved.call(this); // oldStyle prompt timed out and User Consent is not required so connect anyway
                 return;
             }
@@ -3560,7 +3562,7 @@ function kvm_consentpromise_rejected(e)
 {
     if (this.ws) {
         if(this.ws.httprequest){ // User Consent Denied
-            if ((this.ws.httprequest.oldStyle === true) && (this.ws.httprequest.consentAutoAccept === true) && (e.toString() != "7")) {
+            if ((this.ws.httprequest.oldStyle === true) && (this.ws.httprequest.consentAutoAccept === true) && !isConsentDeclined(e)) {
                 kvm_consentpromise_resolved.call(this); // oldStyle prompt timed out and User Consent is not required so connect anyway
                 return;
             }
@@ -3703,7 +3705,7 @@ function files_consentpromise_rejected(e)
 {
     if (this.ws) {
         if(this.ws.httprequest){ // User Consent Denied
-            if ((this.ws.httprequest.oldStyle === true) && (this.ws.httprequest.consentAutoAccept === true) && (e.toString() != "7")) {
+            if ((this.ws.httprequest.oldStyle === true) && (this.ws.httprequest.consentAutoAccept === true) && !isConsentDeclined(e)) {
                 files_consentpromise_resolved.call(this); // oldStyle prompt timed out and User Consent is not required so connect anyway
                 return;
             }
@@ -3797,7 +3799,7 @@ function registry_consentpromise_rejected(e)
 {
     if (this.ws) {
         if (this.ws.httprequest) {
-            if ((this.ws.httprequest.oldStyle === true) && (this.ws.httprequest.consentAutoAccept === true) && (e.toString() != "7")) {
+            if ((this.ws.httprequest.oldStyle === true) && (this.ws.httprequest.consentAutoAccept === true) && !isConsentDeclined(e)) {
                 registry_consentpromise_resolved.call(this);
                 return;
             }
