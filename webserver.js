@@ -10161,7 +10161,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         if ((user.removeRights & 0x00000400) != 0) { add += 0x00000400; } // No Files
         if ((user.removeRights & 0x00400000) != 0) { add += 0x00400000; } // No Registry
         if ((user.removeRights & 0x00800000) != 0) { add += 0x00800000; } // No Software
-        if ((user.removeRights & MESHRIGHT_NOPORTRELAY) != 0) { add += MESHRIGHT_NOPORTRELAY; } // No Port Relay
+        if ((user.removeRights & 0x02000000) != 0) { add += 0x02000000; } // No Port Relay
         if ((user.removeRights & 0x00000010) != 0) { substract += 0x00000010; } // No Console
         if ((user.removeRights & 0x00008000) != 0) { substract += 0x00008000; } // No Uninstall
         if ((user.removeRights & 0x00020000) != 0) { substract += 0x00020000; } // No Remote Command

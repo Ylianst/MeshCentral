@@ -1086,7 +1086,7 @@ function CreateMeshRelayEx2(parent, ws, req, domain, user, cookie) {
     const MESHRIGHT_WAKEDEVICE = 64;
     const MESHRIGHT_SETNOTES = 128;
     const MESHRIGHT_REMOTEVIEW = 256;
-    const MESHRIGHT_NOPORTRELAY = 0x02000000;
+    const MESHRIGHT_NOPORTRELAY = 33554432;
 
     // Site rights
     const SITERIGHT_SERVERBACKUP = 1;
