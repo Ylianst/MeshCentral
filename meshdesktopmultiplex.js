@@ -198,6 +198,7 @@ function CreateDesktopMultiplexor(parent, domain, nodeid, id, func) {
             });
         } else {
             //console.log('addPeer-agent', obj.nodeid);
+            if (obj.viewers.length == 0) { waitForViewer(); } // Also for a duplicate, the viewer who asked for it is about to connect
             if (obj.agent != null) { parent.parent.debug('relay', 'DesktopRelay: Error, duplicate agent connection'); return false; }
             
             // Setup the agent
@@ -318,13 +319,25 @@ function CreateDesktopMultiplexor(parent, domain, nodeid, id, func) {
             delete peer.sendQueue;
             delete peer.startTime;
 
-            // If this is the last viewer, disconnect the agent
-            if ((obj.viewers != null) && (obj.viewers.length == 0) && (obj.agent != null)) { obj.agent.close(); dispose(); return true; }
+            // If this is the last viewer, disconnect the agent. If the agent is still on its way, only end the session.
+            if ((obj.viewers != null) && (obj.viewers.length == 0)) { if (obj.agent != null) { obj.agent.close(); } dispose(); return true; }
 
             // Send an updated list of all peers to all viewers
             obj.sendSessionMetadata();
         }
         return false;
+    }
+
+    // Disconnect the agent if there is no viewer after 15 seconds, this is the same time limit as in meshrelay.js.
+    // The agent can get here before its viewer, or after the viewer has left again.
+    function waitForViewer() {
+        clearTimeout(obj.viewerTimer);
+        obj.viewerTimer = setTimeout(function () {
+            if ((obj.viewers == null) || (obj.viewers.length > 0)) return;
+            obj.agent.ws.close();
+            obj.removePeer(obj.agent);
+            delete parent.desktoprelays[obj.nodeid];
+        }, 15000);
     }
 
     // Clean up ourselves
@@ -334,6 +347,9 @@ function CreateDesktopMultiplexor(parent, domain, nodeid, id, func) {
         delete obj.viewers;
         delete obj.imagesCounters;
         delete obj.images;
+
+        // If the session never started, there is nothing in the recording
+        if ((obj.recordingFile != null) && (obj.startTime == null)) { deleteRecording(obj.recordingFile.fd, obj.recordingFile.filename); delete obj.recordingFile; }
 
         // Close the recording file if needed
         if (obj.recordingFile != null) {
@@ -866,8 +882,16 @@ function CreateDesktopMultiplexor(parent, domain, nodeid, id, func) {
             recordingEntry(fd, 1, 0, firstBlock, function () {
                 obj.recordingFile = { fd: fd, filename: recFullFilename };
                 obj.recordingFileWriting = false;
+                if (obj.viewers == null) { deleteRecording(fd, recFullFilename); return; } // The session ended while the file was being opened
                 func(true);
             });
+        });
+    }
+
+    // Close and delete a recording. If there is a new session already, only close it. Both can have the same file, the name only has the second in it.
+    function deleteRecording(fd, filename) {
+        parent.parent.fs.close(fd, function () {
+            if (parent.desktoprelays[obj.nodeid] == null) { try { parent.parent.fs.unlinkSync(filename); } catch (ex) { } }
         });
     }
 
