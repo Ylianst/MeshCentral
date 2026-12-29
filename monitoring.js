@@ -43,7 +43,7 @@ module.exports.CreateMonitoring = function (parent, args) {
         RelayCount: { description: "Relay Count" } // Object.keys(parent.webserver.wsrelays).length30bb4fb74dfb758d36be52a7
     }
     obj.collectors = [];
-    if (parent.config.settings.prometheus != null) { // Create Prometheus Monitoring Endpoint
+    if (parent.config.settings.prometheus) { // Create Prometheus Monitoring Endpoint
         if ((typeof parent.config.settings.prometheus == 'number') && ((parent.config.settings.prometheus < 1) || (parent.config.settings.prometheus > 65535))) {
            console.log('Promethus port number is invalid, Prometheus metrics endpoint has be disabled');
            delete parent.config.settings.prometheus;

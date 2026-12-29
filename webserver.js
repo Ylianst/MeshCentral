@@ -2993,7 +2993,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 groups.syncMemberships = [];
                 groups.siteAdminEnabled = strategy.groups.siteadmin ? true : false;
                 groups.grantAdmin = false;
-                groups.revokeAdmin = strategy.groups.revokeAdmin ? strategy.groups.revokeAdmin : true;
+                groups.revokeAdmin = (strategy.groups.revokeadmin !== false);
                 groups.requiredGroups = obj.common.convertStrArray(strategy.groups.required);
                 groups.siteAdmin = obj.common.convertStrArray(strategy.groups.siteadmin);
                 groups.syncFilter = obj.common.convertStrArray(strategy.groups.sync?.filter);
@@ -3647,7 +3647,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         if (obj.args.nousers == true) { features += 0x00000004; } // Single user mode
         if (domain.userQuota == -1) { features += 0x00000008; } // No server files mode
         if (obj.args.mpstlsoffload) { features += 0x00000010; } // No mutual-auth CIRA
-        if ((parent.config.settings.allowframing != null) || (domain.allowframing != null) || (parent.config.settings.allowedframingorigins != null) || (domain.allowedframingorigins != null)) { features += 0x00000020; } // Allow site within iframe
+        if (parent.config.settings.allowframing || domain.allowframing || (parent.config.settings.allowedframingorigins != null) || (domain.allowedframingorigins != null)) { features += 0x00000020; } // Allow site within iframe
         if ((domain.mailserver != null) && (obj.parent.certificates.CommonName != null) && (obj.parent.certificates.CommonName.indexOf('.') != -1) && (obj.args.lanonly != true)) { features += 0x00000040; } // Email invites
         if (obj.args.webrtc == true) { features += 0x00000080; } // Enable WebRTC (Default false for now)
         // 0x00000100 --> This feature flag is free for future use.
@@ -6359,7 +6359,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         if ((domain.loginkey != null) && (domain.loginkey.indexOf(req.query.key) == -1)) { res.sendStatus(404); return; } // Check 3FA URL key
         if ((!req.session) || (req.session == null) || (!req.session.userid)) { res.sendStatus(401); return; }
         if (req.session.userid.split('/')[1] != domain.id) { res.sendStatus(401); return; } // Session must belong to the request's domain
-        if ((domain.myserver === false) || ((domain.myserver != null) && (domain.myserver.backup !== true))) { res.sendStatus(401); return; }
+        if ((domain.myserver === false) || ((domain.myserver != null) && (domain.myserver !== true) && (domain.myserver.backup !== true))) { res.sendStatus(401); return; }
 
         var user = obj.users[req.session.userid];
         if ((user == null) || ((user.siteadmin & 1) == 0)) { res.sendStatus(401); return; } // Check if we have server backup rights
@@ -6397,7 +6397,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         const domain = checkUserIpAddress(req, res);
         if (domain == null) { return; }
         if ((domain.loginkey != null) && (domain.loginkey.indexOf(req.query.key) == -1)) { res.sendStatus(404); return; } // Check 3FA URL key
-        if ((domain.myserver === false) || ((domain.myserver != null) && (domain.myserver.restore !== true))) { res.sendStatus(401); return; }
+        if ((domain.myserver === false) || ((domain.myserver != null) && (domain.myserver !== true) && (domain.myserver.restore !== true))) { res.sendStatus(401); return; }
 
         var authUserid = null;
         if ((req.session != null) && (typeof req.session.userid == 'string') && (req.session.userid.split('/')[1] == domain.id)) { authUserid = req.session.userid; } // Session must belong to the request's domain
@@ -7743,8 +7743,8 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                     obj.app.post(url, obj.bodyParser.urlencoded({ extended: false }), handleRootPostRequest);
                 }
                 obj.app.get(url + 'refresh.ashx', function (req, res) { res.sendStatus(200); });
-                if ((domain.myserver !== false) && ((domain.myserver == null) || (domain.myserver.backup === true))) { obj.app.get(url + 'backup.zip', handleBackupRequest); }
-                if ((domain.myserver !== false) && ((domain.myserver == null) || (domain.myserver.restore === true))) { obj.app.post(url + 'restoreserver.ashx', obj.bodyParser.urlencoded({ extended: false }), handleRestoreRequest); }
+                if ((domain.myserver !== false) && ((domain.myserver == null) || (domain.myserver === true) || (domain.myserver.backup === true))) { obj.app.get(url + 'backup.zip', handleBackupRequest); }
+                if ((domain.myserver !== false) && ((domain.myserver == null) || (domain.myserver === true) || (domain.myserver.restore === true))) { obj.app.post(url + 'restoreserver.ashx', obj.bodyParser.urlencoded({ extended: false }), handleRestoreRequest); }
                 obj.app.get(url + 'terms', handleTermsRequest);
                 obj.app.get(url + 'xterm', handleXTermRequest);
                 obj.app.get(url + 'login', handleRootRequest);
