@@ -10570,6 +10570,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 if (useridsplit.length < 3) continue;
                 var userid2 = useridsplit[0] + '/' + useridsplit[1] + '/' + useridsplit[2];
                 if ((names != null) && Object.prototype.hasOwnProperty.call(names, userid2)) continue;
+                if (useridsplit[2] == '~guest') { if (names == null) { names = {}; } names[userid2] = 'Guest'; continue; } // Guests of a device that shares itself have no account
                 if (!Object.prototype.hasOwnProperty.call(obj.users, userid2)) continue;
                 var sessionUser = obj.users[userid2];
                 if (sessionUser == null) continue;
