@@ -177,12 +177,17 @@ function CreateMeshCentralServer(config, args) {
         for (let [envvar, envval] of Object.entries(process.env)) {
             if (envvar.toLocaleLowerCase().startsWith(ENVVAR_PREFIX)) {
                 let argname = envvar.slice(ENVVAR_PREFIX.length).toLocaleLowerCase()
-                if (!!argname && !(validArguments.indexOf(argname) == -1)) {
-                    envArgs = envArgs.concat([`--${argname}`, envval])
+                if (!!argname && !(validArguments.indexOf(argname) == -1) && (envval != '')) {
+                    envArgs = envArgs.concat([`--${argname}=${envval}`])
                 }
             }
         }
         envArgs = require('minimist')(envArgs)
+        // Environment variables are always text, but the settings are checked for a real true or false
+        for (let i in envArgs) {
+            const value = String(envArgs[i]).toLowerCase()
+            if ((value == 'true') || (value == 'false')) { envArgs[i] = (value == 'true') }
+        }
         obj.args = Object.assign(envArgs, obj.args)
         if (obj.args.mongodb == true) { console.log('Must specify: --mongodb [connectionstring] \r\nSee https://docs.mongodb.com/manual/reference/connection-string/ for MongoDB connection string.'); return; }
         if (obj.args.mysql == true) { console.log('Must specify: --mysql [connectionstring] \r\nExample mysql://user:password@127.0.0.1:3306/database'); return; }
