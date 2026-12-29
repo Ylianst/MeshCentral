@@ -3778,7 +3778,7 @@ function registry_consentpromise_resolved(always)
 {
     if (always && process.platform == 'win32') { server_set_consentTimer(this.ws.httprequest.userid); }
     this.ws._consentpromise = null;
-    MeshServerLogEx(163, null, "Starting remote registry after local user accepted (" + this.ws.httprequest.remoteaddr + ")", this.ws.httprequest);
+    MeshServerLogEx(175, null, "Starting remote registry after local user accepted (" + this.ws.httprequest.remoteaddr + ")", this.ws.httprequest);
     this.ws.write(JSON.stringify({ ctrlChannel: '102938', type: 'console', msg: null }));
     if (this.ws.httprequest.consent && (this.ws.httprequest.consent & 0x0080)) {
         var notifyMessage = currentTranslation['registryNotify'].replace(/\{0\}/g, this.ws.httprequest.realname);
@@ -3801,7 +3801,7 @@ function registry_consentpromise_rejected(e)
                 registry_consentpromise_resolved.call(this);
                 return;
             }
-            MeshServerLogEx(164, null, "Failed to start remote registry after local user rejected (" + this.ws.httprequest.remoteaddr + ")", this.ws.httprequest);
+            MeshServerLogEx(176, null, "Failed to start remote registry after local user rejected (" + this.ws.httprequest.remoteaddr + ")", this.ws.httprequest);
         }
         this.ws._consentpromise = null;
         this.ws.end(JSON.stringify({ ctrlChannel: '102938', type: 'console', msg: e.toString(), msgid: 2 }));
