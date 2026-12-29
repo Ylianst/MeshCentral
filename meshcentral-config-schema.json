@@ -2303,6 +2303,11 @@
             "maximum": 300,
             "description": "Seconds to wait for an iOS desktop broadcast to join a standard relay in this domain. If unset, uses settings.iosDesktopHoldSeconds or 60 seconds."
           },
+          "desktopMultiplex": {
+            "type": "boolean",
+            "default": false,
+            "description": "When true, remote desktop sessions in this domain use the desktop multiplexor, see settings.desktopMultiplex. When it's enabled in settings, all domains use it."
+          },
           "consentMessages": {
             "type": "object",
             "description": "This section is used to customize user consent prompts, these show up when asking if a remote session is allowed or not.",
