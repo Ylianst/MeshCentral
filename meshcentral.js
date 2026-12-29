@@ -172,23 +172,7 @@ function CreateMeshCentralServer(config, args) {
             'indexmcrec', 'mpsdebug', 'dumpcores', 'dev', 'mysql', 'mariadb', 'trustedproxy', 'migratevolumeinfo'
         ];
         for (var arg in obj.args) { obj.args[arg.toLocaleLowerCase()] = obj.args[arg]; if (validArguments.indexOf(arg.toLocaleLowerCase()) == -1) { console.log('Invalid argument "' + arg + '", use --help.'); return; } }
-        const ENVVAR_PREFIX = "meshcentral_"
-        let envArgs = []
-        for (let [envvar, envval] of Object.entries(process.env)) {
-            if (envvar.toLocaleLowerCase().startsWith(ENVVAR_PREFIX)) {
-                let argname = envvar.slice(ENVVAR_PREFIX.length).toLocaleLowerCase()
-                if (!!argname && !(validArguments.indexOf(argname) == -1) && (envval != '')) {
-                    envArgs = envArgs.concat([`--${argname}=${envval}`])
-                }
-            }
-        }
-        envArgs = require('minimist')(envArgs)
-        // Environment variables are always text, but the settings are checked for a real true or false
-        for (let i in envArgs) {
-            const value = String(envArgs[i]).toLowerCase()
-            if ((value == 'true') || (value == 'false')) { envArgs[i] = (value == 'true') }
-        }
-        obj.args = Object.assign(envArgs, obj.args)
+        obj.args = Object.assign(getEnvArgs(validArguments), obj.args)
         if (obj.args.mongodb == true) { console.log('Must specify: --mongodb [connectionstring] \r\nSee https://docs.mongodb.com/manual/reference/connection-string/ for MongoDB connection string.'); return; }
         if (obj.args.mysql == true) { console.log('Must specify: --mysql [connectionstring] \r\nExample mysql://user:password@127.0.0.1:3306/database'); return; }
         if (obj.args.mariadb == true) { console.log('Must specify: --mariadb [connectionstring] \r\nExample mariadb://user:password@127.0.0.1:3306/database'); return; }
@@ -4351,6 +4335,27 @@ async function resolveDomainsToIps(originalArray) {
     return flatResult;
 }
 
+// Return the arguments set with MESHCENTRAL_ environment variables, only the ones in the list of names
+function getEnvArgs(names) {
+    const ENVVAR_PREFIX = "meshcentral_"
+    let envArgs = []
+    for (let [envvar, envval] of Object.entries(process.env)) {
+        if (envvar.toLocaleLowerCase().startsWith(ENVVAR_PREFIX)) {
+            let argname = envvar.slice(ENVVAR_PREFIX.length).toLocaleLowerCase()
+            if (!!argname && !(names.indexOf(argname) == -1) && (envval != '')) {
+                envArgs = envArgs.concat([`--${argname}=${envval}`])
+            }
+        }
+    }
+    envArgs = require('minimist')(envArgs)
+    // Environment variables are always text, but the settings are checked for a real true or false
+    for (let i in envArgs) {
+        const value = String(envArgs[i]).toLowerCase()
+        if ((value == 'true') || (value == 'false')) { envArgs[i] = (value == 'true') }
+    }
+    return envArgs
+}
+
 // Return the server configuration
 function getConfig(createSampleConfig) {
     // Figure out the datapath location
@@ -4603,6 +4608,10 @@ function mainStart() {
             if ((config.domains[i].newaccountscaptcha != null) && (config.domains[i].newaccountscaptcha !== false)) { captcha = true; }
             if ((typeof config.domains[i].duo2factor == 'object') && (passport.indexOf('@duosecurity/duo_universal') == -1)) { passport.push('@duosecurity/duo_universal@2.1.0'); }
         }
+
+        // A database or Vault can also be set with an environment variable, but config.json and the command line win
+        const envArgs = getEnvArgs(['mysql', 'mongodb', 'mariadb', 'vault']);
+        for (var i in envArgs) { if (envArgs[i] && !(i in config.settings)) { config.settings[i] = envArgs[i]; } }
 
         // Build the list of required modules
         // NOTE: ALL MODULES MUST HAVE A VERSION NUMBER AND THE VERSION MUST MATCH THAT USED IN Dockerfile
