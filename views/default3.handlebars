@@ -1560,7 +1560,7 @@
                                     <option value=5>Descend by size</option>
                                     <option value=6>Descend by date</option>
                                 </select>
-                                <i class="fa-solid fa-gear me-2" role="button" id=p13FilesSettings title="Files settings" onclick="p13showFilesSettings()"></i>
+                                <i class="fa-solid fa-gear me-2" role="button" tabindex=0 id=p13FilesSettings title="Files settings" onclick="p13showFilesSettings()" onkeypress="if (event.key == 'Enter') { p13showFilesSettings(); }"></i>
                             </div>
                             <div id="p13pathrow" style="display:none" ondblclick="p13pathRowClick(event)">&nbsp;&nbsp;<span id="p13currentpath" ondblclick="p13pathRowClick(event)"></span><input type="text" id="p13currentpathinput" class="form-control form-control-sm" style="width: auto; min-width: 400px; display:none;" onkeydown="return p13onPathKeyDown(event)" onblur="p13hidePathInput()" /></div>
                         </td>
@@ -4373,6 +4373,7 @@
                                     if ((webstate.showRealNames != null) && (webstate.showRealNames != oldShowRealNames)) { showRealNames = Q('RealNameCheckBox').checked = (webstate.showRealNames == '1'); mainUpdate(6); }
                                     if ((webstate.uiMode != null) && (webstate.uiMode != oldUiMode)) { userInterfaceSelectMenu(parseInt(webstate.uiMode)); }
                                     if ((webstate.sort != null) && (webstate.sort != oldSort)) { document.getElementById('sortselect').selectedIndex = sort = parseInt(webstate.sort); mainUpdate(6); }
+                                    p13sortWebStateChanged(webstate);
                                     if ((webstate.loctag != null) && (webstate.loctag != oldLoctag)) { if (webstate.loctag != null) { args.locale = webstate.loctag; } else { delete args.locale; } mainUpdate(0xFFFFFFFF); }
                                     if ((webstate.nightMode != null) && (webstate.nightMode != oldNightMode)) { putstore('nightMode', webstate.nightMode); setNightMode(); }
                                     if ((webstate.footerBar != null) && (webstate.footerBar != oldFooterBar)) { footerBar = (webstate.footerBar == '1'); QS('container')['grid-template-rows'] = null; QS('container')['-ms-grid-rows'] = null; adjustPanels(); }
@@ -14629,11 +14630,17 @@
         function p13applySortSetting() { var v = p13getSortSetting('filesSortDefault'); if (v == 0) { v = p13getSortSetting('filesSort'); } Q('p13sortdropdown').value = (v == 0) ? 1 : v; }
         function p13sortChanged() { putstore('filesSort', Q('p13sortdropdown').value); p13updateFiles(); }
 
+        // Show a sort order selected in another session. Picking a default sort order also saves it as 'filesSort', so this covers a changed 'filesSortDefault' too.
+        function p13sortWebStateChanged(webstate) {
+            var v = parseInt(webstate.filesSort);
+            if ((v >= 1) && (v <= 6) && (Q('p13sortdropdown').value != v)) { Q('p13sortdropdown').value = v; p13updateFiles(); }
+        }
+
         function p13showFilesSettings() {
             if (xxdialogMode) return;
-            var sorts = ["Sort by name", "Sort by size", "Sort by date", "Descend by name", "Descend by size", "Descend by date"], current = p13getSortSetting('filesSortDefault');
+            var sorts = Q('p13sortdropdown').options, current = p13getSortSetting('filesSortDefault');
             var x = '<option value=0' + ((current == 0) ? ' selected' : '') + '>' + "Remember last selection" + '</option>';
-            for (var i = 0; i < sorts.length; i++) { x += '<option value=' + (i + 1) + ((current == (i + 1)) ? ' selected' : '') + '>' + sorts[i] + '</option>'; }
+            for (var i = 0; i < sorts.length; i++) { x += '<option value=' + sorts[i].value + ((current == sorts[i].value) ? ' selected' : '') + '>' + EscapeHtml(sorts[i].text) + '</option>'; }
             x = addHtmlFormFloating("Default sort", '<select id=d2filesSortDefault class=form-select>' + x + '</select>');
             setModalContent('xxAddAgent', "Files Settings", x);
             showModal('xxAddAgentModal', 'idx_dlgOkButton', () => p13showFilesSettingsEx());

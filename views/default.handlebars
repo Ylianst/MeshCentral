@@ -989,7 +989,7 @@
                                     <option value=5>Descend by size</option>
                                     <option value=6>Descend by date</option>
                                 </select>
-                                <img style="cursor:pointer;vertical-align:middle;margin-left:4px" id=p13FilesSettings src="images/icon-gear.png" width=16 height=16 title="Files settings" onclick="p13showFilesSettings()" />
+                                <img style="cursor:pointer;vertical-align:middle;margin-left:4px" id=p13FilesSettings tabindex=0 src="images/icon-gear.png" width=16 height=16 title="Files settings" onclick="p13showFilesSettings()" onkeypress="if (event.key == 'Enter') { p13showFilesSettings(); }" />
                             </div>
                             <div>&nbsp;&nbsp;<span id="p13currentpath"></span></div>
                         </td>
@@ -3475,6 +3475,7 @@
                                     if ((webstate.showRealNames != null) && (webstate.showRealNames != oldShowRealNames)) { showRealNames = Q('RealNameCheckBox').checked = (webstate.showRealNames == '1'); mainUpdate(6); }
                                     if ((webstate.uiMode != null) && (webstate.uiMode != oldUiMode)) { userInterfaceSelectMenu(parseInt(webstate.uiMode)); }
                                     if ((webstate.sort != null) && (webstate.sort != oldSort)) { document.getElementById('sortselect').selectedIndex = sort = parseInt(webstate.sort); mainUpdate(6); }
+                                    p13sortWebStateChanged(webstate);
                                     if ((webstate.loctag != null) && (webstate.loctag != oldLoctag)) { if (webstate.loctag != null) { args.locale = webstate.loctag; } else { delete args.locale; } mainUpdate(0xFFFFFFFF); }
                                     if ((webstate.nightMode != null) && (webstate.nightMode != oldNightMode)) { putstore('nightMode', webstate.nightMode); setNightMode(); }
                                     if ((webstate.footerBar != null) && (webstate.footerBar != oldFooterBar)) { footerBar = (webstate.footerBar == '1'); QS('container')['grid-template-rows'] = null; QS('container')['-ms-grid-rows'] = null; adjustPanels(); }
@@ -12524,11 +12525,17 @@
         function p13applySortSetting() { var v = p13getSortSetting('filesSortDefault'); if (v == 0) { v = p13getSortSetting('filesSort'); } Q('p13sortdropdown').value = (v == 0) ? 1 : v; }
         function p13sortChanged() { putstore('filesSort', Q('p13sortdropdown').value); p13updateFiles(); }
 
+        // Show a sort order selected in another session. Picking a default sort order also saves it as 'filesSort', so this covers a changed 'filesSortDefault' too.
+        function p13sortWebStateChanged(webstate) {
+            var v = parseInt(webstate.filesSort);
+            if ((v >= 1) && (v <= 6) && (Q('p13sortdropdown').value != v)) { Q('p13sortdropdown').value = v; p13updateFiles(); }
+        }
+
         function p13showFilesSettings() {
             if (xxdialogMode) return;
-            var sorts = ["Sort by name", "Sort by size", "Sort by date", "Descend by name", "Descend by size", "Descend by date"], current = p13getSortSetting('filesSortDefault');
+            var sorts = Q('p13sortdropdown').options, current = p13getSortSetting('filesSortDefault');
             var x = '<option value=0' + ((current == 0) ? ' selected' : '') + '>' + "Remember last selection" + '</option>';
-            for (var i = 0; i < sorts.length; i++) { x += '<option value=' + (i + 1) + ((current == (i + 1)) ? ' selected' : '') + '>' + sorts[i] + '</option>'; }
+            for (var i = 0; i < sorts.length; i++) { x += '<option value=' + sorts[i].value + ((current == sorts[i].value) ? ' selected' : '') + '>' + EscapeHtml(sorts[i].text) + '</option>'; }
             x = addHtmlValue("Default sort", '<select id=d2filesSortDefault style=width:230px>' + x + '</select>');
             setDialogMode(2, "Files Settings", 3, p13showFilesSettingsEx, x);
         }
