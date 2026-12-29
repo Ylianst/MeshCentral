@@ -395,6 +395,13 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
         return true;
     }
 
+    // Check if the user has full rights on the relay device for a device group, the web pages don't offer other devices.
+    // An IP-KVM group connects thru its relay device without a user, so the check when it's set is the only one there is.
+    function checkRelayDevice(relayid, func) {
+        if (typeof relayid != 'string') { func(true); return; } // No relay device
+        parent.GetNodeWithRights(domain, user, relayid, function (node, rights, visible) { func(rights == MESHRIGHT_ADMIN); });
+    }
+
     // Route a command to all targets in a mesh
     function routeCommandToMesh(meshid, command) {
         // If we have peer servers, inform them of this command to send to all agents of this device group
@@ -1110,6 +1117,10 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         else if (url.searchParams.get('p') == '6') { requiredNonRights = MESHRIGHT_NOSOFTWARE; }
                         else if (isNaN(parseInt(url.searchParams.get('p')))) { requiredNonRights = (MESHRIGHT_NOTERMINAL | MESHRIGHT_NODESKTOP | MESHRIGHT_NOREGISTRY | MESHRIGHT_NOFILES | MESHRIGHT_NOSOFTWARE); } // No protocol in the URL, only route if the user has none of these limitations
 
+                        // View only users only get a tunnel back to this server, a connection from the device to another address needs the same rights as in meshrelay.js.
+                        // The agent connects to what follows the last "://" of the URL, so it can't be anywhere in the value.
+                        if ((command.tcpport != null) || (command.udpport != null) || (command.value.startsWith('*/') == false) || command.value.includes('://')) { requiredRights = (MESHRIGHT_REMOTECONTROL | MESHRIGHT_RELAY); }
+
                         // If we are using the desktop multiplexor, remove the VIEWONLY limitation. The multiplexor will take care of enforcing that limitation when needed.
                         if (((parent.parent.config.settings.desktopmultiplex === true) || (domain.desktopmultiplex === true)) && (url.searchParams.get('p') == '2')) { routingOptions = { removeViewOnlyLimitation: true }; }
 
@@ -1200,7 +1211,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         if (nodeSplit.length == 1) { command.nodeid = 'node/' + domain.id + '/' + command.nodeid; }
 
                         parent.GetNodeWithRights(domain, user, command.nodeid, function (node, rights, visible) {
-                            if (node == null) { try { ws.send(JSON.stringify({ action: 'events', events: [], nodeid: command.nodeid, tag: command.tag })); } catch (ex) { } return; }
+                            if ((node == null) || (visible == false)) { try { ws.send(JSON.stringify({ action: 'events', events: [], nodeid: command.nodeid, tag: command.tag })); } catch (ex) { } return; }
 
                             // Put a limit on the number of returned entries if present
                             var limit = 10000;
@@ -2289,7 +2300,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     break;
                 }
             case 'createmesh':
-                {
+                checkRelayDevice(command.relayid, function (relayAllowed) {
                     var err = null;
                     try {
                         // Support for old web pages that sent the meshtype as a string.
@@ -2309,6 +2320,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         else if (((command.meshtype == 3) || (command.meshtype == 4)) && (parent.args.lanonly == true) && (typeof command.relayid == 'string')) { err = 'Invalid group type'; } // Local device group type with relay is not allowed in WAN mode
                         else if ((domain.ipkvm == null) && (command.meshtype == 4)) { err = 'Invalid group type'; } // IP KVM device group type is not allowed unless enabled
                         else if ((command.parent != null) && (typeof command.parent !== 'string' || !parent.meshes[command.parent] || parent.meshes[command.parent].domain !== domain.id)) { err = 'Invalid parent group'; }
+                        else if (((command.meshtype == 3) || (command.meshtype == 4)) && (relayAllowed == false)) { err = 'Invalid relay device'; }
                         if ((err == null) && (command.meshtype == 4)) {
                             if ((command.kvmmodel < 1) || (command.kvmmodel > 2)) { err = 'Invalid KVM model'; }
                             else if (common.validateString(command.kvmhost, 1, 128) == false) { err = 'Invalid KVM hostname'; }
@@ -2320,7 +2332,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     // Handle any errors
                     if (err != null) {
                         if (command.responseid != null) { try { ws.send(JSON.stringify({ action: 'createmesh', responseid: command.responseid, result: err })); } catch (ex) { } }
-                        break;
+                        return;
                     }
 
                     // We only create Agent-less Intel AMT mesh (Type1), or Agent mesh (Type2)
@@ -2397,8 +2409,8 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                             });
                         }
                     });
-                    break;
-                }
+                });
+                break;
             case 'deletemesh':
                 {
                     // Delete a mesh and all computers within it
@@ -2499,7 +2511,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                                 event.tokenName = req.session.tokenName; event.tokenUser = req.session.tokenUser;
                             }
                             if (db.changeStream) { event.noact = 1; } // If DB change stream is active, don't use this event to change the node. Another event will come.
-                            parent.parent.DispatchEvent(parent.CreateNodeDispatchTargets(node.meshid, node._id, [user._id]), obj, event);
+                            parent.parent.DispatchEvent(parent.CreateNodeDispatchTargets(node.meshid, node._id, visible ? [user._id] : null), obj, event);
                         });
                     }
 
@@ -2518,7 +2530,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     break;
                 }
             case 'editmesh':
-                {
+                checkRelayDevice(command.relayid, function (relayAllowed) {
                     // Change the name or description of a device group (mesh)
                     var err = null;
 
@@ -2543,13 +2555,19 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     } catch (ex) { err = 'Validation exception: ' + ex; }
 
                     // Handle any errors
-                    if (err != null) { if (command.responseid != null) { try { ws.send(JSON.stringify({ action: 'editmesh', responseid: command.responseid, result: err })); } catch (ex) { } } break; }
+                    if (err != null) { if (command.responseid != null) { try { ws.send(JSON.stringify({ action: 'editmesh', responseid: command.responseid, result: err })); } catch (ex) { } } return; }
 
                     change = '';
 
                     // Check if this user has rights to do this
                     if ((parent.GetMeshRights(user, mesh) & MESHRIGHT_EDITMESH) == 0) return;
                     if ((command.meshid.split('/').length != 3) || (command.meshid.split('/')[1] != domain.id)) return; // Invalid domain, operation only valid for current domain
+
+                    // Check the relay device if it changes, the current one may be a device this user has no rights on
+                    if ((relayAllowed == false) && (mesh.relayid != null) && (command.relayid != mesh.relayid)) {
+                        if (command.responseid != null) { try { ws.send(JSON.stringify({ action: 'editmesh', responseid: command.responseid, result: 'Invalid relay device' })); } catch (ex) { } }
+                        return;
+                    }
 
                     var changesids = [];
                     if ((common.validateString(command.meshname, 1, 128) == true) && (command.meshname != mesh.name)) { change = 'Device group name changed from "' + mesh.name + '" to "' + command.meshname + '"'; changesids.push(1); mesh.name = command.meshname; }
@@ -2619,7 +2637,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                                 event.tokenName = req.session.tokenName; event.tokenUser = req.session.tokenUser;
                             }
                             if (db.changeStream) { event.noact = 1; } // If DB change stream is active, don't use this event to change the node. Another event will come.
-                            parent.parent.DispatchEvent(parent.CreateNodeDispatchTargets(node.meshid, node._id, [user._id]), obj, event);
+                            parent.parent.DispatchEvent(parent.CreateNodeDispatchTargets(node.meshid, node._id, visible ? [user._id] : null), obj, event);
                         });
                     }
                     if (newRelayNodeId != null) {
@@ -2642,13 +2660,13 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                                 event.tokenName = req.session.tokenName; event.tokenUser = req.session.tokenUser;
                             }
                             if (db.changeStream) { event.noact = 1; } // If DB change stream is active, don't use this event to change the node. Another event will come.
-                            parent.parent.DispatchEvent(parent.CreateNodeDispatchTargets(node.meshid, node._id, [user._id]), obj, event);
+                            parent.parent.DispatchEvent(parent.CreateNodeDispatchTargets(node.meshid, node._id, visible ? [user._id] : null), obj, event);
                         });
                     }
 
                     if (command.responseid != null) { try { ws.send(JSON.stringify({ action: 'editmesh', responseid: command.responseid, result: 'ok' })); } catch (ex) { } }
-                    break;
-                }
+                });
+                break;
             case 'removemeshuser':
                 {
                     var xdomain, err = null;
@@ -3273,6 +3291,10 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         // If node not found or we don't have remote control, reject.
                         if (node == null) {
                             if (command.responseid != null) { try { ws.send(JSON.stringify({ action: 'webrelay', responseid: command.responseid, result: 'Invalid node id' })); } catch (ex) { } }
+                            return;
+                        }
+                        if ((rights & (MESHRIGHT_REMOTECONTROL | MESHRIGHT_RELAY)) == 0) {
+                            if (command.responseid != null) { try { ws.send(JSON.stringify({ action: 'webrelay', responseid: command.responseid, result: 'Access denied' })); } catch (ex) { } }
                             return;
                         }
                         var relayid = null;

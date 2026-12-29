@@ -24716,11 +24716,11 @@
 
         // Remove user rights
         function removeUserRights(rights, userid) {
-            if ((userid != userinfo._id) || (userinfo.removeRights == null)) return rights;
+            if ((rights == 0) || (userid != userinfo._id) || (userinfo.removeRights == null)) return rights;
             var add = 0, substract = 0;
             if ((userinfo.removeRights & 0x00000008) != 0) { substract += 0x00000008; } // No Remote Control
             if ((userinfo.removeRights & 0x00010000) != 0) { add += 0x00010000; } // No Desktop
-            if ((userinfo.removeRights & 0x00000100) != 0) { add += 0x00000100; } // Desktop View Only
+            if (((userinfo.removeRights & 0x00000100) != 0) && ((rights & 8) != 0)) { add += 0x00000100; } // Desktop View Only
             if ((userinfo.removeRights & 0x00000200) != 0) { add += 0x00000200; } // No Terminal
             if ((userinfo.removeRights & 0x00000400) != 0) { add += 0x00000400; } // No Files
             if ((userinfo.removeRights & 0x00400000) != 0) { add += 0x00400000; } // No Registry
