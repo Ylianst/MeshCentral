@@ -80,7 +80,7 @@ module.exports.CreateWebRelayServer = function (parent, db, args, certificates, 
             name: 'xid', // Recommended security practice to not use the default cookie name
             httpOnly: true,
             keys: keygrip,
-            secure: (args.tlsoffload == null), // Use this cookie only over TLS (Check this: https://expressjs.com/en/guide/behind-proxies.html)
+            secure: !args.tlsoffload, // Use this cookie only over TLS (Check this: https://expressjs.com/en/guide/behind-proxies.html)
             sameSite: (args.sessionsamesite ? args.sessionsamesite : 'lax')
         }
         if (args.sessiontime != null) { sessionOptions.maxAge = (args.sessiontime * 60000); } // sessiontime is minutes

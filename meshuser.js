@@ -8340,7 +8340,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
         if ((cmdData.cmdargs['_'] != null) && (cmdData.cmdargs['_'][0] != null)) { arg = cmdData.cmdargs['_'][0].toLowerCase(); }
         if (arg == 'enabled') { parent.parent.config.settings.maintenancemode = 1; changed = true; }
         else if (arg == 'disabled') { delete parent.parent.config.settings.maintenancemode; changed = true; }
-        cmdData.result = 'Maintenance mode: ' + ((parent.parent.config.settings.maintenancemode == null) ? 'Disabled' : 'Enabled');
+        cmdData.result = 'Maintenance mode: ' + (parent.parent.config.settings.maintenancemode ? 'Enabled' : 'Disabled');
         if (changed == false) { cmdData.result += '\r\nTo change type: maintenance [enabled|disabled]'; }
     }
 
