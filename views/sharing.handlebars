@@ -2038,6 +2038,23 @@
         }
         function p13clearClip() { p13clipboard = null; p13clipboardFolder = null; p13clipboardCut = 0; p13updateClipview(); return false; }
 
+        // The files dropped on the page, without the folders, as a new FileList. The copy matters: the browser empties the
+        // dropped list once the drop event is over, before the user answers the overwrite question. Folders are found with
+        // webkitGetAsEntry(). Browsers without it give folders as empty files with no type, so there those are left out, as before.
+        function getDroppedFiles(e) {
+            var r = [], dt = e.dataTransfer;
+            if ((dt == null) || (dt.files == null)) return r;
+            var canTell = (dt.items != null) && (dt.items.length == dt.files.length) && (dt.items.length > 0) && (typeof dt.items[0].webkitGetAsEntry == 'function');
+            for (var i = 0; i < dt.files.length; i++) {
+                var f = dt.files[i];
+                if (canTell) { var entry = null; try { entry = dt.items[i].webkitGetAsEntry(); } catch (ex) { } if ((entry != null) && entry.isDirectory) continue; }
+                else if ((f.size == 0) && (f.type == '')) continue;
+                r.push(f);
+            }
+            try { var copy = new DataTransfer(); for (var i = 0; i < r.length; i++) { copy.items.add(r[i]); } return copy.files; } catch (ex) { } // A FileList, as the upload dialog needs
+            return r;
+        }
+
         function p13fileDragDrop(e) {
             haltEvent(e);
             QV('p13bigfail', false);
@@ -2045,8 +2062,7 @@
             if ((e.dataTransfer == null) || (e.dataTransfer.files.length == 0) || (p13filetree == null)) return;
 
             // Check if these are files we can upload, remove all folders.
-            var files = [];
-            for (var i in e.dataTransfer.files) { if ((e.dataTransfer.files[i].size != null) && (e.dataTransfer.files[i].size != 0)) { files.push(e.dataTransfer.files[i]); } }
+            var files = getDroppedFiles(e);
             if (files.length == 0) return;
 
             p13doUploadFiles(files);
