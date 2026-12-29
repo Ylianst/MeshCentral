@@ -4332,7 +4332,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
 
             function startTransfer() {
                 req.query.id = getRandomLowerCase(12);
-                obj.meshDeviceFileHandler.CreateMeshDeviceFile(obj, null, res, req, domain, user, node.meshid, node._id, c);
+                obj.meshDeviceFileHandler.CreateMeshDeviceFile(obj, null, res, req, domain, user, node.meshid, node._id, c, getUserConsent(domain, user, node));
             }
         });
     }
@@ -5449,24 +5449,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                     var agentPath = (((node.agent.id > 0) && (node.agent.id < 5)) || (node.agent.id == 34)) ? cmd.windowsPath : cmd.linuxPath;
                     if (agentPath == null) return;
 
-                    // Compute user consent
-                    var consent = 0;
-                    var mesh = obj.meshes[node.meshid];
-                    if (typeof domain.userconsentflags == 'number') { consent |= domain.userconsentflags; } // Add server required consent flags
-                    if ((mesh != null) && (typeof mesh.consent == 'number')) { consent |= mesh.consent; } // Add device group user consent
-                    if (typeof node.consent == 'number') { consent |= node.consent; } // Add node user consent
-                    if (typeof user.consent == 'number') { consent |= user.consent; } // Add user consent
-
-                    // Check if we need to add consent flags because of a user group link
-                    if ((mesh != null) && (user.links != null) && (user.links[mesh._id] == null) && (user.links[node._id] == null)) {
-                        // This user does not have a direct link to the device group or device. Find all user groups the would cause the link.
-                        for (var i in user.links) {
-                            var ugrp = obj.userGroups[i];
-                            if ((ugrp != null) && (ugrp.consent != null) && (ugrp.links != null) && ((ugrp.links[mesh._id] != null) || (ugrp.links[node._id] != null))) {
-                                consent |= ugrp.consent; // Add user group consent flags
-                            }
-                        }
-                    }
+                    const consent = getUserConsent(domain, user, node);
 
                     // Event that this operation is being performed.
                     var targets = obj.CreateNodeDispatchTargets(node.meshid, node._id, ['server-users', cmd.user._id]);
@@ -10228,6 +10211,28 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             // Return the rights we found
             func(nodes[0], rights, visible);
         });
+    }
+
+    // Return the user consent flags that apply when a user connects to a device
+    function getUserConsent(domain, user, node) {
+        var consent = 0;
+        var mesh = obj.meshes[node.meshid];
+        if (typeof domain.userconsentflags == 'number') { consent |= domain.userconsentflags; } // Add server required consent flags
+        if ((mesh != null) && (typeof mesh.consent == 'number')) { consent |= mesh.consent; } // Add device group user consent
+        if (typeof node.consent == 'number') { consent |= node.consent; } // Add node user consent
+        if (typeof user.consent == 'number') { consent |= user.consent; } // Add user consent
+
+        // Check if we need to add consent flags because of a user group link
+        if ((mesh != null) && (user.links != null) && (user.links[mesh._id] == null) && (user.links[node._id] == null)) {
+            // This user does not have a direct link to the device group or device. Find all user groups the would cause the link.
+            for (var i in user.links) {
+                var ugrp = obj.userGroups[i];
+                if ((ugrp != null) && (ugrp.consent != null) && (ugrp.links != null) && ((ugrp.links[mesh._id] != null) || (ugrp.links[node._id] != null))) {
+                    consent |= ugrp.consent; // Add user group consent flags
+                }
+            }
+        }
+        return consent;
     }
 
     // Returns a list of all meshes that this user has some rights too
