@@ -32,8 +32,8 @@ module.exports.MakeToArray = function (v) { if (!v || v == null || typeof v == '
 module.exports.SplitArray = function (v) { return v.split(','); };
 module.exports.Clone = function (v) { return JSON.parse(JSON.stringify(v)); };
 module.exports.StringifyRedacted = function (v) { return JSON.stringify(v, function (k, x) { return ((x != null) && /secret|password|passwd|private|pvk|token$/i.test(k)) ? '****' : x; }); }; // For logs, keeps keys but masks credential values
-module.exports.IsFilenameValid = (function () { var x1 = /^[^\\/:\*\?"<>\|]+$/, x2 = /^\./, x3 = /^(nul|prn|con|lpt[0-9]|com[0-9])(\.|$)/i; return function isFilenameValid(fname) { return module.exports.validateString(fname, 1, 4096) && x1.test(fname) && !x2.test(fname) && !x3.test(fname) && (fname[0] != '.'); }; })();
-module.exports.makeFilename = function (v) { return v.split('\\').join('').split('/').join('').split(':').join('').split('*').join('').split('?').join('').split('"').join('').split('<').join('').split('>').join('').split('|').join('').split(' ').join('').split('\'').join(''); }
+module.exports.IsFilenameValid = (function () { var x1 = /^[^\\/:\*\?"<>\|\0]+$/, x2 = /^\./, x3 = /^(nul|prn|con|lpt[0-9]|com[0-9])(\.|$)/i; return function isFilenameValid(fname) { return module.exports.validateString(fname, 1, 4096) && x1.test(fname) && !x2.test(fname) && !x3.test(fname) && (fname[0] != '.'); }; })();
+module.exports.makeFilename = function (v) { return v.split('\\').join('').split('/').join('').split(':').join('').split('*').join('').split('?').join('').split('"').join('').split('<').join('').split('>').join('').split('|').join('').split(' ').join('').split('\'').join('').split('\0').join(''); }
 module.exports.joinPath = function (base, path_) { return path.isAbsolute(path_) ? path_ : path.join(base, path_); }
 
 // Remove an optional port from an IPv4 or bracketed IPv6 address.
@@ -627,6 +627,19 @@ function validateObjectForMongoRec(obj, maxStrLen) {
         // If the value is an object, check it.
         if ((typeof obj[i] == 'object') && (Array.isArray(obj[i]) == false) && (validateObjectForMongoRec(obj[i], maxStrLen) == false)) return false;
     }
+    return true;
+}
+
+// Check an object that came in as JSON: a toString of its own breaks any comparison or conversion of it, and recursive
+// code like JSON.stringify() can't handle one that is nested too deep. NeDB takes twice as long for every array around a value.
+// encodeURIComponent() fails for text with half of a surrogate pair.
+module.exports.validateJsonObject = function (obj, maxDepth, maxArrays) {
+    if (typeof obj == 'string') return obj.isWellFormed();
+    if ((obj == null) || (typeof obj != 'object')) return true;
+    if (Array.isArray(obj)) { maxArrays--; }
+    if ((maxDepth == 0) || (maxArrays < 0)) return false;
+    if (Array.isArray(obj)) return obj.every(function (x) { return module.exports.validateJsonObject(x, maxDepth - 1, maxArrays); }); // for...in takes gigabytes for a large array
+    for (var i in obj) { if ((i == 'toString') || (module.exports.validateJsonObject(obj[i], maxDepth - 1, maxArrays) == false)) return false; }
     return true;
 }
 

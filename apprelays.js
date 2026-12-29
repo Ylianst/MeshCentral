@@ -313,7 +313,7 @@ module.exports.CreateWebRelay = function (parent, db, args, domain, mtype) {
             // Stream the HTTP request and body, this is a chunked encoded HTTP request
             // TODO: Flow control (Not sure how to do this in ExpressJS)
             send(Buffer.from(request));
-            req.on('data', function (data) { send(Buffer.concat([Buffer.from(data.length.toString(16) + '\r\n', 'binary'), data, send(Buffer.from('\r\n', 'binary'))])); }); 
+            req.on('data', function (data) { send(Buffer.concat([Buffer.from(data.length.toString(16) + '\r\n', 'binary'), data, Buffer.from('\r\n', 'binary')])); }); 
             req.on('end', function () { send(Buffer.from('0\r\n\r\n', 'binary')); });
         } else {
             // Request has no body, send it now
@@ -384,7 +384,7 @@ module.exports.CreateWebRelay = function (parent, db, args, domain, mtype) {
             header = Buffer.alloc(8);                   // Header (2) + Length (2) + Mask (4)
             header[0] = 0x80 + op;                      // FIN + OP
             header[1] = 0x80 + 126;                     // Mask + 126
-            header.writeInt16BE(payload.length, 2);     // Payload size
+            header.writeUInt16BE(payload.length, 2);    // Payload size
             mask.copy(header, 4, 0, 4);                 // Copy the mask
         } else {
             header = Buffer.alloc(14);                  // Header (2) + Length (8) + Mask (4)
@@ -595,7 +595,7 @@ module.exports.CreateWebRelay = function (parent, db, args, domain, mtype) {
                         obj.socketParseState = 2; // Switch to decoding websocket frames
                         obj.ws._socket.resume(); // Resume the browser's websocket
                     } else {
-                        obj.close(); // Failed to upgrade to websocket
+                        obj.close(); return; // Failed to upgrade to websocket
                     }
                 }
 
@@ -638,6 +638,7 @@ module.exports.CreateWebRelay = function (parent, db, args, domain, mtype) {
                     if (clen < 0) { return; } // Chunk length not found, exit now and get more data.
                     // Chunk length if found, lets see if we can get the data.
                     csize = parseInt(obj.socketAccumulator.substring(0, clen), 16);
+                    if (isNaN(csize) || (csize < 0)) { obj.close(); return; } // Not a valid chunk length
                     if (obj.socketAccumulator.length < clen + 2 + csize + 2) return;
                     // We got a chunk with all of the data, handle the chunck now.
                     var data = obj.socketAccumulator.substring(clen + 2, clen + 2 + csize);
@@ -824,12 +825,12 @@ module.exports.CreateMstscRelay = function (parent, db, ws, req, args, domain) {
             delete obj.sessionid;
         }
 
-        if (obj.wsClient) { obj.wsClient.close(); delete obj.wsClient; }
+        if (obj.wsClient) { obj.wsClient.removeAllListeners('message'); obj.wsClient.close(); delete obj.wsClient; }
         if (obj.tcpServer) { obj.tcpServer.close(); delete obj.tcpServer; }
         if (rdpClient) { rdpClient.close(); rdpClient = null; }
         if ((arg == 1) || (arg == null)) { try { ws.close(); } catch (ex) { console.log(ex); } } // Soft close, close the websocket
         if (arg == 2) { try { ws._socket._parent.end(); } catch (ex) { console.log(ex); } } // Hard close, close the TCP socket
-        obj.ws.removeAllListeners();
+        obj.ws.removeAllListeners('message');
         obj.relayActive = false;
 
         delete obj.ws;
@@ -844,7 +845,7 @@ module.exports.CreateMstscRelay = function (parent, db, ws, req, args, domain) {
         obj.tcpServer.listen(0, 'localhost', function () { obj.tcpServerPort = obj.tcpServer.address().port; startRdp(obj.tcpServerPort); });
         obj.tcpServer.on('connection', function (socket) {
             if (obj.relaySocket != null) {
-                socket.close();
+                socket.destroy();
             } else {
                 obj.relaySocket = socket;
                 obj.relaySocket.pause();
@@ -917,7 +918,7 @@ module.exports.CreateMstscRelay = function (parent, db, ws, req, args, domain) {
             }
             rdpClient = require('./rdp').createClient(args).on('connect', function () {
                 send(['rdp-connect']);
-                if ((typeof obj.infos.options == 'object') && (obj.infos.options.savepass == true)) { saveRdpCredentials(); } // Save the credentials if needed
+                if (obj.infos.options && (obj.infos.options.savepass === true)) { saveRdpCredentials(); } // Save the credentials if needed
                 obj.sessionid = Buffer.from(parent.crypto.randomBytes(9), 'binary').toString('base64').replace(/\+/g, '@').replace(/\//g, '$');
                 obj.startTime = Date.now();
 
@@ -956,6 +957,7 @@ module.exports.CreateMstscRelay = function (parent, db, ws, req, args, domain) {
     // Save RDP credentials into database
     function saveRdpCredentials() {
         if (domain.allowsavingdevicecredentials == false) return;
+        if ((typeof obj.infos.domain != 'string') || (typeof obj.infos.username != 'string') || (typeof obj.infos.password != 'string')) return;
         parent.parent.db.Get(obj.nodeid, function (err, nodes) {
             if ((err != null) || (nodes == null) || (nodes.length != 1)) return;
             const node = nodes[0];
@@ -992,6 +994,7 @@ module.exports.CreateMstscRelay = function (parent, db, ws, req, args, domain) {
             if ((msg == null) || (typeof msg != 'object')) return;
             switch (msg[0]) {
                 case 'infos': {
+                    if (obj.infos != null) return; // Already started
                     obj.infos = msg[1];
 
                     if (obj.infos.ip.startsWith('node/')) {
@@ -1042,7 +1045,7 @@ module.exports.CreateMstscRelay = function (parent, db, ws, req, args, domain) {
                             if (allowed !== true) { parent.parent.debug('relay', 'RDP: Attempt to use un-authorized relay'); obj.close(); return; }
 
                             // Check if we need to load server stored credentials
-                            if ((typeof obj.infos.options == 'object') && (obj.infos.options.useServerCreds == true)) {
+                            if (obj.infos.options && (obj.infos.options.useServerCreds === true)) {
                                 // Check if RDP credentials exist
                                 if ((domain.allowsavingdevicecredentials !== false) && (typeof node.rdp == 'object') && (typeof node.rdp[obj.userid] == 'object') && (typeof node.rdp[obj.userid].d == 'string') && (typeof node.rdp[obj.userid].u == 'string') && (typeof node.rdp[obj.userid].p == 'string')) {
                                     obj.infos.domain = node.rdp[obj.userid].d;
@@ -1084,11 +1087,11 @@ module.exports.CreateMstscRelay = function (parent, db, ws, req, args, domain) {
                 }
                 case 'unicode': { if (rdpClient && (obj.viewonly != true)) { rdpClient.sendKeyEventUnicode(msg[1], msg[2]); } break; }
                 case 'utype': {
-                    if (!rdpClient) return;
+                    if (!rdpClient || (typeof msg[1] != 'string')) return;
                     obj.utype = msg[1];
                     if (obj.utypetimer == null) {
                         obj.utypetimer = setInterval(function () {
-                            if ((obj.utype == null) || (obj.utype.length == 0)) { clearInterval(obj.utypetimer); obj.utypetimer = null; return; }
+                            if ((rdpClient == null) || (obj.utype.length == 0)) { clearInterval(obj.utypetimer); obj.utypetimer = null; return; }
                             var c = obj.utype.charCodeAt(0);
                             obj.utype = obj.utype.substring(1);
                             if (c == 13) return;
@@ -1157,7 +1160,7 @@ module.exports.CreateSshRelay = function (parent, db, ws, req, args, domain) {
             // Collect how many raw bytes where received and sent.
             // We sum both the websocket and TCP client in this case.
             var inTraffc = obj.ws._socket.bytesRead, outTraffc = obj.ws._socket.bytesWritten;
-            if (obj.wsClient != null) { inTraffc += obj.wsClient._socket.bytesRead; outTraffc += obj.wsClient._socket.bytesWritten; }
+            if ((obj.wsClient != null) && (obj.wsClient._socket != null)) { inTraffc += obj.wsClient._socket.bytesRead; outTraffc += obj.wsClient._socket.bytesWritten; }
             const sessionSeconds = Math.round((Date.now() - obj.startTime) / 1000);
             const user = parent.users[obj.cookie.userid];
             const username = (user != null) ? user.name : null;
@@ -1190,7 +1193,7 @@ module.exports.CreateSshRelay = function (parent, db, ws, req, args, domain) {
 
         if ((arg == 1) || (arg == null)) { try { ws.close(); } catch (ex) { console.log(ex); } } // Soft close, close the websocket
         if (arg == 2) { try { ws._socket._parent.end(); } catch (ex) { console.log(ex); } } // Hard close, close the TCP socket
-        obj.ws.removeAllListeners();
+        obj.ws.removeAllListeners('message');
 
         obj.relayActive = false;
         delete obj.termSize;
@@ -1222,11 +1225,11 @@ module.exports.CreateSshRelay = function (parent, db, ws, req, args, domain) {
             delete node.ssh.kp;
 
             // Save the credentials
-            if (obj.password != null) {
+            if (typeof obj.password == 'string') {
                 node.ssh[obj.userid] = { u: obj.username, p: obj.password };
             } else if (obj.privateKey != null) {
                 node.ssh[obj.userid] = { u: obj.username, k: obj.privateKey };
-                if (keep == 2) { node.ssh[obj.userid].kp = obj.privateKeyPass; }
+                if ((keep == 2) && (typeof obj.privateKeyPass == 'string')) { node.ssh[obj.userid].kp = obj.privateKeyPass; }
             } else return;
             parent.parent.db.Set(node);
 
@@ -1500,7 +1503,7 @@ module.exports.CreateSshTerminalRelay = function (parent, db, ws, req, domain, u
             // Collect how many raw bytes where received and sent.
             // We sum both the websocket and TCP client in this case.
             var inTraffc = obj.ws._socket.bytesRead, outTraffc = obj.ws._socket.bytesWritten;
-            if (obj.wsClient != null) { inTraffc += obj.wsClient._socket.bytesRead; outTraffc += obj.wsClient._socket.bytesWritten; }
+            if ((obj.wsClient != null) && (obj.wsClient._socket != null)) { inTraffc += obj.wsClient._socket.bytesRead; outTraffc += obj.wsClient._socket.bytesWritten; }
             const sessionSeconds = Math.round((Date.now() - obj.startTime) / 1000);
             const event = { etype: 'relay', action: 'relaylog', domain: domain.id, nodeid: obj.nodeid, userid: user._id, username: user.name, msgid: 123, msgArgs: [sessionSeconds, obj.sessionid], msg: "Left Web-SSH session \"" + obj.sessionid + "\" after " + sessionSeconds + " second(s).", protocol: PROTOCOL_WEBSSH, bytesin: inTraffc, bytesout: outTraffc };
             parent.parent.DispatchEvent(['*', obj.nodeid, user._id, obj.meshid], obj, event);
@@ -1531,7 +1534,7 @@ module.exports.CreateSshTerminalRelay = function (parent, db, ws, req, domain, u
 
         if ((arg == 1) || (arg == null)) { try { ws.close(); } catch (ex) { console.log(ex); } } // Soft close, close the websocket
         if (arg == 2) { try { ws._socket._parent.end(); } catch (ex) { console.log(ex); } } // Hard close, close the TCP socket
-        obj.ws.removeAllListeners();
+        obj.ws.removeAllListeners('message');
 
         obj.relayActive = false;
         delete obj.termSize;
@@ -1561,11 +1564,11 @@ module.exports.CreateSshTerminalRelay = function (parent, db, ws, req, domain, u
             delete node.ssh.kp;
 
             // Save the credentials
-            if (obj.password != null) {
+            if (typeof obj.password == 'string') {
                 node.ssh[user._id] = { u: obj.username, p: obj.password };
             } else if (obj.privateKey != null) {
                 node.ssh[user._id] = { u: obj.username, k: obj.privateKey };
-                if (keep == 2) { node.ssh[user._id].kp = obj.privateKeyPass; }
+                if ((keep == 2) && (typeof obj.privateKeyPass == 'string')) { node.ssh[user._id].kp = obj.privateKeyPass; }
             } else return;
             parent.parent.db.Set(node);
 
@@ -1860,7 +1863,7 @@ module.exports.CreateSshFilesRelay = function (parent, db, ws, req, domain, user
             // Collect how many raw bytes where received and sent.
             // We sum both the websocket and TCP client in this case.
             var inTraffc = obj.ws._socket.bytesRead, outTraffc = obj.ws._socket.bytesWritten;
-            if (obj.wsClient != null) { inTraffc += obj.wsClient._socket.bytesRead; outTraffc += obj.wsClient._socket.bytesWritten; }
+            if ((obj.wsClient != null) && (obj.wsClient._socket != null)) { inTraffc += obj.wsClient._socket.bytesRead; outTraffc += obj.wsClient._socket.bytesWritten; }
             const sessionSeconds = Math.round((Date.now() - obj.startTime) / 1000);
             const event = { etype: 'relay', action: 'relaylog', domain: domain.id, nodeid: obj.nodeid, userid: user._id, username: user.name, sessionid: obj.sessionid, msgid: 124, msgArgs: [sessionSeconds, obj.sessionid], msg: "Left Web-SFTP session \"" + obj.sessionid + "\" after " + sessionSeconds + " second(s).", protocol: PROTOCOL_WEBSFTP, bytesin: inTraffc, bytesout: outTraffc };
             parent.parent.DispatchEvent(['*', obj.nodeid, user._id, obj.meshid], obj, event);
@@ -1884,7 +1887,7 @@ module.exports.CreateSshFilesRelay = function (parent, db, ws, req, domain, user
 
         if ((arg == 1) || (arg == null)) { try { ws.close(); } catch (ex) { console.log(ex); } } // Soft close, close the websocket
         if (arg == 2) { try { ws._socket._parent.end(); } catch (ex) { console.log(ex); } } // Hard close, close the TCP socket
-        obj.ws.removeAllListeners();
+        obj.ws.removeAllListeners('message');
 
         obj.relayActive = false;
         delete obj.sftp;
@@ -1914,11 +1917,11 @@ module.exports.CreateSshFilesRelay = function (parent, db, ws, req, domain, user
             delete node.ssh.kp;
 
             // Save the credentials
-            if (obj.password != null) {
+            if (typeof obj.password == 'string') {
                 node.ssh[user._id] = { u: obj.username, p: obj.password };
             } else if (obj.privateKey != null) {
                 node.ssh[user._id] = { u: obj.username, k: obj.privateKey };
-                if (keep == 2) { node.ssh[user._id].kp = obj.privateKeyPass; }
+                if ((keep == 2) && (typeof obj.privateKeyPass == 'string')) { node.ssh[user._id].kp = obj.privateKeyPass; }
             } else return;
             parent.parent.db.Set(node);
 
@@ -2138,7 +2141,7 @@ module.exports.CreateSshFilesRelay = function (parent, db, ws, req, domain, user
                         break;
                     }
                     case 'upload': {
-                        if (obj.sftp == null) return;
+                        if ((obj.sftp == null) || (typeof msg.size != 'number')) return;
                         var requestedPath = msg.path;
                         if (requestedPath.startsWith('/') == false) { requestedPath = '/' + requestedPath; }
                         obj.uploadFullpath = obj.path.join(requestedPath, msg.name).split('\\').join('/');

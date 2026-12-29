@@ -437,6 +437,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
 
         // Create a new session id for this user.
         parent.crypto.randomBytes(20, function (err, randombuf) {
+            if ((obj.user == null) || (parent.users[user._id] == null)) { try { ws.close(); ws._socket.resume(); } catch (ex) { } return; } // The session expired or the account was removed in the meantime
             ws.sessionId = user._id + '/' + randombuf.toString('hex');
 
             // Add this web socket session to session list
@@ -456,7 +457,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
             // Handle events
             ws.HandleEvent = function (source, event, ids, id) {
                 // If this session is logged in using a loginToken and the token is removed, disconnect.
-                if ((req.session.loginToken != null) && (typeof event == 'object') && (event.action == 'loginTokenChanged') && (event.removed != null) && (event.removed.indexOf(req.session.loginToken) >= 0)) { delete req.session; obj.close(); return; }
+                if ((req.session.loginToken != null) && (typeof event == 'object') && (event.action == 'loginTokenChanged') && (event.removed != null) && (event.removed.indexOf(req.session.loginToken) >= 0)) { obj.close(); return; }
 
                 // If this user is not viewing all devices and paging, check if this event is in the current page
                 if (isEventWithinPage(ids) == false) return;
@@ -468,7 +469,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                 if ((eventDomain == null) && (typeof event == 'object') && (typeof event.ugrpid == 'string') && event.ugrpid.startsWith('ugrp/')) { eventDomain = event.ugrpid.split('/')[1]; }
                 if ((eventDomain == null) || (eventDomain == domain.id) || ((obj.crossDomain === true) && (allowedCrossDomainMessages.indexOf(event.action) >= 0))) {
                     try {
-                        if (event == 'close') { try { delete req.session; } catch (ex) { } obj.close(); return; }
+                        if (event == 'close') { obj.close(); return; }
                         else if (event == 'resubscribe') { user.subscriptions = parent.subscribe(user._id, ws); }
                         else if (event == 'updatefiles') { updateUserFiles(user, ws, domain); }
                         else {
@@ -583,7 +584,10 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
             }
 
             // When data is received from the web socket
-            ws.on('message', processWebSocketData);
+            ws.on('message', function (msg) {
+                if (obj.user == null) return; // This session is closed, but the other side did not answer that yet
+                try { processWebSocketData(msg); } catch (ex) { parent.parent.logError(ex.stack); }
+            });
 
             // If error, do nothing
             ws.on('error', function (err) { console.log(err); obj.close(0); });
@@ -743,7 +747,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
     function processWebSocketData(msg) {
         var command, i = 0, mesh = null, meshid = null, nodeid = null, meshlinks = null, change = 0;
         try { command = JSON.parse(msg.toString('utf8')); } catch (e) { return; }
-        if (command == null) return;
+        if ((command == null) || (common.validateJsonObject(command, 64, 4) == false)) return;
         if (common.validateString(command.action, 3, 32) == false) return; // Action must be a string between 3 and 32 chars
 
         // Until the account has a second factor under force2factor, only the account security commands get through
@@ -1735,9 +1739,9 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
 
                         // Clone the existing group if required
                         var pendingDispatchEvents = [];
-                        if (command.clone != null) {
+                        if (command.clone) {
                             var cgroup = parent.userGroups[command.clone];
-                            if (cgroup.links) {
+                            if ((cgroup != null) && cgroup.links) {
                                 for (var i in cgroup.links) {
                                     if (i.startsWith('user/')) {
                                         var xuser = parent.users[i];
@@ -2007,34 +2011,38 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         if (common.validateString(command.nodeid, 1, 1024) == false) { err = 'Invalid device identifier'; } // Check the meshid
                         else if (command.nodeid.indexOf('/') == -1) { command.nodeid = 'node/' + domain.id + '/' + command.nodeid; }
                         if (common.validateInt(command.notify) == false) { err = 'Invalid notification flags'; }
-                        //if (parent.IsMeshViewable(user, command.nodeid) == false) err = 'Access denied';
                     } catch (ex) { err = 'Validation exception: ' + ex; }
 
                     // Handle any errors
                     if (err != null) { if (command.responseid != null) { try { ws.send(JSON.stringify({ action: 'changeusernotify', responseid: command.responseid, result: err })); } catch (ex) { } } break; }
 
-                    // Check if nothing has changed
-                    if ((user.notify == null) && (command.notify == 0)) return;
-                    if ((user.notify != null) && (user.notify[command.nodeid] == command.notify)) return;
+                    // Check that the user can see this device
+                    parent.GetNodeWithRights(domain, user, command.nodeid, function (node, rights, visible) {
+                        if (parent.users[user._id] == null) return; // The account was removed in the meantime
+                        if (visible == false) { if (command.responseid != null) { try { ws.send(JSON.stringify({ action: 'changeusernotify', responseid: command.responseid, result: 'Invalid device identifier' })); } catch (ex) { } } return; }
 
-                    // Change the notification
-                    if (user.notify == null) { user.notify = {}; }
-                    if (command.notify == 0) { delete user.notify[command.nodeid]; } else { user.notify[command.nodeid] = command.notify; }
-                    if (Object.keys(user.notify).length == 0) { delete user.notify; }
+                        // Check if nothing has changed
+                        if ((user.notify == null) && (command.notify == 0)) return;
+                        if ((user.notify != null) && (user.notify[command.nodeid] == command.notify)) return;
 
-                    // Save the user
-                    parent.db.SetUser(user);
+                        // Change the notification
+                        if (user.notify == null) { user.notify = {}; }
+                        if (command.notify == 0) { delete user.notify[command.nodeid]; } else { user.notify[command.nodeid] = command.notify; }
+                        if (Object.keys(user.notify).length == 0) { delete user.notify; }
 
-                    // Notify change
-                    var targets = ['*', 'server-users', user._id];
-                    if (user.groups) { for (var i in user.groups) { targets.push('server-users:' + i); } }
-                    var event = { etype: 'user', userid: user._id, username: user.name, account: parent.CloneSafeUser(user), action: 'accountchange', msgid: 130, msg: 'User notifications changed', domain: domain.id };
-                    if(user._id === req.session.userid && req.session.tokenUser != null && req.session.tokenName != null) {
-                        event.tokenName = req.session.tokenName; event.tokenUser = req.session.tokenUser;
-                    }
-                    if (db.changeStream) { event.noact = 1; } // If DB change stream is active, don't use this event to change the user. Another event will come.
-                    parent.parent.DispatchEvent(targets, obj, event);
+                        // Save the user
+                        parent.db.SetUser(user);
 
+                        // Notify change
+                        var targets = ['*', 'server-users', user._id];
+                        if (user.groups) { for (var i in user.groups) { targets.push('server-users:' + i); } }
+                        var event = { etype: 'user', userid: user._id, username: user.name, account: parent.CloneSafeUser(user), action: 'accountchange', msgid: 130, msg: 'User notifications changed', domain: domain.id };
+                        if(user._id === req.session.userid && req.session.tokenUser != null && req.session.tokenName != null) {
+                            event.tokenName = req.session.tokenName; event.tokenUser = req.session.tokenUser;
+                        }
+                        if (db.changeStream) { event.noact = 1; } // If DB change stream is active, don't use this event to change the user. Another event will come.
+                        parent.parent.DispatchEvent(targets, obj, event);
+                    });
                     break;
                 }
             case 'changepassword':
@@ -2576,7 +2584,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                             if (mesh.invite != null) { delete mesh.invite; }
                             if (change != '') { change += ' and invite code changed'; } else { change += 'Device group "' + mesh.name + '" invite code changed'; }
                             changesids.push(6);
-                        } else if ((command.invite != null) && (typeof command.invite == 'object') && (Array.isArray(command.invite.codes)) && (typeof command.invite.flags == 'number')) {
+                        } else if ((command.invite != null) && (typeof command.invite == 'object') && common.validateStrArray(command.invite.codes) && (typeof command.invite.flags == 'number')) {
                             // Set invite codes
                             if ((mesh.invite == null) || (mesh.invite.codes != command.invite.codes) || (mesh.invite.flags != command.invite.flags)) {
                                 // Check if an invite code is not already in use.
@@ -2601,7 +2609,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
 
                     if (change != '') {
                         db.Set(mesh);
-                        var event = { etype: 'mesh', userid: user._id, username: user.name, meshid: mesh._id, name: mesh.name, mtype: mesh.mtype, desc: mesh.desc, flags: mesh.flags, consent: mesh.consent, action: 'meshchange', links: mesh.links, msgid: 142, msgArgs: [mesh.name, changesids], msg: change, domain: domain.id, invite: mesh.invite, expireDevs: command.expireDevs, relayid: mesh.relayid };
+                        var event = { etype: 'mesh', userid: user._id, username: user.name, meshid: mesh._id, name: mesh.name, mtype: mesh.mtype, desc: mesh.desc, flags: mesh.flags, consent: mesh.consent, action: 'meshchange', links: mesh.links, msgid: 142, msgArgs: [mesh.name, changesids], msg: change, domain: domain.id, invite: mesh.invite, expireDevs: mesh.expireDevs || 0, relayid: mesh.relayid };
                         if(user._id === req.session.userid && req.session.tokenUser != null && req.session.tokenName != null) {
                             event.tokenName = req.session.tokenName; event.tokenUser = req.session.tokenUser;
                         }
@@ -3633,7 +3641,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         // Look for a change
                         if ((typeof command.icon == 'number') && (command.icon != node.icon)) { change = 1; node.icon = command.icon; changes.push('icon'); }
                         if ((typeof command.name == 'string') && (command.name != node.name)) { change = 1; node.name = command.name; changes.push('name'); }
-                        if ((typeof command.host == 'string') && (command.host != node.host)) { change = 1; node.host = command.host; changes.push('host'); }
+                        if ((typeof command.host == 'string') && (command.host.indexOf('\0') == -1) && (command.host != node.host)) { change = 1; node.host = command.host; changes.push('host'); }
                         if (typeof command.consent == 'number') {
                             var oldConsent = node.consent;
                             if (command.consent != node.consent) { node.consent = command.consent; }
@@ -3704,10 +3712,10 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                                 changes.push('location');
                             }
                         }
-                        if (command.desc != null && (command.desc != node.desc)) { change = 1; node.desc = command.desc; changes.push('description'); }
+                        if (common.validateString(command.desc) && (command.desc != node.desc)) { change = 1; node.desc = command.desc; changes.push('description'); }
                         if ((command.intelamt != null) && (node.intelamt != null)) {
                             if ((parent.parent.amtManager == null) || (node.intelamt.pass == null) || (node.intelamt.pass == '') || ((node.intelamt.warn != null) && (((node.intelamt.warn) & 9) != 0))) { // Only allow changes to Intel AMT credentials if AMT manager is not running, or manager warned of unknown/trying credentials.
-                                if ((command.intelamt.user != null) && (command.intelamt.pass != null) && ((command.intelamt.user != node.intelamt.user) || (command.intelamt.pass != node.intelamt.pass))) {
+                                if (common.validateString(command.intelamt.user) && common.validateString(command.intelamt.pass) && ((command.intelamt.user != node.intelamt.user) || (command.intelamt.pass != node.intelamt.pass))) {
                                     change = 1;
                                     node.intelamt.user = command.intelamt.user;
                                     node.intelamt.pass = command.intelamt.pass;
@@ -3717,7 +3725,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                                 }
                             }
                             // Only allow the user to set Intel AMT TLS state if AMT Manager is not active. AMT manager will auto-detect TLS state.
-                            if ((parent.parent.amtManager != null) && (command.intelamt.tls != null) && (command.intelamt.tls != node.intelamt.tls)) { change = 1; node.intelamt.tls = command.intelamt.tls; changes.push('Intel AMT TLS'); }
+                            if ((parent.parent.amtManager != null) && common.validateInt(command.intelamt.tls) && (command.intelamt.tls != node.intelamt.tls)) { change = 1; node.intelamt.tls = command.intelamt.tls; changes.push('Intel AMT TLS'); }
                         }
                         if (command.tags) { // Node grouping tag, this is a array of strings that can't be empty and can't contain a comma
                             var ok = true, group2 = [];
@@ -3770,8 +3778,9 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                             //if (parent.parent.multiServer != null) { parent.parent.multiServer.DispatchMessage({ action: 'uploadagentcore', sessionid: ws.sessionId }); }
 
                             if (command.type == 'default') {
-                                // Send the default core to the agent
-                                parent.parent.updateMeshCore(function () { parent.sendMeshAgentCore(user, domain, node._id, 'default'); });
+                                // Send the default core to the agent. This picks up changed core files, but don't build the cores for every device
+                                if ((Date.now() - parent.parent.defaultMeshCoresTime) > 1000) { parent.parent.updateMeshCore(); }
+                                parent.sendMeshAgentCore(user, domain, node._id, 'default');
                             } else if (command.type == 'clear') {
                                 // Clear the mesh agent core on the mesh agent
                                 parent.sendMeshAgentCore(user, domain, node._id, 'clear');
@@ -4325,6 +4334,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
 
                     // Attempt to add a authentication push notification device
                     // This will only send a push notification to the device, the device needs to confirm for the auth device to be added.
+                    if (parent.parent.firebase == null) break;
                     if (common.validateString(command.nodeid, 1, 1024) == false) break; // Check nodeid
                     parent.GetNodeWithRights(domain, user, command.nodeid, function (node, rights, visible) {
                         // Only allow use of devices with full rights
@@ -4857,7 +4867,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     var xdomain = (domain.dns == null) ? domain.id : '';
                     if (xdomain != '') xdomain += '/';
                     var url = 'https://' + serverName + ':' + httpsPort + '/' + xdomain + 'sharing?c=' + inviteCookie;
-                    if (serverName.split('.') == 1) { url = '/' + xdomain + page + '?c=' + inviteCookie; }
+                    if (serverName.split('.') == 1) { url = '/' + xdomain + 'sharing?c=' + inviteCookie; }
                     command.url = url;
                     command.publicid = publicid;
                     if (command.responseid != null) { command.result = 'OK'; }
@@ -4913,7 +4923,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                 // Only accept if the tracing tab is allowed for this domain
                 if ((domain.myserver === false) || ((domain.myserver != null) && (domain.myserver !== true) && (domain.myserver.trace !== true))) break;
 
-                if ((user.siteadmin === SITERIGHT_ADMIN) && (typeof command.traceSources == 'object')) {
+                if ((user.siteadmin === SITERIGHT_ADMIN) && Array.isArray(command.traceSources)) {
                     parent.parent.debugRemoteSources = command.traceSources;
                     parent.parent.DispatchEvent(['*'], obj, { action: 'traceinfo', userid: user._id, username: user.name, traceSources: command.traceSources, nolog: 1, domain: domain.id });
                 }
@@ -5029,6 +5039,9 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                 parent.parent.pluginHandler.getPluginLatest()
                 .then(function(latest) {
                     try { ws.send(JSON.stringify({ action: 'pluginVersionsAvailable', list: latest })); } catch (ex) { } 
+                })
+                .catch(function (e) {
+                    try { ws.send(JSON.stringify({ action: 'pluginError', msg: e })); } catch (ex) { }
                 });
                 break;
             }
@@ -6205,7 +6218,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
             if (common.validateString(command.nodeid, 1, 1024) == false) { err = 'Invalid nodeid'; } // Check the nodeid
             else if ((Number.isInteger(command.rights) == false) || (common.validateInt(command.rights, 0, MESHRIGHT_ADMIN) == false)) { err = 'Invalid rights'; }
             else if ((command.rights & 7) != 0) { err = 'Invalid rights'; } // EDITMESH, MANAGEUSERS or MANAGECOMPUTERS rights can't be assigned to a user to device link
-            else if ((common.validateStrArray(command.usernames, 1, 128) == false) && (common.validateStrArray(command.userids, 1, 128) == false)) { err = 'Invalid usernames'; } // Username is between 1 and 128 characters
+            else if (common.validateStrArray(command.userids || command.usernames, 1, 128) == false) { err = 'Invalid usernames'; } // Username is between 1 and 128 characters
             else {
                 if (command.nodeid.indexOf('/') == -1) { command.nodeid = 'node/' + domain.id + '/' + command.nodeid; }
                 else if ((command.nodeid.split('/').length != 3) || (command.nodeid.split('/')[1] != domain.id)) { err = 'Invalid domain'; } // Invalid domain, operation only valid for current domain
@@ -6365,7 +6378,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
         try {
             if (common.validateString(command.meshid, 8, 134) == false) { err = 'Invalid groupid'; } // Check the meshid
             else if ((Number.isInteger(command.meshadmin) == false) || (common.validateInt(command.meshadmin, 0, MESHRIGHT_ADMIN) == false)) { err = 'Invalid group rights'; }
-            else if ((common.validateStrArray(command.usernames, 1, 128) == false) && (common.validateStrArray(command.userids, 1, 128) == false)) { err = 'Invalid usernames'; } // Username is between 1 and 128 characters
+            else if (common.validateStrArray(command.userids || command.usernames, 1, 128) == false) { err = 'Invalid usernames'; } // Username is between 1 and 128 characters
             else {
                 if (command.meshid.indexOf('/') == -1) { command.meshid = 'mesh/' + domain.id + '/' + command.meshid; }
                 mesh = parent.meshes[command.meshid];
@@ -6561,8 +6574,8 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                 if (command.resetNextLogin === true) { newuser.passchange = -1; } else { newuser.passchange = Math.floor(Date.now() / 1000); }
                 if (user.groups) { newuser.groups = user.groups; } // New accounts are automatically part of our groups (Realms).
                 if (common.validateString(command.realname, 1, 256)) { newuser.realname = command.realname; }
-                if ((command.consent != null) && (typeof command.consent == 'number')) { if (command.consent == 0) { delete chguser.consent; } else { newuser.consent = command.consent; } change = 1; }
-                if ((command.phone != null) && (typeof command.phone == 'string') && ((command.phone == '') || isPhoneNumber(command.phone))) { if (command.phone == '') { delete newuser.phone; } else { newuser.phone = command.phone; } change = 1; }
+                if ((typeof command.consent == 'number') && (command.consent != 0)) { newuser.consent = command.consent; }
+                if ((command.phone != null) && (typeof command.phone == 'string') && ((command.phone == '') || isPhoneNumber(command.phone))) { if (command.phone == '') { delete newuser.phone; } else { newuser.phone = command.phone; } }
 
                 // Auto-join any user groups
                 if (typeof newuserdomain.newaccountsusergroups == 'object') {
@@ -6644,7 +6657,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                 if (common.validateUsername(command.users[i].user, 1, 256) == false) { err = 'Invalid username'; } // Username is between 1 and 64 characters, no spaces
                 if ((command.users[i].user[0] == '~') || (command.users[i].user.indexOf('/') >= 0)) { err = 'Invalid username'; } // This is a reserved user name or invalid name
                 if (common.validateString(command.users[i].pass, 1, 256) == false) { err = 'Invalid password'; } // Password is between 1 and 256 characters
-                if (common.checkPasswordRequirements(command.users[i].pass, domain.passwordrequirements) == false) { err = 'Invalid password'; } // Password does not meet requirements
+                else if (common.checkPasswordRequirements(command.users[i].pass, domain.passwordrequirements) == false) { err = 'Invalid password'; } // Password does not meet requirements
                 if ((command.users[i].email != null) && (common.validateEmail(command.users[i].email, 1, 1024) == false)) { err = 'Invalid email'; } // Check if this is a valid email address
                 userCount++;
             }
@@ -7435,6 +7448,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
         if ((typeof command.start != 'number') || (typeof command.end != 'number') || (command.start >= command.end)) return; // Validate start and end time
         const manageAllDeviceGroups = ((user.siteadmin == 0xFFFFFFFF) && (parent.parent.config.settings.managealldevicegroups.indexOf(user._id) >= 0 || (user.links && Object.keys(user.links).some(key => parent.parent.config.settings.managealldevicegroups.indexOf(key) >= 0))));
         if ((command.devGroup != null) && (manageAllDeviceGroups == false) && ((user.links == null) || (user.links[command.devGroup] == null))) return; // Asking for a device group that is not allowed
+        if (isNaN(new Date(command.start * 1000)) || isNaN(new Date(command.end * 1000))) return; // AceBase can't handle an invalid date
 
         const msgIdFilter = [5, 10, 11, 12, 122, 123, 124, 125, 126, 144];
         switch (command.type) {
@@ -8775,7 +8789,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
             var entries = [];
             for (var i in docs) {
                 // If MySQL or MariaDB query, we can't filter on MsgID, so we have to do it here.
-                if (msgIdFilter.indexOf(docs[i].msgid) < 0) continue;
+                if ((msgIdFilter.indexOf(docs[i].msgid) < 0) || (docs[i].msgArgs == null)) continue;
 
                 if (command.groupBy == 1) { // Add entry per user
                     if (data.groups[docs[i].userid] == null) { data.groups[docs[i].userid] = { entries: [] }; }
@@ -8842,7 +8856,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     // Query the database for system information
                     db.Get('si' + getNodeFunc.nodeid, getNodeSysInfoFunc);
                 } else { resultPendingCount--; }
-                if (resultPendingCount == 0) { func(getNodeFunc.results.join('\r\n'), type); }
+                if (resultPendingCount == 0) { func(getNodeFunc.results, type); }
             }
             getNodeFunc.results = results;
             getNodeFunc.nodeid = nodeids[i];
@@ -8917,7 +8931,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                                 // Query the database for system information
                                 db.Get('si' + getNodeFunc.nodeid, getNodeSysInfoFunc);
                             } else { resultPendingCount--; }
-                            if (resultPendingCount == 0) { func(getNodeFunc.results.join('\r\n'), type); }
+                            if (resultPendingCount == 0) { func(getNodeFunc.results, type); }
                         }
                         getNodeFunc.results = results;
                         getNodeFunc.nodeid = docs[i]._id;
@@ -8927,6 +8941,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
             });
         } else {
             // If we are paging, we know what devices the user is look at
+            var results = [], resultPendingCount = 0;
             for (var id in obj.visibleDevices) {
                 // Fetch the node from the database
                 resultPendingCount++;
@@ -8955,7 +8970,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         // Query the database for system information
                         db.Get('si' + getNodeFunc.nodeid, getNodeSysInfoFunc);
                     } else { resultPendingCount--; }
-                    if (resultPendingCount == 0) { func(getNodeFunc.results.join('\r\n'), type); }
+                    if (resultPendingCount == 0) { func(getNodeFunc.results, type); }
                 }
                 getNodeFunc.results = results;
                 getNodeFunc.nodeid = id;

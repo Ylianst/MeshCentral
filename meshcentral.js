@@ -58,6 +58,7 @@ function CreateMeshCentralServer(config, args) {
     obj.defaultMeshCores = {};
     obj.defaultMeshCoresDeflate = {};
     obj.defaultMeshCoresHash = {};
+    obj.defaultMeshCoresTime = 0;     // When the default cores were built
     obj.meshToolsBinaries = {};       // Mesh Tools Binaries, ToolName --> { hash:(sha384 hash), size:(binary size), path:(binary path) }
     obj.meshAgentBinaries = {};       // Mesh Agent Binaries, Architecture type --> { hash:(sha384 hash), size:(binary size), path:(binary path) }
     obj.meshAgentInstallScripts = {}; // Mesh Install Scripts, Script ID -- { hash:(sha384 hash), size:(binary size), path:(binary path) }
@@ -2617,6 +2618,11 @@ function CreateMeshCentralServer(config, args) {
                 storeEvent.links = Object.assign({}, storeEvent.links);
                 for (var i in storeEvent.links) { var ue = obj.common.escapeFieldName(i); if (ue !== i) { storeEvent.links[ue] = storeEvent.links[i]; delete storeEvent.links[i]; } }
             }
+            if ((storeEvent.values != null) && (typeof storeEvent.values == 'object')) {
+                // Same for "values", the names are the ones of the custom UI elements in config.json
+                storeEvent.values = Object.assign({}, storeEvent.values);
+                for (var i in storeEvent.values) { var ue = obj.common.escapeFieldName(i); if (ue !== i) { storeEvent.values[ue] = storeEvent.values[i]; delete storeEvent.values[i]; } }
+            }
             if (storeEvent.mesh) {
                 // Escape "mesh" names that may have "." and/or "$"
                 storeEvent.mesh = obj.common.escapeLinksFieldNameEx(storeEvent.mesh);
@@ -3213,6 +3219,7 @@ function CreateMeshCentralServer(config, args) {
         }
 
         // We are done creating all the mesh cores.
+        obj.defaultMeshCoresTime = Date.now();
         if (func != null) { func(true); }
     };
 

@@ -182,6 +182,7 @@ module.exports.CreateWebRelayServer = function (parent, db, args, certificates, 
 
         // Handle incoming web socket calls
         obj.app.ws('/*', function (ws, req) {
+            ws.on('error', function (err) { parent.debug('webrelay', 'WSERR: ' + err); });
             var webSessionId = null;
             if ((req.session.userid != null) && (req.session.x != null)) { webSessionId = req.session.userid + '/' + req.session.x; }
             else if (req.session.z != null) { webSessionId = req.session.z; }

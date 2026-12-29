@@ -65,7 +65,8 @@ module.exports.CreateAmtScanner = function (parent) {
         if (obj.rpacket == null) { obj.rpacket = obj.buildRmcpPing(0); }
         var range = obj.parseIpv4Range(rangestr);
         //console.log(obj.IPv4NumToStr(range.min), obj.IPv4NumToStr(range.max));
-        if (range == null || (range.min > range.max)) return false;
+        if (range == null || (range.min > range.max) || ((range.max - range.min) > 0x3FFFF)) return false; // Sending to more addresses takes longer than the scan waits
+        if ((obj.rserver[userid] != null) && (obj.rserver[userid].server != null)) { obj.rserver[userid].end(); } // One scan at a time for each user
         var rangeinfo = { id: userid, range: rangestr, min: range.min, max: range.max, results: {} };
         obj.rserver[userid] = rangeinfo;
         rangeinfo.server = obj.dgram.createSocket("udp4");
@@ -73,11 +74,13 @@ module.exports.CreateAmtScanner = function (parent) {
         rangeinfo.server.on('error', (err) => { console.log(err); });
         rangeinfo.server.on('message', function (data, rinfo) { obj.parseRmcpPacket(data, rinfo, 0, obj.reportMachineState, rangeinfo); });
         rangeinfo.server.on('listening', function() { for (var i = rangeinfo.min; i <= rangeinfo.max; i++) { rangeinfo.server.send(obj.rpacket, 623, obj.IPv4NumToStr(i)); } });
-        rangeinfo.timer = setTimeout(function () { // ************************* USE OF OUTER VARS!!!!!!!!!!!!!!!
+        rangeinfo.end = function () { // ************************* USE OF OUTER VARS!!!!!!!!!!!!!!!
+            clearTimeout(rangeinfo.timer);
             obj.parent.DispatchEvent(['*', userid], obj, { action: 'scanamtdevice', range: rangeinfo.range, results: rangeinfo.results, nolog: 1 });
             rangeinfo.server.close();
             delete rangeinfo.server;
-        }, 3000);
+        };
+        rangeinfo.timer = setTimeout(rangeinfo.end, 3000);
         return true;
     };
 
@@ -153,7 +156,7 @@ module.exports.CreateAmtScanner = function (parent) {
     obj.ResolveName = function (hostname, func) {
         if ((hostname == '127.0.0.1') || (hostname == '::1') || (hostname == 'localhost')) { func(hostname, null); } // Don't scan localhost
         if (obj.net.isIP(hostname) > 0) { func(hostname, hostname); return; } // This is an IP address, already resolved.
-        obj.dns.lookup(hostname, function (err, address, family) { if (err == null) { func(hostname, address); } else { func(hostname, null); } });
+        try { obj.dns.lookup(hostname, function (err, address, family) { if (err == null) { func(hostname, address); } else { func(hostname, null); } }); } catch (ex) { func(hostname, null); } // Not a valid name
     };
 
     // Look for all Intel AMT computers that may be locally reachable and poll their presence
