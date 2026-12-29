@@ -874,7 +874,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                             // Remove SSH credentials if present
                             if (docs[i].ssh != null) {
                                 if ((docs[i].ssh[user._id] != null) && (docs[i].ssh[user._id].u)) {
-                                    if (docs[i].ssh.k && docs[i].ssh[user._id].kp) { docs[i].ssh = 2; } // Username, key and password
+                                    if (docs[i].ssh[user._id].k && docs[i].ssh[user._id].kp) { docs[i].ssh = 2; } // Username, key and password
                                     else if (docs[i].ssh[user._id].k) { docs[i].ssh = 3; } // Username and key. No password.
                                     else if (docs[i].ssh[user._id].p) { docs[i].ssh = 1; } // Username and password
                                     else { delete docs[i].ssh; }
