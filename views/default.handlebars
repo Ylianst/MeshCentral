@@ -18255,7 +18255,8 @@
             x += '<label><input type=checkbox onchange=showUserAdminDialogValidate() id=ua_nonewdevices>' + "No New Devices" + '</label><br>';
             x += '<label><input type=checkbox onchange=showUserAdminDialogValidate() id=ua_nomeshcmd>' + "No Tools (MeshCmd/Router)" + '</label><br>';
             x += '<label><input type=checkbox onchange=showUserAdminDialogValidate() id=ua_locksettings>' + "Lock Account Settings" + '</label><br>';
-            x += '<hr><label><input type=checkbox onchange=showUserAdminDialogValidate()id=ua_groupwinsoveruser>' + "Allow User Group Server Permissions to override these rights" + '</label><br>';
+            if (x != '') { x += '<hr/>'; }
+            x += '<label><input type=checkbox onchange=showUserAdminDialogValidate() id=ua_groupwinsoveruser>' + "Override with User Group Server Permissions" + '</label><br>';
             x += '</div>';
             setDialogMode(2, "User Server Permissions", 2 + (uself?0:1), showUserAdminDialogEx, x, user);
             var directSiteadmin = (typeof user.siteadminDirect == 'number') ? user.siteadminDirect : user.siteadmin;
