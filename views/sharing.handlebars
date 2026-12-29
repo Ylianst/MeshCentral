@@ -312,6 +312,7 @@
         var deskAspectRatio = 0;
         var desktopsettings = { encoding: 2, showfocus: false, showmouse: true, showcad: true, quality: 40, scaling: 1024, framerate: 100, localkeymap: false, remotekeymap: false };
         var remoteIsMac = ([11, 16, 29].indexOf(parseInt('{{{agentId}}}')) >= 0);   // The Mac agent ids
+        var remoteIsWindows = ([1, 2, 3, 4, 21, 22, 34, 42, 43].indexOf(parseInt('{{{agentId}}}')) >= 0);   // The Windows agent ids
         var serverPublicNamePort = '{{{serverDnsName}}}:{{{serverPublicPort}}}';
         var domain = '{{{domain}}}';
         var domainUrl = '{{{domainurl}}}';
@@ -2115,6 +2116,7 @@
                     QS('dialog').bottom = '80px';
                     QS('dialog').top = QS('dialog').left = QS('dialog').right = '100px';
                     Q('d4editorarea').value = (d4EditEncodingVal == 1) ? decode_utf8(gdownloadFile.data) : gdownloadFile.data;
+                    d4SetLineBreak(gdownloadFile.data, remoteIsWindows ? 0 : 1);
                     gdownloadFile = null;
                 } else {
                     // Save the file to disk
@@ -2158,12 +2160,24 @@
             putstore('editorEncoding', d4EditEncodingVal);
         }
 
+        // Keep the line breaks of the file, the most common ones if they are mixed. A file without any gets the default.
+        function d4SetLineBreak(data, def) {
+            var crlf = (data.match(/\r\n/g) || []).length;
+            var cr = (data.match(/\r/g) || []).length - crlf;
+            var lf = (data.match(/\n/g) || []).length - crlf;
+            if (crlf + cr + lf == 0) { d4EditLineBreakVal = def; }
+            else if ((crlf >= lf) && (crlf >= cr)) { d4EditLineBreakVal = 0; } // Windows (CR LF)
+            else if (lf >= cr) { d4EditLineBreakVal = 1; } // Linux (LF)
+            else { d4EditLineBreakVal = 2; } // Mac (CR)
+            d4ToggleLineBreak(true);
+        }
+
         function d4ToggleLineBreak(update) {
             if (!update) {
                 d4EditLineBreakVal = ++d4EditLineBreakVal % 3;
+                putstore('editorLineBreak', d4EditLineBreakVal);
             }
             Q('d4LineBreakButton').value = ["Line Break: Windows (CR LF)","Line Break: Linux (LF)","Line Break: Mac (CR)"][d4EditLineBreakVal];
-            putstore('editorLineBreak', d4EditLineBreakVal);
         }
 
         function p13editSaveBack(b, tag) {

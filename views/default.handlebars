@@ -3465,6 +3465,7 @@
                     } else {
                         Q('d4editorarea').value = atob(message.data); // RAW Encoding
                     }
+                    d4SetLineBreak(atob(message.data), Number(getstore('editorLineBreak', 0)));
                     break;
                 }
                 case 'event': {
@@ -13187,31 +13188,7 @@
                     QS('dialog').width = 'auto';
                     QS('dialog').bottom = '80px';
                     QS('dialog').top = QS('dialog').left = QS('dialog').right = '100px';
-                    const crlf = (gdownloadFile.data.match(/\r\n/g) || []).length;
-                    const cr = (gdownloadFile.data.match(/\r(?!\n)/g) || []).length;
-                    const lf = (gdownloadFile.data.match(/(?<!\r)\n/g) || []).length;
-                    let type;
-                    if (crlf > 0 && cr === 0 && lf === 0) {
-                        type = 'crlf';
-                    } else if (lf > 0 && crlf === 0 && cr === 0) {
-                        type = 'lf';
-                    } else if (cr > 0 && crlf === 0 && lf === 0) {
-                        type = 'cr';
-                    } else {
-                        // Mixed - pick dominant
-                        const dominant = Math.max(crlf, cr, lf);
-                        if (dominant === crlf) type = 'crlf';
-                        else if (dominant === lf) type = 'lf';
-                        else type = 'cr';
-                    }
-                    if (type === 'crlf') {
-                        d4EditLineBreakVal = 0; // Windows (CR LF)
-                    } else if (type === 'lf') {
-                        d4EditLineBreakVal = 1; // Linux (LF)
-                    } else {
-                        d4EditLineBreakVal = 2; // Mac (CR)
-                    }
-                    d4ToggleLineBreak(true);
+                    d4SetLineBreak(gdownloadFile.data, isWindowsNode(currentNode) ? 0 : 1);
                     if (d4EditEncodingVal == 1) {
                         Q('d4editorarea').value = decode_utf8(gdownloadFile.data); // UTF8 Encoding
                     } else {
@@ -13269,12 +13246,24 @@
             putstore('editorEncoding', d4EditEncodingVal);
         }
 
+        // Keep the line breaks of the file, the most common ones if they are mixed. A file without any gets the default.
+        function d4SetLineBreak(data, def) {
+            var crlf = (data.match(/\r\n/g) || []).length;
+            var cr = (data.match(/\r/g) || []).length - crlf;
+            var lf = (data.match(/\n/g) || []).length - crlf;
+            if (crlf + cr + lf == 0) { d4EditLineBreakVal = def; }
+            else if ((crlf >= lf) && (crlf >= cr)) { d4EditLineBreakVal = 0; } // Windows (CR LF)
+            else if (lf >= cr) { d4EditLineBreakVal = 1; } // Linux (LF)
+            else { d4EditLineBreakVal = 2; } // Mac (CR)
+            d4ToggleLineBreak(true);
+        }
+
         function d4ToggleLineBreak(update) {
             if (!update) {
                 d4EditLineBreakVal = ++d4EditLineBreakVal % 3;
+                putstore('editorLineBreak', d4EditLineBreakVal);
             }
             Q('d4LineBreakButton').value = ["Line Break: Windows (CR LF)","Line Break: Linux (LF)","Line Break: Mac (CR)"][d4EditLineBreakVal];
-            putstore('editorLineBreak', d4EditLineBreakVal);
         }
 
         function p13editSaveBack(b, tag) {
@@ -13426,6 +13415,7 @@
                     QS('dialog').bottom = '80px';
                     QS('dialog').top = QS('dialog').left = QS('dialog').right = '100px';
                     Q('d4editorarea').value = (d4EditEncodingVal == 1) ? decode_utf8(gdownloadFile.data) : gdownloadFile.data;
+                    d4SetLineBreak(gdownloadFile.data, isWindowsNode(currentNode) ? 0 : 1);
                     gdownloadFile = null;
                 } else {
                     var blob = new Blob(gdownloadFile.chunks, { type: 'application/octet-stream' });
