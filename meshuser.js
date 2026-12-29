@@ -5922,16 +5922,17 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                 if (err != null) { if (command.responseid != null) { try { ws.send(JSON.stringify({ action: 'changeusernotify', responseid: command.responseid, result: err })); } catch (ex) { } } break; }
 
                 // Get the node and the rights for this node
-                parent.GetNodeWithRights(domain, xuser, command.nodeid, function (node, rights, visible) {
-                    if ((rights != 0xFFFFFFFF) && (xuser._id != command.xuserid)) return;
+                parent.GetNodeWithRights(domain, user, command.nodeid, function (node, rights, visible) {
+                    if ((rights != 0xFFFFFFFF) && (user._id != command.xuserid)) return; // Same rule as endtunnel in meshcore.js
                     const desktopRelay = parent.desktoprelays[command.nodeid];
                     if ((desktopRelay == null) || (desktopRelay === 1)) return; // If the desktopRelay is equal to 1, the relay is being constructed.
                     var viewersToClose = []; // Create a list of viewers to close. We don't want to close directly because it will change "desktopRelay.viewers" and we will not enumerate correctly. 
                     for (var i = 0; i < desktopRelay.viewers.length; i++) {
                         const viewer = desktopRelay.viewers[i];
-                        if ((viewer.user._id == command.xuserid) && (viewer.guestName == command.guestname)) { viewersToClose.push(viewer); } // Only close viewers that match the userid and guestname if present.
+                        if ((viewer.user != null) && (viewer.user._id == command.xuserid) && (viewer.guestName == command.guestname)) { viewersToClose.push(viewer); } // Only close viewers that match the userid and guestname if present.
                     }
                     for (var i = 0; i < viewersToClose.length; i++) { viewersToClose[i].close(); } // Close any viewers we need closed.
+                    if (viewersToClose.length == 0) return;
 
                     // Log the desktop session disconnection
                     var targets = ['*', user._id, command.xuserid];
