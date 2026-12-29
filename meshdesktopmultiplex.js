@@ -1250,7 +1250,7 @@ function CreateMeshRelayEx2(parent, ws, req, domain, user, cookie) {
                 setTimeout(function () { performRelay(++retryCount); }, 50);
             } else {
                 // Hook up this peer to the multiplexor and release the traffic
-                obj.deskMultiplexor.addPeer(obj);
+                if (obj.deskMultiplexor.addPeer(obj) === false) { ws.close(); } // Every viewer makes the agent open a tunnel, only the first one is used.
                 ws._socket.resume();
             }
         }
