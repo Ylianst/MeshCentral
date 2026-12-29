@@ -424,7 +424,10 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         obj.common.unEscapeAllLinksFieldName(docs);
         var domainUserCount = {}, i = 0;
         for (i in parent.config.domains) { domainUserCount[i] = 0; }
-        for (i in docs) { var u = obj.users[docs[i]._id] = docs[i]; domainUserCount[u.domain]++; }
+        for (i in docs) {
+            var u = obj.users[docs[i]._id] = docs[i]; domainUserCount[u.domain]++;
+            if ((u.passchange == null) && (u.salt != null) && (typeof u.creation == 'number')) { u.passchange = u.creation; } // Older versions did not save the date of the first password
+        }
         for (i in parent.config.domains) {
             if ((parent.config.domains[i].share == null) && (domainUserCount[i] == 0)) {
                 // If newaccounts is set to no new accounts, but no accounts exists, temporarily allow account creation.
@@ -1930,7 +1933,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                                 req.session.loginmode = 2;
                                 req.session.messageid = 104; // Username already exists.
                             } else {
-                                var user = { type: 'user', _id: 'user/' + domain.id + '/' + req.body.username.toLowerCase(), name: req.body.username, email: req.body.email, creation: Math.floor(Date.now() / 1000), login: Math.floor(Date.now() / 1000), access: Math.floor(Date.now() / 1000), domain: domain.id };
+                                var user = { type: 'user', _id: 'user/' + domain.id + '/' + req.body.username.toLowerCase(), name: req.body.username, email: req.body.email, creation: Math.floor(Date.now() / 1000), login: Math.floor(Date.now() / 1000), access: Math.floor(Date.now() / 1000), passchange: Math.floor(Date.now() / 1000), domain: domain.id };
                                 if (domain.newaccountsrights) { user.siteadmin = domain.newaccountsrights; }
                                 if (obj.common.validateStrArray(domain.newaccountrealms)) { user.groups = domain.newaccountrealms; }
                                 if ((domain.passwordrequirements != null) && (domain.passwordrequirements.hint === true) && (req.body.apasswordhint)) { var hint = req.body.apasswordhint; if (hint.length > 250) { hint = hint.substring(0, 250); } user.passhint = hint; }

@@ -1132,7 +1132,7 @@ function CreateMeshCentralServer(config, args) {
                             if (err != null) { console.log("Database error: " + err); process.exit(); return; }
                             if ((docs != null) && (docs.length != 0)) { console.log('User already exists.'); process.exit(); return; }
                             if ((domainid != '') && ((config.domains == null) || (config.domains[domainid] == null))) { console.log("Invalid domain."); process.exit(); return; }
-                            const user = { _id: userid, type: 'user', name: (typeof obj.args.name == 'string') ? obj.args.name : (userid.split('/')[2]), domain: domainid, creation: Math.floor(Date.now() / 1000), links: {} };
+                            const user = { _id: userid, type: 'user', name: (typeof obj.args.name == 'string') ? obj.args.name : (userid.split('/')[2]), domain: domainid, creation: Math.floor(Date.now() / 1000), passchange: Math.floor(Date.now() / 1000), links: {} };
                             if (typeof obj.args.email == 'string') { user.email = obj.args.email; user.emailVerified = true; }
                             if (obj.args.hashpass) {
                                 // Create an account using a pre-hashed password. Use --hashpassword to pre-hash a password.
@@ -1170,12 +1170,14 @@ function CreateMeshCentralServer(config, args) {
                                     if (hashpasssplit.length != 2) { console.log("Invalid hashed password."); process.exit(); return; }
                                     user.salt = hashpasssplit[0];
                                     user.hash = hashpasssplit[1];
+                                    if (user.passchange != -1) { user.passchange = Math.floor(Date.now() / 1000); } // -1 asks for a new password at the next login, keep that
                                     obj.db.Set(user, function () { console.log("Done. This command will only work if MeshCentral is stopped."); process.exit(); return; });
                                 } else if (obj.args.pass && (typeof obj.args.pass == 'string')) {
                                     // Hash the password and reset the account.
                                     require('./pass').hash(String(obj.args.pass), user.salt, function (err, hash, tag) {
                                         if (err) { console.log("Unable to reset password: " + err); process.exit(); return; }
                                         user.hash = hash;
+                                        if (user.passchange != -1) { user.passchange = Math.floor(Date.now() / 1000); }
                                         obj.db.Set(user, function () { console.log("Done."); process.exit(); return; });
                                     }, 0);
                                 } else {
@@ -1659,6 +1661,8 @@ function CreateMeshCentralServer(config, args) {
                     }
                     obj.config.domains[i].passwordrequirements.logintokens = newValues;
                 }
+                // 0 days is no limit, and LDAP users can't change their password in MeshCentral
+                if ((obj.config.domains[i].passwordrequirements.reset <= 0) || (obj.config.domains[i].auth == 'ldap')) { delete obj.config.domains[i].passwordrequirements.reset; }
             }
             if ((obj.config.domains[i].auth == 'ldap') && (typeof obj.config.domains[i].ldapoptions != 'object')) {
                 if (i == '') { console.log("ERROR: Default domain is LDAP, but is missing LDAPOptions."); } else { console.log("ERROR: Domain '" + i + "' is LDAP, but is missing LDAPOptions."); }
