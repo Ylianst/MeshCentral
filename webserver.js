@@ -1672,9 +1672,11 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 if (emailcheck && (user.emailVerified !== true)) {
                     parent.debug('web', 'Redirecting using ' + user.name + ' to email check login page');
                     req.session.messageid = 3; // "Email verification required" message
-                    req.session.loginmode = 7;
-                    req.session.passhint = user.email;
-                    req.session.cuserid = userid;
+                    if (loginOptions?.tokenUser == null) { // Do not allow changing the email when logging in using a login token
+                        req.session.loginmode = 7;
+                        req.session.passhint = user.email;
+                        req.session.cuserid = userid;
+                    }
                     if (direct === true) { handleRootRequestEx(req, res, domain); } else { res.redirect(domain.url + getQueryPortion(req)); }
                     return;
                 }
@@ -1728,8 +1730,8 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
     }
 
     function completeLoginRequest(req, res, domain, user, userid, xusername, xpassword, direct, loginOptions) {
-        // Check if we need to change the password
-        if ((typeof user.passchange == 'number') && ((user.passchange == -1) || ((typeof domain.passwordrequirements == 'object') && (typeof domain.passwordrequirements.reset == 'number') && (user.passchange + (domain.passwordrequirements.reset * 86400) < Math.floor(Date.now() / 1000))))) {
+        // Check if we need to change the password. This can't be done when logging in using a login token.
+        if ((loginOptions?.tokenUser == null) && (typeof user.passchange == 'number') && ((user.passchange == -1) || ((typeof domain.passwordrequirements == 'object') && (typeof domain.passwordrequirements.reset == 'number') && (user.passchange + (domain.passwordrequirements.reset * 86400) < Math.floor(Date.now() / 1000))))) {
             // Request a password change
             parent.debug('web', 'handleLoginRequest: login ok, password change requested');
             req.session.loginmode = 6;
@@ -1779,7 +1781,6 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         delete req.session.messageid;
         delete req.session.passhint;
         delete req.session.cuserid;
-        delete req.session.expire;
         delete req.session.currentNode;
         req.session.userid = userid;
         req.session.ip = req.clientIp;
@@ -1787,10 +1788,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         obj.parent.authLog('https', 'Accepted password for ' + (xusername ? xusername : userid) + ' from ' + req.clientIp + ' port ' + req.connection.remotePort, { useragent: req.headers['user-agent'], sessionid: req.session.x });
 
         // If a login token was used, add this information and expire time to the session.
-        if ((loginOptions != null) && (loginOptions.tokenName != null) && (loginOptions.tokenUser != null)) {
-            req.session.loginToken = loginOptions.tokenUser;
-            if (loginOptions.expire != null) { req.session.expire = loginOptions.expire; }
-        }
+        setSessionLoginToken(req, loginOptions);
 
         if (req.body.viewmode) { req.session.viewmode = req.body.viewmode; }
         if (req.body.host) {
@@ -2020,7 +2018,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
 
         // Authenticate the user
         obj.authenticate(sec.rtuser, sec.rtpass, domain, function (err, userid, passhint, loginOptions) {
-            if (userid) {
+            if (userid && (loginOptions?.tokenUser == null)) { // Do not allow this command when a login token was used
                 // Login
                 var user = obj.users[userid];
 
@@ -3231,6 +3229,18 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         // If the session is expired, clear it.
         if ((req.session != null) && (typeof req.session.expire == 'number') && ((req.session.expire - Date.now()) <= 0)) { for (var i in req.session) { delete req.session[i]; } }
 
+        if ((req.session != null) && (typeof req.session.loginToken == 'string')) {
+            // Check if the loginToken is still valid
+            obj.db.Get('logintoken-' + req.session.loginToken, function (err, docs) {
+                if ((err != null) || (docs == null) || (docs.length != 1) || (docs[0].tokenUser != req.session.loginToken)) { for (var i in req.session) { delete req.session[i]; } }
+                handleRootRequestAuth(req, res, domain, direct);
+            });
+        } else {
+            handleRootRequestAuth(req, res, domain, direct);
+        }
+    }
+
+    function handleRootRequestAuth(req, res, domain, direct) {
         // Check if we are in maintenance mode
         if ((parent.config.settings.maintenancemode != null) && (req.query.loginscreen !== '1')) {
             parent.debug('web', 'handleLoginRequest: Server under maintenance.');
@@ -3270,18 +3280,13 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                     delete req.session.currentNode;
                     req.session.ip = req.clientIp; // Bind this session to the IP address of the request
                     setSessionRandom(req);
+                    setSessionLoginToken(req, loginOptions);
                     obj.parent.authLog('https', 'Accepted password for ' + userid + ' from ' + req.clientIp + ' port ' + req.connection.remotePort, { useragent: req.headers['user-agent'], sessionid: req.session.x });
                     handleRootRequestEx(req, res, domain, direct);
                 } else {
                     // Login failed
                     handleRootRequestEx(req, res, domain, direct);
                 }
-            });
-        } else if ((req.session != null) && (typeof req.session.loginToken == 'string')) {
-            // Check if the loginToken is still valid
-            obj.db.Get('logintoken-' + req.session.loginToken, function (err, docs) {
-                if ((err != null) || (docs == null) || (docs.length != 1) || (docs[0].tokenUser != req.session.loginToken)) { for (var i in req.session) { delete req.session[i]; } }
-                handleRootRequestEx(req, res, domain, direct); // Login using a different system
             });
         } else {
             // Login using a different system
@@ -11488,6 +11493,15 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         var x = obj.crypto.randomBytes(6).toString('base64');
         while (obj.destroyedSessions[req.session.userid + '/' + x] != null) { x = obj.crypto.randomBytes(6).toString('base64'); }
         req.session.x = x;
+    }
+
+    // Link this session to the login token that was used to login, if any. Removes the link of a previous login.
+    function setSessionLoginToken(req, loginOptions) {
+        delete req.session.loginToken;
+        delete req.session.expire;
+        if (loginOptions?.tokenUser == null) return;
+        req.session.loginToken = loginOptions.tokenUser;
+        if (loginOptions.expire != null) { req.session.expire = loginOptions.expire; }
     }
 
     // Remove all destroyed sessions after 2 hours, these sessions would have timed out anyway.
