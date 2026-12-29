@@ -7090,6 +7090,7 @@
 
                 // Set the modal body content based on the bodyContent Type
                 if (typeof bodyContent == 'number') {
+                    Q('d4editorarea').removeAttribute('readonly'); // The server configuration makes the file editor read only
                     for (var i = 1; i < 24; i++) { QV('dialog' + i, i == bodyContent); } // Edit this line when more dialogs are added
                     xxdialogMode = i;
                 } else if (typeof bodyContent == 'string'){

@@ -20830,6 +20830,9 @@
             // Reset dialog size
             QS('dialog').width = QS('dialog').top = QS('dialog').left = QS('dialog').right = QS('dialog').bottom = null;
 
+            // The server configuration makes the file editor read only
+            Q('d4editorarea').removeAttribute('readonly');
+
             QE('idx_dlgOkButton', true);
             QV('idx_dlgOkButton', b & 1);
             QV('idx_dlgCancelButton', b & 2);
