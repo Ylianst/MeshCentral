@@ -5194,6 +5194,7 @@
                 case 'previousLogins': {
                     var tag = 'previousLogins';
                     if (message.userid != null) { tag += ':' + message.userid; }
+                    if (xxdialogTag != tag) break;
                     var x = '', c = 'BBB', xx = '';
                     if (message.events.length == 0) {
                         x += 'No previous login.';
@@ -7136,7 +7137,8 @@
         var xxModalPendingOpen = null;
 
         function showModal(modalId, okButtonId, okCallback, b = null, tag = null) {
-            if (xxModal != null && (xxModalHidePending || xxModal._isTransitioning)) {
+            // Wait only while a dialog closes. One that is still fading in already has the new content and needs its buttons now.
+            if (xxModal != null && (xxModalHidePending || (xxModalShown && !xxModal._isShown))) {
                 xxModalPendingOpen = function () { showModal(modalId, okButtonId, okCallback, b, tag); };
                 return;
             }
@@ -7145,13 +7147,16 @@
                 xxModalShown = false; xxModalHidePending = false;
                 var shownModal = function (event) {
                     xxModalShown = true;
-                    if (xxModalHidePending) { xxModalHidePending = false; if (xxModal) xxModal.hide(); }
+                    if (xxModalHidePending) { if (xxModal) xxModal.hide(); xxModalHidePending = false; }
                 };
                 document.getElementById(modalId).addEventListener('shown.bs.modal', shownModal);
+                // Events and late answers find their dialog by its tag. A closed one must not come back or replace the next one.
+                // After a pending hide the tag may already be the one of the dialog that waits.
+                var hideStart = function (event) { if (!xxModalHidePending) { xxdialogTag = ''; } };
+                document.getElementById(modalId).addEventListener('hide.bs.modal', hideStart);
                 var hiddenModal = function (event) {
                     xxModalShown = false; xxModalHidePending = false;
-                    if (xxdialogMode != 0) { xxdialogMode = 0; }
-                    if (xxModalPendingOpen) { var fn = xxModalPendingOpen; xxModalPendingOpen = null; fn(); }
+                    if (xxModalPendingOpen) { var fn = xxModalPendingOpen; xxModalPendingOpen = null; fn(); } else { xxdialogMode = 0; }
                 };
                 document.getElementById(modalId).addEventListener('hidden.bs.modal', hiddenModal);
             }
@@ -7167,9 +7172,11 @@
                     xxdialogMode = 0; // reset xxdialogMode back to 0 because we might be opening up another dialog and it checks if one is already open
                     var callbackResult = okCallback(b, tag);
                     // Close the modal by default unless `false` is explicitly returned or okCallback opened another modal
-                    if (callbackResult !== false && xxModal && xxModal._showCount === showCount && !xxModalPendingOpen) { xxModal.hide(); }
+                    if (callbackResult !== false && xxModal && xxModal._showCount === showCount) { hideModal(); }
+                    // A button that gets disabled loses the focus, and Escape only works with the focus in the modal
+                    else if (this.disabled && (document.activeElement === this)) { Q(modalId).focus(); }
                 } else {
-                    if (xxModal) { xxModal.hide(); }
+                    hideModal();
                 }
             };
         }
@@ -7179,7 +7186,8 @@
         // nothing to hide, and a pending hide would hold back every later showModal().
         function hideModal() {
             if (xxModal == null) return;
-            if (xxModalShown) { xxModal.hide(); } else if (xxModal._isShown) { xxModalHidePending = true; }
+            Q('idx_dlgOkButton').onclick = null; // It takes clicks until the modal is gone, a second one must not run the action again
+            if (xxModalShown) { xxModal.hide(); } else if (xxModal._isShown) { xxModalHidePending = true; xxdialogTag = ''; }
         }
 
         function copyAgentIdValue(id) {
@@ -10392,6 +10400,7 @@
             } else {
                 meshserver.send({ action: 'createDeviceShareLink', nodeid: currentNode._id, guestname: Q('d2inviteName').value.trim(), p: q, start: Math.floor(tag.start.selectedDates[0].getTime() / 1000), expire: parseInt(Q('d2inviteDuration').value), recurring: Q('d2timeRange').value - 1, consent: consent, viewOnly: viewOnly });
             }
+            QE('idx_dlgOkButton', false); // One link per dialog, it stays open until the server answers
             return false;
         }
 
@@ -16927,7 +16936,7 @@
         function account_manageImageEx2(b, userid) {
             // Send updated image, or 0 if we pressed the delete button
             meshserver.send({ action: 'updateUserImage', userid: userid, image: (b == 2) ? 0 : Q('p2canvas').toDataURL(Q('p2file').files[0].type) });
-            if (b == 2) { xxModal.hide(); } // Close dialog on delete
+            if (b == 2) { hideModal(); } // Close dialog on delete
             //meshserver.send({ action: 'updateUserImage', image: (b == 2)?0:Q('p2canvas').toDataURL('image/png', 0.8) });
         }
 
@@ -17016,7 +17025,7 @@
             else { Q('d2handleinput')['placeholder'] = "Username"; }
             var ok = (Q('d2handleinput').value.length > 0); QE('idx_dlgOkButton', ok); if ((x == 1) && ok) { dialogclose(1); }
         }
-        function account_manageMessagingAdd() { if (Q('d2handleinput').value.length == 0) return; QE('d2handleinput', false); meshserver.send({ action: 'verifyMessaging', service: Q('d2serviceselect').value, handle: Q('d2handleinput').value }); return false; }
+        function account_manageMessagingAdd() { if (Q('d2handleinput').value.length == 0) return; QE('d2handleinput', false); QE('idx_dlgOkButton', false); meshserver.send({ action: 'verifyMessaging', service: Q('d2serviceselect').value, handle: Q('d2handleinput').value }); return false; }
         function account_manageMessagingConfirm(b, tag) { meshserver.send({ action: 'confirmMessaging', code: Q('d2phoneCodeInput').value, cookie: tag }); }
         function account_manageMessagingRemove() { if (Q('d2delPhone').checked) { meshserver.send({ action: 'removeMessaging' }); } }
 
@@ -17158,6 +17167,7 @@
                 showModal('xxAddAgentModal', 'idx_dlgOkButton');
             } else if (type == 3) {
                 meshserver.send({ action: 'webauthn-startregister', name: name });
+                QE('idx_dlgOkButton', false);
                 return false;
             }
         }
@@ -17261,6 +17271,7 @@
             if (Q('d2tokenCustomExpire').checked) { expire = parseInt(Q('d2tokenCustomMinutes').value); }
             else { expire = parseInt(Q('d2tokenExpire').value); }
             meshserver.send({ action: 'createLoginToken', name: Q('d2tokenName').value, expire: expire });
+            QE('idx_dlgOkButton', false);
             return false;
         }
 
@@ -20951,11 +20962,8 @@
                 var x = "Confirm delete selected user group(s)?" + '<br /><br />';
                 x += '<label><input id=d3check type=checkbox class="form-check-input me-2" onchange=p50usersGroupActionFunctionDelCheck() />' + "Confirm" + '</label>';
                 setModalContent('xxAddAgent', "Delete User Groups", x);
-                // Set action manually
-                document.getElementById('idx_dlgOkButton').onclick = function () {
-                    p50groupActionFunctionDelExec(3);
-                };
-                // Keep the modal open; the rewired OK button must handle closing once the user confirms.
+                showModal('xxAddAgentModal', 'idx_dlgOkButton', p50groupActionFunctionDelExec);
+                QE('idx_dlgOkButton', false);
                 return false;
             }
         }
@@ -21785,6 +21793,7 @@
         // Display the previous logins of this user
         function p30viewPreviousLogins() {
             if (xxdialogMode) return;
+            xxdialogTag = 'previousLogins:' + currentUser._id;
             setModalContent('xxAddAgent', "Previous Logins", 'Loading...');
             meshserver.send({ action: 'previousLogins', userid: currentUser._id });
         }
@@ -23619,7 +23628,7 @@
         }
         function messagebox(t, m) {
             setSessionActivity();
-            var show = function () { setModalContent('xxAddAgent', t, m); showModal('xxAddAgentModal', 'idx_dlgOkButton'); };
+            var show = function () { xxdialogTag = ''; setModalContent('xxAddAgent', t, m); showModal('xxAddAgentModal', 'idx_dlgOkButton'); };
             // Bootstrap ignores show() mid-transition, and a dialog still fading in or out would get this text
             if ((xxModal != null) && (xxModalHidePending || xxModal._isTransitioning)) { xxModalPendingOpen = show; } else { show(); }
         }
