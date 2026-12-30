@@ -8111,6 +8111,14 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                     // Duo authentication handler
                     obj.app.get(url + 'auth-duo', function (req, res){
                         var domain = getDomain(req);
+                        if ((req.session.e == null) && (req.query.nmr == null)) {
+                            // Duo sends the user back from its own site, browsers don't send a SameSite=Strict session cookie then. Load this again from a page of ours.
+                            const url = req.url + ((req.url.indexOf('?') >= 0) ? '&' : '?') + 'nmr=1'; // Add this to the URL to prevent redirect loop.
+                            req.session = {}; // Don't store this empty session, it would replace the one in the browser.
+                            res.set('Content-Type', 'text/html');
+                            res.end('<html><head><meta http-equiv="refresh" content="0;url=' + EscapeHtml(url) + '"></head><body></body></html>');
+                            return;
+                        }
                         const sec = parent.decryptSessionData(req.session.e);
                         if ((req.query.state !== sec.duostate) || (req.query.duo_code == null)) {
                             // The state returned from Duo is not the same as what was in the session, so must fail
@@ -11194,7 +11202,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
 
     // Return the query string portion of the URL, the ? and anything after BUT remove secret keys from authentication providers
     function getQueryPortion(req) {
-        var removeKeys = ['duo_code', 'state']; // Keys to remove
+        var removeKeys = ['duo_code', 'state', 'nmr']; // Keys to remove
         var s = req.url.indexOf('?');
         if (s == -1) {
             // The login forms post the page's own query string back, anything else could send the browser to another site
