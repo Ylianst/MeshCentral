@@ -972,6 +972,18 @@ body {
     float: right;
 }
 
+#p50userGroupOps {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    row-gap: 4px;
+}
+
+/* No bar without buttons, for users who may not change user groups */
+.pTable:has(#p50userGroupOps[style*="none"]) {
+    display: none;
+}
+
 /* Example if <table> is relplaced with <div><p> then image can be defined in css
 #NoMeshesPanel {
     background: url(../images/info.png) no-repeat 23px 20px;

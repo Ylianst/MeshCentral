@@ -537,7 +537,7 @@ body:not(.login):not(.is-mobile):not(.fulldesk) #footer {
 
 #page_leftbar .nav-link,
 .sidebar .nav-link {
-    display: flex !important;
+    display: flex; /* not !important, the entries without rights are hidden */
     align-items: center;
     justify-content: center;
     width: 44px !important;
