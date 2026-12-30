@@ -426,36 +426,14 @@ kbd {
     grid-template-columns: 72px minmax(0, 1fr);
 }
 
-/* The header, the tabs and the footer take the height they need, and nothing
-   when they are hidden. The page gets the rest, so it always ends above the
-   footer. The fixed width layout has no grid. */
-body:not(.fullscreen):not(.login):not(.is-mobile):not(.fulldesk) #container {
-    display: flex;
-    flex-direction: column;
-    height: 100vh;
-}
-
-body:not(.fullscreen):not(.login):not(.is-mobile):not(.fulldesk) #column_l {
-    flex: 1 1 0;
-}
-
-/* !important, because adjustPanels() writes fixed heights here. */
-body.fullscreen:not(.is-mobile):not(.fulldesk) #container {
+/* The login page keeps the frame of style-bootstrap.css */
+body.fullscreen.login:not(.is-mobile) #container {
     grid-template-rows: auto auto minmax(0, 1fr) auto !important;
 }
 
-body:not(.login):not(.is-mobile):not(.fulldesk) #footer {
-    position: static;
-}
-
 #topbar {
-    min-width: 0;
-    position: relative;
+    min-height: 0;
     z-index: 5;
-}
-
-#column_l {
-    min-width: 0;
 }
 
 /* -- Masthead ------------------------------------------------------------ */
@@ -3003,14 +2981,6 @@ span.flatpickr-weekday,
     border-width: 0 1px;
 }
 
-/* Buttons go to a second line in a narrow window, instead of out of it. */
-body:not(.is-mobile) :is(.areaHead, .areaHead2, .areaFoot, #p5filehead) > .d-flex,
-body:not(.is-mobile) :is(#p5filehead, #p5filesubhead),
-#p9toolbar2 .d-flex {
-    flex-wrap: wrap;
-    row-gap: 4px;
-}
-
 /* File manager */
 #p5filehead,
 #p5filesubhead,
@@ -4080,81 +4050,6 @@ body .tabcontent [style*="courier" i] {
 }
 
 /* ==========================================================================
-   17. Content height: fill the viewport instead of fixed calc() heights
-   --------------------------------------------------------------------------
-   MeshCentral's JS writes inline heights such as calc(100vh - 241px),
-   tuned for the stock 66/24/45/60px chrome. The restyled header, tab bar
-   and toolbars differ, so lists overflowed #column_l (overflow:hidden)
-   and their last rows were clipped. Instead, the visible page becomes a
-   flex column and its scrolling list takes whatever height is left.
-   #xdevices stays the scroll container (it lazy-renders on scroll).
-   ========================================================================== */
-
-body:not(.login):not(.is-mobile):not(.fulldesk) #column_l {
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-}
-
-body:not(.login):not(.is-mobile):not(.fulldesk) #column_l > div:has(> :is(
-    #xdevices, #xdevicesmap, #p2info, #p3events, #p3users, #p50groups,
-    #p5filetable, #p6info, #p9filetable, #p10info, #p13filetable, #p16events,
-    #p17info, #p18info, #p20main, #p21main, #p30info, #p31events, #p41events,
-    #p51info, #p52recordings, #p60report, #serverMainStats, #consoleTable)) {
-    display: flex;
-    flex-direction: column;
-    flex: 1 1 auto;
-    min-height: 0;
-}
-
-body:not(.login):not(.is-mobile):not(.fulldesk) #column_l > div > :is(
-    #xdevices, #xdevicesmap, #p2info, #p3events, #p3users, #p50groups,
-    #p5filetable, #p6info, #p9filetable, #p10info, #p13filetable, #p16events,
-    #p17info, #p18info, #p20main, #p21main, #p30info, #p31events, #p41events,
-    #p51info, #p52recordings, #p60report, #serverMainStats) {
-    flex: 1 1 0;
-    min-height: 0;
-    height: auto !important;
-    max-height: none !important;
-    padding-bottom: 0.75rem;
-    box-sizing: border-box;
-}
-
-body:not(.login):not(.is-mobile):not(.fulldesk) #column_l > div > :is(
-    #xdevices, #p2info, #p3events, #p3users, #p50groups, #p5filetable,
-    #p6info, #p9filetable, #p10info, #p13filetable, #p16events, #p17info,
-    #p18info, #p20main, #p21main, #p30info, #p31events, #p41events, #p51info,
-    #p52recordings, #p60report) {
-    overflow-y: auto;
-}
-
-/* Plugin page: the back button in front of the title, the frame takes the rest */
-body:not(.login):not(.is-mobile):not(.fulldesk) #column_l > #p43 {
-    display: grid;
-    grid-template: auto minmax(0, 1fr) / auto minmax(0, 1fr);
-    flex: 1 1 auto;
-    min-height: 0;
-}
-
-body:not(.login):not(.is-mobile):not(.fulldesk) #p43 > * {
-    grid-column-end: -1;
-}
-
-body:not(.login):not(.is-mobile):not(.fulldesk) #p43 > #p43BackButton {
-    grid-column: 1;
-}
-
-body:not(.login):not(.is-mobile):not(.fulldesk) #p43 > #p43iframe {
-    grid-column: 1 / -1;
-    height: 100% !important;
-    max-height: none !important;
-}
-
-body:not(.login):not(.is-mobile):not(.fulldesk) #column_l_bottomgap {
-    display: none;
-}
-
-/* ==========================================================================
    18. Screenshot-review fixes
    ========================================================================== */
 
@@ -4551,100 +4446,23 @@ div.deviceNotifySmallDotSub:empty::before {
     background-color: var(--mc-brand-fill) !important;
 }
 
-/* Remote desktop (p11) and terminal (p12): fill the remaining height.
-   The JS writes calc(100vh - 269px) heights tuned for the stock chrome, which
-   pushed the bottom bars (Tools / Ctl-C, ESC, Send…) under the footer. Both
-   views size themselves from their container (DeskParent / xterm fit addon),
-   so a flex column is safe. Full-screen desktop (.fulldesk) is untouched. */
-body:not(.login):not(.is-mobile):not(.fulldesk) #column_l > #p11,
-body:not(.login):not(.is-mobile):not(.fulldesk) #column_l > #p12 {
-    display: flex;
-    flex-direction: column;
-    flex: 1 1 auto;
-    min-height: 0;
+/* The side bar goes down to the bottom, next to the footer */
+body:not(.login):not(.is-mobile):not(.fulldesk) #footer {
+    grid-area: footer;
+}
+
+/* Room between the content and the footer */
+body:not(.login):not(.is-mobile):not(.fulldesk) #column_l > div > :is(
+    #xdevices, #xdevicesmap, #p2info, #p3events, #p3users, #p50groups,
+    #p5filetable, #p6info, #p9filetable, #p10info, #p13filetable, #p16events,
+    #p17info, #p18info, #p20main, #p21main, #p30info, #p31events, #p41events,
+    #p51info, #p52recordings, #p60report, #serverMainStats) {
     padding-bottom: 0.75rem;
 }
 
-body:not(.login):not(.is-mobile):not(.fulldesk) #p11 > #deskarea0 {
-    display: flex;
-    flex-direction: column;
-    flex: 1 1 auto;
-    min-height: 0;
-}
-body:not(.login):not(.is-mobile):not(.fulldesk) #deskarea0 > #deskarea1,
-body:not(.login):not(.is-mobile):not(.fulldesk) #deskarea0 > #deskarea4 {
-    flex: none;
-}
-body:not(.login):not(.is-mobile):not(.fulldesk) #deskarea0 > #deskarea3x {
-    flex: 1 1 0;
-    min-height: 0;
-    height: auto !important;
-    max-height: none !important;
-}
 
-body:not(.login):not(.is-mobile):not(.fulldesk) #p12 > #termTable,
-body:not(.login):not(.is-mobile):not(.fulldesk) #termTable > table,
-body:not(.login):not(.is-mobile):not(.fulldesk) #termTable > table > tbody {
-    display: flex;
-    flex-direction: column;
-    flex: 1 1 auto;
-    min-height: 0;
-}
-body:not(.login):not(.is-mobile):not(.fulldesk) #termTable > table > tbody > tr {
-    display: flex;
-    flex: none;
-}
-body:not(.login):not(.is-mobile):not(.fulldesk) #termTable > table > tbody > tr > td {
-    flex: 1 1 auto;
-    min-width: 0;
-}
-body:not(.login):not(.is-mobile):not(.fulldesk) #termTable > table > tbody > tr:has(> #termarea3x) {
-    flex: 1 1 0;
-    min-height: 0;
-}
-body:not(.login):not(.is-mobile):not(.fulldesk) #termarea3x {
-    display: block;
-    height: auto !important;
-    max-width: none !important;
-}
-body:not(.login):not(.is-mobile):not(.fulldesk) #termarea3xdiv {
-    height: 100% !important;
-}
-
-/* Console (p15), of a device and of the server */
-body:not(.login):not(.is-mobile):not(.fulldesk) :is(#consoleTable, #consoleTable > tbody) {
-    display: flex;
-    flex-direction: column;
-    flex: 1 1 auto;
-    min-height: 0;
-}
-body:not(.login):not(.is-mobile):not(.fulldesk) #consoleTable > tbody > tr {
-    display: flex;
-    flex: none;
-}
-body:not(.login):not(.is-mobile):not(.fulldesk) #consoleTable > tbody > tr > td {
-    flex: 1 1 auto;
-    min-width: 0;
-}
-body:not(.login):not(.is-mobile):not(.fulldesk) #consoleTable > tbody > tr:has(> #p15agentConsole) {
-    flex: 1 1 0;
-    min-height: 0;
-}
-body:not(.login):not(.is-mobile):not(.fulldesk) :is(#p15agentConsole, #p15agentConsoleText) {
-    width: 100%;
-    height: 100% !important;
-    max-height: none !important;
-}
-
-/* Room between a bottom bar and the footer */
-body:not(.login):not(.is-mobile):not(.fulldesk) #column_l > :is(#p5, #p9, #p13, #p15) {
+body:not(.login):not(.is-mobile):not(.fulldesk) #column_l > :is(#p5, #p9, #p11, #p12, #p13, #p15) {
     padding-bottom: 0.75rem;
-}
-
-/* A window too narrow for all the tabs scrolls them. */
-body:not(.is-mobile) #topbar {
-    overflow-x: auto;
-    scrollbar-width: none;
 }
 
 /* Keep fa-border buttons (desktop full-screen) at toolbar size. */

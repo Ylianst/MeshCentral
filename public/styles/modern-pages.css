@@ -720,6 +720,10 @@ body.fulldesk:has(.pageTitle) > :is(#p11, #p12, #p13):is(#p11, #p12, #p13) {
 
 #idx_dlgOkButton { order: -1; }
 
+/* Buttons grow with their text. The browser adds a space to the inline style when a script changes it. */
+input:is([type="button"], [type="submit"]):is([style*="width:80px"], [style*="width: 80px"]) { width: auto !important; min-width: 80px; }
+input[type="button"][style*="100%/5"] { width: auto !important; min-width: calc(20% - 5px); padding-inline: .375rem; }
+
 /* ---- Web RDP sign in ---- */
 
 #main.container {
