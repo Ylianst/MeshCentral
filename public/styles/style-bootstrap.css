@@ -1586,6 +1586,14 @@ body {
     margin-left: 40px;
 }
 
+/* Links of plugins that have no address */
+#p2AccountActions a:not([href]),
+#p42tbl a:not([href]) {
+    color: var(--bs-link-color);
+    text-decoration: underline;
+    cursor: pointer;
+}
+
 #p2ServerActions .mL {
     margin-left: 40px;
 }
@@ -3776,12 +3784,12 @@ body:not(.fullscreen) .notifiyBox {
     background: url(../images/views.png) -252px 0px;
 }
 
+/* The same arrow as the back button of the other pages, in the color of the text */
 .backButtonEx {
-    margin-left: 2px;
-    margin-top: 2px;
-    background: url(../images/views.png) -140px 0px;
-    height: 28px;
-    width: 28px;
+    height: 100%;
+    width: 100%;
+    background-color: currentColor;
+    mask: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill-rule='evenodd' d='M3 1h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V3a2 2 0 0 1 2-2zm7 3.5L5.5 8l4.5 3.5z'/%3e%3c/svg%3e") center / contain no-repeat;
 }
 
 .uiSelector {
@@ -3860,17 +3868,32 @@ body:not(.fullscreen) .notifiyBox {
 .backButton {
     width: 32px;
     height: 32px;
-    background-color: var(--bs-secondary-bg);
-    border-radius: 3px;
     float: left;
     margin-right: 5px;
     cursor: pointer;
-    opacity: .7;
 }
 
 .backButton:hover {
-    opacity: 1;
-    background-color: var(--bs-border-color);
+    opacity: .8;
+}
+
+/* Plugins set fixed widths in their dialogs */
+#id_dialogOptions * {
+    max-width: 100%;
+}
+
+/* Pages of plugins have the title of the other pages in a plain h1 */
+#column_l > div > h1 {
+    margin-bottom: .5rem;
+    font-size: calc(1.275rem + .3vw);
+    font-weight: 700;
+    line-height: 32px;
+}
+
+@media (min-width: 1200px) {
+    #column_l > div > h1 {
+        font-size: 1.5rem;
+    }
 }
 
 .hoverButton {
@@ -4013,11 +4036,11 @@ body:not(.fullscreen) .notifiyBox {
     padding-right: 7px;
     padding-bottom: 10px;
     font-weight: bold;
-    border-bottom: 1px dotted blue;
+    border-bottom: 1px solid var(--bs-border-color);
 }
 
 #p19headers>span:nth-child(n+2) {
-    border-left: 1px solid black;
+    border-left: 1px solid var(--bs-border-color);
 }
 
 #p19headers>span {

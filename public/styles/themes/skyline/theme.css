@@ -1510,6 +1510,7 @@ i.mi {
 .viewSelector10::before { content: "\f104"; }   /* previous */
 .viewSelector11::before { content: "\f105"; }   /* next */
 .viewSelector8::before { content: "\f101"; }    /* last page */
+.backButtonEx { font-size: 1.125rem; mask: none; }
 .backButtonEx::before { content: "\f060"; }
 
 /* -- Large header pictures (<img>) -> Font Awesome tiles -----------------
@@ -3850,7 +3851,7 @@ img[src$="images/icon-help-notify-10.png"],
 img[src$="images/icon-help-notify-16.png"] { content: url("images/ic-help.svg"); }
 img[src$="images/icon-relay-notify10.png"],
 img[src$="images/icon-relay-notify.png"] { content: url("images/ic-relay.svg"); }
-img[src$="images/plugin24.png"] { content: url("images/ic-plugin.svg"); }
+img[src$="images/plugin24.png"] { content: url("images/ic-plugin.svg"); width: 20px; max-width: none; height: 20px; margin: 0 0 0 0.375rem !important; vertical-align: middle; }
 
 
 /* Device "Details" tab section icons (glossy 64px PNGs) */
@@ -4099,7 +4100,7 @@ body:not(.login):not(.is-mobile):not(.fulldesk) #column_l > div:has(> :is(
     #xdevices, #xdevicesmap, #p2info, #p3events, #p3users, #p50groups,
     #p5filetable, #p6info, #p9filetable, #p10info, #p13filetable, #p16events,
     #p17info, #p18info, #p20main, #p21main, #p30info, #p31events, #p41events,
-    #p51info, #p52recordings, #p60report, #serverMainStats, #p43iframe, #consoleTable)) {
+    #p51info, #p52recordings, #p60report, #serverMainStats, #consoleTable)) {
     display: flex;
     flex-direction: column;
     flex: 1 1 auto;
@@ -4110,7 +4111,7 @@ body:not(.login):not(.is-mobile):not(.fulldesk) #column_l > div > :is(
     #xdevices, #xdevicesmap, #p2info, #p3events, #p3users, #p50groups,
     #p5filetable, #p6info, #p9filetable, #p10info, #p13filetable, #p16events,
     #p17info, #p18info, #p20main, #p21main, #p30info, #p31events, #p41events,
-    #p51info, #p52recordings, #p60report, #serverMainStats, #p43iframe) {
+    #p51info, #p52recordings, #p60report, #serverMainStats) {
     flex: 1 1 0;
     min-height: 0;
     height: auto !important;
@@ -4125,6 +4126,28 @@ body:not(.login):not(.is-mobile):not(.fulldesk) #column_l > div > :is(
     #p18info, #p20main, #p21main, #p30info, #p31events, #p41events, #p51info,
     #p52recordings, #p60report) {
     overflow-y: auto;
+}
+
+/* Plugin page: the back button in front of the title, the frame takes the rest */
+body:not(.login):not(.is-mobile):not(.fulldesk) #column_l > #p43 {
+    display: grid;
+    grid-template: auto minmax(0, 1fr) / auto minmax(0, 1fr);
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+body:not(.login):not(.is-mobile):not(.fulldesk) #p43 > * {
+    grid-column-end: -1;
+}
+
+body:not(.login):not(.is-mobile):not(.fulldesk) #p43 > #p43BackButton {
+    grid-column: 1;
+}
+
+body:not(.login):not(.is-mobile):not(.fulldesk) #p43 > #p43iframe {
+    grid-column: 1 / -1;
+    height: 100% !important;
+    max-height: none !important;
 }
 
 body:not(.login):not(.is-mobile):not(.fulldesk) #column_l_bottomgap {

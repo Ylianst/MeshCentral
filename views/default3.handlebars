@@ -23610,9 +23610,42 @@
             if (y) QH('xxAddAgentTitle', y);
             for (var i = 1; i < 24; i++) { QV('dialog' + i, i == x); } // Edit this line when more dialogs are added
             QV('dialog', x);
-            if (c) { if (x == 2) { QH('id_dialogOptions', c); } else { QH('id_dialogMessage', c); } }
-            if (x == 0) { hideModal(); }
+            if (c && (x == 2)) {
+                // setModalContent() replaces everything in dialog2, including this element
+                if (!Q('id_dialogOptions')) { QH('dialog2', '<div id=id_dialogOptions></div>'); }
+                QH('id_dialogOptions', c);
+                // Plugins made for the classic UI have fields without any class
+                Q('id_dialogOptions').querySelectorAll('input:not([class]), select:not([class]), textarea:not([class])').forEach(function (e) {
+                    if (e.tagName == 'SELECT') { e.className = 'form-select form-select-sm'; }
+                    else if (['checkbox', 'radio', 'button', 'submit', 'hidden', 'range', 'color', 'image'].indexOf(e.type) == -1) { e.className = 'form-control form-control-sm'; }
+                });
+            } else if (c) { QH('id_dialogMessage', c); }
+            if (x) { showDialogMode(x, y, b, f, c, tag); } else { hideModal(); }
             MoreToggle(false);
+        }
+
+        // Open the dialog that setDialogMode() filled in, plugins made for the classic UI expect that to be all that is needed
+        function showDialogMode(x, y, b, f, c, tag) {
+            var show = function () {
+                Q('xxAddAgentModalConf').classList.remove('modal-sm', 'modal-lg', 'modal-xl');
+                showModal('xxAddAgentModal', 'idx_dlgOkButton', function () { dialogclose(1); });
+                QV('idx_dlgOkButton', b & 1);
+                QV('idx_dlgCancelButton', b & 2);
+                Q('idx_dlgCancelButton').onclick = function () { dialogclose(0); };
+                QV('idx_dlgDeleteButton', b & 4);
+                QE('idx_dlgDeleteButton', b & 4);
+                Q('idx_dlgDeleteButton').onclick = function () { hideModal(); dialogclose(2); };
+            };
+            // Called from the OK button of an open dialog, it stays open with the new content
+            if (xxModal && xxModal._isShown && !xxModal._isTransitioning && !xxModalHidePending) { show(); return; }
+            // Some plugins call showModal() themselves right after setDialogMode(), so give them the chance to do that first
+            setTimeout(function () {
+                if ((xxdialogMode != x) || (xxdialogFunc !== f) || xxModalPendingOpen) return;
+                if (xxModal && (xxModalHidePending || (xxModal._isTransitioning && !xxModal._isShown))) {
+                    // The last dialog is still fading out, start over when it is gone
+                    xxModalPendingOpen = function () { setDialogMode(x, y, b, f, c, tag); };
+                } else if (!xxModal || !xxModal._isShown) { show(); }
+            }, 0);
         }
 
         function dialogclose(x) {
