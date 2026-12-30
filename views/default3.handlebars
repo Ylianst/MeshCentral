@@ -10893,15 +10893,18 @@
             var text = autoTagsDrafts[target._id];
             if (text == null) { text = (target.autotagcfg == null) ? '' : JSON.stringify(target.autotagcfg, null, 2); }
             var x = '<div>';
-            x += '<div style=margin-bottom:6px>' + ((kind == 'mesh') ? "Rules, collectors and colors for every device in this group, added to the server's." : "Rules, collectors and colors for this device only, added to its group's and the server's.") + ' <a href=# onclick="return autoTagsShowExample()">' + "Show example" + '</a></div>';
-            x += '<textarea id=autotagsjson class=form-control spellcheck=false style="width:100%;height:260px;font-family:monospace;font-size:12px;resize:vertical;box-sizing:border-box" onkeyup=autoTagsValidate() onchange=autoTagsValidate()></textarea>';
-            x += '<div style=margin-top:6px><input type=button class="btn btn-sm btn-secondary" id=autotagstestbutton value="' + "Test" + '" onclick=autoTagsTest() /> <span id=autotagsstatus></span></div>';
-            x += '<div id=autotagsresult style="margin-top:6px;max-height:180px;overflow-y:auto;line-height:24px"></div></div>';
+            x += '<div style=margin-bottom:6px>' + ((kind == 'mesh') ? "Tags for every device in this group, added to the server's." : "Tags for this device only, added to its group's and the server's.") + ' <a href=# onclick="return autoTagsShowExample()">' + "Show example" + '</a></div>';
+            x += '<div id=autotagslist style="max-height:240px;overflow-y:auto"></div>';
+            x += '<div style="margin-top:8px;display:flex;gap:6px;align-items:center;flex-wrap:wrap"><input type=button class="btn btn-sm btn-primary" id=autotagswizardbutton value="' + "+ Add a tag" + '" onclick="return autoTagsWizardOpen()" /><input type=button class="btn btn-sm btn-secondary" value="' + "Edit as JSON" + '" onclick="return autoTagsToggleJson()" /><input type=button class="btn btn-sm btn-secondary" id=autotagstestbutton value="' + "Test" + '" onclick=autoTagsTest() /> <span id=autotagsstatus></span></div>';
+            x += '<div id=autotagswizard style=display:none></div>';
+            x += '<div id=autotagsjsonarea style="display:none;margin-top:6px"><textarea id=autotagsjson class=form-control spellcheck=false style="width:100%;height:240px;font-family:monospace;font-size:12px;resize:vertical;box-sizing:border-box" onkeyup=autoTagsValidate() onchange=autoTagsValidate()></textarea></div>';
+            x += '<div id=autotagsresult style="margin-top:6px;max-height:200px;overflow-y:auto;line-height:24px"></div></div>';
             setModalContent('xxAddAgent', "Auto Tags", x, 'large');
             showModal('xxAddAgentModal', 'idx_dlgOkButton', function () { autoTagsSave(); });
             Q('autotagsjson').value = text;
+            autoTagsInherited = { server: null, group: null };
             autoTagsValidate();
-            Q('autotagsjson').focus();
+            var get = { action: 'autotagconfig', op: 'get' }; get[(kind == 'mesh') ? 'meshid' : 'nodeid'] = target._id; meshserver.send(get);
             return false;
         }
 
@@ -10915,6 +10918,7 @@
             var p = autoTagsParse();
             QE('idx_dlgOkButton', p.error == null);
             QE('autotagstestbutton', p.error == null);
+            autoTagsRenderList();
             QH('autotagsstatus', (p.error != null) ? ('<span style=color:red>' + EscapeHtml("Not valid JSON" + ': ' + p.error) + '</span>') : ((p.config == null) ? ('<i>' + "Empty: saving removes these settings." + '</i>') : ''));
         }
 
@@ -10970,8 +10974,442 @@
             return x;
         }
 
+        //
+        // AUTO TAGS: TAG LIST AND WIZARD
+        //
+        // The Auto Tags dialog shows the settings as a list of tags, with a wizard that adds the common kinds of tags (a
+        // program's version, a value from an INI, XML or text file, a registry value, files in a folder, device information).
+        // The JSON in the "Edit as JSON" box stays the source of truth: the list and the wizard read and write it.
+
+        var autoTagsColorNames = ['gray', 'blue', 'green', 'teal', 'yellow', 'orange', 'red', 'purple', 'pink', 'black', 'white'];
+        var autoTagsColorHex = { red: '#d9534f', orange: '#f0ad4e', yellow: '#f7dc6f', green: '#5cb85c', teal: '#20c997', blue: '#428bca', purple: '#8e44ad', pink: '#e83e8c', gray: '#999999', grey: '#999999', black: '#333333', white: '#ffffff' };
+
+        function autoTagsHex(c) {
+            if (typeof c != 'string') return null;
+            c = c.trim().toLowerCase();
+            if (autoTagsColorHex[c]) return autoTagsColorHex[c];
+            if (/^#[0-9a-f]{6}$/.test(c)) return c;
+            if (/^#[0-9a-f]{3}$/.test(c)) return '#' + c[1] + c[1] + c[2] + c[2] + c[3] + c[3];
+            return null;
+        }
+
+        // The settings as an object with rules and collect, or null when the JSON is empty, or { error } when it can't be read
+        function autoTagsConfigObject() {
+            var p = autoTagsParse();
+            if (p.error != null) return { error: p.error };
+            var c = p.config;
+            if (c == null) return { rules: [], collect: {} };
+            if (Array.isArray(c)) { c = { rules: c }; }
+            if (typeof c != 'object') return { error: "Settings must be a JSON object" };
+            return c;
+        }
+
+        function autoTagsWriteConfig(c) {
+            var empty = ((c.rules == null) || (c.rules.length == 0)) && ((c.collect == null) || (Object.keys(c.collect).length == 0)) && (Object.keys(c).filter(function (k) { return (k != 'rules') && (k != 'collect'); }).length == 0);
+            if ((c.collect != null) && (Object.keys(c.collect).length == 0)) { delete c.collect; }
+            Q('autotagsjson').value = empty ? '' : JSON.stringify(c, null, 2);
+            autoTagsValidate();
+        }
+
+        function autoTagsKeyOf(o, k) { if ((o == null) || (typeof o != 'object')) return undefined; for (var i in o) { if (i.toLowerCase() == k.toLowerCase()) return o[i]; } return undefined; }
+
+        // A swatch for a color, in the list and the wizard preview
+        function autoTagsSwatch(c) { var h = autoTagsHex(c); return (h == null) ? '' : '<span style="display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:2px;vertical-align:middle;border:1px solid #888;background:' + h + '"></span>'; }
+
+        // Settings this dialog's device or group inherits, from the server's config.json and (for a device) its group: filled in
+        // when the server answers the dialog's "get" request.
+        var autoTagsInherited = { server: null, group: null };
+
+        function autoTagsAsObject(c) { if (c == null) return null; if (Array.isArray(c)) return { rules: c }; return (typeof c == 'object') ? c : null; }
+
+        // Every collector the device can use, from all layers: [{ name, type, path, from }]
+        function autoTagsAllCollectors() {
+            var out = [], seen = {};
+            var add = function (cfg, from) {
+                cfg = autoTagsAsObject(cfg); if (cfg == null) return;
+                var collect = autoTagsKeyOf(cfg, 'collect'); if ((collect == null) || (typeof collect != 'object')) return;
+                for (var n in collect) { var cl = collect[n] || {}, p = autoTagsKeyOf(cl, 'path'); seen[n.toLowerCase()] = out.length; out.push({ name: n, type: autoTagsKeyOf(cl, 'type') || '', path: Array.isArray(p) ? p[0] : (p || autoTagsKeyOf(cl, 'name') || ''), from: from }); }
+            };
+            add(autoTagsInherited.server, "server");
+            add(autoTagsInherited.group, "group");
+            var own = autoTagsConfigObject(); if (own.error == null) { add(own, "here"); }
+            // A later layer replaces a collector of the same name
+            return out.filter(function (c, i) { return seen[c.name.toLowerCase()] == i; });
+        }
+
+        // Rows for the rules of one config. With removable, each gets a Remove button.
+        function autoTagsRuleRows(cfg, removable) {
+            cfg = autoTagsAsObject(cfg); if (cfg == null) return '';
+            var rules = autoTagsKeyOf(cfg, 'rules'); if (!Array.isArray(rules)) { rules = []; }
+            var collect = autoTagsKeyOf(cfg, 'collect') || {}, all = autoTagsAllCollectors(), x = '';
+            for (var i = 0; i < rules.length; i++) {
+                var r = rules[i] || {}, text = (autoTagsKeyOf(r, 'tags') || autoTagsKeyOf(r, 'tag') || '');
+                if (Array.isArray(text)) { text = text.join(', '); }
+                var info = [], cw = autoTagsKeyOf(r, 'colorWhen'), sw = '';
+                if (Array.isArray(cw)) { for (var j in cw) { sw += autoTagsSwatch(autoTagsKeyOf(cw[j], 'color')); } info.push("color by condition"); }
+                else { sw = autoTagsSwatch(autoTagsKeyOf(r, 'color')); }
+                var m = String(text).match(/collected\.([A-Za-z0-9_\-]+)/), source = null;
+                if (m != null) {
+                    var cl = autoTagsKeyOf(collect, m[1]);
+                    if (cl != null) { var cp = autoTagsKeyOf(cl, 'path'); if (Array.isArray(cp)) { cp = cp[0] + ((cp.length > 1) ? (' (+' + (cp.length - 1) + ')') : ''); } source = (autoTagsKeyOf(cl, 'type') || '') + ': ' + (cp || autoTagsKeyOf(cl, 'name') || ''); }
+                    else {
+                        var other = all.filter(function (a) { return a.name.toLowerCase() == m[1].toLowerCase(); })[0];
+                        source = (other != null) ? ("uses" + ' "' + other.name + '" (' + other.from + ')') : ("missing collector" + ' "' + m[1] + '"');
+                    }
+                }
+                if (source) { info.push(source); }
+                if (autoTagsKeyOf(r, 'if') != null) { info.push("only when a condition holds"); }
+                if (autoTagsKeyOf(r, 'desktop') === true) { info.push("in toolbars"); }
+                if (autoTagsKeyOf(r, 'order') != null) { info.push("order" + ' ' + autoTagsKeyOf(r, 'order')); }
+                if (autoTagsKeyOf(r, 'enabled') === false) { info.push("off"); }
+                x += '<div style="display:flex;align-items:center;gap:6px;padding:3px 0;border-bottom:1px solid rgba(128,128,128,0.25)"><div style="flex:1;min-width:0">' + sw + ' <code style="font-size:12px">' + EscapeHtml(text) + '</code><div style="font-size:11px;opacity:0.75;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + EscapeHtml(info.join(' · ')) + '</div></div>' + (removable ? ('<input type=button class="btn btn-sm btn-outline-danger" value="' + "Remove" + '" onclick="autoTagsRemoveRule(' + i + ')" />') : '') + '</div>';
+            }
+            return x;
+        }
+
+        // Show the settings as a list of tags: this device's or group's own, then what it inherits (read-only)
+        function autoTagsRenderList() {
+            if (Q('autotagslist') == null) return;
+            var c = autoTagsConfigObject();
+            if (c.error != null) { QH('autotagslist', '<div style=color:red>' + EscapeHtml("The JSON can't be read, fix it in the editor below") + ': ' + EscapeHtml(c.error) + '</div>'); QV('autotagsjsonarea', true); return; }
+            var x = autoTagsRuleRows(c, true);
+            if (x == '') { x = '<i>' + "No tags of its own yet. Add one with the wizard, or type settings in the JSON editor." + '</i>'; }
+            var head = function (t) { return '<div style="margin-top:8px;font-weight:bold;font-size:small">' + t + '</div>'; };
+            x = head((autoTagsDialogTarget && (autoTagsDialogTarget.kind == 'mesh')) ? "This group's tags" : "This device's tags") + x;
+            var g = ((autoTagsDialogTarget != null) && (autoTagsDialogTarget.kind == 'node')) ? autoTagsRuleRows(autoTagsInherited.group, false) : '';
+            if (g != '') { x += head("From this device's group (edit them on the group's page)") + '<div style=opacity:0.85>' + g + '</div>'; }
+            var sv = autoTagsRuleRows(autoTagsInherited.server, false);
+            if (sv != '') { x += head("From the server's config.json") + '<div style=opacity:0.85>' + sv + '</div>'; }
+            QH('autotagslist', x);
+            if (Q('atwexisting') != null) { autoTagsWizardFillExisting(); }
+        }
+
+        // Remove a rule, and the collectors no other rule reads
+        function autoTagsRemoveRule(i) {
+            var c = autoTagsConfigObject();
+            if ((c.error != null) || !Array.isArray(c.rules)) return false;
+            c.rules.splice(i, 1);
+            var collect = c.collect;
+            if ((collect != null) && (typeof collect == 'object')) {
+                var used = JSON.stringify(c.rules).toLowerCase();
+                for (var n in collect) { if (used.indexOf('collected.' + n.toLowerCase()) == -1) { delete collect[n]; } }
+            }
+            autoTagsWriteConfig(c);
+            autoTagsRenderList();
+            QH('autotagsresult', '');
+            return false;
+        }
+
+        function autoTagsToggleJson() { QV('autotagsjsonarea', Q('autotagsjsonarea').style.display == 'none'); return false; }
+
+        // --- Wizard ---
+
+        var autoTagsWizardKinds = [
+            ['existing', "A value that's already collected (use an existing collector)"],
+            ['version', "Version of a program (.exe or .dll)"],
+            ['ini', "A value from an INI file"],
+            ['xml', "A value from an XML or text file"],
+            ['registry', "A Windows registry value"],
+            ['dir', "Files in a folder (count or newest name)"],
+            ['device', "Device information (IP, serial, model, activation...)"]
+        ];
+        var autoTagsDeviceFields = [
+            ['lanip', "LAN IP address", 'IP', '{defaultRouteIp}'],
+            ['wanip', "Public IP address", 'WAN', '{ip}'],
+            ['serial', "Serial number", 'SN', '{hardware.identifiers.bios_serial|upper}'],
+            ['model', "Model", 'Model', '{hardware.identifiers.product_name|truncate:30}'],
+            ['os', "Operating system", 'OS', '{osdesc|truncate:40}'],
+            ['user', "Logged-in users (one tag each)", 'User', '{item}'],
+            ['activation', "Windows activation (Activated / NotActivated)", '', ''],
+            ['reboot', "Not rebooted for a number of days", 'Reboot', '']
+        ];
+
+        function autoTagsColorSelect(id, value) {
+            var x = '<select id=' + id + ' class="form-select form-select-sm" style="display:inline-block;width:auto" onchange=autoTagsWizardUpdate()>';
+            for (var i in autoTagsColorNames) { x += '<option value="' + autoTagsColorNames[i] + '"' + ((autoTagsColorNames[i] == value) ? ' selected' : '') + '>' + autoTagsColorNames[i] + '</option>'; }
+            return x + '<option value=custom>' + "custom..." + '</option></select><input id=' + id + 'hex placeholder="#rrggbb" maxlength=7 class="form-control form-control-sm" style="display:none;width:90px;vertical-align:middle" onkeyup=autoTagsWizardUpdate() onchange=autoTagsWizardUpdate() />';
+        }
+        function autoTagsColorValue(id) { var v = Q(id).value; Q(id + 'hex').style.display = (v == 'custom') ? 'inline-block' : 'none'; if (v == 'custom') { var h = autoTagsHex(Q(id + 'hex').value); return h; } return v; }
+
+        function autoTagsRow(label, html, id) { return '<div' + (id ? (' id=' + id) : '') + ' style="display:flex;align-items:center;gap:6px;margin:4px 0;flex-wrap:wrap"><div style="width:150px;flex:none">' + label + '</div><div style="flex:1 1 0;min-width:200px">' + html + '</div></div>'; }
+        function autoTagsInput(id, placeholder, width) { return '<input id=' + id + ' class="form-control form-control-sm" style="width:' + (width || '100%') + (width ? ';display:inline-block' : '') + '" placeholder="' + EscapeHtml(placeholder || '') + '" onkeyup=autoTagsWizardUpdate() onchange=autoTagsWizardUpdate() />'; }
+
+        function autoTagsWizardOpen() {
+            var c = autoTagsConfigObject();
+            if (c.error != null) { QV('autotagsjsonarea', true); return false; }
+            var k = '';
+            for (var i in autoTagsWizardKinds) { k += '<option value=' + autoTagsWizardKinds[i][0] + '>' + autoTagsWizardKinds[i][1] + '</option>'; }
+            var d = '';
+            for (var i in autoTagsDeviceFields) { d += '<option value=' + autoTagsDeviceFields[i][0] + '>' + autoTagsDeviceFields[i][1] + '</option>'; }
+            var x = '<div style="border:1px solid rgba(128,128,128,0.5);border-radius:6px;padding:8px;margin:6px 0">';
+            x += '<div style="font-weight:bold;margin-bottom:4px">' + "Add a tag" + '</div>';
+            x += autoTagsRow("What should it show?", '<select id=atwkind class="form-select form-select-sm" onchange=autoTagsWizardKindChanged()>' + k + '</select>');
+            // Where the value comes from
+            x += autoTagsRow("Collected value", '<select id=atwexisting class="form-select form-select-sm" onchange=autoTagsWizardUpdate()></select>', 'atwrowexisting');
+            x += autoTagsRow("Device information", '<select id=atwfield class="form-select form-select-sm" onchange="autoTagsWizardFieldChanged()">' + d + '</select>', 'atwrowfield');
+            x += autoTagsRow("File or folder path", '<textarea id=atwpaths class="form-control form-control-sm" rows=2 style="width:100%;font-family:monospace;font-size:12px" placeholder="C:\\Program Files (x86)\\Vendor\\App\\app.exe" onkeyup=autoTagsWizardUpdate() onchange=autoTagsWizardUpdate()></textarea><div style=font-size:11px;opacity:0.75>' + "One path per line; the first one found on the device is used (for example a C: and a D: path)." + '</div>', 'atwrowpaths');
+            x += autoTagsRow("Registry key", autoTagsInput('atwregpath', 'HKLM\\SOFTWARE\\Vendor\\App'), 'atwrowregpath');
+            x += autoTagsRow("Registry value name", autoTagsInput('atwregkey', 'Version'), 'atwrowregkey');
+            x += autoTagsRow("Section (optional)", autoTagsInput('atwsection', 'Store'), 'atwrowsection');
+            x += autoTagsRow("Key", autoTagsInput('atwkey', 'DOB'), 'atwrowkey');
+            x += autoTagsRow("Find", '<select id=atwxmlmode class="form-select form-select-sm" onchange=autoTagsWizardUpdate()><option value=attr>' + "an attribute of an element: <element attribute=\"value\">" + '</option><option value=text>' + "the text inside an element: <element>value</element>" + '</option><option value=line>' + "a line: name=value" + '</option><option value=custom>' + "a custom regular expression" + '</option></select>', 'atwrowxmlmode');
+            x += autoTagsRow("Element name", autoTagsInput('atwelement', 'siteId'), 'atwrowelement');
+            x += autoTagsRow("Attribute name", autoTagsInput('atwattr', 'value'), 'atwrowattr');
+            x += autoTagsRow("Name", autoTagsInput('atwlinekey', 'StoreNumber'), 'atwrowlinekey');
+            x += autoTagsRow("Regular expression", autoTagsInput('atwregex', '<Version>([^<]+)</Version>') + '<div style=font-size:11px;opacity:0.75>' + "The first ( ) group is the value." + '</div>', 'atwrowregex');
+            x += autoTagsRow("Folder: show", '<select id=atwpick class="form-select form-select-sm" onchange=autoTagsWizardUpdate()><option value=count>' + "how many files match" + '</option><option value=newest>' + "the newest matching name" + '</option><option value=last>' + "the last matching name (by name)" + '</option></select>', 'atwrowpick');
+            x += autoTagsRow("File names matching", autoTagsInput('atwmatch', '\\.dmp$') + '<div style=font-size:11px;opacity:0.75>' + "A regular expression, empty for all files." + '</div>', 'atwrowmatch');
+            x += autoTagsRow("Only when the count is above 0", '<input type=checkbox id=atwnonzero checked onchange=autoTagsWizardUpdate() />', 'atwrownonzero');
+            x += autoTagsRow("Days", autoTagsInput('atwdays', '7', '80px'), 'atwrowdays');
+            x += autoTagsRow("Version shown", '<select id=atwvparts class="form-select form-select-sm" onchange=autoTagsWizardUpdate()><option value=0>' + "as the file has it (19.10.11.457)" + '</option><option value=3>' + "first 3 parts (19.10.11)" + '</option><option value=2>' + "first 2 parts (19.10)" + '</option></select>', 'atwrowvparts');
+            x += autoTagsRow("The value is a date", '<input type=checkbox id=atwisdate onchange=autoTagsWizardUpdate() /> <select id=atwdatefmt class="form-select form-select-sm" style="display:inline-block;width:auto" onchange=autoTagsWizardUpdate()><option value="ddd MMM D">Thu Nov 12</option><option value="MM/DD/YYYY">11/12/2026</option><option value="YYYY-MM-DD">2026-11-12</option><option value="MMM D YYYY">Nov 12 2026</option></select>', 'atwrowdate');
+            x += autoTagsRow("Also warn when older than", autoTagsInput('atwstale', "days, empty for no warning", '200px'), 'atwrowstale');
+            // How it looks
+            x += autoTagsRow("Label", autoTagsInput('atwlabel', 'RAL', '160px') + ' <select id=atwsep class="form-select form-select-sm" style="display:inline-block;width:auto" onchange=autoTagsWizardUpdate()><option value=" ">' + "Label value" + '</option><option value=":">' + "Label:value" + '</option><option value=" - ">' + "Label - value" + '</option></select>', 'atwrowlabel');
+            x += autoTagsRow("Color", '<select id=atwcolormode class="form-select form-select-sm" style="display:inline-block;width:auto" onchange=autoTagsWizardUpdate()><option value=single>' + "one color" + '</option><option value=version>' + "by version" + '</option></select> <span id=atwsinglecolor>' + autoTagsColorSelect('atwcolor', 'gray') + '</span>');
+            x += '<div id=atwversioncolors style="display:none;margin-left:156px">';
+            x += '<div style="margin:3px 0">' + "At or above version" + ' ' + autoTagsInput('atwv1', '19.10.11', '110px') + ' ' + autoTagsColorSelect('atwc1', 'green') + '</div>';
+            x += '<div style="margin:3px 0">' + "At or above version (optional)" + ' ' + autoTagsInput('atwv2', '', '110px') + ' ' + autoTagsColorSelect('atwc2', 'orange') + '</div>';
+            x += '<div style="margin:3px 0">' + "Anything lower" + ' ' + autoTagsColorSelect('atwc3', 'yellow') + '</div>';
+            x += '<div style=font-size:11px;opacity:0.75>' + "Versions compare part by part (19.10 is newer than 19.9); dots or underscores both work." + '</div></div>';
+            x += autoTagsRow("Show in toolbars", '<input type=checkbox id=atwdesktop checked onchange=autoTagsWizardUpdate() /> <span style=font-size:11px;opacity:0.75>' + "Desktop, Terminal and Files tabs" + '</span>');
+            x += autoTagsRow("Check every", '<select id=atwinterval class="form-select form-select-sm" style="display:inline-block;width:auto" onchange=autoTagsWizardUpdate()><option value=15>' + "15 minutes" + '</option><option value=60 selected>' + "hour" + '</option><option value=360>' + "6 hours" + '</option><option value=1440>' + "day" + '</option></select>', 'atwrowinterval');
+            x += autoTagsRow("Position (optional)", autoTagsInput('atworder', "1 = first, 999 = last", '160px'));
+            // Preview
+            x += '<div style="margin-top:6px"><b>' + "Preview" + '</b>: <span id=atwpreview></span></div>';
+            x += '<div id=atwerror style="color:red;font-size:small"></div>';
+            x += '<details style="margin-top:4px"><summary style="cursor:pointer;font-size:small">' + "JSON this adds" + '</summary><pre id=atwjson style="font-size:11px;white-space:pre-wrap;margin:4px 0"></pre></details>';
+            x += '<div style="margin-top:6px"><input type=button class="btn btn-sm btn-primary" id=atwadd value="' + "Add this tag" + '" onclick=autoTagsWizardAdd() /> <input type=button class="btn btn-sm btn-secondary" value="' + "Cancel" + '" onclick=autoTagsWizardClose() /></div>';
+            x += '</div>';
+            QH('autotagswizard', x);
+            var sels = Q('autotagswizard').getElementsByTagName('select'); for (var i = 0; i < sels.length; i++) { sels[i].style.maxWidth = '100%'; } // long paths in options must not widen the dialog
+            QV('autotagswizard', true);
+            QV('autotagswizardbutton', false);
+            autoTagsWizardFillExisting();
+            // Start with "already collected" when there is something collected to reuse, else with a program version
+            Q('atwkind').value = (autoTagsAllCollectors().length > 0) ? 'existing' : 'version';
+            autoTagsWizardKindChanged();
+            return false;
+        }
+
+        // The collectors the device can use, for the "already collected" choice
+        function autoTagsWizardFillExisting() {
+            var sel = Q('atwexisting'); if (sel == null) return;
+            var keep = sel.value, all = autoTagsAllCollectors(), x = '';
+            for (var i in all) { x += '<option value="' + EscapeHtml(all[i].name) + '">' + EscapeHtml(all[i].name + ' - ' + all[i].type + (all[i].path ? (': ' + all[i].path) : '') + ' (' + all[i].from + ')') + '</option>'; }
+            if (x == '') { x = '<option value="">' + "No collectors yet" + '</option>'; }
+            QH('atwexisting', x);
+            if (keep && all.some(function (a) { return a.name == keep; })) { sel.value = keep; }
+        }
+
+        function autoTagsWizardClose() { QH('autotagswizard', ''); QV('autotagswizard', false); QV('autotagswizardbutton', true); return false; }
+
+        // "RAL 19.10.11" for collected values, "IP:10.0.0.5" style for device information
+        function autoTagsWizardKindChanged() {
+            if (Q('atwkind').value == 'device') { autoTagsWizardFieldChanged(); return; }
+            Q('atwsep').value = ' ';
+            autoTagsWizardUpdate();
+        }
+
+        // Put sensible defaults in when a device information field is picked
+        function autoTagsWizardFieldChanged() {
+            if (Q('atwkind').value != 'device') { autoTagsWizardKindChanged(); return; }
+            var f = Q('atwfield').value;
+            for (var i in autoTagsDeviceFields) { if (autoTagsDeviceFields[i][0] == f) { Q('atwlabel').value = autoTagsDeviceFields[i][2]; } }
+            if (f == 'reboot') { Q('atwdays').value = '7'; Q('atwcolor').value = 'orange'; }
+            Q('atwsep').value = ((f == 'reboot') || (f == 'activation')) ? ' ' : ':';
+            autoTagsWizardUpdate();
+        }
+
+        function autoTagsRegexEscape(s) { return String(s).replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/[{}]/g, '\\$&'); }
+
+        // Build the collector and rules from the wizard's fields: { collector, rules, sample } or { error }
+        function autoTagsWizardBuild() {
+            var kind = Q('atwkind').value, field = Q('atwfield').value;
+            var show = function (id, v) { var e = Q(id); if (e != null) { e.style.display = v ? 'flex' : 'none'; } }; // wizard rows lay out as flex rows
+            var isDevice = (kind == 'device'), isExisting = (kind == 'existing');
+            var existingName = isExisting ? Q('atwexisting').value : '', existingType = '';
+            if (isExisting) { var ex = autoTagsAllCollectors().filter(function (a) { return a.name == existingName; })[0]; existingType = ex ? String(ex.type).toLowerCase() : ''; }
+            show('atwrowexisting', isExisting);
+            show('atwrowfield', isDevice);
+            show('atwrowpaths', (kind == 'version') || (kind == 'ini') || (kind == 'xml') || (kind == 'dir'));
+            show('atwrowregpath', kind == 'registry'); show('atwrowregkey', kind == 'registry');
+            show('atwrowsection', kind == 'ini'); show('atwrowkey', kind == 'ini');
+            var xmlMode = Q('atwxmlmode').value;
+            show('atwrowxmlmode', kind == 'xml');
+            show('atwrowelement', (kind == 'xml') && ((xmlMode == 'attr') || (xmlMode == 'text')));
+            show('atwrowattr', (kind == 'xml') && (xmlMode == 'attr'));
+            show('atwrowlinekey', (kind == 'xml') && (xmlMode == 'line'));
+            show('atwrowregex', (kind == 'xml') && (xmlMode == 'custom'));
+            show('atwrowpick', kind == 'dir'); show('atwrowmatch', kind == 'dir');
+            show('atwrownonzero', (kind == 'dir') && (Q('atwpick').value == 'count'));
+            show('atwrowdays', isDevice && (field == 'reboot'));
+            var versionish = (kind == 'version') || (isExisting && (existingType == 'fileversion'));
+            show('atwrowvparts', versionish);
+            var dateable = (kind == 'ini') || (kind == 'xml') || (kind == 'registry') || (isExisting && (existingType != 'fileversion'));
+            show('atwrowdate', dateable);
+            show('atwrowstale', dateable && Q('atwisdate').checked);
+            QV('atwdatefmt', Q('atwisdate').checked);
+            show('atwrowinterval', !isDevice && !isExisting);
+            show('atwrowlabel', !(isDevice && (field == 'activation')));
+            var colorable = (kind == 'version') || isExisting; // "by version" works on any collected value with a version in it
+            if (!colorable) { Q('atwcolormode').value = 'single'; }
+            QV('atwcolormode', colorable);
+            var byVersion = colorable && (Q('atwcolormode').value == 'version');
+            QV('atwversioncolors', byVersion); QV('atwsinglecolor', !byVersion);
+
+            var label = Q('atwlabel').value.trim(), sep = Q('atwsep').value, desktop = Q('atwdesktop').checked;
+            var order = Q('atworder').value.trim(), interval = parseInt(Q('atwinterval').value);
+            if (label.indexOf(',') >= 0) return { error: "The label can't contain a comma." };
+            if ((order != '') && isNaN(Number(order))) return { error: "Position must be a number." };
+            var paths = Q('atwpaths').value.split(/\r?\n/).map(function (p) { return p.trim(); }).filter(function (p) { return p.length > 0; });
+            if (isExisting && (existingName == '')) return { error: "There is no collector to use yet: pick another kind of value first." };
+            var name = (label || kind).toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^_+|_+$/g, '').substring(0, 24) || kind;
+            var c = autoTagsConfigObject(), existing = ((c.error == null) && c.collect) ? c.collect : {}, n = name, k = 2;
+            while (autoTagsKeyOf(existing, n) !== undefined) { n = name + '_' + (k++); }
+            name = n;
+            if (isExisting) { name = existingName; }
+            var tagText = function (expr) { return (label ? (label + sep) : '') + expr; };
+            var finish = function (rule) { if (desktop) { rule.desktop = true; } if (order != '') { rule.order = Number(order); } return rule; };
+            var color = autoTagsColorValue('atwcolor');
+            if (!byVersion && (color == null)) return { error: "Enter a color as #rrggbb." };
+            var collector = null, rules = [], sample = '';
+
+            if (isDevice) {
+                if (field == 'activation') {
+                    rules.push(finish({ tag: 'Activated', color: 'green', 'if': { field: 'winact.activated', equals: true } }));
+                    rules.push(finish({ tag: 'NotActivated', color: 'red', 'if': { field: 'winact.activated', equals: false } }));
+                    return { collector: null, rules: rules, sample: [['Activated', 'green'], ['NotActivated', 'red']] };
+                }
+                if (field == 'reboot') {
+                    var days = parseInt(Q('atwdays').value);
+                    if (!(days > 0)) return { error: "Enter a number of days." };
+                    rules.push(finish({ tag: (label || 'Reboot') + '-' + days + 'd', color: color, 'if': { field: 'lastbootuptime', olderThanDays: days } }));
+                    return { collector: null, rules: rules, sample: [[rules[0].tag, color]] };
+                }
+                for (var i in autoTagsDeviceFields) {
+                    var f = autoTagsDeviceFields[i];
+                    if (f[0] != field) continue;
+                    var r = { tag: tagText(f[3]), color: color };
+                    if (field == 'user') { r.tags = [r.tag]; delete r.tag; r.forEach = 'users'; }
+                    rules.push(finish(r));
+                    return { collector: null, rules: rules, sample: [[tagText(f[1].toLowerCase().indexOf('ip') >= 0 ? '10.0.0.5' : '...'), color]] };
+                }
+            }
+
+            if ((kind == 'version') || (kind == 'ini') || (kind == 'xml') || (kind == 'dir')) {
+                if (paths.length == 0) return { error: "Enter a path." };
+                if (paths.length > 10) return { error: "At most 10 paths." };
+                collector = { type: (kind == 'version') ? 'fileversion' : ((kind == 'xml') ? 'regex' : kind), path: (paths.length == 1) ? paths[0] : paths, interval: interval };
+            }
+            if (kind == 'registry') {
+                var rp = Q('atwregpath').value.trim(), rk = Q('atwregkey').value.trim();
+                if (!/^(HKLM|HKU|HKEY_LOCAL_MACHINE|HKEY_USERS)\\/i.test(rp)) return { error: "The registry key must start with HKLM\\ or HKU\\." };
+                if (rk == '') return { error: "Enter the registry value name." };
+                collector = { type: 'registry', path: rp, key: rk, interval: interval };
+            }
+            if (kind == 'ini') {
+                var key = Q('atwkey').value.trim(), section = Q('atwsection').value.trim();
+                if (key == '') return { error: "Enter the key." };
+                collector.key = key; if (section != '') { collector.section = section; }
+            }
+            if (kind == 'xml') {
+                if (xmlMode == 'attr') {
+                    var el = Q('atwelement').value.trim(), at = Q('atwattr').value.trim();
+                    if ((el == '') || (at == '')) return { error: "Enter the element and attribute names." };
+                    collector.pattern = '<' + autoTagsRegexEscape(el) + '\\b[^>]*\\b' + autoTagsRegexEscape(at) + '="([^"]*)"';
+                } else if (xmlMode == 'text') {
+                    var el2 = Q('atwelement').value.trim();
+                    if (el2 == '') return { error: "Enter the element name." };
+                    collector.pattern = '<' + autoTagsRegexEscape(el2) + '\\b[^>]*>\\s*([^<]*?)\\s*</' + autoTagsRegexEscape(el2) + '>';
+                } else if (xmlMode == 'line') {
+                    var lk = Q('atwlinekey').value.trim();
+                    if (lk == '') return { error: "Enter the name." };
+                    collector.pattern = '^\\s*' + autoTagsRegexEscape(lk) + '\\s*=\\s*(.*?)\\s*$';
+                } else {
+                    var re = Q('atwregex').value;
+                    if (re.trim() == '') return { error: "Enter a regular expression." };
+                    try { new RegExp(re); } catch (ex) { return { error: "The regular expression is not valid" + ': ' + ex.message }; }
+                    collector.pattern = re;
+                }
+            }
+            if (kind == 'dir') {
+                var mt = Q('atwmatch').value.trim();
+                if (mt != '') { try { new RegExp(mt); } catch (ex) { return { error: "The file name pattern is not valid" + ': ' + ex.message }; } collector.match = mt; }
+                collector.pick = Q('atwpick').value;
+            }
+
+            var expr = '{collected.' + name;
+            if (versionish) { var vp = Q('atwvparts').value; if (vp != '0') { expr += '|version:' + vp; } }
+            var isDate = dateable && Q('atwisdate').checked;
+            if (isDate) { expr += '|date:' + Q('atwdatefmt').value; }
+            expr += '}';
+            var rule = { tag: tagText(expr) }, samples = [];
+            var sampleValue = versionish ? '19.10.11' : (isDate ? Q('atwdatefmt').selectedOptions[0].text : ((kind == 'dir') && (Q('atwpick').value == 'count') ? '2' : '...'));
+            if (byVersion) {
+                var v1 = Q('atwv1').value.trim(), v2 = Q('atwv2').value.trim(), c1 = autoTagsColorValue('atwc1'), c2 = autoTagsColorValue('atwc2'), c3 = autoTagsColorValue('atwc3');
+                if (!/\d/.test(v1)) return { error: "Enter the version to compare with, such as 19.10.11." };
+                if ((c1 == null) || (c3 == null) || ((v2 != '') && (c2 == null))) return { error: "Enter a color as #rrggbb." };
+                var cw = [{ 'if': { field: 'collected.' + name, versionGte: v1 }, color: c1 }];
+                if (v2 != '') { if (!/\d/.test(v2)) return { error: "The second version must be a version, such as 19.9." }; cw.push({ 'if': { field: 'collected.' + name, versionGte: v2 }, color: c2 }); }
+                cw.push({ color: c3 });
+                rule.colorWhen = cw;
+                samples.push([tagText(v1), c1]);
+                if (v2 != '') { samples.push([tagText(v2), c2]); }
+                samples.push([tagText('1.0'), c3]);
+            } else {
+                rule.color = color;
+                samples.push([tagText(sampleValue), color]);
+            }
+            if ((kind == 'dir') && (Q('atwpick').value == 'count') && Q('atwnonzero').checked) { rule['if'] = { field: 'collected.' + name, gt: 0 }; }
+            rules.push(finish(rule));
+            var stale = Q('atwstale').value.trim();
+            if (isDate && (stale != '')) {
+                var sd = Number(stale);
+                if (!(sd >= 0)) return { error: "The warning needs a number of days." };
+                rules.push(finish({ tag: (label || name) + '-Stale', color: 'red', 'if': { field: 'collected.' + name, olderThanDays: sd } }));
+                samples.push([(label || name) + '-Stale', 'red']);
+            }
+            return { name: name, collector: isExisting ? null : collector, rules: rules, sample: samples };
+        }
+
+        function autoTagsWizardUpdate() {
+            if (Q('atwkind') == null) return;
+            var b = autoTagsWizardBuild();
+            QE('atwadd', b.error == null);
+            QH('atwerror', (b.error != null) ? EscapeHtml(b.error) : '');
+            if (b.error != null) { QH('atwpreview', ''); QH('atwjson', ''); return; }
+            var x = '';
+            for (var i in b.sample) { x += deviceTagHtml({ tagcolors: [[b.sample[i][0], autoTagsHex(b.sample[i][1])]] }, b.sample[i][0]) + ' '; }
+            if (Q('atwcolormode').value == 'version') { x += '<span style=font-size:11px;opacity:0.75>' + "(examples of each color)" + '</span>'; }
+            QH('atwpreview', x);
+            var j = {}; if (b.collector != null) { j.collect = {}; j.collect[b.name] = b.collector; } j.rules = b.rules;
+            QH('atwjson', EscapeHtml(JSON.stringify(j, null, 2)));
+        }
+
+        // Merge the wizard's collector and rules into the settings, then test them on this device
+        function autoTagsWizardAdd() {
+            var b = autoTagsWizardBuild();
+            if (b.error != null) return false;
+            var c = autoTagsConfigObject();
+            if (c.error != null) return false;
+            if (!Array.isArray(c.rules)) { c.rules = []; }
+            if (b.collector != null) { if ((c.collect == null) || (typeof c.collect != 'object')) { c.collect = {}; } c.collect[b.name] = b.collector; }
+            for (var i in b.rules) { c.rules.push(b.rules[i]); }
+            autoTagsWriteConfig(c);
+            autoTagsWizardClose();
+            autoTagsRenderList();
+            autoTagsTest();
+            return false;
+        }
+
         function autoTagsResponse(message) {
             var id = autoTagsDialogTarget ? autoTagsDialogTarget.id : null;
+            if (message.op == 'get') {
+                // What this device or group inherits, shown read-only in the list and offered by the wizard
+                if ((id != null) && ((message.nodeid == id) || (message.meshid == id))) { autoTagsInherited = { server: message.server || null, group: message.group || null }; autoTagsRenderList(); }
+                return;
+            }
             if (message.op == 'set') {
                 if (message.result == 'ok') { if (id != null) { delete autoTagsDrafts[id]; } return; }
                 if (xxdialogMode) return;

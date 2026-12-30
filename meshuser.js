@@ -3567,7 +3567,8 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         parent.GetNodeWithRights(domain, user, command.nodeid, function (node, rights, visible) {
                             if ((node == null) || (visible == false)) { reply({ result: 'Invalid nodeid' }); return; }
                             const mesh = parent.meshes[node.meshid];
-                            if (command.op == 'get') { reply({ result: 'ok', config: node.autotagcfg || null, templates: node.tagtemplates || [], group: (mesh && mesh.autotagcfg) || null }); return; }
+                            // The server's config.json auto tags go only to users who may edit this device's, so the Auto Tags dialog can show what is inherited
+                            if (command.op == 'get') { reply({ result: 'ok', config: node.autotagcfg || null, templates: node.tagtemplates || [], group: (mesh && mesh.autotagcfg) || null, server: ((rights & MESHRIGHT_MANAGECOMPUTERS) != 0) ? (domainAutoTags || null) : null }); return; }
                             const errors = checkConfig(rights, MESHRIGHT_MANAGECOMPUTERS);
                             if (errors.length > 0) { reply({ result: 'error', errors: errors }); return; }
                             const config = isEmptyConfig(command.config) ? null : command.config;
@@ -3600,7 +3601,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         if ((mesh == null) || (mesh.domain != domain.id) || (mesh.deleted != null)) { reply({ result: 'Invalid meshid' }); break; }
                         const rights = parent.GetMeshRights(user, mesh);
                         if (rights == 0) { reply({ result: 'Invalid meshid' }); break; }
-                        if (command.op == 'get') { reply({ result: 'ok', config: mesh.autotagcfg || null }); break; }
+                        if (command.op == 'get') { reply({ result: 'ok', config: mesh.autotagcfg || null, server: ((rights & MESHRIGHT_EDITMESH) != 0) ? (domainAutoTags || null) : null }); break; }
                         const errors = checkConfig(rights, MESHRIGHT_EDITMESH);
                         if (errors.length > 0) { reply({ result: 'error', errors: errors }); break; }
                         const config = isEmptyConfig(command.config) ? null : command.config;

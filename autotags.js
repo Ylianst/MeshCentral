@@ -749,7 +749,7 @@ function missingReason(segs, ctx, hints) {
         if (hints.collectorNames.indexOf(name) == -1) { reason += ': there is no collector named "' + segs[1] + '"'; }
         else if ((hints.errors != null) && (hints.errors[name] != null)) { reason += ': the collector failed on the device: ' + hints.errors[name]; }
         else if (hints.collected == null) { reason += ': no collector values from this device yet. If its agent is connected, its core may be older than this feature (type "info" in the device\'s Console tab and look for autotag-collect under Modules)'; }
-        else { reason += ': the collector ran but found nothing (check the path, key or pattern)'; }
+        else { reason += ': the collector found nothing, or has not run since it was added (check the path, key or pattern; "autotags run" in the device\'s Console tab runs it now)'; }
     } else if (CORE_FIELDS[root] != null) {
         reason += ': the agent has not reported ' + CORE_FIELDS[root] + ' (newer agent cores do)';
     } else if (((root == 'hardware') || (root == 'sysinfo')) && (hints.si == null)) {
