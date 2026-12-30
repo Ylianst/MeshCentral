@@ -7094,6 +7094,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
         // Get the node and the rights for this node
         parent.GetNodeWithRights(domain, user, command.nodeid, function (node, rights, visible) {
             if ((visible == false) || ((rights & MESHRIGHT_DEVICEDETAILS) == 0)) { obj.send({ action: 'getsysinfo', nodeid: command.nodeid, tag: command.tag, noinfo: true, result: 'Invalid device id' }); return; }
+            parent.cleanDevice(node);
             // Query the database system information
             db.Get('si' + command.nodeid, function (err, docs) {
                 if ((docs != null) && (docs.length > 0)) {

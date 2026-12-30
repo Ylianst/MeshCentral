@@ -503,6 +503,13 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         });
     });
 
+    // Check that a saved RDP or SSH login belongs to this account, older versions saved it without the creation time of the account
+    function isLoginOfUser(userid, login) {
+        const user = obj.users[userid] || obj.users[obj.common.unEscapeFieldName(userid)]; // The database has the userid escaped
+        if (user == null) return false;
+        return (login.c != null) ? (login.c === user.creation) : !(user.creation > parent.dbconfig.savedLoginsTime);
+    }
+
     // Clean up a device, used before saving it in the database
     obj.cleanDevice = function (device) {
         // Check device links, if a link points to an unknown user, remove it.
@@ -514,6 +521,10 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 }
             }
         }
+
+        // Check saved RDP and SSH logins, if the account that saved one is gone, remove it.
+        for (var i in device.rdp) { if (i.startsWith('user/') && !isLoginOfUser(i, device.rdp[i])) { delete device.rdp[i]; } }
+        for (var i in device.ssh) { if (i.startsWith('user/') && !isLoginOfUser(i, device.ssh[i])) { delete device.ssh[i]; } }
         return device;
     }
 
@@ -2510,7 +2521,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 // Fetch the node from the database
                 obj.db.Get(rcookie.nodeid, function (err, nodes) {
                     if ((err != null) || (nodes.length != 1)) { res.sendStatus(404); return; }
-                    const node = nodes[0];
+                    const node = obj.cleanDevice(nodes[0]);
 
                     // Check if we have SSH/RDP credentials for this device
                     var serverCredentials = 0;
@@ -2553,7 +2564,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         // Fetch the node from the database
         obj.db.Get(req.query.node, function (err, nodes) {
             if ((err != null) || (nodes.length != 1)) { res.sendStatus(404); return; }
-            const node = nodes[0];
+            const node = obj.cleanDevice(nodes[0]);
 
             // Check access rights, must have remote control rights
             if ((obj.GetNodeRights(user, node.meshid, node._id) & MESHRIGHT_REMOTECONTROL) == 0) { res.sendStatus(401); return; }
@@ -10520,7 +10531,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             if (r.ssh != null) {
                 var n = {};
                 for (var i in r.ssh) {
-                    if (i.startsWith('user/')) {
+                    if (i.startsWith('user/') && isLoginOfUser(i, r.ssh[i])) {
                         if (r.ssh[i].p) { n[i] = 1; } // Username and password
                         else if (r.ssh[i].k && r.ssh[i].kp) { n[i] = 2; } // Username, key and password
                         else if (r.ssh[i].k) { n[i] = 3; } // Username and key. No password.
@@ -10528,7 +10539,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 }
                 r.ssh = n;
             }
-            if (r.rdp != null) { var n = {}; for (var i in r.rdp) { if (i.startsWith('user/')) { n[i] = 1; } } r.rdp = n; }
+            if (r.rdp != null) { var n = {}; for (var i in r.rdp) { if (i.startsWith('user/') && isLoginOfUser(i, r.rdp[i])) { n[i] = 1; } } r.rdp = n; }
             if ((r.intelamt != null) && ((r.intelamt.pass != null) || (r.intelamt.mpspass != null))) {
                 r.intelamt = Object.assign({}, r.intelamt); // Shallow clone
                 if (r.intelamt.pass != null) { r.intelamt.pass = 1; }; // Remove the Intel AMT administrator password from the node
