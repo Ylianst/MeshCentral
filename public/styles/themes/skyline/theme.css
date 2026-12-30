@@ -3967,72 +3967,22 @@ body .tabcontent [style*="courier" i] {
 }
 
 /* Chat window (messenger) */
-#xtop,
-#xbottom {
+#xtop {
     color: var(--mc-fg) !important;
     background-color: var(--mc-card) !important;
-    box-shadow: none !important;
-}
-
-#xtop {
     border-bottom: 1px solid var(--mc-border);
 }
 
-#xbottom {
-    border-top: 1px solid var(--mc-border);
+#xtop > img[src$="messenger.png"] {
+    content: url("images/chat.svg");
+    width: 30px;
+    height: 30px;
 }
 
-#xouttext {
-    width: calc(100% - 12px) !important;
-    height: 32px;
-    margin: 4px 8px 0 4px;
-    color: var(--mc-fg);
-    background: var(--mc-input-bg);
-    border: 1px solid var(--mc-input);
-    border-radius: var(--mc-radius);
-    padding: 0 12px;
-    font-family: var(--mc-font);
-    font-size: 0.9375rem !important;
-}
-
-#xouttext:focus {
-    outline: 0;
-    border-color: var(--mc-brand);
-    box-shadow: var(--mc-ring);
-}
-
-/* "Connected.", "Connection closed." */
-#xmsg [style*="color:gray"] {
-    font-size: 0.8125rem;
-}
-
-#xmsg .remoteBubble,
-#xmsg .localBubble {
-    padding: 7px 12px;
-    border-radius: 14px;
-    box-shadow: none;
-    font-family: var(--mc-font);
-    font-size: 0.875rem;
-}
-
-#xmsg .remoteBubble {
-    color: var(--mc-fg-soft);
-    background-color: var(--mc-muted);
-    border: 1px solid var(--mc-border);
-    border-bottom-left-radius: 4px;
-}
-
-#xmsg .localBubble {
-    color: var(--mc-brand-fg);
-    background-color: var(--mc-brand-fill);
-    border-bottom-right-radius: 4px;
-}
-
-#remoteVideo,
-#localVideo {
-    background-color: var(--mc-muted) !important;
-    border: 1px solid var(--mc-border);
-    box-shadow: var(--mc-shadow-lg) !important;
+#typingIndicator img {
+    content: url("images/typing.svg");
+    width: 36px;
+    height: 16px;
 }
 
 /* ==========================================================================
@@ -4266,170 +4216,6 @@ div.deviceNotifySmallDotSub:empty::before {
 .deskareaicon[title="Toggle View Mode"]::before {
     content: "\f424"; /* up-right-and-down-left-from-center */
     font: 900 0.875rem/1 "MeshCentral Icons";
-}
-
-/* Chat window (messenger): header logo, sprite buttons, record dot, send /
-   clear buttons, typing indicator and file-transfer chips. */
-#xtop {
-    display: flex;
-    align-items: center;
-    height: 48px !important;
-}
-#xtop > img[src$="messenger.png"] {
-    content: url("images/chat.svg");
-    width: 30px;
-    height: 30px;
-    margin: 0 0.25rem 0 0.75rem;
-}
-#xtop > div[style*="padding-top"] {
-    padding: 0 0 0 0.5rem !important;
-    font-size: 0.9375rem !important;
-    font-weight: 600;
-}
-#xtop > div[style*="position:absolute"] {
-    display: flex;
-    flex-direction: row-reverse;
-    align-items: center;
-    gap: 4px;
-    height: 48px !important;
-    padding: 0 0.75rem 0 0.5rem;
-    background: var(--mc-card) !important;
-    box-shadow: -18px 0 14px -4px var(--mc-card);
-}
-#xtop > div[style*="padding-top"] {
-    white-space: nowrap;
-    overflow: hidden;
-}
-#xmiddle {
-    top: 48px !important;
-    bottom: 44px !important;
-}
-#xbottom {
-    height: 44px !important;
-}
-
-#xtop .topButton,
-#xtop .topRedButton {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    float: none;
-    width: 32px;
-    height: 32px;
-    margin: 0 !important;
-    color: var(--mc-muted-fg);
-    background: var(--mc-muted) none !important;
-    border: 1px solid var(--mc-border);
-    border-radius: var(--mc-radius);
-    transition: color var(--mc-speed) var(--mc-ease), border-color var(--mc-speed) var(--mc-ease), background-color var(--mc-speed) var(--mc-ease);
-}
-#xtop .topButton:hover {
-    color: var(--mc-brand);
-    background-color: var(--mc-accent) !important;
-    border-color: color-mix(in srgb, var(--mc-brand) 45%, transparent);
-}
-#xtop .topButton::before,
-#xtop .topRedButton::before {
-    font: 900 0.875rem/1 "MeshCentral Icons";
-}
-#saveButton::before   { content: "\f019"; } /* download */
-#notifyButton::before { content: "\f0f3"; } /* bell */
-#fileButton::before   { content: "\f0c6"; } /* paperclip */
-#camButton::before    { content: "\f03d"; } /* video */
-#micButton::before    { content: "\f130"; } /* microphone */
-#hangupButton::before { content: "\f3dd"; } /* phone-slash */
-#xtop .topRedButton {
-    color: var(--mc-danger);
-    background-color: color-mix(in srgb, var(--mc-danger) 12%, transparent) !important;
-    border-color: color-mix(in srgb, var(--mc-danger) 35%, transparent);
-}
-#xtop .topRedButton:hover {
-    color: #fff;
-    background-color: var(--mc-danger-strong) !important;
-    border-color: var(--mc-danger-strong);
-}
-
-/* "Server is recording this session" */
-#xtop #recordIcon {
-    float: none !important;
-    width: 10px !important;
-    height: 10px !important;
-    margin: 0 8px !important;
-    background-color: var(--mc-danger) !important;
-    border-radius: 50% !important;
-    box-shadow: 0 0 0 4px color-mix(in srgb, var(--mc-danger) 20%, transparent);
-}
-
-#xbottom input[type="button"] {
-    height: 30px;
-    margin: 4px 4px 0 0;
-    padding: 0 0.875rem;
-    font-family: var(--mc-font);
-    font-size: 0.8125rem !important;
-    font-weight: 500;
-    border-radius: var(--mc-radius);
-    cursor: pointer;
-}
-#xbottom #sendButton {
-    color: var(--mc-brand-fg);
-    background: var(--mc-brand-fill);
-    border: 1px solid var(--mc-brand);
-}
-#xbottom #sendButton:hover:not(:disabled) {
-    background: var(--mc-brand-hover);
-}
-#xbottom #clearButton {
-    color: var(--mc-fg-soft);
-    background: var(--mc-muted);
-    border: 1px solid var(--mc-border);
-}
-#xbottom :is(#sendButton, #clearButton):disabled {
-    color: var(--mc-subtle-fg);
-    background: var(--mc-muted);
-    border-color: var(--mc-border);
-    cursor: default;
-}
-
-#typingIndicator img {
-    content: url("images/typing.svg");
-    width: 36px;
-    height: 16px;
-}
-
-/* File-transfer chips inside chat bubbles */
-#xmsg .fileicon,
-#xmsg .fileiconx,
-#xmsg .fileicontransfer,
-#xmsg .fileicondone {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: none !important;
-}
-#xmsg .fileicon::before,
-#xmsg .fileiconx::before,
-#xmsg .fileicontransfer::before,
-#xmsg .fileicondone::before {
-    font: 900 1.125rem/1 "MeshCentral Icons";
-}
-#xmsg .fileicon::before         { content: "\f15b"; }
-#xmsg .fileicontransfer::before { content: "\f0ec"; }
-#xmsg .fileicondone::before     { content: "\f00c"; }
-#xmsg .fileiconx::before        { content: "\f00d"; }
-#xmsg [style*="background-color:lightgray"] {
-    background-color: color-mix(in srgb, var(--mc-fg) 20%, transparent) !important;
-    border-radius: 999px;
-    overflow: hidden;
-    margin-top: 4px;
-}
-#xmsg [style*="background-color:lightgray"] > div {
-    border-radius: 999px;
-}
-#xmsg .localBubble [style*="background-color:lightgray"] > div:not([style*="gray"]) {
-    background-color: #fff !important;
-}
-#xmsg .remoteBubble [style*="background-color:lightgray"] > div:not([style*="gray"]) {
-    background-color: var(--mc-brand-fill) !important;
 }
 
 /* The side bar goes down to the bottom, next to the footer */
