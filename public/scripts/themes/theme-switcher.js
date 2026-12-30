@@ -41,7 +41,10 @@ var MeshCentralTheme = (function () {
   // Apply the selected theme stylesheet to the active page.
   function applyTheme(theme) {
     var themeStylesheet = document.getElementById("theme-stylesheet");
-    if (themeStylesheet) themeStylesheet.href = getThemeHref(theme);
+    if (themeStylesheet) {
+      themeStylesheet.onload = styleAmtFrame;
+      themeStylesheet.href = getThemeHref(theme);
+    }
     applyAddedTheme(theme);
   }
 
@@ -56,7 +59,7 @@ var MeshCentralTheme = (function () {
       link.id = "theme-added";
       link.rel = "stylesheet";
       link.href = href;
-      link.onload = applyChartColors;
+      link.onload = function () { applyChartColors(); styleAmtFrame(); };
       after.parentNode.insertBefore(link, after.nextSibling);
     } else if (!href && link) {
       link.remove();
@@ -98,6 +101,34 @@ var MeshCentralTheme = (function () {
     });
   }
 
+  // The Intel AMT tab is a page of its own in a frame, where the stylesheets of this page can't reach: give it a stylesheet, and the colors and fonts of this page.
+  var amtColors = ["body-color", "body-bg", "body-font-family", "tertiary-bg", "secondary-bg", "secondary-color", "border-color", "border-radius", "border-radius-sm", "border-radius-lg",
+    "primary", "link-color", "warning-text-emphasis", "warning-bg-subtle", "danger-text-emphasis"];
+  function styleAmtFrame() {
+    var frame = document.getElementById("p14iframe"), doc = frame ? frame.contentDocument : null;
+    if (!doc || !doc.head || !doc.getElementById("dialog")) return; // Not loaded yet
+    if (!doc.getElementById("modern-amt")) {
+      var link = doc.createElement("link");
+      link.id = "modern-amt";
+      link.rel = "stylesheet";
+      link.href = new URL("styles/modern-amt.css", document.baseURI).href;
+      doc.head.appendChild(link);
+    }
+    var root = doc.documentElement, colors = getComputedStyle(document.body);
+    root.style.colorScheme = document.documentElement.getAttribute("data-bs-theme") || "light";
+    amtColors.forEach(function (name) { root.style.setProperty("--bs-" + name, colors.getPropertyValue("--bs-" + name)); });
+    ["primary", "success", "danger"].forEach(function (name) {
+      var button = document.createElement("button");
+      button.className = "btn btn-" + name;
+      document.body.appendChild(button);
+      var style = getComputedStyle(button);
+      root.style.setProperty("--btn-" + name + "-color", style.color);
+      root.style.setProperty("--btn-" + name + "-bg", style.backgroundColor);
+      root.style.setProperty("--btn-" + name + "-border", style.borderTopColor);
+      button.remove();
+    });
+  }
+
   // Night mode setting: "0" follows the system, "1" is dark, "2" is light.
   function getNightMode() {
     return localStorage.getItem("nightMode") || "0";
@@ -119,6 +150,7 @@ var MeshCentralTheme = (function () {
   // The light, system or dark buttons, for the themes that style them, unless the server fixes the mode.
   function showNightModeSwitch() {
     applyChartColors();
+    styleAmtFrame();
     var box = document.getElementById("nightModeSwitch");
     if (!box) return;
     var fixed = sharedPage ? fixedMode != null : (typeof features2 === "number") && ((features2 & 0x00300000) != 0);
@@ -143,6 +175,7 @@ var MeshCentralTheme = (function () {
     applyAddedTheme: applyAddedTheme,
     applyNightMode: applyNightMode,
     showNightModeSwitch: showNightModeSwitch,
+    styleAmtFrame: styleAmtFrame,
     selectNightMode: selectNightMode
   };
 })();
