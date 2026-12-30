@@ -277,6 +277,10 @@ html {
 }
 
 /* MeshCentral sets body background inline from JS (#000 / #d3d9d6). */
+[data-bs-theme="light"] body {
+    --bs-body-color: var(--mc-fg-soft);
+}
+
 body,
 #body,
 body.night {
@@ -904,7 +908,7 @@ body:not(.is-mobile) #topbar .topbar_td_end {
     background-color: var(--mc-accent);
 }
 
-.notification[style*="solid orange"] {
+.notification[style*="border-top"] {
     border-top-color: var(--mc-border) !important;
 }
 
@@ -945,6 +949,7 @@ body:not(.is-mobile) #topbar .topbar_td_end {
     padding: 0 !important;
     margin: 0;
     background: transparent;
+    gap: 0;
 }
 
 .style14,
@@ -1027,12 +1032,7 @@ body:not(.is-mobile) #topbar .topbar_td_end {
 }
 
 .hoverButton {
-    opacity: 0.8;
     transition: opacity var(--mc-speed) var(--mc-ease);
-}
-
-.hoverButton:hover {
-    opacity: 1;
 }
 
 
@@ -1254,7 +1254,7 @@ body:not(.is-mobile) #xdevices table:has(th:nth-child(15)) { min-width: 2050px; 
 body:not(.is-mobile) #xdevices table:has(th:nth-child(17)) { min-width: 2300px; }
 
 /* Links are not underlined: keep them apart, or "HTTP Wiki SSH" reads as one. */
-:is(.p10html3left, .p10html3right, #xdevices > div, tr[name="xxdevice2"] > td) > a + a {
+:is(.p10html3left, .p10html3right, #xdevices > div, #xdevices .border-top, tr[name="xxdevice2"] > td) > a + a {
     margin-left: 0.5rem;
 }
 
@@ -1284,11 +1284,6 @@ tr[name="xxdevice2"] .style10 > .flex-grow-1 + div {
     border: 1px dashed var(--mc-border-strong);
     border-radius: var(--mc-radius-lg);
     padding: 1.5rem;
-}
-
-#NoMeshesPanel img {
-    filter: grayscale(1) brightness(1.4);
-    opacity: 0.6;
 }
 
 
@@ -2170,7 +2165,7 @@ label {
 }
 
 #p10html2 .altBack {
-    background-color: color-mix(in srgb, var(--mc-fg) 2.5%, transparent) !important;
+    background-color: color-mix(in srgb, var(--mc-fg) 2%, transparent) !important;
 }
 
 /* -- Cards & list groups ------------------------------------------------- */
@@ -2726,14 +2721,14 @@ span.flatpickr-weekday,
 }
 
 /* Plugins */
-#p42tbl .chName {
+#p42tbl td.chName {
     color: var(--mc-fg);
     font-weight: 600;
 }
 
-#p42tbl .chDescription,
-#p42tbl .chSite,
-#p42tbl .chVersion {
+#p42tbl td.chDescription,
+#p42tbl td.chSite,
+#p42tbl td.chVersion {
     color: var(--mc-muted-fg);
 }
 
@@ -3061,9 +3056,6 @@ body:not(.is-mobile) :is(#p5filehead, #p5filesubhead),
     border: 1px solid var(--mc-border);
     border-radius: var(--mc-radius);
 }
-
-#bigok, #p5bigok, #p9bigok, #p11bigok, #p13bigok { color: var(--mc-success); }
-#bigfail, #p5bigfail, #p9bigfail, #p11bigfail, #p13bigfail { color: var(--mc-danger); }
 
 .mobileFileActionDropdown .dropdown-menu,
 .night .mobileFileActionDropdown .dropdown-menu {
@@ -3636,7 +3628,7 @@ body :is([style*="color:red" i], [style*="color: red"]):not(:is([style*="backgro
 body :is([style*="color:#ff0000" i], [style*="color: rgb(255, 0, 0)"]),
 body :is([style*="color:#cc0000" i], [style*="color: rgb(204, 0, 0)"]),
 body :is([style*="color:#8c001a" i], [style*="color: rgb(140, 0, 26)"]),
-body [style*="color: rgb(123, 36, 28)"] {
+body [style*="color: rgb(123, 36, 28)"] { /* set by the login page */
     color: var(--mc-danger) !important;
 }
 
@@ -3667,23 +3659,10 @@ body :is([style*=";color:black" i], [style^="color:black" i], [style*="; color: 
     color: var(--mc-fg) !important;
 }
 
-/* Table header rows (users, permissions, server stats). */
-body tr.bg-body-secondary {
-    background: var(--mc-card) !important;
-}
-
-body tr.bg-body-secondary > :is(th, td) {
-    color: var(--mc-muted-fg) !important;
-    background: transparent !important;
-    font-size: 0.75rem;
-    font-weight: 500 !important;
-    border-bottom: 1px solid var(--mc-border);
-}
-
 /* Striped rows, with a class or an inline background-color:#DDD (invitation pages, plugins). */
 body tr.bg-body-tertiary,
 body :is([style*="background-color:#DDD" i], [style*="background-color: rgb(221, 221, 221)"]) {
-    background-color: color-mix(in srgb, var(--mc-fg) 2.5%, transparent) !important;
+    background-color: color-mix(in srgb, var(--mc-fg) 2%, transparent) !important;
 }
 
 /* Grey boxes: "Desktops" device view, AMT scan results, device placement,
@@ -3700,6 +3679,7 @@ body div:is([style*="background-color:gray" i], [style*="background-color: gray"
     border-radius: var(--mc-radius) !important;
 }
 
+body div.bg-body-secondary[onclick]:hover,
 body div:is([style*="background-color:gray" i], [style*="background-color: gray"])[onclick]:hover,
 body div:is([style*="background-color:lightgray" i], [style*="background-color: lightgray"])[onclick]:hover {
     background-color: var(--mc-muted) !important;
@@ -3716,13 +3696,8 @@ body :is([style*="background:#eee" i], [style*="background: rgb(238, 238, 238)"]
     border-radius: var(--mc-radius) !important;
 }
 
-/* Registry: checked row */
-body :is([style*="background-color:#D9E8FB" i], [style*="background-color: rgb(217, 232, 251)"]) {
-    background-color: var(--mc-brand-soft) !important;
-}
-
 /* Remote desktop NUM / CAPS / SCROLL lock indicators */
-body :is([style*="background-color:#A3FFB8" i], [style*="background-color: rgb(163, 255, 184)"]) {
+:is(#p11numlock, #p11capslock, #p11scrolllock) {
     color: var(--mc-success) !important;
     background-color: color-mix(in srgb, var(--mc-success) 12%, transparent) !important;
     border: 1px solid color-mix(in srgb, var(--mc-success) 35%, transparent);
@@ -3878,35 +3853,6 @@ body .list-group-item:is([style*="background:#eee" i], [style*="background: rgb(
 
 /* -- Old PNG icons rendered as <img> -> Font Awesome SVGs ---------------- */
 
-/* One color can't be readable in both modes: the picture is moved out of view
-   and used as a mask on a color of the theme. */
-img:is([src$="images/link2.png"], [src$="images/link4.png"], [src$="images/link5.png"], [src$="images/link6.png"],
-    [src$="images/trash.png"], [src$="images/padlock12.png"], [src$="images/mail12.png"], [src$="images/key12.png"],
-    [src$="images/c2.png"], [src$="images/c3.png"], [src$="images/icon-installmesh.png"], [src$="images/info.png"],
-    [src$="images/icon-chat.png"], [src$="images/icon-notify.png"]) {
-    content: var(--mc-icon);
-    object-position: 100vw 0;
-    background-color: var(--mc-icon-color, var(--mc-muted-fg));
-    -webkit-mask: var(--mc-icon) center / contain no-repeat content-box;
-    mask: var(--mc-icon) center / contain no-repeat content-box;
-}
-
-img:is([src$="images/link2.png"], [src$="images/link4.png"], [src$="images/link5.png"], [src$="images/link6.png"]) {
-    --mc-icon: url("images/ic-edit.svg");
-    --mc-icon-color: var(--mc-brand);
-    cursor: pointer;
-}
-img:is([src$="images/link2.png"], [src$="images/link4.png"], [src$="images/link5.png"], [src$="images/link6.png"]):hover { --mc-icon-color: var(--mc-brand-light); }
-img[src$="images/trash.png"] { --mc-icon: url("images/ic-trash.svg"); cursor: pointer; }
-img[src$="images/trash.png"]:hover { --mc-icon-color: var(--mc-danger); }
-img[src$="images/padlock12.png"] { --mc-icon: url("images/ic-lock.svg"); }
-img[src$="images/mail12.png"] { --mc-icon: url("images/ic-mail.svg"); }
-img[src$="images/key12.png"] { --mc-icon: url("images/ic-key.svg"); --mc-icon-color: var(--mc-warning); }
-img[src$="images/c2.png"] { --mc-icon: url("images/ic-down.svg"); cursor: pointer; }
-img[src$="images/c3.png"] { --mc-icon: url("images/ic-up.svg"); cursor: pointer; }
-img[src$="images/icon-installmesh.png"] { --mc-icon: url("images/ic-install.svg"); --mc-icon-color: var(--mc-brand); }
-img[src$="images/info.png"] { --mc-icon: url("images/ic-info.svg"); }
-
 img[src$="images/icon-star-notify-10.png"],
 img[src$="images/icon-star-notify-16.png"] { content: url("images/ic-star.svg"); }
 img[src$="images/icon-help-notify-10.png"],
@@ -3915,11 +3861,6 @@ img[src$="images/icon-relay-notify10.png"],
 img[src$="images/icon-relay-notify.png"] { content: url("images/ic-relay.svg"); }
 img[src$="images/plugin24.png"] { content: url("images/ic-plugin.svg"); }
 
-
-#NoMeshesPanel img[src$="images/info.png"] {
-    filter: none;
-    opacity: 1;
-}
 
 /* Device "Details" tab section icons (glossy 64px PNGs) */
 img[src$="details/system64.png"] { content: url("images/detail-system.svg"); }
@@ -4387,13 +4328,13 @@ div.deviceNotifySmallDotSub:empty::before {
     border-bottom: 1px solid var(--mc-border) !important;
     padding-bottom: 0.5rem !important;
 }
-#p18html h4 > span[style*="--bs-primary"],
-#p18html h4 > span[style*="--bs-success"] {
+#p18html h4 > span.text-primary,
+#p18html h4 > span.text-success {
     font-size: 0;
     line-height: 0;
 }
-#p18html h4 > span[style*="--bs-primary"]::before,
-#p18html h4 > span[style*="--bs-success"]::before {
+#p18html h4 > span.text-primary::before,
+#p18html h4 > span.text-success::before {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -4405,8 +4346,8 @@ div.deviceNotifySmallDotSub:empty::before {
     border: 1px solid color-mix(in srgb, var(--mc-brand) 30%, transparent);
     border-radius: var(--mc-radius-sm);
 }
-#p18html h4 > span[style*="--bs-primary"]::before { content: "\f109"; } /* laptop */
-#p18html h4 > span[style*="--bs-success"]::before { content: "\f54e"; }
+#p18html h4 > span.text-primary::before { content: "\f109"; } /* laptop */
+#p18html h4 > span.text-success::before { content: "\f54e"; }
 
 /* Font Awesome "fa-border" (desktop full-screen button etc.): theme frame. */
 .svg-inline--fa.fa-border {
@@ -4747,23 +4688,6 @@ body:not(.is-mobile) #topbar {
    server pictures, and the OpenLayers map markers (canvas-tinted PNGs).
    ========================================================================== */
 
-/* -- User list: "Chat" / "Notify" links ---------------------------------- */
-img[src$="images/icon-chat.png"]   { --mc-icon: url("images/ic-chat.svg"); }
-img[src$="images/icon-notify.png"] { --mc-icon: url("images/ic-notify.svg"); }
-img[src$="images/icon-chat.png"],
-img[src$="images/icon-notify.png"] {
-    box-sizing: content-box;
-    width: 16px;
-    height: 16px;
-    padding: 3px !important;
-    vertical-align: middle;
-    transition: background-color var(--mc-speed) var(--mc-ease);
-}
-img[src$="images/icon-chat.png"]:hover,
-img[src$="images/icon-notify.png"]:hover {
-    --mc-icon-color: var(--mc-brand);
-}
-
 /* -- Dialog illustrations (2FA setup, AMT USB, reports, security keys) --- */
 img[src$="images/phone80.png"]              { content: url("images/tile-phone.svg"); }
 img[src$="images/messaging40.png"]          { content: url("images/tile-messaging.svg"); }
@@ -4893,20 +4817,6 @@ img[src$="images/login/file48.png"] {
    colour and the tooltip ("Device is plugged-in, 63%") carry it. */
 .deviceBatterySmall11::before { font-size: 15px; }
 .deviceBatteryLarge11::before { font-size: 30px; }
-
-/* Account login history bubbles: MeshCentral paints them pastel green/red
-   inline, which leaves the light theme text unreadable. */
-.night div[style*="background-color:#BBD1BB" i],
-.night div[style*="background-color:#88D188" i],
-.night div[style*="background-color:#DD9DC3" i],
-.night div[style*="background-color:#E1BBBB" i] {
-    background-color: var(--mc-muted) !important;
-    color: var(--mc-fg) !important;
-    border-left: 3px solid var(--mc-success);
-    padding: 6px 10px !important;
-}
-.night div[style*="background-color:#DD9DC3" i],
-.night div[style*="background-color:#E1BBBB" i] { border-left-color: var(--mc-danger); }
 
 
 /* 17 · MeshCentral brand ================================================== */
@@ -5123,11 +5033,6 @@ img[src$="images/winagent.png"] { content: url("images/agent-windows.svg"); }
 img[src$="images/macosagent.png"] { content: url("images/agent-macos.svg"); }
 img[src*="images/3dots"] { content: url("images/typing.svg"); }
 
-/* Leftovers with colors written into the page itself. */
-[style*="border-top-color:#DDDDDD"] {
-    border-top-color: var(--mc-border) !important;
-}
-
 /* The back button is a plain arrow. */
 div:has(> .fa-square-caret-left) {
     position: relative;
@@ -5247,6 +5152,12 @@ div:has(> .fa-square-caret-left):hover::before {
     margin-right: 0 !important;
 }
 
+/* The names of the fields in a bar */
+:is(#devListToolbarSpan, .pTable, #p5toolbar, .areaHead, .areaHead2, .areaFoot) label {
+    color: var(--mc-muted-fg);
+    font-weight: 400;
+}
+
 #KvmDesktopButtons,
 #p1selectedcountspan,
 #p1searchcountspan {
@@ -5295,25 +5206,12 @@ div:has(> .fa-square-caret-left):hover::before {
     vertical-align: middle;
 }
 
-/* Small icons in front of a name */
-td > [class^="j"][style*="float:left"],
-td > .m99,
-td > div > [class^="m"][style*="float:left"],
-#devs > div > [class^="j"][style*="float:left"] {
-    margin-top: 2px;
-}
-
 :is([class^="fileIcon"]).mt-1 {
     margin-top: 2.5px !important;
 }
 
 #devs > div > [class^="j"][style*="float:left"] {
     margin-right: 0.25rem;
-}
-
-#p3users .baricon {
-    display: flex;
-    align-items: center;
 }
 
 #p3users .baricon + div > div > span,

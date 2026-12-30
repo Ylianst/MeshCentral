@@ -270,7 +270,7 @@
                     style="display: none;">
                     <i class="fa-solid fa-bell fa-xl text-white"></i>
                     <span id="notificationBadge"
-                        class="position-absolute top-1 start-100 translate-middle badge rounded-pill bg-danger">0</span>
+                        class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger">0</span>
                 </div>
 
                 <div id="nightModeSwitch" class="mc-mode" role="group" style="display:none">
@@ -585,14 +585,14 @@
                             <span id="p1selectedcount" class="badge rounded-pill text-bg-info me-1">0 selected</span>
                         </span>
                         <input type=button class="btn btn-secondary me-1 btn-sm" id=ScrollToTopButton onclick="onDevicesScroll(true);" value="Scroll To Top" />
-                        <input type="text" id=SearchInput class="form-control-sm me-1 btn-sm" placeholder="Filter" onchange=onDeviceSearchChanged(event) onclick=onDeviceSearchChanged(event) onkeyup=onDeviceSearchChanged(event) onfocus=onSearchFocus(1) onblur=onSearchFocus(0) title="Filter devices by name or prefix: user: (u:) ip: group: (g:) tag: (t:) atag: (a:) os: amt: desc: wsc:ok/noav/noupdate/nofirewall/any connectivity: (c:) - Prefix with ! to negate, e.g. !tag:abc - Separate terms with `,`, `or`, or `and`: `device1,device2` or `device1 or device2` = OR; `device1 and device2` = AND; prefix with `!` to exclude, e.g. `u:user1 and !g:group1`.">
+                        <input type="text" id=SearchInput class="form-control form-control-sm me-1" placeholder="Filter" onchange=onDeviceSearchChanged(event) onclick=onDeviceSearchChanged(event) onkeyup=onDeviceSearchChanged(event) onfocus=onSearchFocus(1) onblur=onSearchFocus(0) title="Filter devices by name or prefix: user: (u:) ip: group: (g:) tag: (t:) atag: (a:) os: amt: desc: wsc:ok/noav/noupdate/nofirewall/any connectivity: (c:) - Prefix with ! to negate, e.g. !tag:abc - Separate terms with `,`, `or`, or `and`: `device1,device2` or `device1 or device2` = OR; `device1 and device2` = AND; prefix with `!` to exclude, e.g. `u:user1 and !g:group1`.">
                         <span id=SearchInputClearButton style="display:none;position:relative">
                             <span class="fa-layers fa-fw" role="button" onclick="clearDeviceSearch()" style="position:absolute;left:-25px;top:-15px">
                                 <i class="fa-solid fa-circle" style="color:var(--bs-secondary-bg)"></i>
                                 <i class="fa-solid fa-xmark"  style="color:var(--bs-body-color)"></i>
                             </span>
                         </span>
-                        <select class="form-select-sm me-1" id=DevFilterSelect onchange=onOnlineCheckBox(event) title="Device Filter">
+                        <select class="form-select form-select-sm me-1" id=DevFilterSelect onchange=onOnlineCheckBox(event) title="Device Filter">
                             <option value=0 selected>All</option>
                             <option value=1>Online</option>
                             <option value=5>Offline</option>
@@ -629,7 +629,7 @@
                         </span>
                         <input type="button" class="btn btn-secondary me-1 btn-sm" onclick="onDevicesScroll(true);" value="Scroll To Top" />
                         <input type="button" class="btn btn-primary me-1 btn-sm" onclick="showMultiDesktopSettings()" value="Settings" />
-                        <input type="text" id=KvmSearchInput class="form-control-sm me-1" placeholder="Filter" onchange=onDeviceSearchChanged(event) onclick=onDeviceSearchChanged(event) onkeyup=onDeviceSearchChanged(event) onfocus=onSearchFocus(1) onblur=onSearchFocus(0) title="Filter devices by name or prefix: user: (u:) ip: group: (g:) tag: (t:) atag: (a:) os: amt: desc: wsc:ok/noav/noupdate/nofirewall/any connectivity: (c:) - Prefix with ! to negate, e.g. !tag:abc - Separate terms with `,`, `or`, or `and`: `device1,device2` or `device1 or device2` = OR; `device1 and device2` = AND; prefix with `!` to exclude, e.g. `u:user1 and !g:group1`.">
+                        <input type="text" id=KvmSearchInput class="form-control form-control-sm me-1" placeholder="Filter" onchange=onDeviceSearchChanged(event) onclick=onDeviceSearchChanged(event) onkeyup=onDeviceSearchChanged(event) onfocus=onSearchFocus(1) onblur=onSearchFocus(0) title="Filter devices by name or prefix: user: (u:) ip: group: (g:) tag: (t:) atag: (a:) os: amt: desc: wsc:ok/noav/noupdate/nofirewall/any connectivity: (c:) - Prefix with ! to negate, e.g. !tag:abc - Separate terms with `,`, `or`, or `and`: `device1,device2` or `device1 or device2` = OR; `device1 and device2` = AND; prefix with `!` to exclude, e.g. `u:user1 and !g:group1`.">
                         <span id=KvmSearchInputClearButton style="display:none;position:relative">
                             <span class="fa-layers fa-fw" role="button" onclick="clearDeviceSearch()" style="position:absolute;left:-25px;top:-15px">
                                 <i class="fa-solid fa-circle" style="color:var(--bs-secondary-bg)"></i>
@@ -638,14 +638,14 @@
                         </span>
                     </div>
                     <div id=devMapToolbar class="d-flex align-items-center style14 visually-hidden">
-                        <input class="form-control-sm me-1" type=search id=mapSearchLocation placeholder="Search Location" onfocus=onMapSearchFocus(1) onblur=onMapSearchFocus(0) />
+                        <input class="form-control form-control-sm me-1" type=search id=mapSearchLocation placeholder="Search Location" onfocus=onMapSearchFocus(1) onblur=onMapSearchFocus(0) />
                         <input class="btn btn-primary me-1 btn-sm" type=button value=Search title="Search for location" onclick=getSearchLocation() />
                         <input class="btn btn-secondary me-1 btn-sm" type=button id=refreshmap title="Reset map view" value=Reset onclick=refreshMap(false,true) />
                     </div>
                     <div class="d-flex align-items-center ms-auto">
                         <div style="display:none" id=devListToolbarView>
                             View
-                            <select id=viewselect onchange=onDeviceViewChange()>
+                            <select id=viewselect class="form-select form-select-sm me-2" onchange=onDeviceViewChange()>
                                 <option value=1>Columns</option>
                                 <option value=2>List</option>
                                 <option value=3>Desktops Fixed Width</option>
@@ -655,16 +655,15 @@
                         </div>
                         <div style="display:none" id=devListToolbarSize>
                             Size
-                            <select id=sizeselect class="form-select-sm me-2" onchange=onDeviceViewChange()>
+                            <select id=sizeselect class="form-select form-select-sm me-2" onchange=onDeviceViewChange()>
                                 <option value=0>Small</option>
                                 <option value=1>Medium</option>
                                 <option value=2>Large</option>
                             </select>
-                            &nbsp;
                         </div>
                         <div style="display:none" id=devListToolbarSort>
                             Sort
-                            <select id=sortselect class="form-select-sm me-2" onchange=mainUpdate(6)>
+                            <select id=sortselect class="form-select form-select-sm me-2" onchange=mainUpdate(6)>
                                 <option>Group</option>
                                 <option>Power</option>
                                 <option>Device</option>
@@ -673,7 +672,6 @@
                                 <option>Last Seen</option>
                                 <option>Last Boot Up Time</option>
                             </select>
-                            &nbsp;
                         </div>
                         <i class="fa-solid fa-gear" role="button" id=devListToolbarSettings onclick="onDeviceViewSettings()"></i>
                     </div>
@@ -682,7 +680,7 @@
                     <table>
                         <tr>
                             <td valign="top" style="width:50px">
-                                <img src="images/info.png" width="47" height="48" />
+                                <i class="fa-solid fa-circle-info fa-3x text-primary"></i>
                             </td>
                             <td>
                                 <div id="getStarted1">To get started, <a href=# onclick="return account_createMesh()"><strong>click here to create a device group</strong></a>.</div>
@@ -708,7 +706,7 @@
                 <div id="p2title" class="d-flex align-items-center">
                     <div class="fs-4 fw-bold">My Account</div>
                 </div>
-                <div id="p2info" style="overflow-y:auto">
+                <div id="p2info" style="overflow-x:hidden;overflow-y:auto">
                     <div id="p2AccountImageFrame">
                         <img id="p2AccountImage" alt="" width="128" height="128"
                             onclick="account_manageImage(0)" src="images/user-256.png" />
@@ -782,7 +780,7 @@
                     </div>
                     <div id=p2logintokens></div>
                     <strong>Device Groups</strong>
-                    <span id="p2createMeshLink1"> - <button class="btn btn-primary btn-sm" onclick="return account_createMesh()"><i class="fa-fw fa-solid fa-circle-plus"></i> New</button></span>
+                    <span id="p2createMeshLink1"> - <button class="btn btn-primary btn-sm ms-1" onclick="return account_createMesh()"><i class="fa-fw fa-solid fa-circle-plus"></i> New</button></span>
                     <br /><br />
                     <div id=p2meshes></div>
                     <div id=p2noMeshFound style="display:none">No device groups.<span id="p2createMeshLink2"> <a href=# onclick="return account_createMesh()"><strong>Get started here!</strong></a></span>
@@ -799,7 +797,7 @@
                         <td class="auto-style1 d-flex justify-content-end p-1">
                             <div class="d-flex align-items-center">
                                 <label for="p3filterevents" class="me-1">Filter</label>
-                                <select id=p3filterevents class="form-select-sm me-2" onchange=refreshEvents()>
+                                <select id=p3filterevents class="form-select form-select-sm me-2" onchange=refreshEvents()>
                                     <option notransval=1 value="">All Logs</option>
                                     <option notransval=1 value=agentlog>Agent Logs</option>
                                     <option notransval=1 value=relaylog>Relay Logs</option>
@@ -810,7 +808,7 @@
                                     <option notransval=1 value=removenode>Remove Node Logs</option>
                                 </select>
                                 <label for="p3limitdropdown" class="me-1">Show</label>
-                                <select id=p3limitdropdown class="form-select-sm me-2" onchange=refreshEvents()>
+                                <select id=p3limitdropdown class="form-select form-select-sm me-2" onchange=refreshEvents()>
                                     <option notransval=1 value=60>Last 60</option>
                                     <option notransval=1 value=120>Last 120</option>
                                     <option notransval=1 value=250>Last 250</option>
@@ -846,11 +844,11 @@
                                     </div>
                                 </div>
                                 <div class="d-inline-flex align-items-center">
-                                    <input id=UserSearchInput type=search class="form-control-sm me-1" placeholder=Filter onchange=onUserSearchInputChanged() onkeyup=onUserSearchInputChanged() autocomplete=off onfocus=onUserSearchFocus(1) onblur=onUserSearchFocus(0) />
+                                    <input id=UserSearchInput type=search class="form-control form-control-sm me-1" placeholder=Filter onchange=onUserSearchInputChanged() onkeyup=onUserSearchInputChanged() autocomplete=off onfocus=onUserSearchFocus(1) onblur=onUserSearchFocus(0) />
                                 </div>
                             </div>
                             <div class="d-flex align-items-center ms-auto desktopAction">
-                                <input type=button class="btn btn-primary btn-sm me-2"onclick=showUserBroadcastDialog() style=margin-right:6px value="Broadcast" />
+                                <input type=button class="btn btn-primary btn-sm me-2" onclick=showUserBroadcastDialog() value="Broadcast" />
                                 <a href=# onclick=p4downloadUserInfo()><i role=button class="fa-solid fa-download me-2" title="Download user information"></i></a>
                                 <a href=# onclick=p4batchAccountCreate()><i role=button id=p4UserBatchCreate style="display:none" title="Batch create many user accounts" class="fa-solid fa-upload me-1"></i></a>
                                 <i style="cursor:pointer;margin-top:3px;margin-left:6px" id=usersListToolbarSettings class="fa-solid fa-cog" title="Settings" onclick="onUsersViewSettings()"></i>
@@ -898,7 +896,7 @@
                         <td id="p5filesubhead" class="d-flex align-items-center">
                             <div class="d-flex align-items-center">&nbsp;&nbsp;<span id="p5currentpath"></span></div>
                             <div style=float:right class="d-flex align-items-center ms-auto">
-                                <select id=p5sortdropdown class="form-select-sm me-1" onchange=updateFiles()>
+                                <select id=p5sortdropdown class="form-select form-select-sm me-1" onchange=updateFiles()>
                                     <option value="1" selected="selected">Sort by name</option>
                                     <option value="2">Sort by size</option>
                                     <option value="3">Sort by date</option>
@@ -1128,9 +1126,9 @@
                     </div>
                     <div class='fs-4 fw-bold'><i class="fa-solid fa-display fa-sm me-2 text-secondary"></i>Desktop<span id=p11deviceName></span></div>
                     <div id="p11KeyboardLights" style="font-size:x-small" class="ms-auto pe-2 text-body">
-                        <div id="p11numlock" style="display:inline-block;margin-left:1px;border-radius:5px;background-color:#A3FFB8;padding:2px">NUM</div>
-                        <div id="p11capslock" style="display:inline-block;margin-left:1px;border-radius:5px;background-color:#A3FFB8;padding:2px">CAPS</div>
-                        <div id="p11scrolllock" style="display:inline-block;margin-left:1px;border-radius:5px;background-color:#A3FFB8;padding:2px">SCROLL</div>
+                        <div id="p11numlock" class="d-inline-block rounded bg-success-subtle text-success-emphasis px-1 ms-1">NUM</div>
+                        <div id="p11capslock" class="d-inline-block rounded bg-success-subtle text-success-emphasis px-1 ms-1">CAPS</div>
+                        <div id="p11scrolllock" class="d-inline-block rounded bg-success-subtle text-success-emphasis px-1 ms-1">SCROLL</div>
                     </div>
                     <div id="devListToolbarViewIcons">
                         <i class="fa-solid fa-xl fa-maximize fa-border" role="button" onclick=deskToggleFull(event) title="Full Screen. Hold shift to browser full screen."></i>
@@ -1189,8 +1187,8 @@
                             <div id="desktopCustomUiButtons" style="float:left"></div>
                             <div id="desktopCustomUpperRight" style="float:left;margin-right:6px"></div>
                             <input type="button" class="btn btn-primary btn-sm" title="Change the power state of the remote machine" onkeypress="return false" onkeydown="return false" value="Power Actions..." onclick="showPowerActionDlg()" style="display:none" />
-                            <input id="deskActionsBtn" type=button class="btn btn-primary btn-sm me-1" title="Perform power actions on the device" onkeypress="return false" onkeydown="return false" value=Actions onclick=deviceActionFunction() class="mR" />
-                            <input id="deskActionsSettings" type="button" class="btn btn-primary btn-sm me-1" value="Settings" title="Edit remote desktop settings" onkeypress="return false" onkeydown="return false" onclick="showDesktopSettings()" class="mR" />
+                            <input id="deskActionsBtn" type=button class="btn btn-primary btn-sm me-1" title="Perform power actions on the device" onkeypress="return false" onkeydown="return false" value=Actions onclick=deviceActionFunction() />
+                            <input id="deskActionsSettings" type="button" class="btn btn-primary btn-sm me-1" value="Settings" title="Edit remote desktop settings" onkeypress="return false" onkeydown="return false" onclick="showDesktopSettings()" />
                             <input id="deskFocusBtn" type="button" title="Toggle focus mode, when active only the region around the mouse is updated" onkeypress="return false" onkeydown="return false" value="Focus All" onclick="deskToggleFocus()" style="margin-right:3px;display:none" />
                             <div id="deskRecordIcon" class='deskareaicon' title="Server is recording this session" style="display:none;background-color:red;width:12px;height:12px;border-radius:6px;margin-top:5px"></div>
                             <div class='deskareaicon' title="Rotate Right" onclick="drotate(1)"><i class="fa-solid fa-rotate-right"></i></div>
@@ -1216,7 +1214,7 @@
                                 <div id=deskToolsTopTabProcess class="deskToolsTopTab" onclick="changeDeskToolTab(0)"
                                     style="left:0px;bottom:0px">Processes</div>
                                 <div id=deskToolsTopTabService class="deskToolsTopTab" onclick="changeDeskToolTab(1)"
-                                    style="display:none;left:90px;color:gray">Services</div>
+                                    style="display:none;left:90px">Services</div>
                             </div>
                             <div id=deskToolsArea>
                                 <div id="DeskToolsProcessTab">
@@ -1245,7 +1243,7 @@
                     </div>
                     <div id=deskarea4 class="areaFoot d-flex flex-wrap">
                         <div class="d-flex align-items-center">
-                            <select id="deskkeys" class="form-select-sm me-1" cmenu=deskKeyShortcutContextMenu></select>
+                            <select id="deskkeys" class="form-select form-select-sm me-1" cmenu=deskKeyShortcutContextMenu></select>
                             <button id="DeskWD" class="btn btn-primary btn-sm me-1" onkeypress="return false" onkeydown="return false" onclick="deskSendKeys()">Send</button>
                             <input id="DeskESC" style="display:none" type="button" class="btn btn-secondary btn-sm me-1" value="ESC" onkeypress="return false" onkeydown="return false" onclick="sendDeskEsc()" />
                             <input id="DeskClip" type="button" class="btn btn-secondary btn-sm me-1" value="Clipboard" onkeypress="return false" onkeydown="return false" onclick="showDeskClip()" />
@@ -1480,12 +1478,12 @@
                                             title="Toggle terminal emulation type" onclick="termToggleType()" />
                                     </span>
                                     <span id="terminalSizeDropDown" style="display:none">
-                                        <select id="termSizeList" onkeypress="return false" class="form-select-sm me-1">
+                                        <select id="termSizeList" onkeypress="return false" class="form-select form-select-sm me-1">
                                             <option value="1">80x25</option>
                                             <option value="2">100x30</option>
                                         </select>
                                     </span>
-                                    <select id="specialkeylist" class="form-select-sm me-1" onkeypress="return false"></select>
+                                    <select id="specialkeylist" class="form-select form-select-sm me-1" onkeypress="return false"></select>
                                     <input id="specialkeylistinput" type="button" onkeypress="return false"
                                         class="btn btn-primary btn-sm me-1" value="Send"
                                         title="Send the selected special key" onclick="sendSpecialKey()" />
@@ -1587,14 +1585,14 @@
                     <tr>
                         <td class="areaHead3">
                             <div class="toright2">
-                                <select id=p13sizedropdown class="form-select-sm me-2" onchange=p13updateFiles()>
+                                <select id=p13sizedropdown class="form-select form-select-sm me-2" onchange=p13updateFiles()>
                                     <option value=0 selected="selected">Human Readable</option>
                                     <option value=1 title=Bytes>Bytes</option>
                                     <option value=10 title=KB>Kilobytes</option>
                                     <option value=20 title=MB>Megabytes</option>
                                     <option value=30 title=GB>Gigabyte</option>
                                 </select>
-                                <select id=p13sortdropdown class="form-select-sm me-2" onchange=p13updateFiles()>
+                                <select id=p13sortdropdown class="form-select form-select-sm me-2" onchange=p13updateFiles()>
                                     <option value=1 selected="selected">Sort by name</option>
                                     <option value=2>Sort by size</option>
                                     <option value=3>Sort by date</option>
@@ -1699,7 +1697,7 @@
                         <td class="auto-style1 d-flex justify-content-end p-1">
                             <div class="d-flex align-items-center">
                                 <label class="me-1" for="p16filterevents">Filter</label>
-                                <select id=p16filterevents class="form-control-sm me-2" onchange=refreshDeviceEvents()>
+                                <select id=p16filterevents class="form-select form-select-sm me-2" onchange=refreshDeviceEvents()>
                                     <option notransval=1 value="">All Logs</option>
                                     <option notransval=1 value=agentlog>Agent Logs</option>
                                     <option notransval=1 value=relaylog>Relay Logs</option>
@@ -1710,7 +1708,7 @@
                                     <option notransval=1 value=removenode>Remove Node Logs</option>
                                 </select>
                                 <label class="me-1" for="p16limitdropdown">Show</label>
-                                <select id=p16limitdropdown class="form-control-sm me-2" onchange=refreshDeviceEvents()>
+                                <select id=p16limitdropdown class="form-select form-select-sm me-2" onchange=refreshDeviceEvents()>
                                     <option notransval=1 value=60>Last 60</option>
                                     <option notransval=1 value=120>Last 120</option>
                                     <option notransval=1 value=250>Last 250</option>
@@ -1769,7 +1767,7 @@
                 <div id="p18toolbar" class="areaHead d-flex flex-wrap">
                     <div class="d-flex align-items-center">
                         <input type="button" id="p18RefreshBtn" class="btn btn-primary btn-sm me-1" value="Refresh" onclick="loadInstalledApps()" />
-                        <input type="text" id="p18SearchInput" class="form-control-sm" placeholder="Search software..." style="width:250px" onkeyup="filterInstalledApps()" />
+                        <input type="text" id="p18SearchInput" class="form-control form-control-sm" placeholder="Search software..." style="width:250px" onkeyup="filterInstalledApps()" />
                         <label class="d-inline-flex align-items-center mb-0" style="margin-left:15px">
                             <input type="checkbox" id="p18ShowStore" class="form-check-input m-0 me-2" onchange="toggleStoreApps()" /> Show Store Apps
                         </label>
@@ -1895,7 +1893,7 @@
                         <td class="auto-style1 d-flex justify-content-end p-1">
                             <div class="d-flex align-items-center">
                                 <label for="p31filterevents" class="me-1">Filter</label>
-                                <select id=p31filterevents class="form-select-sm me-2" onchange=refreshUsersEvents()>
+                                <select id=p31filterevents class="form-select form-select-sm me-2" onchange=refreshUsersEvents()>
                                     <option notransval=1 value="">All Logs</option>
                                     <option notransval=1 value=agentlog>Agent Logs</option>
                                     <option notransval=1 value=relaylog>Relay Logs</option>
@@ -1906,7 +1904,7 @@
                                     <option notransval=1 value=removenode>Remove Node Logs</option>
                                 </select>
                                 <label for="p31limitdropdown" class="me-1">Show</label>
-                                <select id=p31limitdropdown class="form-select-sm me-2" onchange=refreshUsersEvents()>
+                                <select id=p31limitdropdown class="form-select form-select-sm me-2" onchange=refreshUsersEvents()>
                                     <option notransval=1 value=60>Last 60</option>
                                     <option notransval=1 value=120>Last 120</option>
                                     <option notransval=1 value=250>Last 250</option>
@@ -1933,14 +1931,14 @@
                     </div>
                     <div class="toright2 d-flex align-items-center ms-auto">
                         <select id=p40server style="display:none" onchange=updateServerTimelineStats()></select>
-                        <select id=p40type class="form-select-sm me-1" onchange=updateServerTimelineStats()>
+                        <select id=p40type class="form-select form-select-sm me-1" onchange=updateServerTimelineStats()>
                             <option value=0>Connections</option>
                             <option value=1>Memory</option>
                             <option value=5>CPU</option>
                             <option value=3>Inbound Traffic</option>
                             <option value=4>Outbound Traffic</option>
                         </select>
-                        <select id=p40time class="form-select-sm me-1" onchange=updateServerTimelineHours()>
+                        <select id=p40time class="form-select form-select-sm me-1" onchange=updateServerTimelineHours()>
                             <option value=3>Last 3 hours</option>
                             <option value=8>Last 8 hours</option>
                             <option value=24>Last day</option>
@@ -1963,7 +1961,7 @@
                     </div>
                     <div class="toright2 d-flex align-items-center ms-auto">
                         <label for="p41limitdropdown" class="me-1">Show</label>
-                        <select id=p41limitdropdown class="form-select-sm me-1" onchange=displayServerTrace()>
+                        <select id=p41limitdropdown class="form-select form-select-sm me-1" onchange=displayServerTrace()>
                             <option value=100>Last 100</option>
                             <option value=250>Last 250</option>
                             <option value=500>Last 500</option>
@@ -1986,7 +1984,7 @@
                         <input class="btn btn-primary btn-sm" value="Download Plugin" type="button" onclick="return pluginHandler.addPluginDlg();" />
                     </div>
                 </div>
-                <div id="pluginRestartNotice" class="areaHead" style="background-color:gold;display:none">
+                <div id="pluginRestartNotice" class="areaHead bg-warning-subtle text-warning-emphasis" style="display:none">
                     <div class="toright2">
                         <input class="btn btn-primary btn-sm" value="Refresh Agent Cores" type="button" onclick="distributeCore();return false" />
                     </div>
@@ -2032,7 +2030,7 @@
                                 <input type=button id=UsersGroupsSelectAllButton class="btn btn-secondary btn-sm me-1" onclick="p50usersSelectallButtonFunction()" value="Select All" />
                                 <input type=button id=UsersGroupsGroupActionButton class="btn btn-primary btn-sm me-1" disabled="disabled" value="Group Action" onclick=p50usersGroupActionFunction() />
                                 <input id=NewUserGroupButton type=button class="btn btn-success btn-sm me-1" onclick=showCreateUserGroupDialog(1) value="New Group..." />
-                                <input id=DuplicateUserGroupButton type=button class="btn btn-primary button-outline-success btn-sm me-1" style=display:none onclick=showCreateUserGroupDialog(2) value="Duplicate Group..." />
+                                <input id=DuplicateUserGroupButton type=button class="btn btn-primary btn-sm me-1" style=display:none onclick=showCreateUserGroupDialog(2) value="Duplicate Group..." />
                             </div>
                         </td>
                     </tr>
@@ -2047,7 +2045,7 @@
                     <div class='fs-4 fw-bold'>User Group - <span id=p51groupName></span></div>
                 </div>
                 <div id="p51info" style="overflow-y:auto">
-                    <div class="row">
+                    <div class="row gx-0">
                         <div class="col">
                             <div id="p51group"></div>
                         </div>
@@ -2097,7 +2095,7 @@
                                 <a id="p60downloadReportDiv" style="display:none" href=# onclick=p60downloadReport()><i class="fa-solid fa-download" title="Download Report"></i></a>&nbsp;
                             </div>
                             <div>
-                                <button class="btn btn-primary btn-sm me-2 m-1" onclick=generateReportDialog()><i class="fa-regular fa-file-alt"></i> Generate Report...</button>
+                                <button class="btn btn-primary btn-sm me-1" onclick=generateReportDialog()><i class="fa-regular fa-file-alt"></i> Generate Report...</button>
                             </div>
                         </td>
                         {{!-- <td class="h2"></td> --}}
@@ -2496,7 +2494,7 @@
                 row.title = deskClipboardClickText;
                 var icon = document.createElement('span');
                 icon.textContent = ' \u26A0';
-                icon.style.color = 'orange';
+                icon.className = 'text-warning-emphasis';
                 icon.style.cursor = 'help';
                 row.appendChild(icon);
             });
@@ -2844,7 +2842,7 @@
                     if (elem.type == 'droplist') {
                         var y = '';
                         for (var j in elem.options) { y += '<option value="' + j + '">' + EscapeHtml(elem.options[j]) + '</option>'; }
-                        x += addHtmlFormFloating(elem.name, '<select class=form-select id="cui:' + i + '" class=form-select autocomplete=off />' + y + '</select>');
+                        x += addHtmlFormFloating(elem.name, '<select class=form-select id="cui:' + i + '" autocomplete=off>' + y + '</select>');
                     }
                 }
             }
@@ -3908,7 +3906,7 @@
                                     for (var i in userSessions) {
                                         var userSessionId = parseInt(userSessions[i].SessionId);
                                         if (isNaN(userSessionId)) continue;
-                                        x += '<div style="text-align:left;cursor:pointer;background-color:gray;margin:5px;padding:5px;border-radius:5px" onclick=connectDesktop(event,1,' + userSessionId + ',' + userSessionTag + ')>' + EscapeHtml(userSessions[i].State) + (userSessions[i].StationName ? (', ' + EscapeHtml(userSessions[i].StationName)) : '');
+                                        x += '<div class="bg-body-secondary rounded" style="text-align:left;cursor:pointer;margin:5px;padding:5px" onclick=connectDesktop(event,1,' + userSessionId + ',' + userSessionTag + ')>' + EscapeHtml(userSessions[i].State) + (userSessions[i].StationName ? (', ' + EscapeHtml(userSessions[i].StationName)) : '');
                                         if (userSessions[i].Username) { if (userSessions[i].Domain) { x += ' - ' + EscapeHtml(userSessions[i].Domain) + '/' + EscapeHtml(userSessions[i].Username); } else { x += ' - ' + EscapeHtml(userSessions[i].Username); } }
                                         x += '</div>';
                                     }
@@ -4220,7 +4218,7 @@
                             var secret = message.secret;
                             if (secret.length == 52) { secret = secret.split(/(.............)/).filter(Boolean).join(' '); }
                             else if (secret.length == 32) { secret = secret.split(/(....)/).filter(Boolean).join(' '); secret = secret.substring(0, 20) + '<br/>' + secret.substring(20) }
-                            QH('d2optinfo', '<table><tr><td style=vertical-align:top>' + format("Install" + ' <a href="https://play.google.com/store/apps/details?id=com.google.android.apps.authenticator2" rel="noreferrer noopener" target=_blank>' + "Google Authenticator" + '</a> ' + "or a compatible application and scan the barcode, use <a href=\"{0}\" rel=\"noreferrer noopener\" target=_blank>this link</a> or enter the secret. Then, enter the current 6 digit token below to activate 2-Step login.", message.url) + '<br /><br />' + 'Secret <img src=images/link4.png height=10 width=10 title="' + "Copy Secret to clipboard" + '" style=cursor:pointer onclick=d2CopySecretToClip()>' + '<br /><tt id=d2optsecret secret="' + message.secret + '" style=font-size:12px>' + secret + '</tt><br /><br /></td><td style=width:1px;vertical-align:top><a href="' + message.url + '" rel="noreferrer noopener" target=_blank><div id="qrcode" class="auth-app-qrcode"></div></a></td><tr><td colspan=2 style="text-align:center;border-top:1px solid black"><br />' + "Enter the token here for 2-step login:" + ' <input class="form-control mx-auto mt-2" style=width:120px type=text autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]*" onkeypress="return (event.keyCode == 8) || (event.charCode >= 48 && event.charCode <= 57)" onkeyup=account_addOtpCheck(event) onkeydown=account_addOtpCheck() onpaste="return account_addOtpPaste()" maxlength=6 id=d2otpauthinput type=text></td></table>');
+                            QH('d2optinfo', '<table><tr><td style=vertical-align:top>' + format("Install" + ' <a href="https://play.google.com/store/apps/details?id=com.google.android.apps.authenticator2" rel="noreferrer noopener" target=_blank>' + "Google Authenticator" + '</a> ' + "or a compatible application and scan the barcode, use <a href=\"{0}\" rel=\"noreferrer noopener\" target=_blank>this link</a> or enter the secret. Then, enter the current 6 digit token below to activate 2-Step login.", message.url) + '<br /><br />' + 'Secret <i class="fa-regular fa-copy" role=button title="' + "Copy Secret to clipboard" + '" onclick=d2CopySecretToClip()></i>' + '<br /><tt id=d2optsecret secret="' + message.secret + '" style=font-size:12px>' + secret + '</tt><br /><br /></td><td style=width:1px;vertical-align:top><a href="' + message.url + '" rel="noreferrer noopener" target=_blank><div id="qrcode" class="auth-app-qrcode"></div></a></td><tr><td colspan=2 style="text-align:center;border-top:1px solid black"><br />' + "Enter the token here for 2-step login:" + ' <input class="form-control mx-auto mt-2" style=width:120px type=text autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]*" onkeypress="return (event.keyCode == 8) || (event.charCode >= 48 && event.charCode <= 57)" onkeyup=account_addOtpCheck(event) onkeydown=account_addOtpCheck() onpaste="return account_addOtpPaste()" maxlength=6 id=d2otpauthinput type=text></td></table>');
                             new QRCode(Q('qrcode'), { text: message.url, width: 128, height: 128, colorDark: '#000000', colorLight: '#FFFFFF', correctLevel: QRCode.CorrectLevel.H });
                             QV('idx_dlgOkButton', true);
                             QE('idx_dlgOkButton', false);
@@ -4278,7 +4276,7 @@
                 }
                 case 'otp-hkey-get': {
                     if (xxdialogMode && (xxdialogTag != 'otpauth-hardware-manage')) return;
-                    var start = '<div class="bg-body-secondary" style="border-radius:6px;border:2px solid #CCC;width:100%;box-sizing:border-box;margin-bottom:6px"><div style="margin:3px;font-family:Arial, Helvetica, sans-serif;font-size:16px;font-weight:bold"><table style=width:100%;text-align:left>';
+                    var start = '<div class="bg-body-secondary" style="border-radius:6px;border:2px solid var(--bs-border-color);width:100%;box-sizing:border-box;margin-bottom:6px"><div style="margin:3px;font-family:Arial, Helvetica, sans-serif;font-size:16px;font-weight:bold"><table style=width:100%;text-align:left>';
                     var end = '</table></div></div>';
                     var x = '<a href="https://www.yubico.com/" rel="noreferrer noopener" target="_blank">' + "Hardware keys" + '</a> ' + "are used as secondary login authentication.";
                     x += '<div class="backgroundContainer" style="max-height:150px;overflow-y:auto;overflow-x:hidden;margin-top:6px;margin-bottom:6px">';
@@ -5208,11 +5206,11 @@
                         x += '<div class="backgroundContainer" style=max-height:260px;overflow-y:scroll;overflow-x:hidden><table>';
                         for (var i in message.events) {
                             var m = message.events[i].m;
-                            if (m == 107) { m = "Valid login"; c = 'BBD1BB'; xx = ''; if (message.events[i].tn != null) { m = format("Token: {0}", message.events[i].tn); c = '88D188' } }
-                            else if (m == 108) { m = "Invalid 2FA"; c = 'DD9DC3'; xx = 'x'; }
-                            else if (m == 109) { m = "Locked account"; c = 'E1BBBB'; xx = 'x'; }
-                            else if (m == 110) { m = "Invalid password"; c = 'E1BBBB'; xx = 'x'; }
-                            x += '<tr><td><img src=images/user-32' + xx + '.png height=32 width=32 style=float:left srcset="images/user-64' + xx + '.png 2x"><td><div style=width:350px;background-color:#' + c + ';border-radius:6px;margin-bottom:4px;padding:4px><div>' + printDateTime(new Date(message.events[i].t)) + ', <b>' + EscapeHtml(m) + '</b></div><div style=font-size:x-small>' + EscapeHtml(message.events[i].a.join(', ')) + '</div></div></tr>';
+                            if (m == 107) { m = "Valid login"; c = 'success'; xx = ''; if (message.events[i].tn != null) { m = format("Token: {0}", message.events[i].tn); c = 'success' } }
+                            else if (m == 108) { m = "Invalid 2FA"; c = 'danger'; xx = 'x'; }
+                            else if (m == 109) { m = "Locked account"; c = 'danger'; xx = 'x'; }
+                            else if (m == 110) { m = "Invalid password"; c = 'danger'; xx = 'x'; }
+                            x += '<tr><td><img src=images/user-32' + xx + '.png height=32 width=32 style=float:left srcset="images/user-64' + xx + '.png 2x"><td><div class="bg-' + c + '-subtle border-start border-3 border-' + c + ' rounded" style="width:350px;margin-bottom:4px;padding:6px 10px"><div>' + printDateTime(new Date(message.events[i].t)) + ', <b>' + EscapeHtml(m) + '</b></div><div style=font-size:x-small>' + EscapeHtml(message.events[i].a.join(', ')) + '</div></div></tr>';
                         }
                         x += '</table></div>';
                     }
@@ -5901,7 +5899,7 @@
                 }
 
                 // Add a "Add Device Group" option
-                r += '<div style=border-top-style:solid;border-top-width:1px;border-top-color:#DDDDDD;cursor:pointer;font-size:small;margin-top:4px>';
+                r += '<div class=border-top style=cursor:pointer;font-size:small;margin-top:4px>';
                 if ((view < 3) && (sort == 0) && (Object.keys(meshes).length > 0) && ((userinfo.siteadmin == 0xFFFFFFFF) || ((userinfo.siteadmin & 64) == 0))) {
                     r += '<a href=# onclick="return account_createMesh()" title="' + "Create a new group of devices." + '" style=cursor:pointer>' + "Add Device Group" + '</a>&nbsp';
                 }
@@ -6768,7 +6766,7 @@
         // Intel AMT ACM activation using setup.bin
         function showAmtAcmSetup() {
             if (xxdialogMode) return false;
-            var x = '<table><tr><td><img src=images/usbkey70.png height=70 width=31 style=margin-left:4px;margin-right:8px><td><div>' + "Activate Intel&reg; AMT in Admin Control Mode (ACM) using a FAT formatted USB key. Place setup.bin on it and boot one or more computers with this key." + '</div><div style=margin-top:6px>' + "Start by entering the old and new MEBx password. " + '</div></table>';
+            var x = '<table><tr><td><img src=images/usbkey70.png height=70 width=31 style=margin-left:4px;margin-right:8px><td><div>' + "Activate Intel&reg; AMT in Admin Control Mode (ACM) using a FAT formatted USB key. Place setup.bin on it and boot one or more computers with this key." + '</div><div class=mb-2 style=margin-top:6px>' + "Start by entering the old and new MEBx password. " + '</div></table>';
             x += addHtmlFormFloating("Old Password", '<input id=dp1password0 type=password class="form-control" autocomplete=off maxlength=32 onchange=validateAmtAcmSetupEx() onkeyup=validateAmtAcmSetupEx() />');
             x += addHtmlFormFloating("New Password*", '<input id=dp1password1 type=password class="form-control" autocomplete=off maxlength=32 onchange=validateAmtAcmSetupEx() onkeyup=validateAmtAcmSetupEx() />');
             x += addHtmlFormFloating("New Password*", '<input id=dp1password2 type=password class="form-control" autocomplete=off maxlength=32 onchange=validateAmtAcmSetupEx() onkeyup=validateAmtAcmSetupEx() />');
@@ -6807,7 +6805,7 @@
             }
             x += '<div id=dp1results class="bg-body border rounded" style="height:200px;overflow-y:auto"></div>';
             x += '<input type=hidden id=amtScanMeshId value="' + meshid + '" />';
-            x += '<div style="padding:10px;margin-bottom:5px"><input class="btn btn-secondary btn-sm" id="idx_dlgCancelButton2" type="button" value="' + "Cancel" + '" onclick="dialogclose(0)" /><input class="btn btn-primary btn-sm" id="idx_dlgOkButton2" type="button" value="OK" onclick="dialogclose(1)" /><div><input class="btn btn-secondary btn-sm" id="d2scanSelectButton" type="button" value="' + "Select All" + '" onclick="scanSelectAll()" /></div></div>';
+            x += '<div class="mt-2"><input class="btn btn-secondary btn-sm" id="idx_dlgCancelButton2" type="button" value="' + "Cancel" + '" onclick="dialogclose(0)" /><input class="btn btn-primary btn-sm" id="idx_dlgOkButton2" type="button" value="OK" onclick="dialogclose(1)" /><div><input class="btn btn-secondary btn-sm" id="d2scanSelectButton" type="button" value="' + "Select All" + '" onclick="scanSelectAll()" /></div></div>';
             xxdialogTag = meshid;
             setModalContent('xxAddAgent', "Scan for Intel&reg; AMT devices", x);
             showModal('xxAddAgentModal', 'idx_dlgOkButton', addAmtScanToMeshEx);
@@ -6853,7 +6851,7 @@
             if (range == '') return;
             QE('dp1range', false);
             QE('dp1rangebutton', false);
-            QH('dp1results', '<div style=width:100%;text-align:center;margin-top:20px>' + "Scanning..." + '</div><div style=width:100%;text-align:center;margin-top:6px;color:#666>' + range + '</div>');
+            QH('dp1results', '<div style=width:100%;text-align:center;margin-top:20px>' + "Scanning..." + '</div><div style=width:100%;text-align:center;margin-top:6px class=text-body-secondary>' + range + '</div>');
             xxdialogTag = 'AMTSCAN:' + range;
             meshserver.send({ action: 'scanamtdevice', range: range });
         }
@@ -6897,7 +6895,7 @@
             x += '<div id=d2agentInstallTypeDiv>';
             x += addAgentInstallTypeSelect('d2agentInviteType', 'd2RequestInvitationLink()');
             x += '</div>';
-            x += '<div id=agentInvitationLinkDiv style="text-align:center;font-size:large;margin:16px;display:none"><a href=# id=agentInvitationLink rel="noreferrer noopener" target="_blank" style=cursor:pointer></a> <img src=images/link4.png height=10 width=10 title="' + "Copy link to clipboard" + '" style=cursor:pointer onclick=d2CopyInviteToClip()></div></div>';
+            x += '<div id=agentInvitationLinkDiv style="text-align:center;font-size:large;margin:16px;display:none"><a href=# id=agentInvitationLink rel="noreferrer noopener" target="_blank" style=cursor:pointer></a> <i class="fa-regular fa-copy" role=button title="' + "Copy link to clipboard" + '" onclick=d2CopyInviteToClip()></i></div></div>';
             xxdialogTag = meshid;
             setModalContent('xxAddAgent', "Invite", x);
             showModal('xxAddAgentModal', 'idx_dlgOkButton', function () {
@@ -6983,7 +6981,8 @@
             x += addHtmlValue("Mesh Agent", '<a class=text-decoration-underline id=aginsw32lnk name="meshagents?id=3&meshid=' + meshid.split('/')[2] + '&installflags=0' + (urlargs.key ? ('&key=' + urlargs.key) : '') + '" title="' + "x86 32bit version of the MeshAgent" + '">' + "Windows x86-32 (.exe)" + '</a> <i class="fa-regular fa-clipboard" title="' + "Copy Windows x86 32bit agent URL to clipboard" + '" style=cursor:pointer onclick=copyAgentUrl("meshagents?id=3&meshid=' + meshid.split('/')[2] + '&installflags=",1)></i>', ['col-md-4', 'col-md-8']);
             x += addHtmlValue("Mesh Agent", '<a class=text-decoration-underline id=aginsw64lnk name="meshagents?id=4&meshid=' + meshid.split('/')[2] + '&installflags=0' + (urlargs.key ? ('&key=' + urlargs.key) : '') + '" title="' + "x86 64bit version of the MeshAgent" + '">' + "Windows x86-64 (.exe)" + '</a> <i class="fa-regular fa-clipboard" title="' + "Copy Windows x86 64bit agent URL to clipboard" + '" style=cursor:pointer onclick=copyAgentUrl("meshagents?id=4&meshid=' + meshid.split('/')[2] + '&installflags=",1)></i>', ['col-md-4', 'col-md-8']);
             x += addHtmlValue("Mesh Agent", '<a class=text-decoration-underline id=aginswa64lnk name="meshagents?id=43&meshid=' + meshid.split('/')[2] + '&installflags=0' + (urlargs.key ? ('&key=' + urlargs.key) : '') + '" title="' + "ARM 64bit version of the MeshAgent" + '">' + "Windows ARM-64 (.exe)" + '</a> <i class="fa-regular fa-clipboard" title="' + "Copy Windows ARM 64bit agent URL to clipboard" + '" style=cursor:pointer onclick=copyAgentUrl("meshagents?id=43&meshid=' + meshid.split('/')[2] + '&installflags=",1)></i>', ['col-md-4', 'col-md-8']);
-            x += addHtmlValue("PowerShell" + '&nbsp;<i class="fa-regular fa-clipboard" title="' + "Copy PowerShell install command to clipboard" + '" style=cursor:pointer onclick=copyAgentIdValue("aginswpscmd")></i>', '<input id=aginswpscmd type=text class="form-control" readonly /><br /><label><input class="form-check-input me-2" id=aginswpsprompt type=checkbox onchange=addAgentToMeshClick()>' + "Ask to install or connect" + '</label><br /><label><input class="form-check-input me-2" id=aginswpsskipcert type=checkbox onchange=addAgentToMeshClick()>' + "Skip certificate check (insecure)" + '</label>', ['col-md-4 d-flex align-items-center', 'col-md-8']);
+            x += addHtmlValue("PowerShell" + '&nbsp;<i class="fa-regular fa-clipboard" title="' + "Copy PowerShell install command to clipboard" + '" style=cursor:pointer onclick=copyAgentIdValue("aginswpscmd")></i>', '<input id=aginswpscmd type=text class="form-control" readonly />', ['col-md-4 d-flex align-items-center', 'col-md-8']);
+            x += addHtmlValue('', '<div class="form-check"><input class="form-check-input me-2" id=aginswpsprompt type=checkbox onchange=addAgentToMeshClick()><label class="form-check-label" for=aginswpsprompt>' + "Ask to install or connect" + '</label></div><div class="form-check"><input class="form-check-input me-2" id=aginswpsskipcert type=checkbox onchange=addAgentToMeshClick()><label class="form-check-label" for=aginswpsskipcert>' + "Skip certificate check (insecure)" + '</label></div>', ['col-md-4', 'col-md-8']);
             if (debugmode > 0) { x += addHtmlValue("Settings File", '<a id=aginswmshlnk name="meshsettings?id=' + meshid.split('/')[2] + '&installflags=0' + (urlargs.key ? ('&key=' + urlargs.key) : '') + '">' + format("{0} settings (.msh)", EscapeHtml(mesh.name)) + '</a>'); }
             x += '</div>';
 
@@ -9246,10 +9245,10 @@
                         var editUserCredentialsIcon = false;
                         if (node.intelamt.user == null || node.intelamt.user == '') { // If credentials are not set, allow setting them.
                             if ((meshrights & 4) != 0) {
-                                str += ', <i style=color:#FF0000;cursor:pointer title="' + "Edit Intel&reg; AMT credentials" + '" onclick=editDeviceAmtSettings("' + node._id + '")>' + "No Credentials" + '</i>';
+                                str += ', <i class=text-danger style=cursor:pointer title="' + "Edit Intel&reg; AMT credentials" + '" onclick=editDeviceAmtSettings("' + node._id + '")>' + "No Credentials" + '</i>';
                                 editUserCredentialsIcon = true;
                             } else {
-                                str += ', <i style=color:#FF0000>' + "No Credentials" + '</i>';
+                                str += ', <i class=text-danger>' + "No Credentials" + '</i>';
                             }
                         } else if (((features2 & 1) != 0) && (node.intelamt.warn != null)) { // If AMT manager is running and warned of invalid credentials, allow setting them.
                             var warn = null;
@@ -9257,10 +9256,10 @@
                             if ((node.intelamt.warn & 8) != 0) { warn = "Trying Credentials"; }
                             if (warn != null) {
                                 if ((meshrights & 4) != 0) {
-                                    str += ', <i style=color:#FF0000;cursor:pointer title="' + "Edit Intel&reg; AMT credentials" + '" onclick=editDeviceAmtSettings("' + node._id + '")>' + warn + '</i>';
+                                    str += ', <i class=text-danger style=cursor:pointer title="' + "Edit Intel&reg; AMT credentials" + '" onclick=editDeviceAmtSettings("' + node._id + '")>' + warn + '</i>';
                                     editUserCredentialsIcon = true;
                                 } else {
-                                    str += ', <i style=color:#FF0000>' + warn + '</i>';
+                                    str += ', <i class=text-danger>' + warn + '</i>';
                                 }
                             }
                         }
@@ -9270,7 +9269,7 @@
 
                         str += ' ';
                         if (editUserCredentialsIcon) {
-                            str += '<img src=images/link4.png height=10 width=10 title="' + "Edit Intel&reg; AMT credentials" + '" style=cursor:pointer onclick=editDeviceAmtSettings("' + node._id + '")>';
+                            str += '<i class="fa-solid fa-pencil fa-xs" role=button title="' + "Edit Intel&reg; AMT credentials" + '" onclick=editDeviceAmtSettings("' + node._id + '")></i>';
                         }
                     }
 
@@ -9341,7 +9340,7 @@
                         if (node.av[i].product) {
                             var avx = EscapeHtml(node.av[i].product);
                             if (node.av[i].enabled !== true) { avx += ' - <span class="text-danger">' + "Disabled" + '</span>'; }
-                            if (node.av[i].updated == null) { avx += ' - <span style=color:orange>' + "Unknown" + '</span>'; }
+                            if (node.av[i].updated == null) { avx += ' - <span class=text-warning-emphasis>' + "Unknown" + '</span>'; }
                             else if (node.av[i].updated !== true) { avx += ' - <span class="text-danger">' + "Out of date" + '</span>'; }
                             if ((node.av[i].enabled == true) && (node.av[i].updated == true)) { avx += ' - <span class="text-success">' + "OK" + '</span>'; }
                             y.push(avx);
@@ -9708,18 +9707,18 @@
                 // Show user device permissions
                 x = '';
                 if (meshrights & 7) {
-                    x += '<button class="btn btn-primary btn-sm me-2 mb-2" onclick="return p20showAddMeshUserDialog(5)" style=cursor:pointer;margin-right:10px><i class="fa-solid fa-circle-plus"></i> ' + "Add User" + '</button>';
+                    x += '<button class="btn btn-primary btn-sm me-2 mb-2" onclick="return p20showAddMeshUserDialog(5)"><i class="fa-solid fa-circle-plus"></i> ' + "Add User" + '</button>';
                     if (usergroups != null) {
                         var userGroupCount = 0, newUserGroup = false;
                         for (var i in usergroups) {
                             if (usergroups[i]._id.split('/')[1] != nodeid.split('/')[1]) continue;
                             userGroupCount++; if ((currentNode.links == null) || (currentNode.links[i] == null)) { newUserGroup = true; }
                         }
-                        if ((userGroupCount > 0) && (newUserGroup)) { x += '<a href=# onclick="return p20showAddMeshUserDialog(6)" style=cursor:pointer;margin-right:10px><i class="fa-solid fa-circle-plus"></i> ' + "Add User Group" + '</a>'; }
+                        if ((userGroupCount > 0) && (newUserGroup)) { x += '<button class="btn btn-primary btn-sm me-2 mb-2" onclick="return p20showAddMeshUserDialog(6)"><i class="fa-solid fa-circle-plus"></i> ' + "Add User Group" + '</button>'; }
                     }
                 }
 
-                x += '<table class="table table-hover" border=0 cellpadding=2 cellspacing=0 width=100%><tbody><tr class="bg-body-secondary" style=font-weight:bold><th scope=col style=text-align:left;width:430px>' + "User Authorizations" + '</th><th scope=col style=text-align:left></th></tr>';
+                x += '<table class="table table-hover" border=0 cellpadding=2 cellspacing=0 width=100%><tbody><tr class="table-active"><th scope=col style=text-align:left;width:430px>' + "User Authorizations" + '</th><th scope=col style=text-align:left></th></tr>';
                 var count = 1;
                 if (currentNode.links != null) {
                     // Sort the list of users to display
@@ -9735,10 +9734,10 @@
                         if ((meshrights & 2) != 0) {
                             if (ugroup) {
                                 trash = '<a href=# onclick=\'return p30removeUserFromNode(event,"' + encodeURIComponentEx(userid) + '")\' title="' + "Remove user group rights to this device group" + '" style=cursor:pointer><i class="fa-solid fa-trash text-danger hoverButton"></i></a>';
-                                rights = '<span style=cursor:pointer onclick=p20showAddMeshUserDialog(6,"' + encodeURIComponentEx(userid) + '")>' + rights + ' <img class=hoverButton style=cursor:pointer src=images/link5.png></span>';
+                                rights = '<span style=cursor:pointer onclick=p20showAddMeshUserDialog(6,"' + encodeURIComponentEx(userid) + '")>' + rights + ' <i class="fa-solid fa-pencil fa-xs"></i></span>';
                             } else {
                                 trash = '<a href=# onclick=\'return p30removeUserFromNode(event,"' + encodeURIComponentEx(userid) + '")\' title="' + "Remove user rights to this device group" + '" style=cursor:pointer><i class="fa-solid fa-trash text-danger hoverButton"></i></a>';
-                                rights = '<span style=cursor:pointer onclick=p20showAddMeshUserDialog(5,"' + encodeURIComponentEx(userid) + '")>' + rights + ' <img class=hoverButton style=cursor:pointer src=images/link5.png></span>';
+                                rights = '<span style=cursor:pointer onclick=p20showAddMeshUserDialog(5,"' + encodeURIComponentEx(userid) + '")>' + rights + ' <i class="fa-solid fa-pencil fa-xs"></i></span>';
                             }
                         }
                         if (users != null) {
@@ -9757,7 +9756,7 @@
 
                 // Show device shares
                 if ((deviceShares != null) && (deviceSharesNode == currentNode._id) && (deviceShares.length > 0)) {
-                    x += '<br /><table class="table table-hover" border=0 cellpadding=2 cellspacing=0 width=100%><tbody><tr class="bg-body-secondary" style=font-weight:bold><th scope=col style=text-align:left;width:430px>' + "Active Device Sharing" + '</th><th scope=col style=text-align:left></th></tr>';
+                    x += '<br /><table class="table table-hover" border=0 cellpadding=2 cellspacing=0 width=100%><tbody><tr class="table-active"><th scope=col style=text-align:left;width:430px>' + "Active Device Sharing" + '</th><th scope=col style=text-align:left></th></tr>';
                     count = 1;
                     for (var i = 0; i < deviceShares.length; i++) {
                         var dshare = deviceShares[i], trash = '';
@@ -10886,7 +10885,7 @@
             //x += addHtmlValue("Launch", '<a style=cursor:pointer target="mcrouterframe" rel="noreferrer noopener" download href="' + url + '">Start MeshCentral Router</a>');
             //x += '<br /><div style=width:100%><a style=cursor:pointer target="mcrouterframe" rel="noreferrer noopener" download href="' + url + '">' + "Start MeshCentral Router" + '</a>' + ", for this link to work you must download MeshCentral Router run it and click the install button." + '</div>';
             x += '<br /><div class="alert alert-info">' + "Run MeshCentral Router and click \"install\" to make it launchable from the browser." + '</div>';
-            x += '<br /><a style=cursor:pointer target="mcrouterframe" rel="noreferrer noopener" href="' + url + '"><input type=button style=width:100%;cursor:pointer value="' + "Launch MeshCentral Router" + '" class="btn btn-primary btn-block" /></a>';
+            x += '<br /><a style=cursor:pointer target="mcrouterframe" rel="noreferrer noopener" href="' + url + '"><input type=button style=width:100%;cursor:pointer value="' + "Launch MeshCentral Router" + '" class="btn btn-primary w-100" /></a>';
             x += '<iframe class="d-none" name="mcrouterframe"></iframe>';
             setModalContent('xxAddAgent', "MeshCentral Router", x);
             showModal('xxAddAgentModal', 'idx_dlgOkButton');
@@ -11021,7 +11020,7 @@
                     tags: true
                 });
             } else {
-                x = addHtmlFormFloating(showEditNodeValueDialog_modes[mode], '<input id=dp10devicevalue class="form-control" maxlength=' + showEditNodeValueDialog_modes4[mode] + ' placeholder="' + showEditNodeValueDialog_modes3[mode] + '" onchange=p10editdevicevalueValidate(' + mode + ',event) onkeyup=p10editdevicevalueValidate(' + mode + ',event) class=form-control/>');
+                x = addHtmlFormFloating(showEditNodeValueDialog_modes[mode], '<input id=dp10devicevalue class="form-control" maxlength=' + showEditNodeValueDialog_modes4[mode] + ' placeholder="' + showEditNodeValueDialog_modes3[mode] + '" onchange=p10editdevicevalueValidate(' + mode + ',event) onkeyup=p10editdevicevalueValidate(' + mode + ',event) />');
                 setModalContent('xxAddAgent', "Edit Device", x);
                 if (Array.isArray(v)) { v = v.join(', '); }
                 Q('dp10devicevalue').value = v;
@@ -11225,7 +11224,7 @@
                 if (rights & 8) { Q('DeskControl').checked = (getstore('DeskControl', 1) == 1); }
                 else if (deskRightsKnown) { Q('DeskControl').checked = false; }
             }
-            QS('DeskControlSpan').color = Q('DeskControl').checked ? null : 'red';
+            QS('DeskControlSpan').color = Q('DeskControl').checked ? null : 'var(--bs-danger-text-emphasis)';
 
             if (online == false) QV('DeskTools', false);
         }
@@ -12299,9 +12298,9 @@
             var x = '';
             for (var i in deskKeyboardStrings) {
                 var orderButtons = '';
-                if (i != (deskKeyboardStrings.length - 1)) { orderButtons += '<img width=8 height=8 style=float:right;cursor:pointer;padding:3px src="images/c2.png" onclick=deskCustomizeStringDown(' + i + ')>'; }
-                if (i != 0) { orderButtons += '<img width=8 height=8 style=float:right;cursor:pointer;padding:3px src="images/c3.png" onclick=deskCustomizeStringUp(' + i + ')>'; }
-                x += '<div class="bg-body-secondary" style="width:100%;border-radius:4px;margin-bottom:4px;padding:4px;text-align:left;box-sizing:border-box" value=' + (i + 1000) + '><div><b>' + EscapeHtml(deskKeyboardStrings[i].n) + '</b><img width=10 height=10 style=float:right;cursor:pointer;padding:2px;margin-left:8px src="images/trash.png" onclick=removeDeskCustomizeString(' + i + ')>' + orderButtons + '</div>';
+                if (i != (deskKeyboardStrings.length - 1)) { orderButtons += '<i class="fa-solid fa-fw fa-chevron-down mt-1" role=button style=float:right onclick=deskCustomizeStringDown(' + i + ')></i>'; }
+                if (i != 0) { orderButtons += '<i class="fa-solid fa-fw fa-chevron-up mt-1" role=button style=float:right onclick=deskCustomizeStringUp(' + i + ')></i>'; }
+                x += '<div class="bg-body-secondary" style="width:100%;border-radius:4px;margin-bottom:4px;padding:4px;text-align:left;box-sizing:border-box" value=' + (i + 1000) + '><div><b>' + EscapeHtml(deskKeyboardStrings[i].n) + '</b><i class="fa-solid fa-trash text-danger hoverButton mt-1 ms-2" role=button style=float:right onclick=removeDeskCustomizeString(' + i + ')></i>' + orderButtons + '</div>';
                 x += '<div stlye=font-size:x-small>' + EscapeHtml(deskKeyboardStrings[i].v) + '</div>';
                 x += '</div>';
             }
@@ -12432,8 +12431,8 @@
         function showDeskType(text) {
             if (xxdialogMode || desktop == null || desktop.State != 3) return;
             Q('DeskType').blur();
-            var x = '<div>' + "Enter text and click OK to remotely type it. Make sure to place the remote cursor at the correct position before proceeding." + '<div>';
-            x += '<textarea class="form-control" id=d2typeText style="margin-top:5px;height:184px;resize:none" maxlength=2000>' + (text ? EscapeHtml(text) : '') + '</textarea>';
+            var x = '<div class=mb-2>' + "Enter text and click OK to remotely type it. Make sure to place the remote cursor at the correct position before proceeding." + '</div>';
+            x += '<textarea class="form-control" id=d2typeText style="height:184px;resize:none" maxlength=2000>' + (text ? EscapeHtml(text) : '') + '</textarea>';
             setModalContent('xxAddAgent', "Remote Keyboard Entry", x);
             showModal('xxAddAgentModal', 'idx_dlgOkButton', () => showDeskTypeEx());
             Q('d2typeText').focus();
@@ -12558,8 +12557,8 @@
             QV('DeskToolsServiceTab', tabnum == 1);
             QS('deskToolsTopTabProcess')['bottom'] = (tabnum == 0) ? '0px' : '3px';
             QS('deskToolsTopTabService')['bottom'] = (tabnum == 1) ? '0px' : '3px';
-            QS('deskToolsTopTabProcess')['color'] = (tabnum == 0) ? 'black' : 'gray';
-            QS('deskToolsTopTabService')['color'] = (tabnum == 1) ? 'black' : 'gray';
+            QS('deskToolsTopTabProcess')['color'] = (tabnum == 0) ? '' : 'var(--bs-secondary-color)';
+            QS('deskToolsTopTabService')['color'] = (tabnum == 1) ? '' : 'var(--bs-secondary-color)';
         }
 
         // Refresh all of the desktop tool panels
@@ -12624,7 +12623,7 @@
                         x += '<div class="pe-1 text-start flex-shrink-0" style=width:50px;>' + EscapeHtml(p[i].p) + '</div>';
                         x += '<div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="' + EscapeHtml(c) + '">' + EscapeHtml(c) + '</div>';
                         x += '<div class="ms-auto ps-2 flex-shrink-0">' + (p[i].u ? EscapeHtml(p[i].u) : '');
-                        x += '<i class="ps-1 fa-solid fa-trash-can" role="button" title="' + "Stop process" + '" onclick=\'return stopProcess(' + EscapeHtml(p[i].p) + ',' + EscapeHtml(JSON.stringify(p[i].c)) + ')\'></i></div>';
+                        x += '<i class="ms-1 fa-solid fa-trash-can" role="button" title="' + "Stop process" + '" onclick=\'return stopProcess(' + EscapeHtml(p[i].p) + ',' + EscapeHtml(JSON.stringify(p[i].c)) + ')\'></i></div>';
                         x += '</div>';
                     }
                 }
@@ -12771,7 +12770,7 @@
             }
         }
 
-        function toggleKvmControl() { Q('DeskControl').blur(); putstore('DeskControl', (Q('DeskControl').checked ? 1 : 0)); QS('DeskControlSpan').color = Q('DeskControl').checked ? null : 'red'; }
+        function toggleKvmControl() { Q('DeskControl').blur(); putstore('DeskControl', (Q('DeskControl').checked ? 1 : 0)); QS('DeskControlSpan').color = Q('DeskControl').checked ? null : 'var(--bs-danger-text-emphasis)'; }
 
         // Toggle desktop session recording
         function deskRecordSession() {
@@ -13564,7 +13563,7 @@
                             ((e.target.result.indexOf('-----BEGIN OPENSSH PRIVATE KEY-----') >= 0) && (e.target.result.indexOf('-----END OPENSSH PRIVATE KEY-----') >= 0)) ||
                             ((e.target.result.indexOf('-----BEGIN RSA PRIVATE KEY-----') >= 0) && (e.target.result.indexOf('-----END RSA PRIVATE KEY-----') >= 0));
                         QE('idx_dlgOkButton', validkey);
-                        QS('d2badkey')['color'] = validkey ? '#000' : '#F00';
+                        QS('d2badkey')['color'] = validkey ? '' : 'var(--bs-danger-text-emphasis)';
                     }
                     reader.readAsText(Q('dp2key').files[0]);
                 }
@@ -14103,11 +14102,11 @@
             if (registrySelected.kind == 'key') {
                 title = "Registry Key";
                 x += '<div style=margin-bottom:8px><b>' + "Type" + ':</b> ' + "Key" + '</div>';
-                x += '<div style=color:#666>' + "Read-only mode is active. Use the Registry list to browse this key." + '</div>';
+                x += '<div class=text-body-secondary>' + "Read-only mode is active. Use the Registry list to browse this key." + '</div>';
             } else if (registrySelected.kind == 'hive') {
                 title = "Registry Hive";
                 x += '<div style=margin-bottom:8px><b>' + "Type" + ':</b> ' + "Hive" + '</div>';
-                x += '<div style=color:#666>' + "Read-only mode is active. Use the Registry list to browse this hive." + '</div>';
+                x += '<div class=text-body-secondary>' + "Read-only mode is active. Use the Registry list to browse this hive." + '</div>';
             } else {
                 title = "Registry Value";
                 x += '<div style=margin-bottom:8px><b>' + "Type" + ':</b> ' + EscapeHtml(registrySelected.type) + '</div>';
@@ -14194,7 +14193,7 @@
         function p9createRegistryKey() {
             if ((registry == null) || (registryCurrentHive == null)) return false;
             xxdialogButtons = 3;
-            setModalContent('xxAddAgent', "New Registry Key", '<div style=margin-bottom:8px><b>' + "Parent" + ':</b> ' + EscapeHtml(p9getDisplayPath(registryCurrentHive, registryCurrentPath)) + '</div><div style=margin-bottom:4px><b>' + "Name" + '</b></div><input class="form-control" type=text id=p9registryKeyNameInput maxlength=255 onkeyup=p9registryTextInputKeyUp(event,"p9registryKeyNameCheck") /><div style="margin-top:8px;color:#666">' + "Registry keys use only a name. Type and data apply to values, not to branches." + '</div>');
+            setModalContent('xxAddAgent', "New Registry Key", '<div style=margin-bottom:8px><b>' + "Parent" + ':</b> ' + EscapeHtml(p9getDisplayPath(registryCurrentHive, registryCurrentPath)) + '</div><div style=margin-bottom:4px><b>' + "Name" + '</b></div><input class="form-control" type=text id=p9registryKeyNameInput maxlength=255 onkeyup=p9registryTextInputKeyUp(event,"p9registryKeyNameCheck") /><div class=text-body-secondary style="margin-top:8px">' + "Registry keys use only a name. Type and data apply to values, not to branches." + '</div>');
             showModal('xxAddAgentModal', 'idx_dlgOkButton', p9createRegistryKeyEx);
             focusTextBox('p9registryKeyNameInput');
             p9registryKeyNameCheck();
@@ -14248,7 +14247,7 @@
             var x = '<div style=margin-bottom:8px><b>' + "Path" + ':</b> ' + EscapeHtml(p9getSelectedFullPath()) + '</div>';
             x += '<div style=margin-bottom:4px><b>' + "Name" + '</b></div><input class="form-control bg-body-secondary" type=text id=p9registryValueNameEditInput maxlength=255 value="' + EscapeHtml(item.displayName) + '" readonly=readonly />';
             x += '<div style="margin-top:8px;margin-bottom:4px"><b>' + "Type" + '</b></div><select class="form-select" id=p9registryValueTypeEditInput onchange=p9registryValueEditCheck()>' + p9renderRegistryTypeOptions(item.type) + '</select>';
-            if (p9canEditValue(item) == false) { x += '<div style="margin-top:6px;color:#666">' + "This type is currently shown as read-only." + '</div>'; }
+            if (p9canEditValue(item) == false) { x += '<div class=text-body-secondary style="margin-top:6px">' + "This type is currently shown as read-only." + '</div>'; }
             x += '<textarea class="form-control" id=p9registryValueEditInput onkeyup=p9registryValueEditCheck(event) style=height:140px;resize:none>' + EscapeHtml(item.value || '') + '</textarea>';
             xxdialogButtons = 3;
             setModalContent('xxAddAgent', "Edit Registry Value", x);
@@ -14326,18 +14325,18 @@
             var item = { kind: kind, hive: hive, path: path, rawName: itemRawName, displayName: name, type: type, value: value, id: p9selectionId(kind, hive, path, itemRawName) };
             var rowIndex = p9registerRenderedItem(item);
             var checked = (registryCheckedIds[item.id] != null) ? ' checked=checked' : '';
-            var icon = ((kind == 'value') ? '<img src="images/key12.png" style="float:left;margin-top:2px;margin-right:4px" width=12 height=12 />' : '<div class=fileIcon2' + ((funcName != null) ? (' onclick=' + funcName + '("' + encodedName + '")') : '') + '></div>');
+            var icon = ((kind == 'value') ? '<i class="fa-solid fa-key fa-fw fa-xs text-warning-emphasis" style="float:left;margin-top:6px;margin-right:4px"></i>' : '<div class=fileIcon2' + ((funcName != null) ? (' onclick=' + funcName + '("' + encodedName + '")') : '') + '></div>');
             var nameHtml = EscapeHtml(name);
             if (funcName != null) { nameHtml = '<a href=# style=cursor:pointer onclick=\'return ' + funcName + '("' + encodedName + '")\'>' + nameHtml + '</a>'; }
             var typeHtml = (type ? EscapeHtml(type) : '&nbsp;');
             var valueHtml = (value ? EscapeHtml(value) : '&nbsp;');
-            var rowStyle = (registryCheckedIds[item.id] != null) ? 'background-color:#D9E8FB' : '';
+            var rowStyle = (registryCheckedIds[item.id] != null) ? 'background-color:var(--bs-primary-bg-subtle)' : '';
             var rowSelect = p9getRowSelectAction(kind, hive, path, rawName || name, name, type, value);
-            return '<div class=filelist file=999 style="' + rowStyle + '"><table style="width:100%;table-layout:fixed" cellpadding=0 cellspacing=0><tr><td style="width:28px"><input file=' + ((kind == 'value') ? 3 : 999) + ' style=float:left name=rd class="fcb form-check-input" type=checkbox onchange=p9checkboxChanged() value=\'' + rowIndex + '\'' + checked + '></td><td style="padding-right:8px" title="' + EscapeHtml(name) + '" onclick="' + rowSelect + '">' + icon + nameHtml + '</td><td style="width:140px;color:#666;white-space:nowrap" title="' + EscapeHtml(type || '') + '">' + typeHtml + '</td><td style="width:32%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="' + EscapeHtml(value || '') + '">' + valueHtml + '</td></tr></table></div>';
+            return '<div class=filelist file=999 style="' + rowStyle + '"><table style="width:100%;table-layout:fixed" cellpadding=0 cellspacing=0><tr><td style="width:28px"><input file=' + ((kind == 'value') ? 3 : 999) + ' style=float:left name=rd class="fcb form-check-input" type=checkbox onchange=p9checkboxChanged() value=\'' + rowIndex + '\'' + checked + '></td><td style="padding-right:8px" title="' + EscapeHtml(name) + '" onclick="' + rowSelect + '">' + icon + nameHtml + '</td><td style="width:140px;color:var(--bs-secondary-color);white-space:nowrap" title="' + EscapeHtml(type || '') + '">' + typeHtml + '</td><td style="width:32%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="' + EscapeHtml(value || '') + '">' + valueHtml + '</td></tr></table></div>';
         }
 
         function p9renderRegistryHeader() {
-            return '<div class=filelist file=999 style="font-weight:bold;border-bottom:1px solid #DDD;padding-bottom:2px;margin-bottom:4px"><table style="width:100%;table-layout:fixed" cellpadding=0 cellspacing=0><tr><td style="width:28px"></td><td style="padding-right:8px">' + "Name" + '</td><td style="width:140px;color:#666;white-space:nowrap">' + "Type" + '</td><td style="width:32%;white-space:nowrap">' + "Data" + '</td></tr></table></div>';
+            return '<div class=filelist file=999 style="font-weight:bold;border-bottom:1px solid var(--bs-border-color);padding-bottom:2px;margin-bottom:4px"><table style="width:100%;table-layout:fixed" cellpadding=0 cellspacing=0><tr><td style="width:28px"></td><td style="padding-right:8px">' + "Name" + '</td><td style="width:140px;color:var(--bs-secondary-color);white-space:nowrap">' + "Type" + '</td><td style="width:32%;white-space:nowrap">' + "Data" + '</td></tr></table></div>';
         }
 
         function p9renderRegistryData() {
@@ -14356,7 +14355,7 @@
                     x += p9renderRegistryRow('hive', sortedRoots[i], "Hive", '', 'p9openRoot', encodeURIComponentEx(sortedRoots[i]), '', sortedRoots[i], '');
                     itemCount++;
                 }
-                if (itemCount == 0) { x = '<div style="padding:8px 10px;color:#666"><i>' + "No registry roots were returned." + '</i></div>'; }
+                if (itemCount == 0) { x = '<div class=text-body-secondary style="padding:8px 10px"><i>' + "No registry roots were returned." + '</i></div>'; }
                 QH('p9roots', x);
                 p9syncSelectionFromCheckboxes();
                 setupRegistry();
@@ -14387,7 +14386,7 @@
                         itemCount++;
                     }
                 }
-                if (itemCount == 0) { x = '<div style="padding:8px 10px;color:#666"><i>' + "Registry key is empty." + '</i></div>'; }
+                if (itemCount == 0) { x = '<div class=text-body-secondary style="padding:8px 10px"><i>' + "Registry key is empty." + '</i></div>'; }
                 QH('p9roots', x);
                 p9syncSelectionFromCheckboxes();
                 setupRegistry();
@@ -16368,7 +16367,7 @@
             QH('p18Status', '<span>' + "Loading desktop apps..." + '</span>');
             QH('p18html', '<div class="text-body-secondary" style="text-align:center;padding:50px">' + "Loading installed software..." + '</div>');
             if ((currentNode.conn & 1) == 0) {
-                QH('p18html', '<div style="text-align:center;padding:50px;color:#cc0000"><b>' + "Device is offline." + '</b></div>');
+                QH('p18html', '<div style="text-align:center;padding:50px" class=text-danger><b>' + "Device is offline." + '</b></div>');
                 QH('p18Status', '<span>' + "Offline" + '</span>');
                 installedAppsLoading = false;
                 installedAppsLoadingType = 0;
@@ -16455,7 +16454,7 @@
             // ===== DESKTOP APPS TABLE (immer anzeigen) =====
             x += '<div style="margin-bottom:20px">';
             x += '<h4 style="border-bottom:2px solid var(--bs-primary);padding-bottom:5px;margin-top:0">';
-            x += '<span style="color:var(--bs-primary)">&#128187;</span> ' + "Desktop Applications" + ' (' + desktopApps.length + ')';
+            x += '<span class="text-primary">&#128187;</span> ' + "Desktop Applications" + ' (' + desktopApps.length + ')';
             x += '</h4>';
             x += '<table class="table table-striped table-bordered" style="width:100%;font-size:13px">';
             x += '<thead><tr>';
@@ -16498,7 +16497,7 @@
 			if (showStoreApps) {
 				x += '<div style="margin-bottom:20px">';
 				x += '<h4 style="border-bottom:2px solid var(--bs-success);padding-bottom:5px">';
-				x += '<span style="color:var(--bs-success)">&#127979;</span> ' + "Microsoft Store Apps" + ' (' + storeApps.length + ')';
+				x += '<span class="text-success">&#127979;</span> ' + "Microsoft Store Apps" + ' (' + storeApps.length + ')';
 				x += '</h4>';
 				x += '<table class="table table-striped table-bordered" style="width:100%;font-size:13px">';
 				x += '<thead><tr>';
@@ -16940,14 +16939,14 @@
             if (xxdialogMode || ((features & 0x02000000) == 0)) return;
             var x;
             if (userinfo.phone != null) {
-                x = '<table style=width:100%><tr><td style=width:56px><img src="images/phone80.png" style=padding:8px>';
+                x = '<table style=width:100%><tr class="align-top"><td style=width:56px><img src="images/phone80.png" style=padding:8px>';
                 x += '<td style=text-align:center><div style=padding:6px>' + "Verified phone number" + '</div><div style=font-size:20px>' + EscapeHtml(userinfo.phone) + '</div>';
                 x += '<div style=margin:10px><label><input id=d2delPhone type=checkbox class="form-check-input me-2" onclick=account_managePhoneRemoveValidate() />' + "Remove phone number" + '</label></div>';
                 setModalContent('xxAddAgent', "Phone Notifications", x);
                 showModal('xxAddAgentModal', 'idx_dlgOkButton', () => account_managePhoneRemove());
                 account_managePhoneRemoveValidate();
             } else {
-                x = '<table style=width:100%><tr><td style=width:56px><img src="images/phone80.png" style=padding:8px>';
+                x = '<table style=width:100%><tr class="align-top"><td style=width:56px><img src="images/phone80.png" style=padding:8px>';
                 x += '<td>' + "Enter your SMS capable phone number. Once verified, the number may be used for login verification and other notifications.";
                 x += '<br /><br /><div style=width:100%;text-align:center>' + "Phone number:" + ' <input class="form-control" type=tel pattern="[0-9]" autocomplete="tel" inputmode="tel" maxlength=18 id=d2phoneinput onKeyUp=account_managePhoneValidate() onkeypress="if (event.key==\'Enter\') account_managePhoneValidate(1)"></div></table>';
                 xxdialogTag = 'verifyPhone';
@@ -17617,7 +17616,7 @@
                 if (passRequirements == null || passRequirements == '') {
                     // No password requirements, display password strength
                     var passStrength = checkPasswordStrength(Q('apassword1').value);
-                    if (passStrength >= 80) { r = '<span class="text-success">' + "Strong" + '<span>'; } else if (passStrength >= 60) { r = '<span style=color:blue>' + "Good" + '<span>'; } else { r = '<span class="text-danger">' + "Weak" + '<span>'; }
+                    if (passStrength >= 80) { r = '<span class="text-success">' + "Strong" + '<span>'; } else if (passStrength >= 60) { r = '<span class=text-primary-emphasis>' + "Good" + '<span>'; } else { r = '<span class="text-danger">' + "Weak" + '<span>'; }
                 } else {
                     // Password requirements provided, use that
                     var passReq = checkPasswordRequirements(Q('apassword1').value, passRequirements);
@@ -17713,7 +17712,7 @@
                 x += '<div style=margin-left:40px><table class="table table-hover table-striped"><tbody><tr class="table-active"><th scope=col style=text-align:left;width:430px>' + "Name" + '</th><th scope=col style=text-align:left>' + "Username" + '</th></tr>';
                 for (var i = 0; i < loginTokens.length; i++) {
                     var ltoken = loginTokens[i];
-                    var trash = '<a href=# onclick=\'return p2removeLoginToken(event,"' + encodeURIComponentEx(ltoken.tokenUser) + '")\' title="' + "Remove login token" + '" role=button><i class="fa-solid fa-trash text-danger fa-xs"></i></a>';
+                    var trash = '<a href=# onclick=\'return p2removeLoginToken(event,"' + encodeURIComponentEx(ltoken.tokenUser) + '")\' title="' + "Remove login token" + '" role=button><i class="fa-solid fa-trash text-danger hoverButton"></i></a>';
                     var details = '';
                     if (ltoken.expire != 0) { details = EscapeHtml(format("Expires {0}", printDateTime(new Date(ltoken.expire)))) + ' '; }
                     x += '<tr ' + (((++count % 2) == 0) ? 'class=bg-body-tertiary' : '') + '><td style=width:30%><i class="fa-fw fa-solid fa-user"></i>&nbsp;' + EscapeHtml(ltoken.name) + '<div></div></div></td><td style=width:70%><div style=float:right>' + details + trash + '</div><div>' + EscapeHtml(ltoken.tokenUser) + '</div></td></tr>';
@@ -18065,7 +18064,7 @@
             x = '';
 
             // Display device group note support
-            if (meshrights & 1) { x += '<div class="row py-1"><div class="col"><input type=button class="btn btn-primary btn-sm mb-1" value=' + "Notes" + ' title="' + "View notes about this device group" + '" onclick=showNotes(false,"' + encodeURIComponentEx(currentMesh._id) + '") /></div></div>'; }
+            if (meshrights & 1) { x += '<div class="row gx-0 py-1"><div class="col"><input type=button class="btn btn-primary btn-sm mb-1" value=' + "Notes" + ' title="' + "View notes about this device group" + '" onclick=showNotes(false,"' + encodeURIComponentEx(currentMesh._id) + '") /></div></div>'; }
             if (meshrights & 2) {
                 x += '<button class="btn btn-primary btn-sm me-2 mb-1" onclick="return p20showAddMeshUserDialog()"><i class="fa-solid fa-circle-plus"></i> ' + "Add Users" + '</button>';
                 if (usergroups != null) {
@@ -18084,7 +18083,7 @@
                 if (meshrights & 1) { x += '<button class="btn btn-primary btn-sm me-2 mb-1" title="' + "Import Intel&reg; AMT devices." + '" onclick=\'return showAmtImport("' + currentMesh._id + '")\'><i class="fa-solid fa-circle-arrow-down"></i> ' + "Import" + '</button>'; }
                 /*
                 if ((features & 1) == 0) { // If not WAN-Only
-                    x += '<a href=# onclick=\'return addDeviceToMesh("' + currentMesh._id + '")\' style=cursor:pointer;margin-right:10px title="' + "Add a new Intel&reg; AMT computer that is located on the local network." + '"><img src=images/icon-installmesh.png border=0 height=12 width=12> ' + "Install local" + '</a>';
+                    x += '<a href=# onclick=\'return addDeviceToMesh("' + currentMesh._id + '")\' style=cursor:pointer;margin-right:10px title="' + "Add a new Intel&reg; AMT computer that is located on the local network." + '"><i class="fa-solid fa-circle-plus"></i> ' + "Install local" + '</a>';
                 }
                 */
                 if ((currentMesh.amt != null) && (currentMesh.amt.type > 0)) { // CCM Deactivate, CCM or ACM activation
@@ -18102,7 +18101,7 @@
                 x += '<button class="btn btn-primary btn-sm me-2 mb-1" title="' + "Switch Intel AMT to Admin Control Mode (ACM)." + '" onclick=\'return showAmtAcmSetup()\'><i class="fa-solid fa-circle-arrow-down"></i> ' + "ACM" + '</button>';
             }
 
-            x += '<table class="table table-hover table-striped" cellpadding=2 cellspacing=0><tbody><tr><th scope=col>' + "User Authorizations" + '</th><th scope=col></th></tr>';
+            x += '<table class="table table-hover table-striped" cellpadding=2 cellspacing=0><tbody><tr class="table-active"><th scope=col>' + "User Authorizations" + '</th><th scope=col></th></tr>';
 
             // Sort the users for this mesh
             var count = 1, sortedusers = [];
@@ -18120,7 +18119,7 @@
                 var trash = '', r = sortedusers[i].rights, rights = makeDeviceGroupRightsString(r), icon = 'fa-user';
                 if ((sortedusers[i].id != userinfo._id) && (meshrights == 0xFFFFFFFF || (((meshrights & 2) != 0)))) {
                     if ((meshrights == 0xFFFFFFFF) || (currentMesh.links[sortedusers[i].id].rights != 0xFFFFFFFF)) {
-                        trash = '<a href=# onclick=\'return p20deleteUser(event,"' + encodeURIComponentEx(sortedusers[i].id) + '")\' title="' + "Remove user rights to this device group" + '"><i role=button class="fa-solid fa-trash text-danger fa-fw fa-xs"></i></a>';
+                        trash = '<a href=# onclick=\'return p20deleteUser(event,"' + encodeURIComponentEx(sortedusers[i].id) + '")\' title="' + "Remove user rights to this device group" + '"><i role=button class="fa-solid fa-trash text-danger hoverButton"></i></a>';
                     }
                     rights = '<span tabindex=0 style=cursor:pointer onclick=p20viewuser("' + encodeURIComponentEx(sortedusers[i].id) + '") onkeypress="if (event.key==\'Enter\') p20viewuser(\'' + encodeURIComponentEx(sortedusers[i].id) + '\')">' + rights + ' <i class="fa-fw fa-solid fa-pencil fa-xs"></i></span>';
                 }
@@ -18136,12 +18135,12 @@
 
             // Show device shares
             if ((deviceShares != null) && (deviceSharesNode == currentMesh._id) && (deviceShares.length > 0)) {
-                x += '<p></p><table class="table table-hover table-striped" cellpadding=2 cellspacing=0 width=100%><tbody><tr class="bg-body-secondary" style=font-weight:bold><th scope=col style=text-align:left;width:430px>' + "Active Device Sharing" + '</th><th scope=col style=text-align:left><th scope=col style=text-align:left></th></tr>';
+                x += '<p></p><table class="table table-hover table-striped" cellpadding=2 cellspacing=0 width=100%><tbody><tr class="table-active"><th scope=col style=text-align:left;width:430px>' + "Active Device Sharing" + '</th><th scope=col style=text-align:left><th scope=col style=text-align:left></th></tr>';
                 count = 1;
                 for (var i = 0; i < deviceShares.length; i++) {
                     var dshare = deviceShares[i], trash = '';
-                    if (dshare.url != null) { trash += '<a href="' + dshare.url + '" rel="noreferrer noopener" target=_blank title="' + "Device Sharing Link" + '" style=cursor:pointer><img src=images/link2.png border=0 height=10 width=10></a> '; }
-                    trash += '<a href=# onclick=\'return p30removeDeviceSharing(event,"' + encodeURIComponentEx(dshare.nodeid) + '","' + encodeURIComponentEx(dshare.publicid) + '","' + encodeURIComponentEx(dshare.guestName) + '")\' title="' + "Remove device sharing" + '" style=cursor:pointer><img src=images/trash.png border=0 height=10 width=10></a>';
+                    if (dshare.url != null) { trash += '<a href="' + dshare.url + '" rel="noreferrer noopener" target=_blank title="' + "Device Sharing Link" + '" style=cursor:pointer><i class="fa-fw fa-solid fa-share-from-square"></i></a> '; }
+                    trash += '<a href=# onclick=\'return p30removeDeviceSharing(event,"' + encodeURIComponentEx(dshare.nodeid) + '","' + encodeURIComponentEx(dshare.publicid) + '","' + encodeURIComponentEx(dshare.guestName) + '")\' title="' + "Remove device sharing" + '" style=cursor:pointer><i class="fa-solid fa-trash text-danger hoverButton"></i></a>';
                     var type = ''; if (dshare.p <= 7) { type = ['', "Terminal", "Desktop", "Desktop + Terminal", "Files", "Terminal + Files", "Desktop + Files", "Desktop + Terminal + Files"][dshare.p]; } else if (dshare.p == 8) { type = "HTTP/" + dshare.port; } else if (dshare.p == 16) { type = "HTTPS/" + dshare.port; }
                     var details = type;
                     if ((dshare.startTime != null) && (dshare.expireTime != null)) { details = format("{0}, {1} to {2}", type, printFlexDateTime(new Date(dshare.startTime)), printFlexDateTime(new Date(dshare.expireTime))); }
@@ -18184,11 +18183,11 @@
             nodes.sort(deviceSort);
             var dllist = '';
             if (currentMesh.mtype == 1) {
-                dllist += '<a onclick=meshDownloadDeviceList()><img title="' + "Download device list" + '" src="images/link4.png" /></a>';
-                if ((features & 1) == 0) { dllist += ' <a onclick=meshImportDeviceList()><img title="' + "Import device list" + '" src="images/link6.png" /></a>'; } // Show import only in LAN or Hybrid mode
+                dllist += '<a onclick=meshDownloadDeviceList()><i class="fa-solid fa-download" role=button title="' + "Download device list" + '"></i></a>';
+                if ((features & 1) == 0) { dllist += ' <a onclick=meshImportDeviceList()><i class="fa-solid fa-upload" role=button title="' + "Import device list" + '"></i></a>'; } // Show import only in LAN or Hybrid mode
             }
 
-            var y = '<table class="table table-hover table-striped"><tbody><tr class="class="fw-bold"><th>' + "Devices" + '</th><th scope=col class="text-end">' + dllist + '</th></tr>';
+            var y = '<table class="table table-hover table-striped"><tbody><tr class="table-active"><th scope=col>' + "Devices" + '</th><th scope=col class="text-end">' + dllist + '</th></tr>';
             for (var i in nodes) {
                 var node = nodes[i], gray = ((node.conn > 0) ? '' : ' gray');
                 if (currentMesh._id != node.meshid) continue;
@@ -18323,9 +18322,9 @@
                 x += '<span id=dp10passNotify style="font-size:10px"> ' + "* 8-16 characters, 1 upper, 1 lower, 1 numeric, 1 non-alpha numeric." + '</span>';
                 if ((currentMesh.mtype == 2) && (ptype == 2)) { x += '<span style="font-size:10px"> ' + "This policy will not impact devices with Intel&reg; AMT in ACM mode." + '</span>'; }
             }
-            if (ptype == 0) { x = '<div class="row"><div class="col-2"><i class="fa-solid fa-times-circle text-danger" style="padding-right:8px; font-size:60px;"></i></div><div class="col-10">' + "When this policy is selected, Intel&reg; AMT is not managed by this server. Intel AMT can still be used by manually activating and configuring it." + '</div></div>'; }
-            if (ptype == 1) { x = '<div class="row"><div class="col-2"><i class="fa-solid fa-times-circle text-danger text-success" style="font-size:60px;padding-right:8px"></i></div><div class="col-10">' + "When this policy is selected, any Intel&reg; AMT in Client Control Mode (CCM) will be deactivated. Other devices will have CIRA cleared and can still be managed manually." + '</div></div>'; }
-            if (ptype == 4) { x = '<div class="row"><div class="col-2"><i class="fa-solid fa-check-circle text-success" style="font-size:60px; padding-right:8px; color:blue;"></i></div><div class="col-10">' + "This is the recommended policy. Intel&reg; AMT activation and management is completely automated and the server will attempt to make best possible use of hardware management." + '</div></div>'; }
+            if (ptype == 0) { x = '<div class="row align-items-center"><div class="col-2"><i class="fa-solid fa-times-circle text-danger" style="padding-right:8px; font-size:60px;"></i></div><div class="col-10">' + "When this policy is selected, Intel&reg; AMT is not managed by this server. Intel AMT can still be used by manually activating and configuring it." + '</div></div>'; }
+            if (ptype == 1) { x = '<div class="row align-items-center"><div class="col-2"><i class="fa-solid fa-times-circle text-danger" style="font-size:60px;padding-right:8px"></i></div><div class="col-10">' + "When this policy is selected, any Intel&reg; AMT in Client Control Mode (CCM) will be deactivated. Other devices will have CIRA cleared and can still be managed manually." + '</div></div>'; }
+            if (ptype == 4) { x = '<div class="row align-items-center"><div class="col-2"><i class="fa-solid fa-check-circle text-success" style="font-size:60px; padding-right:8px;"></i></div><div class="col-10">' + "This is the recommended policy. Intel&reg; AMT activation and management is completely automated and the server will attempt to make best possible use of hardware management." + '</div></div>'; }
             QH('dp20amtpolicydiv', x);
             setTimeout(dp20amtValidatePolicy, 500);
         }
@@ -19294,7 +19293,7 @@
                 var xpowerStates = [];
                 for (var i in powerStates) { xpowerStates.push([powerStatetable[i], powerStates[i]]); }
                 xpowerStates.sort(function (a, b) { return -(a[1] - b[1]) });
-                x += '<table class="table table-hover table-striped" border=0 cellpadding=2 cellspacing=0 width=100%><tbody><tr class="bg-body-secondary" style=font-weight:bold><th scope=col colspan=2 style=text-align:left;width:430px>' + "Power States" + '</th></tr>';
+                x += '<table class="table table-hover table-striped" border=0 cellpadding=2 cellspacing=0 width=100%><tbody><tr class="table-active"><th scope=col colspan=2 style=text-align:left;width:430px>' + "Power States" + '</th></tr>';
                 for (var i in xpowerStates) { x += '<tr ' + (((++count % 2) == 0) ? 'class=bg-body-tertiary' : '') + '><td style=text-align:right;width:60px>' + xpowerStates[i][1] + ' <td> ' + xpowerStates[i][0] + '</tr>'; }
                 x += '</tbody></table>';
             }
@@ -19304,7 +19303,7 @@
                 var xagentTypes = [];
                 for (var i in agentTypes) { xagentTypes.push([xagentsStr[i], agentTypes[i]]); }
                 xagentTypes.sort(function (a, b) { return -(a[1] - b[1]) });
-                x += '<table class="table table-hover table-striped" border=0 cellpadding=2 cellspacing=0 width=100%><tbody><tr class="bg-body-secondary" style=font-weight:bold><th scope=col colspan=2 style=text-align:left;width:430px>' + "Agent Types" + '</th></tr>';
+                x += '<table class="table table-hover table-striped" border=0 cellpadding=2 cellspacing=0 width=100%><tbody><tr class="table-active"><th scope=col colspan=2 style=text-align:left;width:430px>' + "Agent Types" + '</th></tr>';
                 for (var i in xagentTypes) { x += '<tr ' + (((++count % 2) == 0) ? 'class=bg-body-tertiary' : '') + '><td style=text-align:right;width:60px>' + xagentTypes[i][1] + '<td> ' + xagentTypes[i][0] + '</tr>'; }
                 x += '</tbody></table>';
             }
@@ -19314,7 +19313,7 @@
                 var xconnectivityStates = [];
                 for (var i = 0; i < 4; i++) { xconnectivityStates.push([["Not Connected", "Agent", "Intel&reg; AMT", "Agent + Intel&reg; AMT"][i], connectivityStates[i]]); }
                 xconnectivityStates.sort(function (a, b) { return -(a[1] - b[1]) });
-                x += '<table class="table table-hover table-striped" border=0 cellpadding=2 cellspacing=0 width=100%><tbody><tr class="bg-body-secondary" style=font-weight:bold><th scope=col colspan=2 style=text-align:left;width:430px>' + "Connectivity" + '</th></tr>';
+                x += '<table class="table table-hover table-striped" border=0 cellpadding=2 cellspacing=0 width=100%><tbody><tr class="table-active"><th scope=col colspan=2 style=text-align:left;width:430px>' + "Connectivity" + '</th></tr>';
                 for (var i = 0; i < 4; i++) { if (xconnectivityStates[i][1] > 0) { x += '<tr ' + (((++count % 2) == 0) ? 'class=bg-body-tertiary' : '') + '><td style=text-align:right;width:60px>' + xconnectivityStates[i][1] + '<td> ' + xconnectivityStates[i][0] + '</tr>'; } }
                 x += '</tbody></table>';
             }
@@ -19324,15 +19323,15 @@
                 var xsecurityStates = [];
                 for (var i = 0; i < 4; i++) {
                     xsecurityStates.push([[
-                        '<img src="images/link2.png" style=cursor:pointer onclick=\'return p21setDevicesFilter("wsc:ok")\' width=10 height=10 /> ' + "OK",
-                        '<img src="images/link2.png" style=cursor:pointer onclick=\'return p21setDevicesFilter("wsc:noav")\' width=10 height=10 /> ' + "Anti-virus not active",
-                        '<img src="images/link2.png" style=cursor:pointer onclick=\'return p21setDevicesFilter("wsc:noupdate")\' width=10 height=10 /> ' + "No automatic update",
-                        '<img src="images/link2.png" style=cursor:pointer onclick=\'return p21setDevicesFilter("wsc:nofirewall")\' width=10 height=10 /> ' + "Firewall not active",
-                        '<img src="images/link2.png" style=cursor:pointer onclick=\'return p21setDevicesFilter("wsc:any")\' width=10 height=10 /> ' + "Multiple Issues"
+                        '<i class="fa-solid fa-filter fa-xs" role=button onclick=\'return p21setDevicesFilter("wsc:ok")\'></i> ' + "OK",
+                        '<i class="fa-solid fa-filter fa-xs" role=button onclick=\'return p21setDevicesFilter("wsc:noav")\'></i> ' + "Anti-virus not active",
+                        '<i class="fa-solid fa-filter fa-xs" role=button onclick=\'return p21setDevicesFilter("wsc:noupdate")\'></i> ' + "No automatic update",
+                        '<i class="fa-solid fa-filter fa-xs" role=button onclick=\'return p21setDevicesFilter("wsc:nofirewall")\'></i> ' + "Firewall not active",
+                        '<i class="fa-solid fa-filter fa-xs" role=button onclick=\'return p21setDevicesFilter("wsc:any")\'></i> ' + "Multiple Issues"
                     ][i], securityStates[i]]);
                 }
                 xsecurityStates.sort(function (a, b) { return -(a[1] - b[1]) });
-                x += '<table class="table table-hover table-striped" border=0 cellpadding=2 cellspacing=0 width=100%><tbody><tr class="bg-body-secondary" style=font-weight:bold><th scope=col colspan=2 style=text-align:left;width:430px>' + "Security" + '</th></tr>';
+                x += '<table class="table table-hover table-striped" border=0 cellpadding=2 cellspacing=0 width=100%><tbody><tr class="table-active"><th scope=col colspan=2 style=text-align:left;width:430px>' + "Security" + '</th></tr>';
                 for (var i = 0; i < 4; i++) { if (xsecurityStates[i][1] > 0) { x += '<tr ' + (((++count % 2) == 0) ? 'class=bg-body-tertiary' : '') + '><td style=text-align:right;width:60px>' + xsecurityStates[i][1] + '<td> ' + xsecurityStates[i][0] + '</tr>'; } }
                 x += '</tbody></table>';
             }
@@ -20188,8 +20187,8 @@
             if (sessions != null) {
                 gray = '';
                 if (self) {
-                    msg = '<span style=float:right;margin-top:1px;margin-right:4px title=' + "Chat" + '><a href=# onclick=userChat(event,"' + encodeURIComponentEx(user._id) + '","' + encodeURIComponentEx(user.name) + '")><img src=\'images/icon-chat.png\' height=16 width=16 style=padding-top:2px /></a></span>';
-                    msg += '<span style=float:right;margin-top:1px;margin-left:4px;margin-right:4px title=Notify><a href=# onclick=\'return showUserAlertDialog(event,"' + encodeURIComponentEx(user._id) + '")\'><img src=\'images/icon-notify.png\' height=16 width=16 style=padding-top:2px /></a></span>';
+                    msg = '<span style=float:right;margin-top:1px;margin-right:4px title=' + "Chat" + '><a href=# onclick=userChat(event,"' + encodeURIComponentEx(user._id) + '","' + encodeURIComponentEx(user.name) + '")><i class="fa-solid fa-fw fa-comment"></i></a></span>';
+                    msg += '<span style=float:right;margin-top:1px;margin-left:4px;margin-right:4px title=Notify><a href=# onclick=\'return showUserAlertDialog(event,"' + encodeURIComponentEx(user._id) + '")\'><i class="fa-solid fa-fw fa-bell"></i></a></span>';
                 }
                 if (sessions == 1) { lastAccess += nobreak("1 session"); } else { lastAccess += nobreak(format("{0} sessions", sessions)); }
             } else {
@@ -20228,19 +20227,19 @@
                     username += ', <a href="mailto:' + EscapeHtml(user.email) + '">' + EscapeHtml(user.email) + '</a>' + emailVerified;
                 } else {
                     // Username & email are the same
-                    username += ' <a href="mailto:' + EscapeHtml(user.email) + '"><img src="images/mail12.png" height=9 width=12 title="' + "Send email to user" + '" style="margin-top:2px" /></a>' + emailVerified;
+                    username += ' <a href="mailto:' + EscapeHtml(user.email) + '"><i class="fa-solid fa-envelope fa-xs" title="' + "Send email to user" + '"></i></a>' + emailVerified;
                 }
             }
 
             // If we are a cross-domain administrator, add the domain.
             if ((serverinfo.crossDomain != null)) {
                 var userdomain = user._id.split('/')[1];
-                if (userdomain != '') { username += ', <span style=color:#26F>' + userdomain + '</span>'; }
+                if (userdomain != '') { username += ', <span class=text-primary-emphasis>' + userdomain + '</span>'; }
             }
 
             if ((user.otpsecret > 0) || (user.otphkeys > 0) || ((user.otpekey == 1) && (features & 0x00800000)) || (user.otpduo == 1) || ((user.phone != null) && (features & 0x04000000))) { username += ' <i class="fa-solid fa-key" title="' + "2nd factor authentication enabled" + '" style="margin-top:2px"></i>'; }
             if (user.phone != null) { username += ' <i class="fa-solid fa-mobile-screen" title="' + "Verified phone number" + '" style="margin-top:2px"></i>'; }
-            if ((user.siteadmin != null) && ((user.siteadmin & 32) != 0) && (user.siteadmin != 0xFFFFFFFF)) { username += ' <img src="images/padlock12.png" height=12 width=8 title="' + "Account is locked" + '" style="margin-top:2px" />'; }
+            if ((user.siteadmin != null) && ((user.siteadmin & 32) != 0) && (user.siteadmin != 0xFFFFFFFF)) { username += ' <i class="fa-solid fa-lock fa-xs" title="' + "Account is locked" + '"></i>'; }
             if ((user.msghandle != null) && (features2 & 0x02000000)) { username += ' <i class="fa-solid fa-comment fa-xs" title="' + "Verified messaging account" + '" style="margin-top:2px"></i>'; }
             x += '<tr tabindex=0 onkeypress="if (event.key==\'Enter\') gotoUser(\'' + encodeURIComponentEx(user._id) + '\')"><td>';
             x += '<div>';
@@ -20674,9 +20673,9 @@
 
             if ((features & 0x200000) == 0) {
                 nameok = (!Q('p4name') || ((Q('p4name').value.length > 0) && (Q('p4name').value.indexOf(' ') == -1)));
-                QS('p4hname').color = nameok ? 'black' : '#7b241c';
+                QS('p4hname').color = nameok ? '' : 'var(--bs-danger-text-emphasis)';
             }
-            QS('p4hemail').color = emailok ? 'black' : '#7b241c';
+            QS('p4hemail').color = emailok ? '' : 'var(--bs-danger-text-emphasis)';
 
             if (serverinfo.emailcheck) {
                 QE('p4verifiedEmail', emailok);
@@ -20686,8 +20685,8 @@
             }
             QE('p4pass1', !Q('p4randomPassword').checked);
             QE('p4pass2', !Q('p4randomPassword').checked);
-            QS('p4hp1').color = (passok || Q('p4randomPassword').checked) ? 'black' : '#7b241c';
-            QS('p4hp2').color = (passok || Q('p4randomPassword').checked) ? 'black' : '#7b241c';
+            QS('p4hp1').color = (passok || Q('p4randomPassword').checked) ? '' : 'var(--bs-danger-text-emphasis)';
+            QS('p4hp2').color = (passok || Q('p4randomPassword').checked) ? '' : 'var(--bs-danger-text-emphasis)';
 
             var ok = nameok & emailok;
             if (Q('p4randomPassword').checked == false) { ok &= passok; }
@@ -20909,7 +20908,7 @@
             var name = EscapeHtml(group.name);
             if ((serverinfo.crossDomain != null)) {
                 var grpdomain = group._id.split('/')[1];
-                if (grpdomain != '') { name += ', <span style=color:#26F>' + EscapeHtml(grpdomain) + '</span>'; }
+                if (grpdomain != '') { name += ', <span class=text-primary-emphasis>' + EscapeHtml(grpdomain) + '</span>'; }
             }
 
             var x = '<tr tabindex=0 onkeypress="if (event.key==\'Enter\') gotoUserGroup(\'' + encodeURIComponentEx(group._id) + '\')"><td style=cursor:pointer>';
@@ -20917,7 +20916,7 @@
             x += '<div class=baricon><input class="form-check-input me-2 UserGroupCheckbox" value=' + encodeURIComponentEx(group._id) + ' onclick=p50updateInfo() type=checkbox></div>';
             x += '<div class=baricon onclick=gotoUserGroup("' + encodeURIComponentEx(group._id) + '")><i class="fa-solid fa-users"></i></div>';
             x += '<div onclick=gotoUserGroup("' + encodeURIComponentEx(group._id) + '")></div><div onclick=gotoUserGroup("' + encodeURIComponentEx(group._id) + '")></div>';
-            x += '<div style=line-height:24px onclick=gotoUserGroup("' + encodeURIComponentEx(group._id) + '")><span style=font-size:16px>' + name + '</span></div></div><td style=text-align:center>' + usercount + '<td style=text-align:center>' + meshcount + '<td style=text-align:center>' + devicecount;
+            x += '<div style=line-height:24px onclick=gotoUserGroup("' + encodeURIComponentEx(group._id) + '")><span>' + name + '</span></div></div><td style=text-align:center>' + usercount + '<td style=text-align:center>' + meshcount + '<td style=text-align:center>' + devicecount;
             return x;
         }
 
@@ -21108,7 +21107,7 @@
             // Display all users for this user group
             for (var i in sortedusers) {
                 var trash = '';
-                if (currentUserGroup.membershipType == null) { trash = '<a href=# onclick=\'return p51deleteUser(event,"' + encodeURIComponentEx(sortedusers[i].id) + '")\' title="' + "Remove user rights to this device group" + '" style=cursor:pointer><img src=images/trash.png border=0 height=10 width=10></a>'; }
+                if (currentUserGroup.membershipType == null) { trash = '<a href=# onclick=\'return p51deleteUser(event,"' + encodeURIComponentEx(sortedusers[i].id) + '")\' title="' + "Remove user rights to this device group" + '" style=cursor:pointer><i class="fa-solid fa-trash text-danger hoverButton"></i></a>'; }
                 var username = EscapeHtml(decodeURIComponent(sortedusers[i].name));
                 if (users != null) { username = '<a href=# onclick=\'gotoUser("' + encodeURIComponentEx(sortedusers[i].id) + '");haltEvent(event);\'>' + username + '</a>'; }
                 x += '<tr ' + (((count % 2) == 0) ? 'class=bg-body-tertiary' : '') + '><td><i class="fa-solid fa-user fa-fw" title="' + "User" + '"></i>&nbsp;' + username + '</td><td><div style=float:right>' + trash + '</div></td></tr>';
@@ -21123,7 +21122,7 @@
             count = 1;
             var deviceGroupCount = 0, newDeviceGroup = false;
             for (var i in meshes) { if (currentUserGroup._id.split('/')[1] != meshes[i]._id.split('/')[1]) continue; deviceGroupCount++; if ((currentUserGroup.links == null) || (currentUserGroup.links[i] == null)) { newDeviceGroup = true; } }
-            if ((deviceGroupCount > 0) && (newDeviceGroup)) { x += '<button class="btn btn-primary btn-sm me-2 mb-1"onclick="return p20showAddMeshUserDialog(3)"><i class="fa-solid fa-circle-plus"></i> ' + "Add Device Group" + '</button>'; }
+            if ((deviceGroupCount > 0) && (newDeviceGroup)) { x += '<button class="btn btn-primary btn-sm me-2 mb-1" onclick="return p20showAddMeshUserDialog(3)"><i class="fa-solid fa-circle-plus"></i> ' + "Add Device Group" + '</button>'; }
             x += '<table class="table table-hover"><tbody><tr class="table-active"><th scope=col>' + "Common Device Groups" + '</th><th scope=col></th></tr>';
             if (currentUserGroup.links) {
                 var omeshes = [];
@@ -21136,7 +21135,7 @@
                     if (mesh) { meshname = '<a href=# onclick=\'gotoMesh("' + mesh._id + '");haltEvent(event);\'>' + EscapeHtml(mesh.name) + '</a>'; } else { }
                     if ((cr & 2) != 0) {
                         trash = '<a href=# onclick=\'return p51removeMeshFromUserGroup(event,"' + encodeURIComponentEx(mesh._id) + '")\' title="' + "Remove user group rights to this device group" + '" style=cursor:pointer><i class="fa-solid fa-trash text-danger hoverButton"></i></a>';
-                        rights = '<span style=cursor:pointer onclick=p20showAddMeshUserDialog(3,"' + encodeURIComponentEx(mesh._id) + '")>' + rights + ' <img class=hoverButton style=cursor:pointer src=images/link5.png></span>';
+                        rights = '<span style=cursor:pointer onclick=p20showAddMeshUserDialog(3,"' + encodeURIComponentEx(mesh._id) + '")>' + rights + ' <i class="fa-solid fa-pencil fa-xs"></i></span>';
                     }
                     x += '<tr ' + (((++count % 2) == 0) ? 'class=bg-body-tertiary' : '') + '><td style=width:30%><div title="' + "Device Group" + '" class=m99></div><div>&nbsp;' + meshname + '<div></div></div></td><td style=width:70%><div style=float:right>' + trash + '</div><div>' + rights + '</div></td></tr>';
                 }
@@ -21158,8 +21157,8 @@
                     var nodename = '<i>' + "Unknown Device" + '</i>';
                     if (node) { nodename = '<a href=# onclick=\'gotoDevice("' + node._id + '");haltEvent(event);\'>' + EscapeHtml(node.name) + '</a>'; } else { }
                     if ((cr & 2) != 0) {
-                        trash = '<a href=# onclick=\'return p51removeDeviceFromUserGroup(event,"' + encodeURIComponentEx(node._id) + '")\' title="' + "Remove user group rights to this device" + '" style=cursor:pointer><img src=images/trash.png border=0 height=10 width=10></a>';
-                        rights = '<span style=cursor:pointer onclick=p20showAddMeshUserDialog(7,"' + encodeURIComponentEx(node._id) + '")>' + rights + ' <img class=hoverButton style=cursor:pointer src=images/link5.png></span>';
+                        trash = '<a href=# onclick=\'return p51removeDeviceFromUserGroup(event,"' + encodeURIComponentEx(node._id) + '")\' title="' + "Remove user group rights to this device" + '" style=cursor:pointer><i class="fa-solid fa-trash text-danger hoverButton"></i></a>';
+                        rights = '<span style=cursor:pointer onclick=p20showAddMeshUserDialog(7,"' + encodeURIComponentEx(node._id) + '")>' + rights + ' <i class="fa-solid fa-pencil fa-xs"></i></span>';
                     }
                     x += '<tr ' + (((++count % 2) == 0) ? 'class=bg-body-tertiary' : '') + '><td style=width:30%><div title="' + "Device Group" + '" class=m99></div><div>&nbsp;' + nodename + '<div></div></div></td><td style=width:70%><div style=float:right>' + trash + '</div><div>' + rights + '</div></td></tr>';
                 }
@@ -21406,7 +21405,7 @@
 
             // Server permissions
             var msg = [], premsg = '';
-            if ((user.siteadmin != null) && ((user.siteadmin & 32) != 0) && (user.siteadmin != 0xFFFFFFFF)) { premsg = '<img src="images/padlock12.png" height=12 width=8 title="' + "Account is locked" + '" style="margin-top:2px" /> '; msg.push("Locked account"); }
+            if ((user.siteadmin != null) && ((user.siteadmin & 32) != 0) && (user.siteadmin != 0xFFFFFFFF)) { premsg = '<i class="fa-solid fa-lock fa-xs" title="' + "Account is locked" + '"></i> '; msg.push("Locked account"); }
             if ((user.siteadmin == null) || ((user.siteadmin & (0xFFFFFFFF - 1248)) == 0)) { msg.push("No server rights"); } else if (user.siteadmin == 8) { msg.push("Access to server files"); } else if (user.siteadmin == 0xFFFFFFFF) { msg.push("Full administrator"); } else { msg.push("Partial rights"); }
             if ((user.siteadmin != null) && (user.siteadmin != 0xFFFFFFFF) && ((user.siteadmin & (64 + 128 + 1024)) != 0)) { msg.push("Restrictions"); }
 
@@ -21581,7 +21580,7 @@
 
         function p30editPhone() {
             if (xxdialogMode) return;
-            var x = '<table style=width:100%><tr><td style=width:56px><img src="images/phone80.png" style=padding:8px>';
+            var x = '<table style=width:100%><tr class="align-top"><td style=width:56px><img src="images/phone80.png" style=padding:8px>';
             x += '<td style=width:100%;text-align:center>' + "SMS capable phone number for this user." + '<br />' + "Leave blank for none.";
             x += '<br /><br /><div style=width:100%;text-align:center>' + "Phone number:" + ' <input class="form-control" type=tel pattern="[0-9]" autocomplete="tel" value="' + (currentUser.phone ? EscapeHtml(currentUser.phone) : '') + '" inputmode="tel" maxlength=18 id=d2phoneinput onKeyUp=p30editPhoneValidate() onkeypress="if (event.key==\'Enter\') p30editPhoneValidate(1)"></div></table>';
             xxdialogButtons = 3; xxdialogTag = 'verifyPhone';
@@ -21762,7 +21761,7 @@
             if (xxdialogMode) return false;
             var x = '';
             x += '<div class="form-floating mb-2"><input id=dp30email class="form-control" maxlength=256 onchange=p30validateEmail() onkeyup=p30validateEmail() placeholder=Email /><label for=dp30email>Email</label></div>';
-            if (serverinfo.emailcheck) { x += addHtmlFormFloating("Status", '<select id=dp30verified class="form-control" onchange=p30validateEmail()><option value=0>' + "Not verified" + '</option><option value=1>' + "Verified" + '</option></select>'); }
+            if (serverinfo.emailcheck) { x += addHtmlFormFloating("Status", '<select id=dp30verified class="form-select" onchange=p30validateEmail()><option value=0>' + "Not verified" + '</option><option value=1>' + "Verified" + '</option></select>'); }
 
             setModalContent('xxAddAgent', format("Change Email for {0}", EscapeHtml(currentUser.name)), x);
             xxdialogButtons = 3;
@@ -21873,8 +21872,8 @@
                     var meshname = '<i>' + "Unknown Device Group" + '</i>';
                     if (mesh) { meshname = '<a href=# onclick=\'gotoMesh("' + mesh._id + '");haltEvent(event);\'>' + EscapeHtml(mesh.name) + '</a>'; }
                     if ((currentUser._id != userinfo._id) && ((cr & 2) != 0)) { // 2 = MESHRIGHT_MANAGEUSERS
-                        trash = '<a href=# onclick=\'return p30removeMeshFromUser(event,"' + encodeURIComponentEx(mesh._id) + '")\' title="' + "Remove user rights to this device group" + '" style=cursor:pointer><img src=images/trash.png border=0 height=10 width=10></a>';
-                        rights = '<span style=cursor:pointer onclick=p20showAddMeshUserDialog(1,"' + encodeURIComponentEx(mesh._id) + '")>' + rights + ' <img class=hoverButton style=cursor:pointer src=images/link5.png></span>';
+                        trash = '<a href=# onclick=\'return p30removeMeshFromUser(event,"' + encodeURIComponentEx(mesh._id) + '")\' title="' + "Remove user rights to this device group" + '" style=cursor:pointer><i class="fa-solid fa-trash text-danger hoverButton"></i></a>';
+                        rights = '<span style=cursor:pointer onclick=p20showAddMeshUserDialog(1,"' + encodeURIComponentEx(mesh._id) + '")>' + rights + ' <i class="fa-solid fa-pencil fa-xs"></i></span>';
                     }
                     x += '<tr ' + (((++count % 2) == 0) ? 'class=bg-body-tertiary' : '') + '><td style=width:30%><div title="' + "Device Group" + '" class=m99></div><div>&nbsp;' + meshname + '<div></div></div></td><td style=width:70%><div style=float:right>' + trash + '</div><div>' + rights + '</div></td></tr>';
                 }
@@ -21930,8 +21929,8 @@
                     if ((userinfo.links) && (userinfo.links[i] != null) && (userinfo.links[i].rights != null)) { cr = userinfo.links[i].rights; }
                     var nodename = node ? EscapeHtml(node.name) : ('<i>' + "Unknown Device" + '</i>');
                     if ((cr & 2) != 0) {
-                        trash = '<a href=# onclick=\'return p30removeNodeFromUser(event,"' + encodeURIComponentEx(node._id) + '")\' title="' + "Remove user rights to this device group" + '" style=cursor:pointer><img src=images/trash.png border=0 height=10 width=10></a>';
-                        rights = '<span style=cursor:pointer onclick=p20showAddMeshUserDialog(4,"' + encodeURIComponentEx(node._id) + '")>' + makeUserDeviceRightsString(r) + ' <img class=hoverButton style=cursor:pointer src=images/link5.png></span>';
+                        trash = '<a href=# onclick=\'return p30removeNodeFromUser(event,"' + encodeURIComponentEx(node._id) + '")\' title="' + "Remove user rights to this device group" + '" style=cursor:pointer><i class="fa-solid fa-trash text-danger hoverButton"></i></a>';
+                        rights = '<span style=cursor:pointer onclick=p20showAddMeshUserDialog(4,"' + encodeURIComponentEx(node._id) + '")>' + makeUserDeviceRightsString(r) + ' <i class="fa-solid fa-pencil fa-xs"></i></span>';
                     }
                     nodename = '<a href=# onclick=\'gotoDevice("' + node._id + '",10);haltEvent(event);\'>' + nodename + '</a>';
                     x += '<tr ' + (((++count % 2) == 0) ? 'class=bg-body-tertiary' : '') + '><td style=width:30%><div title="' + "Device" + '" class=si' + node.icon + '></div><div>&nbsp;' + nodename + '<div></div></div></td><td style=width:70%><div style=float:right>' + trash + '</div><div>' + rights + '</div></td></tr>';
@@ -22638,7 +22637,7 @@
                 reportCSV += '\r\n';
                 for (var i in r.groups) {
                     x += '<tr style=height:8px></tr>'
-                    x += '<tr><td colspan=' + r.columns.length + ' style="border-bottom:1pt solid black"><b>'
+                    x += '<tr><td colspan=' + r.columns.length + ' style="border-bottom:1pt solid var(--bs-border-color)"><b>'
                     if (i != 0) { x += renderReportFormat(i, r.groupFormat); }
                     x += '</b></td></tr>'
                     for (var j in r.groups[i].entries) {
@@ -22689,12 +22688,12 @@
                                     var style = '';
                                     if (r.columns[k].align) { style += ';text-align:' + EscapeHtml(r.columns[k].align); }
                                     if (firstRow) { style += ';border-top:1pt solid #777'; }
-                                    x += '<td style="color:#777' + style + '">' + renderReportFormat(sumByValues[j], r.columns[i].format); + '</td>';
+                                    x += '<td class=text-body-secondary style="' + style + '">' + renderReportFormat(sumByValues[j], r.columns[i].format); + '</td>';
                                 } else if (r.columns[i].totals != null) {
                                     var style = '';
                                     if (r.columns[k].align) { style += ';text-align:' + EscapeHtml(r.columns[k].align); }
                                     if (firstRow) { style += ';border-top:1pt solid #777'; }
-                                    x += '<td style="color:#777' + style + '">' + renderReportFormat(r.columns[i].totals[sumByValues[j]], r.columns[i].format); + '</td>';
+                                    x += '<td class=text-body-secondary style="' + style + '">' + renderReportFormat(r.columns[i].totals[sumByValues[j]], r.columns[i].format); + '</td>';
                                 } else {
                                     x += '<td></td>';
                                 }
@@ -22922,13 +22921,13 @@
                         }
                     }
 
-                    r += '<div title="' + format("Occured at {0}", printDateTime(d)) + '" id="notifyx' + n.id + '" class=notification style="cursor:pointer;' + (notifications.length > 1 ? 'border-top:1px solid orange' : '') + '">';
+                    r += '<div title="' + format("Occured at {0}", printDateTime(d)) + '" id="notifyx' + n.id + '" class=notification style="cursor:pointer;' + (notifications.length > 1 ? 'border-top:1px solid var(--bs-warning-border-subtle)' : '') + '">';
                     if (icon) { r += '<div class=j' + icon + ' onclick="notificationSelected(' + n.id + ')" style=margin:5px;float:left></div>'; }
-                    r += '<div onclick="notificationDelete(' + n.id + ')" class=unselectable title="' + "Clear this notification" + '" style=margin:5px;float:right;color:orange><b>X</b></div><div onclick="notificationSelected(' + n.id + ')" style=margin:5px>' + t + EscapeHtml(n.text) + '</div><div class="text-body-secondary" style=margin-left:5px;margin-bottom:5px;font-size:10px>' + printDateTime(d) + '</div></div>';
+                    r += '<div onclick="notificationDelete(' + n.id + ')" class="unselectable text-danger-emphasis" title="' + "Clear this notification" + '" style=margin:5px;float:right><b>X</b></div><div onclick="notificationSelected(' + n.id + ')" style=margin:5px>' + t + EscapeHtml(n.text) + '</div><div class="text-body-secondary" style=margin-left:5px;margin-bottom:5px;font-size:10px>' + printDateTime(d) + '</div></div>';
                 }
             }
             var deleteall = '';
-            if (notifications.length > 1) { deleteall = '<div id="notifyRemoveAll" onclick="deleteAllNotifications()" style="cursor:pointer;margin:5px;color:orange;text-align:right;padding-right:3px">' + "Clear all" + '</div>'; }
+            if (notifications.length > 1) { deleteall = '<div id="notifyRemoveAll" onclick="deleteAllNotifications()" style="cursor:pointer;margin:5px;text-align:right;padding-right:3px" class=text-danger-emphasis>' + "Clear all" + '</div>'; }
             QH('notifiyBox', '<div class=customScroll style="max-height:170px;overflow-y:auto;margin:5px">' + deleteall + r + '</div>');
         }
 
@@ -24060,7 +24059,7 @@
             
             // Footer
             x += '<div class="modal-footer" style="padding:15px 20px; border-top:1px solid #dee2e6; display:flex; justify-content:space-between; align-items:center;">';
-            x += '<div style="font-size:12px; color:#666;">' + "Permissions cascade:" + ' Node → Mesh → Global → Default' + '</div>';
+            x += '<div class=text-body-secondary style="font-size:12px">' + "Permissions cascade:" + ' Node → Mesh → Global → Default' + '</div>';
             x += '<div>';
             x += '<button type="button" class="btn btn-secondary" style="margin-right:10px;" onclick="closePluginPermModal()">' + "Cancel" + '</button>';
             x += '<button type="button" class="btn btn-primary" onclick="savePluginPermissionsEx()">' + "Save" + '</button>';
@@ -24260,7 +24259,7 @@
             var containerId = 'perm_tags_' + level + '_' + accessType + '_' + permKey + (parentId ? '_' + parentId : '');
             
             var x = '<div class="position-relative">';
-            x += '<input type="text" class="form-control form-control-sm" id="' + inputId + '" placeholder="' + "Search users, groups, devices" + '..." ';
+            x += '<input type="text" class="form-control form-control-sm w-100" id="' + inputId + '" placeholder="' + "Search users, groups, devices" + '..." ';
             x += 'onkeyup="searchPermEntities(this, \'' + permKey + '\', \'' + level + '\', \'' + accessType + '\', \'' + (parentId || '') + '\')" ';
             x += 'onfocus="showPermDropdown(\'' + listId + '\')" autocomplete="off">';
             x += '<div id="' + listId + '" class="list-group w-100" style="max-height:200px; overflow-y:auto; display:none; cursor:pointer;"></div>';
@@ -24970,7 +24969,7 @@
         function TableEnd(n) { return '<tr><td colspan=2><p>' + (n ? n : '') + '</table>'; }
         function AddButton(v, f) { return '<input class="btn btn-secondary btn-sm" type=button value="' + v + '" onclick="' + f + '" style=margin:4px>'; }
         function AddButton2(v, f) { return '<input class="btn btn-secondary btn-sm" type=button value="' + v + '" onclick="' + f + '">'; }
-        function AddRefreshButton(f) { return '<input type=button name=refreshbtn value=Refresh onclick="refreshButtons(false);' + f + '" style=margin:4px ' + (refreshButtonsState == false ? 'disabled' : '') + '>'; }
+        function AddRefreshButton(f) { return '<input type=button class="btn btn-secondary btn-sm" name=refreshbtn value=Refresh onclick="refreshButtons(false);' + f + '" style=margin:4px ' + (refreshButtonsState == false ? 'disabled' : '') + '>'; }
         function MoreStart() { return '<div id=idx_dlgMoreButtons3 style=display:none><hr>'; };
         function MoreEnd() { return '</div>'; };
         function MoreToggle(v) { QV('idx_dlgMoreButtons1', !v); QV('idx_dlgMoreButtons2', v); QV('idx_dlgMoreButtons3', v); }
