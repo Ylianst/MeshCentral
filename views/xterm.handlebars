@@ -52,7 +52,7 @@
                 <div id="bigok" style="display:none;left:calc((100vh / 2))"><b>&checkmark;</b></div>
                 <div id="bigfail" style="display:none;left:calc((100vh / 2))"><b>&#10007;</b></div>
                 <div id="metadatadiv" style="padding:20px;color:lightgrey;text-align:left;display:none"></div>
-                <div id=terminal style="max-height:calc(100vh - 54px);height:calc(100vh - 54px);"></div>
+                <div id=terminal style="max-height:calc(100vh - 54px);height:calc(100vh - 54px);text-align:left"></div>
                 <div id=TermConsoleMsg style="display:none;cursor:pointer;z-index:10;position:absolute;left:30px;top:17px;color:yellow;background-color:rgba(0,0,0,0.6);padding:10px;border-radius:5px" onclick=clearConsoleMsg()></div>
             </div>
             <div id=deskarea4 class="areaHead">
@@ -98,7 +98,7 @@
 
         function start() {
             // Parse any URL arguments
-            args = parseUriArgs();
+            args = urlargs = parseUriArgs(); // The relay script looks at urlargs
             if (args.key && (isAlphaNumeric(args.key) == false)) { delete args.key; }
 
             // Connect to the mesh server
