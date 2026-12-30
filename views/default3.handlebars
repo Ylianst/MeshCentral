@@ -13512,7 +13512,7 @@
             setModalContent('xxAddAgent', "Authentication", x);
             var closeFunc = function(event,a) {
                 document.getElementById('xxAddAgentModal').removeEventListener('hide.bs.modal', closeFunc);
-                connectTerminal();
+                func(0, 'ssh');
             }
             document.getElementById('xxAddAgentModal').addEventListener('hide.bs.modal', closeFunc);
             showModal('xxAddAgentModal', 'idx_dlgOkButton', () => {
