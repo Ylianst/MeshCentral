@@ -21,7 +21,7 @@
     {{{customJSTags}}}
     <title>SSH</title>
 </head>
-<body style="overflow:hidden;background-color:black" onload="start()">
+<body style="overflow:hidden;background-color:black">
     <div id=p11 class="noselect" style="overflow:hidden">
         <div id=deskarea0 style="position:relative">
             <div id=deskarea1 class="areaHead">
@@ -167,7 +167,8 @@
             }
         }
 
-        function connectEx() {
+        function connectEx(b) {
+            if (b == 0) { disconnect(); return; }
             var cmd = { action: 'connect', cols: term.cols, rows: term.rows, width: Q('terminal').offsetWidth, height: Q('terminal').offsetHeight, username: Q('dp2user').value, keep: 0 };
 
             if (Q('dp2authmethod').value == 1) {
@@ -220,6 +221,8 @@
         }
 
         function connectEx2(cmd) {
+            if (state == 2) { socket.send(JSON.stringify(cmd)); return; } // The login goes over the connection that asked for it
+            if (socket != null) { disconnect(); } // The login was still open while the page connected again
             state = 1;
             var url = window.location.protocol.replace('http', 'ws') + '//' + window.location.host + domainurl + 'sshrelay.ashx?auth=' + cookie + (urlargs.key ? ('&key=' + urlargs.key) : '');
             socket = new WebSocket(url);
@@ -256,7 +259,8 @@
         }
 
         function disconnect() {
-            if (socket != null) { socket.close(); socket = null; }
+            // The end of a closed connection is reported later, the next one may be running by then
+            if (socket != null) { socket.onclose = socket.onerror = null; socket.close(); socket = null; }
             state = 0;
             updateState();
             resetTerminal();
