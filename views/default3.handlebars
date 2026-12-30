@@ -24046,7 +24046,7 @@
         function createPluginPermissionsModal(plugin) {
             var x = '<div id="pluginPermModal" class="modal" style="display:none; position:fixed; z-index:10000; left:0; top:0; width:100%; height:100%; background-color:rgba(0,0,0,0.5);">';
             x += '<div class="modal-dialog modal-xl" style="margin:30px auto; max-width:900px;">';
-            x += '<div class="modal-content" style="background:#fff; border-radius:8px;">';
+            x += '<div class="modal-content" style="background:var(--bs-body-bg); border-radius:8px;">';
             
             // Header
             x += '<div class="modal-header" style="padding:15px 20px; border-bottom:1px solid #dee2e6; display:flex; justify-content:space-between; align-items:center;">';
@@ -24216,7 +24216,7 @@
                 }
                 
                 x += '<div class="mb-2" style="border:1px solid #dee2e6; border-radius:8px; overflow:hidden;">';
-                x += '<div style="padding:12px 15px; background:#f8f9fa; display:flex; justify-content:space-between; align-items:center; cursor:pointer;" onclick="togglePermCollapse(\'' + collapseId + '\')">';
+                x += '<div style="padding:12px 15px; background:var(--bs-tertiary-bg); display:flex; justify-content:space-between; align-items:center; cursor:pointer;" onclick="togglePermCollapse(\'' + collapseId + '\')">';
                 x += '<div><strong>' + EscapeHtml(def.title || permKey) + '</strong><br><small class="text-muted">' + EscapeHtml(def.desc || '') + '</small></div>';
                 x += '<div style="min-width:120px; text-align:right;"><select class="form-select form-select-sm" style="width:auto; display:inline-block;" id="perm_default_' + permKey + '" onclick="event.stopPropagation()">';
                 x += '<option value="allowed"' + (defaultVal === 'allowed' ? ' selected' : '') + '>✓ ' + "Allowed" + '</option>';
@@ -24404,7 +24404,7 @@
             // Add grouped nodes at the end
             if (level === 'node') {
                 for (var meshName in groupedNodes) {
-                    list.innerHTML += '<div class="list-group-item" style="padding:8px 12px; background:#eee; font-weight:bold; font-size:11px;">🖥️ ' + EscapeHtml(meshName) + '</div>';
+                    list.innerHTML += '<div class="list-group-item" style="padding:8px 12px; background:var(--bs-secondary-bg); font-weight:bold; font-size:11px;">🖥️ ' + EscapeHtml(meshName) + '</div>';
                     groupedNodes[meshName].forEach(function(n) {
                         var safeId = n._id.replace(/'/g, '___');
                         list.innerHTML += '<a class="list-group-item list-group-item-action" style="padding:8px 12px; cursor:pointer; padding-left:20px;" data-id="' + safeId + '" data-actualid="' + EscapeHtml(n._id) + '" data-perm="' + permKey + '" data-level="' + level + '" data-access="' + accessType + '" data-type="' + n.type + '" data-name="' + EscapeHtml(n.name) + '" data-icon="' + n.icon + '" data-parentid="' + (parentId || '') + '" onclick="addPermEntityFromDropdown(this)">' + n.icon + ' ' + EscapeHtml(n.name) + '</a>';

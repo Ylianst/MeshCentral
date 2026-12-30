@@ -47,11 +47,33 @@ var MeshCentralTheme = (function () {
       link.id = "theme-added";
       link.rel = "stylesheet";
       link.href = href;
+      link.onload = applyChartColors;
       after.parentNode.insertBefore(link, after.nextSibling);
     } else if (!href && link) {
       link.remove();
     }
     showNightModeSwitch();
+  }
+
+  // Charts are drawn on a canvas, where a stylesheet can't reach: give them the text and line colors of an added theme.
+  var chartColors = null;
+  function applyChartColors() {
+    if (typeof Chart === "undefined") return;
+    if (chartColors == null) chartColors = { color: Chart.defaults.color, borderColor: Chart.defaults.borderColor };
+    var rgb = document.getElementById("theme-added") ? getComputedStyle(document.documentElement).getPropertyValue("--bs-secondary-color-rgb").trim() : "";
+    var color = rgb ? "rgb(" + rgb + ")" : chartColors.color;
+    if (Chart.defaults.color === color) return;
+    Chart.defaults.color = color;
+    Chart.defaults.borderColor = rgb ? "rgba(" + rgb + ", 0.2)" : chartColors.borderColor;
+    Object.keys(Chart.instances).forEach(function (id) {
+      // A chart keeps its own copy of the colors of its axes
+      var chart = Chart.instances[id], scales = chart.config.options.scales || {};
+      Object.keys(scales).forEach(function (axis) {
+        ["ticks", "title"].forEach(function (part) { if (scales[axis][part]) scales[axis][part].color = Chart.defaults.color; });
+        ["grid", "border"].forEach(function (part) { if (scales[axis][part]) scales[axis][part].color = Chart.defaults.borderColor; });
+      });
+      chart.update();
+    });
   }
 
   // Night mode setting: "0" follows the system, "1" is dark, "2" is light.
@@ -72,6 +94,7 @@ var MeshCentralTheme = (function () {
 
   // The light, system or dark buttons, for the themes that style them, unless the server fixes the mode.
   function showNightModeSwitch() {
+    applyChartColors();
     var box = document.getElementById("nightModeSwitch");
     if (!box) return;
     var fixed = (typeof features2 === "number") && ((features2 & 0x00300000) != 0);

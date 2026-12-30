@@ -83,20 +83,21 @@
     --mc-accent-hover: light-dark(#d2deee, #263a5f);
     --mc-border: light-dark(#d8e2ef, #1f2f4e);
     --mc-border-strong: light-dark(#b3c3d8, #35496f);
-    --mc-input: light-dark(#c3d0e2, #2a3c60);
+    --mc-input: light-dark(#7787a2, #5a7097);        /* field outlines, 3:1 on every surface */
     --mc-input-bg: light-dark(#ffffff, #0c1628);
 
     --mc-fg: light-dark(#0f1f3d, #f4f8ff);
     --mc-fg-soft: light-dark(#22334f, #d9e3f2);
     --mc-muted-fg: light-dark(#51627e, #9db0cc);
-    --mc-subtle-fg: light-dark(#64748f, #7f93b2);
+    --mc-subtle-fg: light-dark(#586883, #8da1c0);
 
     /* Status */
-    --mc-success: light-dark(#15803d, #34d399);
-    --mc-warning: light-dark(#b45309, #fbbf24);
-    --mc-danger: light-dark(#dc2626, #f87171);
+    --mc-success: light-dark(#147239, #34d399);
+    --mc-warning: light-dark(#a34a07, #fbbf24);
+    --mc-danger: light-dark(#c81e1e, #f87171);
     --mc-danger-strong: #dc2626;
     --mc-info: light-dark(#0369a1, #38bdf8);
+    --mc-status-fg: light-dark(#ffffff, #0a1222);    /* text on a status color */
 
     /* Shape */
     --mc-radius-sm: 0.375rem;
@@ -140,16 +141,16 @@
     --bs-emphasis-color-rgb: 15, 31, 61;
     --bs-secondary-color-rgb: 81, 98, 126;
     --bs-secondary-bg-rgb: 234, 240, 248;
-    --bs-tertiary-color-rgb: 100, 116, 143;
+    --bs-tertiary-color-rgb: 88, 104, 131;
     --bs-tertiary-bg-rgb: 255, 255, 255;
     --bs-light-rgb: 223, 232, 244;
     --bs-dark-rgb: 15, 31, 61;
     --bs-link-color-rgb: 29, 78, 216;
     --bs-link-hover-color-rgb: 29, 78, 216;
-    --bs-success-rgb: 21, 128, 61;
+    --bs-success-rgb: 20, 114, 57;
     --bs-info-rgb: 3, 105, 161;
-    --bs-warning-rgb: 180, 83, 9;
-    --bs-danger-rgb: 220, 38, 38;
+    --bs-warning-rgb: 163, 74, 7;
+    --bs-danger-rgb: 200, 30, 30;
 }
 
 [data-bs-theme="dark"] {
@@ -158,7 +159,7 @@
     --bs-emphasis-color-rgb: 244, 248, 255;
     --bs-secondary-color-rgb: 157, 176, 204;
     --bs-secondary-bg-rgb: 22, 35, 61;
-    --bs-tertiary-color-rgb: 127, 147, 178;
+    --bs-tertiary-color-rgb: 141, 161, 192;
     --bs-tertiary-bg-rgb: 15, 26, 47;
     --bs-light-rgb: 29, 45, 76;
     --bs-dark-rgb: 10, 18, 34;
@@ -306,6 +307,14 @@ a {
     transition: color var(--mc-speed) var(--mc-ease);
 }
 
+.night a.btn {
+    color: var(--bs-btn-color);
+}
+
+.night a.btn:hover {
+    color: var(--bs-btn-hover-color);
+}
+
 /* Button-like anchors keep their Bootstrap component colours. */
 a:not(.btn):not(.nav-link):not(.dropdown-item):not(.list-group-item):not(.page-link),
 .night a:not(.btn):not(.nav-link):not(.dropdown-item):not(.list-group-item):not(.page-link) {
@@ -387,9 +396,7 @@ kbd {
 }
 
 /* style-bootstrap.css lays the full-screen shell out on a grid with fixed
-   66px (masthead) / 24px (tab bar) rows. Match the new masthead height and
-   let the tab-bar row size to its content, otherwise the taller tab bar
-   overflows its row and the content column paints over it.
+   66px (masthead) / 24px (tab bar) / 45px (footer) rows.
    The content row must be a flexible (fr) track: the sidebar spans rows
    2-4, and with only intrinsic tracks (max-content/auto) the grid hands part
    of the sidebar's height to the tab-bar row, making it very tall. Items
@@ -400,13 +407,28 @@ kbd {
 .fullscreen.arg_hide #container,
 .fullscreen.menu_stack #container {
     grid-template-columns: 72px minmax(0, 1fr);
-    grid-template-rows: 60px auto minmax(0, 1fr) 45px;
 }
 
-.nofooter #container,
-.nofooter.fullscreen #container,
-.nofooter.fullscreen.menu_stack #container {
-    grid-template-rows: 60px auto minmax(0, 1fr) 0px;
+/* The header, the tabs and the footer take the height they need, and nothing
+   when they are hidden. The page gets the rest, so it always ends above the
+   footer. The fixed width layout has no grid. */
+body:not(.fullscreen):not(.login):not(.is-mobile):not(.fulldesk) #container {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+}
+
+body:not(.fullscreen):not(.login):not(.is-mobile):not(.fulldesk) #column_l {
+    flex: 1 1 0;
+}
+
+/* !important, because adjustPanels() writes fixed heights here. */
+body.fullscreen:not(.is-mobile):not(.fulldesk) #container {
+    grid-template-rows: auto auto minmax(0, 1fr) auto !important;
+}
+
+body:not(.login):not(.is-mobile):not(.fulldesk) #footer {
+    position: static;
 }
 
 #topbar {
@@ -688,13 +710,13 @@ body:not(.is-mobile) #topbar .topbar_td_end {
 #footer {
     background-color: color-mix(in srgb, var(--mc-bg) 90%, transparent) !important;
     border-top: 1px solid var(--mc-border);
-    color: var(--mc-subtle-fg);
     font-size: 0.75rem;
-    padding: 6px 0;
+    padding: 0;
     -webkit-backdrop-filter: blur(8px);
     backdrop-filter: blur(8px);
 }
 
+#footer :is(.footer1, .footer2, td),
 #footer a {
     color: var(--mc-muted-fg) !important;
 }
@@ -733,7 +755,8 @@ body:not(.is-mobile) #topbar .topbar_td_end {
     font-weight: 500;
 }
 
-#userDropdownMenu {
+#userDropdownMenu,
+.night #userDropdownMenu {
     min-width: 230px;
     margin-top: 8px;
     padding: 0;
@@ -834,6 +857,7 @@ body:not(.is-mobile) #topbar .topbar_td_end {
     padding: 2px 5px;
     font-size: 0.625rem;
     font-weight: 600;
+    color: var(--mc-brand-fg) !important;
     background-color: var(--mc-brand-fill) !important;
     border: 2px solid var(--mc-bg);
     box-shadow: none;
@@ -986,7 +1010,7 @@ body:not(.is-mobile) #topbar .topbar_td_end {
 }
 
 .hoverButton {
-    opacity: 0.55;
+    opacity: 0.8;
     transition: opacity var(--mc-speed) var(--mc-ease);
 }
 
@@ -1479,6 +1503,19 @@ img[src$="images/user-256.png"] { content: url("images/user.svg"); }
     border-radius: var(--mc-radius-xl);
 }
 
+#p2AccountImage,
+#p2AccountImage2,
+#MainUserImageEx {
+    background: none;
+    border-color: var(--mc-border);
+}
+
+#p2AccountImage[src$="images/user-256.png"],
+#p2AccountImage2[src$="images/user-256.png"] {
+    background: none !important;
+    border-color: transparent;
+}
+
 #MainComputerImage.gray {
     -webkit-filter: grayscale(100%) opacity(55%);
     filter: grayscale(100%) opacity(55%);
@@ -1526,7 +1563,7 @@ img[src$="images/user-256.png"] { content: url("images/user.svg"); }
 .btn-primary,
 [data-bs-theme="dark"] .modal-footer .btn-primary {
     --bs-btn-color: var(--mc-brand-fg);
-    --bs-btn-bg: var(--mc-brand);
+    --bs-btn-bg: var(--mc-brand-fill);
     --bs-btn-border-color: var(--mc-brand-fill);
     --bs-btn-hover-color: var(--mc-brand-fg);
     --bs-btn-hover-bg: var(--mc-brand-hover);
@@ -1537,7 +1574,7 @@ img[src$="images/user-256.png"] { content: url("images/user.svg"); }
     --bs-btn-active-border-color: var(--mc-brand-hover);
     --bs-btn-active-shadow: none;
     --bs-btn-disabled-color: var(--mc-brand-fg);
-    --bs-btn-disabled-bg: var(--mc-brand);
+    --bs-btn-disabled-bg: var(--mc-brand-fill);
     --bs-btn-disabled-border-color: var(--mc-brand-fill);
 }
 
@@ -1581,7 +1618,7 @@ img[src$="images/user-256.png"] { content: url("images/user.svg"); }
     --bs-btn-color: var(--mc-brand-link);
     --bs-btn-border-color: color-mix(in srgb, var(--mc-brand) 45%, transparent);
     --bs-btn-hover-color: var(--mc-brand-fg);
-    --bs-btn-hover-bg: var(--mc-brand);
+    --bs-btn-hover-bg: var(--mc-brand-fill);
     --bs-btn-hover-border-color: var(--mc-brand-fill);
     --bs-btn-active-color: var(--mc-brand-fg);
     --bs-btn-active-bg: var(--mc-brand-hover);
@@ -1615,24 +1652,36 @@ img[src$="images/user-256.png"] { content: url("images/user.svg"); }
 .btn-outline-success {
     --bs-btn-color: var(--mc-success);
     --bs-btn-border-color: color-mix(in srgb, var(--mc-success) 45%, transparent);
-    --bs-btn-hover-color: #052e16;
+    --bs-btn-hover-color: var(--mc-status-fg);
     --bs-btn-hover-bg: var(--mc-success);
     --bs-btn-hover-border-color: var(--mc-success);
+    --bs-btn-active-color: var(--mc-status-fg);
+    --bs-btn-active-bg: var(--mc-success);
+    --bs-btn-active-border-color: var(--mc-success);
 }
 
 .btn-warning {
-    --bs-btn-color: #1c1003;
+    --bs-btn-color: var(--mc-status-fg);
     --bs-btn-bg: var(--mc-warning);
     --bs-btn-border-color: var(--mc-warning);
-    --bs-btn-hover-color: #1c1003;
+    --bs-btn-hover-color: var(--mc-status-fg);
+    --bs-btn-active-color: var(--mc-status-fg);
+    --bs-btn-active-bg: var(--mc-warning);
+    --bs-btn-active-border-color: var(--mc-warning);
     --bs-btn-hover-bg: var(--mc-warning);
     --bs-btn-hover-border-color: var(--mc-warning);
+}
+
+/* Already drawn in white, Bootstrap would invert it back to black. */
+[data-bs-theme="dark"] .btn-close {
+    filter: none !important;
 }
 
 .btn-close,
 .modal-content .btn-close,
 [data-bs-theme="dark"] .btn-close {
-    opacity: 0.6;
+    background-color: transparent !important;
+    border-color: transparent;
     border-radius: var(--mc-radius-sm);
     box-shadow: none;
 }
@@ -1657,18 +1706,17 @@ img[src$="images/user-256.png"] { content: url("images/user.svg"); }
 .form-control-sm,
 .form-select-sm,
 [data-bs-theme="dark"] .form-control,
-[data-bs-theme="dark"] .form-select,
-[data-bs-theme="dark"] input[type="text"],
-[data-bs-theme="dark"] input[type="password"],
-[data-bs-theme="dark"] input[type="email"],
-[data-bs-theme="dark"] input[type="number"],
-[data-bs-theme="dark"] input[type="search"],
-[data-bs-theme="dark"] input[type="tel"],
-[data-bs-theme="dark"] input[type="url"],
-[data-bs-theme="dark"] textarea,
-[data-bs-theme="dark"] select,
-[data-bs-theme="light"] .form-control,
-[data-bs-theme="light"] input[type="number"] {
+[data-bs-theme] .form-select,
+[data-bs-theme] input[type="text"],
+[data-bs-theme] input[type="password"],
+[data-bs-theme] input[type="email"],
+[data-bs-theme] input[type="number"],
+[data-bs-theme] input[type="search"],
+[data-bs-theme] input[type="tel"],
+[data-bs-theme] input[type="url"],
+[data-bs-theme] textarea,
+[data-bs-theme] select,
+[data-bs-theme] .form-control {
     color: var(--mc-fg);
     background-color: var(--mc-input-bg);
     border: 1px solid var(--mc-input);
@@ -1688,7 +1736,7 @@ img[src$="images/user-256.png"] { content: url("images/user.svg"); }
 .form-control:hover,
 .form-select:hover,
 [data-bs-theme="dark"] select:hover {
-    border-color: var(--mc-border-strong);
+    border-color: var(--mc-muted-fg);
 }
 
 .form-control:focus,
@@ -1719,12 +1767,52 @@ textarea::placeholder {
     opacity: 1;
 }
 
+:is(input, select, textarea, button):disabled,
 .form-control:disabled,
 .form-select:disabled,
 .form-control[readonly] {
     color: var(--mc-muted-fg);
     background-color: var(--mc-muted);
-    opacity: 0.7;
+    opacity: 1;
+}
+
+/* Buttons without a class. :where(), so any other rule wins over this one. */
+:where(input[type="button"], input[type="submit"], button:not([class])) {
+    padding: 5px 12px;
+    color: var(--mc-fg);
+    background-color: var(--mc-card);
+    border: 1px solid var(--mc-input);
+    border-radius: var(--mc-radius-sm);
+    font: 500 0.8125rem/1.5 var(--mc-font);
+    cursor: pointer;
+}
+
+:where(input[type="button"], input[type="submit"], button:not([class])):where(:hover) {
+    background-color: var(--mc-accent);
+}
+
+progress {
+    height: 0.5rem;
+    appearance: none;
+    background-color: var(--mc-accent);
+    border: 0;
+    border-radius: 999px;
+    overflow: hidden;
+}
+
+progress::-webkit-progress-bar { background-color: var(--mc-accent); }
+progress::-webkit-progress-value { background-color: var(--mc-brand-fill); }
+progress::-moz-progress-bar { background-color: var(--mc-brand-fill); }
+
+input:is([type="button"], [type="submit"]):disabled:not(.btn) {
+    border: 1px solid var(--mc-border);
+    border-radius: var(--mc-radius-sm);
+}
+
+/* MeshCentral gives these dialog fields a yellow background */
+:is(#agins_linux_area, #agins_linux_area_un, #d2notifyMsg, #d2devNotes, #d2devEvent, #d2runcmd, #d2devMessage, #d2smsText, #d2emailSubject, #d2emailText) {
+    color: var(--mc-fg);
+    background-color: var(--mc-input-bg) !important;
 }
 
 [data-bs-theme="dark"] select option,
@@ -1755,7 +1843,7 @@ label {
     width: 1rem;
     height: 1rem;
     background-color: var(--mc-input-bg);
-    border: 1px solid var(--mc-border-strong) !important;
+    border: 1px solid var(--mc-input) !important;
     box-shadow: var(--mc-shadow-sm);
     cursor: pointer;
     transition: background-color var(--mc-speed) var(--mc-ease), border-color var(--mc-speed) var(--mc-ease);
@@ -1770,8 +1858,10 @@ label {
 }
 
 .form-check-input:checked,
-.form-check-input[type="checkbox"]:indeterminate {
-    background-color: var(--mc-brand-fill);
+.form-check-input[type="checkbox"]:indeterminate,
+[data-bs-theme] input[type="checkbox"]:checked,
+[data-bs-theme] .modal-content input:is([type="checkbox"], [type="radio"]):checked {
+    background-color: var(--mc-brand-fill) !important;
     border-color: var(--mc-brand-fill) !important;
 }
 
@@ -1789,8 +1879,8 @@ label {
 .modal-content input[type="radio"],
 [data-bs-theme="dark"] .modal-content input[type="checkbox"],
 [data-bs-theme="dark"] .modal-content input[type="radio"] {
-    accent-color: var(--mc-brand);
-    border-color: var(--mc-border-strong) !important;
+    accent-color: var(--mc-brand-fill);
+    border-color: var(--mc-input) !important;
 }
 
 /* Floating labels */
@@ -1877,14 +1967,13 @@ label {
     border-bottom-right-radius: calc(var(--mc-radius-lg) - 1px);
 }
 
-[data-bs-theme="dark"] .modal-content a:not(.btn),
-[data-bs-theme="dark"] .modal-content .link-primary,
-[data-bs-theme="light"] .modal-content .link-primary {
+[data-bs-theme] .modal-content a:not(.btn),
+[data-bs-theme] .modal-content .link-primary {
     color: var(--mc-brand-link) !important;
 }
 
-[data-bs-theme="dark"] .modal-content a:not(.btn):hover,
-[data-bs-theme="dark"] .modal-content .link-primary:hover {
+[data-bs-theme] .modal-content a:not(.btn):hover,
+[data-bs-theme] .modal-content .link-primary:hover {
     color: var(--mc-brand-light) !important;
 }
 
@@ -1955,7 +2044,7 @@ label {
     --bs-dropdown-link-hover-color: var(--mc-fg);
     --bs-dropdown-link-hover-bg: var(--mc-accent);
     --bs-dropdown-link-active-color: var(--mc-brand-fg);
-    --bs-dropdown-link-active-bg: var(--mc-brand);
+    --bs-dropdown-link-active-bg: var(--mc-brand-fill);
     --bs-dropdown-link-disabled-color: var(--mc-subtle-fg);
     --bs-dropdown-item-padding-x: 0.625rem;
     --bs-dropdown-item-padding-y: 0.375rem;
@@ -2108,7 +2197,7 @@ body.night #p2canvas:hover,
     --bs-list-group-action-active-color: var(--mc-fg);
     --bs-list-group-action-active-bg: var(--mc-accent);
     --bs-list-group-active-color: var(--mc-brand-fg);
-    --bs-list-group-active-bg: var(--mc-brand);
+    --bs-list-group-active-bg: var(--mc-brand-fill);
     --bs-list-group-active-border-color: var(--mc-brand-fill);
     --bs-list-group-disabled-color: var(--mc-subtle-fg);
     --bs-list-group-disabled-bg: var(--mc-card);
@@ -2179,6 +2268,11 @@ body.night #p2canvas:hover,
     background-color: var(--mc-brand-fill) !important;
 }
 
+.badge:is(.bg-success, .bg-info, .bg-warning, .bg-danger),
+.text-bg-success, .text-bg-info, .text-bg-warning, .text-bg-danger {
+    color: var(--mc-status-fg) !important;
+}
+
 .text-bg-secondary,
 .badge.bg-secondary {
     color: var(--mc-fg) !important;
@@ -2187,7 +2281,8 @@ body.night #p2canvas:hover,
 
 .bg-primary { background-color: var(--mc-brand-fill) !important; }
 .text-primary { color: var(--mc-brand) !important; }
-.link-primary { color: var(--mc-brand-link) !important; }
+.link-primary,
+.link-primary:hover { color: var(--mc-brand-link) !important; }
 .text-muted,
 .text-secondary { color: var(--mc-muted-fg) !important; }
 .border,
@@ -2251,7 +2346,7 @@ body.night #p2canvas:hover,
 
 .progress {
     --bs-progress-bg: var(--mc-accent);
-    --bs-progress-bar-bg: var(--mc-brand);
+    --bs-progress-bar-bg: var(--mc-brand-fill);
     --bs-progress-border-radius: 999px;
     --bs-progress-height: 0.5rem;
 }
@@ -2266,7 +2361,7 @@ body.night #p2canvas:hover,
     --bs-pagination-hover-border-color: var(--mc-border-strong);
     --bs-pagination-focus-box-shadow: var(--mc-ring);
     --bs-pagination-active-color: var(--mc-brand-fg);
-    --bs-pagination-active-bg: var(--mc-brand);
+    --bs-pagination-active-bg: var(--mc-brand-fill);
     --bs-pagination-active-border-color: var(--mc-brand-fill);
     --bs-pagination-disabled-color: var(--mc-subtle-fg);
     --bs-pagination-disabled-bg: transparent;
@@ -2491,6 +2586,7 @@ span.flatpickr-weekday,
 }
 
 #serverCertWarnings,
+#passwordPolicyCallout,
 #rpasswordPolicyCallout,
 #passWarning {
     color: light-dark(#b91c1c, #fca5a5);
@@ -2523,6 +2619,14 @@ span.flatpickr-weekday,
     border-radius: var(--mc-radius-sm);
 }
 
+.suggestionBoxItem {
+    background-color: transparent;
+}
+
+.suggestionBoxSubItem {
+    color: var(--mc-muted-fg);
+}
+
 .suggestionBoxItem:hover,
 .suggestionBoxSubItem:hover {
     background-color: var(--mc-accent);
@@ -2540,6 +2644,7 @@ span.flatpickr-weekday,
 }
 
 .traceEvent:hover {
+    background-color: var(--mc-accent);
     border-color: var(--mc-border-strong);
 }
 
@@ -2547,6 +2652,7 @@ span.flatpickr-weekday,
 #p3events,
 #p16events,
 #p31events,
+.night #p16events,
 #p41events,
 #p3users,
 #p50groups {
@@ -2571,6 +2677,15 @@ span.flatpickr-weekday,
 #serverMemoryChart,
 .chartViewCanvas {
     background: transparent;
+}
+
+/* The lines and rings have dark colors of their own */
+[data-bs-theme="dark"] :is(#serverMainStats, #deviceDetailsStats) {
+    filter: brightness(1.6);
+}
+
+[data-bs-theme="dark"] :is(#meshPowerChart, #meshOsChart, #meshConnChart, #meshSecurityChart) {
+    filter: saturate(0.6) brightness(2);
 }
 
 .serverStateTableCell {
@@ -2607,7 +2722,7 @@ span.flatpickr-weekday,
 
 #pluginRestartNotice {
     color: light-dark(#92400e, #fcd34d);
-    background: color-mix(in srgb, var(--mc-warning) 8%, transparent);
+    background: color-mix(in srgb, var(--mc-warning) 8%, transparent) !important;
     border: 1px solid color-mix(in srgb, var(--mc-warning) 30%, transparent);
     border-radius: var(--mc-radius);
 }
@@ -2685,8 +2800,16 @@ span.flatpickr-weekday,
     border-color: color-mix(in srgb, var(--mc-brand) 55%, transparent) !important;
 }
 
+/* Phone menus */
+.night :is(.mobileActionDropdown, .mobileFileActionDropdown) .dropdown-menu {
+    background: var(--mc-popover) !important;
+    border-color: var(--mc-border) !important;
+}
+
 /* Personal notes */
 #notesPanel table {
+    color: var(--mc-fg-soft);
+    background-color: var(--mc-card);
     border-color: var(--mc-border);
 }
 
@@ -2771,6 +2894,8 @@ span.flatpickr-weekday,
 
 .deskToolsTopTab {
     color: var(--mc-muted-fg);
+    background-color: var(--mc-muted);
+    box-shadow: none;
     border-radius: var(--mc-radius-sm) var(--mc-radius-sm) 0 0;
 }
 
@@ -2798,18 +2923,38 @@ span.flatpickr-weekday,
     border-color: var(--mc-brand-fill);
 }
 
+/* The remote screens are black in both modes, so what is written on them uses
+   the dark colors. */
+#p15agentConsole,
+#termarea3x,
+#deskarea3x,
+[id$="ConsoleMsg"] {
+    color-scheme: dark;
+}
+
 #p15agentConsoleText,
 #p15agentConsole {
     color: var(--mc-fg-soft);
     background-color: #050506 !important;
-    border: 1px solid var(--mc-border);
-    border-radius: var(--mc-radius);
     font-family: var(--mc-font-mono);
     font-size: 0.8125rem;
 }
 
 .xterm .xterm-viewport {
     background-color: #000;
+}
+
+#p15agentConsole {
+    border: solid var(--mc-border);
+    border-width: 0 1px;
+}
+
+/* Buttons go to a second line in a narrow window, instead of out of it. */
+body:not(.is-mobile) :is(.areaHead, .areaHead2, .areaFoot, #p5filehead) > .d-flex,
+body:not(.is-mobile) :is(#p5filehead, #p5filesubhead),
+#p9toolbar2 .d-flex {
+    flex-wrap: wrap;
+    row-gap: 4px;
 }
 
 /* File manager */
@@ -2854,8 +2999,8 @@ span.flatpickr-weekday,
     border-radius: var(--mc-radius);
 }
 
-#p13bigok { color: var(--mc-success); }
-#p13bigfail { color: var(--mc-danger); }
+#bigok, #p5bigok, #p9bigok, #p11bigok, #p13bigok { color: var(--mc-success); }
+#bigfail, #p5bigfail, #p9bigfail, #p11bigfail, #p13bigfail { color: var(--mc-danger); }
 
 .mobileFileActionDropdown .dropdown-menu,
 .night .mobileFileActionDropdown .dropdown-menu {
@@ -2983,7 +3128,7 @@ body.login #showPassHintLink {
 
 body.login input:hover,
 body.login select:hover {
-    border-color: var(--mc-border-strong) !important;
+    border-color: var(--mc-muted-fg) !important;
 }
 
 body.login input[type="text"]:focus,
@@ -3044,7 +3189,10 @@ body.login button:focus-visible {
 
 body.login input[type="button"]:disabled,
 body.login button:disabled {
-    opacity: 0.5;
+    color: var(--mc-muted-fg) !important;
+    background-color: var(--mc-muted) !important;
+    border-color: var(--mc-border) !important;
+    box-shadow: none;
     cursor: not-allowed;
 }
 
@@ -3063,7 +3211,7 @@ body.login #resetPassButton {
 }
 
 body.login input[type="checkbox"] {
-    accent-color: var(--mc-brand);
+    accent-color: var(--mc-brand-fill);
     width: 16px;
     height: 16px;
     margin-right: 6px;
@@ -3131,6 +3279,17 @@ body.login [id$="KeyButton2"]:hover {
     border-color: var(--mc-brand-fill);
 }
 
+body.login #welcomeText {
+    display: inline-block;
+    padding: 0.375rem 0.875rem;
+    background-color: color-mix(in srgb, var(--mc-card) 90%, transparent);
+    border-radius: var(--mc-radius-lg);
+}
+
+body.login #welcomeText:empty {
+    display: none;
+}
+
 body.login #welcomeText,
 body.login #welcomeText a {
     color: var(--mc-muted-fg) !important;
@@ -3138,7 +3297,7 @@ body.login #welcomeText a {
 
 body.login #flink,
 body.login #flink a {
-    color: var(--mc-subtle-fg) !important;
+    color: var(--mc-muted-fg) !important;
     font-size: 0.75rem;
 }
 
@@ -3402,52 +3561,60 @@ body.is-mobile .desk-mod-key.armed {
 
 /* 16 · Audit fixes: legacy inline styles & leftovers ======================
    MeshCentral's JS writes many colours straight into style="" attributes.
-   These attribute selectors (case-insensitive, scoped to the dashboard via
-   .night) remap them to the theme. Text rules come before surface rules so
-   a surface rule's text colour wins where both match. */
+   These attribute selectors remap them to the theme. Each color is matched
+   twice: as MeshCentral writes it (color:#666), and as the browser writes it
+   back once a script has touched the element (color: rgb(102, 102, 102)).
+   Text rules come before surface rules so a surface rule's text colour wins
+   where both match. */
 
 /* -- Inline text colours ------------------------------------------------- */
 
-.night [style*="color:red" i]:not([style*="background-color:red" i]),
-.night [style*="color:#ff0000" i],
-.night [style*="color:#cc0000" i],
-.night [style*="color:#8c001a" i] {
+body :is([style*="color:red" i], [style*="color: red"]):not(:is([style*="background-color:red" i], [style*="background-color: red"])),
+body :is([style*="color:#ff0000" i], [style*="color: rgb(255, 0, 0)"]),
+body :is([style*="color:#cc0000" i], [style*="color: rgb(204, 0, 0)"]),
+body :is([style*="color:#8c001a" i], [style*="color: rgb(140, 0, 26)"]),
+body :is([style*="color:#7b241c" i], [style*="color: rgb(123, 36, 28)"]) {
     color: var(--mc-danger) !important;
 }
 
-.night [style*="color:green" i]:not([style*="background-color:green" i]) {
+body :is([style*="color:green" i], [style*="color: green"]):not(:is([style*="background-color:green" i], [style*="background-color: green"])) {
     color: var(--mc-success) !important;
 }
 
-.night [style*="color:yellow" i] { color: light-dark(#92400e, #fcd34d) !important; }
-.night [style*="color:orange" i] { color: #fb923c !important; }
+body :is([style*="color:yellow" i], [style*="color: yellow"]) { color: light-dark(#92400e, #fcd34d) !important; }
+body :is([style*="color:orange" i], [style*="color: orange"]) { color: light-dark(#a34a07, #fb923c) !important; }
+body :is([style*="color:violet" i], [style*="color: violet"]) { color: light-dark(#86198f, #f0abfc) !important; }
 
-.night [style*="color:blue" i],
-.night [style*="color:#26f" i] {
+body :is([style*="color:blue" i], [style*="color: blue"]),
+body :is([style*="color:#26f" i], [style*="color: rgb(34, 102, 255)"]) {
     color: var(--mc-brand-link) !important;
 }
 
-.night [style*="color:#666" i],
-.night [style*="color:#777" i],
-.night [style*="color:#999" i],
-.night [style*="color:#aaa" i]:not([style*="background-color:#aaa" i]),
-.night [style*="color:#bbb" i]:not([style*="background-color:#bbb" i]),
-.night [style*="color:gray" i]:not([style*="background-color:gray" i]) {
+body :is([style*="color:#555" i], [style*="color: rgb(85, 85, 85)"]),
+body :is([style*="color:#666" i], [style*="color: rgb(102, 102, 102)"]),
+body :is([style*="color:#777" i], [style*="color: rgb(119, 119, 119)"]),
+body :is([style*="color:#999" i], [style*="color: rgb(153, 153, 153)"]),
+body :is([style*="color:#aaa" i], [style*="color: rgb(170, 170, 170)"]):not(:is([style*="background-color:#aaa" i], [style*="background-color: rgb(170, 170, 170)"])),
+body :is([style*="color:#bbb" i], [style*="color: rgb(187, 187, 187)"]):not(:is([style*="background-color:#bbb" i], [style*="background-color: rgb(187, 187, 187)"])),
+body :is([style*="color:gray" i], [style*="color: gray"]):not(:is([style*="background-color:gray" i], [style*="background-color: gray"])) {
     color: var(--mc-muted-fg) !important;
 }
 
-.night [style*=";color:black" i],
-.night [style^="color:black" i] {
+body [style*="color:var(--bs-secondary)"] {
+    color: var(--mc-muted-fg) !important;
+}
+
+body :is([style*=";color:black" i], [style^="color:black" i], [style*="; color: black"], [style^="color: black"], [style*="; color: rgb(0, 0, 0)"], [style^="color: rgb(0, 0, 0)"]) {
     color: var(--mc-fg) !important;
 }
 
 /* Table header rows (users, permissions, server stats). */
-.night tr[style*="background-color:#AAAAAA" i] {
+body tr:is([style*="background-color:#AAAAAA" i], [style*="background-color: rgb(170, 170, 170)"]) {
     background: var(--mc-card) !important;
 }
 
-.night tr[style*="background-color:#AAAAAA" i] > th,
-.night tr[style*="background-color:#AAAAAA" i] > td {
+body tr:is([style*="background-color:#AAAAAA" i], [style*="background-color: rgb(170, 170, 170)"]) > th,
+body tr:is([style*="background-color:#AAAAAA" i], [style*="background-color: rgb(170, 170, 170)"]) > td {
     color: var(--mc-muted-fg) !important;
     background: transparent !important;
     font-size: 0.75rem;
@@ -3456,34 +3623,34 @@ body.is-mobile .desk-mod-key.armed {
 }
 
 /* Zebra rows written as background-color:#DDD (tr and div variants). */
-.night [style*="background-color:#DDD" i] {
+body :is([style*="background-color:#DDD" i], [style*="background-color: rgb(221, 221, 221)"]) {
     background-color: color-mix(in srgb, var(--mc-fg) 2.5%, transparent) !important;
 }
 
 /* Grey boxes: "Desktops" device view, AMT scan results, device placement,
    help requests, device messages, hardware keys, session picker. */
-.night [style*="background-color:lightgray" i],
-.night [style*="background-color:#BBB" i],
-.night [style*="background-color:#CCC" i],
-.night [style*="background-color:#AAA;" i],
-.night div[style*="background-color:gray" i] {
+body :is([style*="background-color:lightgray" i], [style*="background-color: lightgray"]),
+body :is([style*="background-color:#BBB" i], [style*="background-color: rgb(187, 187, 187)"]),
+body :is([style*="background-color:#CCC" i], [style*="background-color: rgb(204, 204, 204)"]),
+body :not(tr):is([style*="background-color:#AAA;" i], [style*="background-color: rgb(170, 170, 170)"]),
+body div:is([style*="background-color:gray" i], [style*="background-color: gray"]) {
     color: var(--mc-fg-soft) !important;
     background-color: var(--mc-card) !important;
     border: 1px solid var(--mc-border) !important;
     border-radius: var(--mc-radius) !important;
 }
 
-.night div[style*="background-color:gray" i][onclick]:hover,
-.night div[style*="background-color:lightgray" i][onclick]:hover {
+body div:is([style*="background-color:gray" i], [style*="background-color: gray"])[onclick]:hover,
+body div:is([style*="background-color:lightgray" i], [style*="background-color: lightgray"])[onclick]:hover {
     background-color: var(--mc-muted) !important;
     border-color: color-mix(in srgb, var(--mc-brand) 45%, transparent) !important;
 }
 
 /* White result panes (AMT scan, file search) and light read-only fields. */
-.night div[style*="background-color:white" i],
-.night [style*="background-color:#EEE" i],
-.night [style*="background:#eee" i],
-.night textarea[style*="background-color:#fcf3cf" i] {
+body div:is([style*="background-color:white" i], [style*="background-color: white"]),
+body :is([style*="background-color:#EEE" i], [style*="background-color: rgb(238, 238, 238)"]),
+body :is([style*="background:#eee" i], [style*="background: rgb(238, 238, 238)"]),
+body textarea:is([style*="background-color:#fcf3cf" i], [style*="background-color: rgb(252, 243, 207)"]) {
     color: var(--mc-fg-soft) !important;
     background-color: var(--mc-input-bg) !important;
     border: 1px solid var(--mc-border) !important;
@@ -3491,12 +3658,12 @@ body.is-mobile .desk-mod-key.armed {
 }
 
 /* Registry: checked row */
-.night [style*="background-color:#D9E8FB" i] {
+body :is([style*="background-color:#D9E8FB" i], [style*="background-color: rgb(217, 232, 251)"]) {
     background-color: var(--mc-brand-soft) !important;
 }
 
 /* Remote desktop NUM / CAPS / SCROLL lock indicators */
-.night [style*="background-color:#A3FFB8" i] {
+body :is([style*="background-color:#A3FFB8" i], [style*="background-color: rgb(163, 255, 184)"]) {
     color: var(--mc-success) !important;
     background-color: color-mix(in srgb, var(--mc-success) 12%, transparent) !important;
     border: 1px solid color-mix(in srgb, var(--mc-success) 35%, transparent);
@@ -3507,14 +3674,18 @@ body.is-mobile .desk-mod-key.armed {
 }
 
 /* Recording dot */
-.night [style*="background-color:red" i].deskareaicon {
+body :is([style*="background-color:red" i], [style*="background-color: red"]).deskareaicon {
     background-color: var(--mc-danger) !important;
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--mc-danger) 20%, transparent);
 }
 
 /* Light Bootstrap-style borders written inline */
-.night [style*="#dee2e6" i] {
+body :is([style*="#dee2e6" i], [style*="rgb(222, 226, 230)"]) {
     border-color: var(--mc-border) !important;
+}
+
+body :is(input, textarea):is([style*="#dee2e6" i], [style*="rgb(222, 226, 230)"], [style*="background-color:#fcf3cf" i], [style*="background-color: rgb(252, 243, 207)"]) {
+    border-color: var(--mc-input) !important;
 }
 
 /* Plugin permissions modal (built with inline light styles) */
@@ -3524,17 +3695,17 @@ body.is-mobile .desk-mod-key.armed {
     border-radius: var(--mc-radius-lg) !important;
 }
 
-#pluginPermModal [style*="background:#f8f9fa" i] {
+#pluginPermModal :is([style*="background:#f8f9fa" i], [style*="background: rgb(248, 249, 250)"]) {
     background: var(--mc-card) !important;
 }
 
-.night .badge[style*="background:#6c757d" i] {
+body .badge:is([style*="background:#6c757d" i], [style*="background: rgb(108, 117, 125)"]) {
     color: var(--mc-fg) !important;
     background: var(--mc-accent) !important;
     border: 1px solid var(--mc-border-strong);
 }
 
-.night .list-group-item[style*="background:#eee" i] {
+body .list-group-item:is([style*="background:#eee" i], [style*="background: rgb(238, 238, 238)"]) {
     color: var(--mc-muted-fg) !important;
     background: var(--mc-muted) !important;
 }
@@ -3695,12 +3866,46 @@ img[src$="details/battery64.png"] { content: url("images/detail-battery.svg"); }
 img[src$="details/graph64.png"] { content: url("images/detail-graph.svg"); }
 
 /* Agent install / invite pages: OS tabs + white tab panels */
-.AgentInviteMasthead {
-    background-color: var(--mc-bg);
-    background-position: 1.25rem center;
-    background-size: auto 34px;
-    border-bottom: 1px solid var(--mc-border);
-    height: 60px;
+#masthead font {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    height: 46px;
+    color: var(--mc-fg);
+    font: 600 1.25rem/1 var(--mc-font-title) !important;
+    text-shadow: none !important;
+}
+
+#masthead font[style*="font-size:14px"] {
+    height: 32px;
+    color: var(--mc-muted-fg);
+    font: 400 0.875rem/1 var(--mc-font) !important;
+}
+
+#masthead font[style*="font-size:46px"]:not(:empty)::before {
+    content: "";
+    width: 34px;
+    height: 34px;
+    background: url("images/mark.svg") center / contain no-repeat;
+}
+
+#masthead:has(font[style*="font-size:46px"]:not(:empty)) {
+    background-image: none !important;
+}
+
+/* The light, system and dark buttons take the place of the layout menu. */
+.mc-mode ~ #container #topbar {
+    display: none;
+}
+
+#column_l form input[type="submit"] {
+    color: var(--mc-brand-fg);
+    background-color: var(--mc-brand-fill);
+    border-color: var(--mc-brand-fill);
+}
+
+#column_l form input[type="submit"]:hover {
+    background-color: var(--mc-brand-hover);
 }
 
 body .tab {
@@ -3769,18 +3974,30 @@ body .tabcontent [style*="courier" i] {
     font-family: var(--mc-font-mono) !important;
     font-size: 0.75rem;
     color: var(--mc-fg);
+    color-scheme: dark;
     background: #050506;
+    overflow-wrap: anywhere;
     border: 1px solid var(--mc-border);
     border-radius: var(--mc-radius);
     padding: 8px 10px;
 }
 
-/* QR codes must stay dark-on-light to scan. */
-#agins_qrcode,
-#android_qrimage {
-    background: #fff;
-    padding: 8px;
+/* QR codes stay black on white, with a white edge around them, to scan. */
+#agins_qrimage,
+#android_qrimage,
+#ios_qrimage,
+.auth-app-qrcode {
+    color: #0f1f3d;
+    background: #fff !important;
+    border: 1px solid var(--mc-border) !important;
     border-radius: var(--mc-radius);
+}
+
+.tabcontent :is(#android_qrimage, #ios_qrimage) {
+    margin: 10px;
+    border: 0 !important;
+    border-radius: 1px;
+    box-shadow: 0 0 0 10px #fff;
 }
 
 /* Remote desktop sharing page: gradient navy left toolbar */
@@ -3858,24 +4075,24 @@ body .tabcontent [style*="courier" i] {
    #xdevices stays the scroll container (it lazy-renders on scroll).
    ========================================================================== */
 
-body.fullscreen:not(.is-mobile):not(.fulldesk) #column_l {
+body:not(.login):not(.is-mobile):not(.fulldesk) #column_l {
     display: flex;
     flex-direction: column;
     min-height: 0;
 }
 
-body.fullscreen:not(.is-mobile):not(.fulldesk) #column_l > div:has(> :is(
+body:not(.login):not(.is-mobile):not(.fulldesk) #column_l > div:has(> :is(
     #xdevices, #xdevicesmap, #p2info, #p3events, #p3users, #p50groups,
     #p5filetable, #p6info, #p9filetable, #p10info, #p13filetable, #p16events,
     #p17info, #p18info, #p20main, #p21main, #p30info, #p31events, #p41events,
-    #p51info, #p52recordings, #p60report, #serverMainStats, #p43iframe)) {
+    #p51info, #p52recordings, #p60report, #serverMainStats, #p43iframe, #consoleTable)) {
     display: flex;
     flex-direction: column;
     flex: 1 1 auto;
     min-height: 0;
 }
 
-body.fullscreen:not(.is-mobile):not(.fulldesk) #column_l > div > :is(
+body:not(.login):not(.is-mobile):not(.fulldesk) #column_l > div > :is(
     #xdevices, #xdevicesmap, #p2info, #p3events, #p3users, #p50groups,
     #p5filetable, #p6info, #p9filetable, #p10info, #p13filetable, #p16events,
     #p17info, #p18info, #p20main, #p21main, #p30info, #p31events, #p41events,
@@ -3888,7 +4105,7 @@ body.fullscreen:not(.is-mobile):not(.fulldesk) #column_l > div > :is(
     box-sizing: border-box;
 }
 
-body.fullscreen:not(.is-mobile):not(.fulldesk) #column_l > div > :is(
+body:not(.login):not(.is-mobile):not(.fulldesk) #column_l > div > :is(
     #xdevices, #p2info, #p3events, #p3users, #p50groups, #p5filetable,
     #p6info, #p9filetable, #p10info, #p13filetable, #p16events, #p17info,
     #p18info, #p20main, #p21main, #p30info, #p31events, #p41events, #p51info,
@@ -3896,7 +4113,7 @@ body.fullscreen:not(.is-mobile):not(.fulldesk) #column_l > div > :is(
     overflow-y: auto;
 }
 
-body.fullscreen:not(.is-mobile):not(.fulldesk) #column_l_bottomgap {
+body:not(.login):not(.is-mobile):not(.fulldesk) #column_l_bottomgap {
     display: none;
 }
 
@@ -3940,7 +4157,7 @@ fieldset:disabled .btn {
 .form-control-sm:hover,
 .form-select:hover,
 .form-select-sm:hover {
-    border-color: var(--mc-border-strong) !important;
+    border-color: var(--mc-muted-fg) !important;
 }
 .form-control:focus,
 .form-control-sm:focus,
@@ -4025,6 +4242,7 @@ body.is-mobile #p50groups {
 .deviceNotifyLargeDotSub {
     box-sizing: content-box;
     padding: 3px;
+    color: var(--mc-fg);
     background-color: var(--mc-muted);
     border-radius: 999px;
     box-shadow: 0 0 0 1px color-mix(in srgb, var(--mc-brand) 55%, transparent), 0 2px 6px rgba(0, 0, 0, 0.45);
@@ -4262,8 +4480,8 @@ body.is-mobile #p50groups {
    pushed the bottom bars (Tools / Ctl-C, ESC, Send…) under the footer. Both
    views size themselves from their container (DeskParent / xterm fit addon),
    so a flex column is safe. Full-screen desktop (.fulldesk) is untouched. */
-body.fullscreen:not(.is-mobile):not(.fulldesk) #column_l > #p11,
-body.fullscreen:not(.is-mobile):not(.fulldesk) #column_l > #p12 {
+body:not(.login):not(.is-mobile):not(.fulldesk) #column_l > #p11,
+body:not(.login):not(.is-mobile):not(.fulldesk) #column_l > #p12 {
     display: flex;
     flex-direction: column;
     flex: 1 1 auto;
@@ -4271,50 +4489,86 @@ body.fullscreen:not(.is-mobile):not(.fulldesk) #column_l > #p12 {
     padding-bottom: 0.75rem;
 }
 
-body.fullscreen:not(.is-mobile):not(.fulldesk) #p11 > #deskarea0 {
+body:not(.login):not(.is-mobile):not(.fulldesk) #p11 > #deskarea0 {
     display: flex;
     flex-direction: column;
     flex: 1 1 auto;
     min-height: 0;
 }
-body.fullscreen:not(.is-mobile):not(.fulldesk) #deskarea0 > #deskarea1,
-body.fullscreen:not(.is-mobile):not(.fulldesk) #deskarea0 > #deskarea4 {
+body:not(.login):not(.is-mobile):not(.fulldesk) #deskarea0 > #deskarea1,
+body:not(.login):not(.is-mobile):not(.fulldesk) #deskarea0 > #deskarea4 {
     flex: none;
 }
-body.fullscreen:not(.is-mobile):not(.fulldesk) #deskarea0 > #deskarea3x {
+body:not(.login):not(.is-mobile):not(.fulldesk) #deskarea0 > #deskarea3x {
     flex: 1 1 0;
     min-height: 0;
     height: auto !important;
     max-height: none !important;
 }
 
-body.fullscreen:not(.is-mobile):not(.fulldesk) #p12 > #termTable,
-body.fullscreen:not(.is-mobile):not(.fulldesk) #termTable > table,
-body.fullscreen:not(.is-mobile):not(.fulldesk) #termTable > table > tbody {
+body:not(.login):not(.is-mobile):not(.fulldesk) #p12 > #termTable,
+body:not(.login):not(.is-mobile):not(.fulldesk) #termTable > table,
+body:not(.login):not(.is-mobile):not(.fulldesk) #termTable > table > tbody {
     display: flex;
     flex-direction: column;
     flex: 1 1 auto;
     min-height: 0;
 }
-body.fullscreen:not(.is-mobile):not(.fulldesk) #termTable > table > tbody > tr {
+body:not(.login):not(.is-mobile):not(.fulldesk) #termTable > table > tbody > tr {
     display: flex;
     flex: none;
 }
-body.fullscreen:not(.is-mobile):not(.fulldesk) #termTable > table > tbody > tr > td {
+body:not(.login):not(.is-mobile):not(.fulldesk) #termTable > table > tbody > tr > td {
     flex: 1 1 auto;
     min-width: 0;
 }
-body.fullscreen:not(.is-mobile):not(.fulldesk) #termTable > table > tbody > tr:has(> #termarea3x) {
+body:not(.login):not(.is-mobile):not(.fulldesk) #termTable > table > tbody > tr:has(> #termarea3x) {
     flex: 1 1 0;
     min-height: 0;
 }
-body.fullscreen:not(.is-mobile):not(.fulldesk) #termarea3x {
+body:not(.login):not(.is-mobile):not(.fulldesk) #termarea3x {
     display: block;
     height: auto !important;
     max-width: none !important;
 }
-body.fullscreen:not(.is-mobile):not(.fulldesk) #termarea3xdiv {
+body:not(.login):not(.is-mobile):not(.fulldesk) #termarea3xdiv {
     height: 100% !important;
+}
+
+/* Console (p15), of a device and of the server */
+body:not(.login):not(.is-mobile):not(.fulldesk) :is(#consoleTable, #consoleTable > tbody) {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+}
+body:not(.login):not(.is-mobile):not(.fulldesk) #consoleTable > tbody > tr {
+    display: flex;
+    flex: none;
+}
+body:not(.login):not(.is-mobile):not(.fulldesk) #consoleTable > tbody > tr > td {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+body:not(.login):not(.is-mobile):not(.fulldesk) #consoleTable > tbody > tr:has(> #p15agentConsole) {
+    flex: 1 1 0;
+    min-height: 0;
+}
+body:not(.login):not(.is-mobile):not(.fulldesk) :is(#p15agentConsole, #p15agentConsoleText) {
+    width: 100%;
+    height: 100% !important;
+    max-height: none !important;
+}
+
+/* Room between a bottom bar and the footer */
+body:not(.login):not(.is-mobile):not(.fulldesk) #column_l > :is(#p5, #p9, #p13, #p15) {
+    padding-bottom: 0.75rem;
+}
+
+/* A window too narrow for all the tabs scrolls them. */
+body:not(.is-mobile) #topbar {
+    overflow-x: auto;
+    scrollbar-width: none;
 }
 
 /* Keep fa-border buttons (desktop full-screen) at toolbar size. */
@@ -4346,7 +4600,7 @@ body.fullscreen:not(.is-mobile):not(.fulldesk) #termarea3xdiv {
     flex: none;
     font-size: 1.5rem;
     color: var(--mc-muted);
-    background-color: var(--mc-brand-fill);
+    background-color: var(--mc-brand);
     border-radius: 50%;
     box-shadow: 0 0 0 1px color-mix(in srgb, var(--mc-brand) 55%, transparent), 0 2px 6px rgba(0, 0, 0, 0.45);
     cursor: pointer;
@@ -4537,11 +4791,6 @@ img[src$="images/login/file48.png"] {
 
 /* 17 · MeshCentral brand ================================================== */
 
-.btn-primary {
-    --bs-btn-bg: var(--mc-brand-fill);
-    --bs-btn-border-color: var(--mc-brand-fill);
-}
-
 /* The mark, then the server's title. A titlePicture set in config.json takes their place. */
 #masthead {
     background-image: none;
@@ -4656,10 +4905,11 @@ body.login .mc-mode button[aria-pressed="true"] {
     outline-offset: 1px;
 }
 
-body.login > .mc-mode {
+body > .mc-mode {
     position: fixed;
-    top: 1rem;
+    top: 0.875rem;
     right: 1rem;
+    z-index: 1020;
 }
 
 /* The last bitmap pictures */
