@@ -17,12 +17,18 @@ var MeshCentralTheme = (function () {
     return theme.toLowerCase();
   }
 
+  // The pages that the classic and the modern UI share have the site style of the server on the script tag of this file.
+  // They only get the look of the modern UI if the server or this browser uses it, and stay as they are for the classic UI.
+  var tag = document.currentScript, sharedPage = tag.hasAttribute("data-sitestyle");
+  var modernPage = sharedPage && ((tag.getAttribute("data-sitestyle") === "3") || (localStorage.getItem("uiViewMode") === "3"));
+  var basePath = sharedPage ? tag.src.replace(/scripts\/themes\/[^\/]*$/, "") : "";
+
   // Build the Bootswatch stylesheet URL for a normalized theme key.
   function getThemeHref(theme) {
     var normalizedTheme = normalizeTheme(theme);
     if (addedThemes[normalizedTheme]) normalizedTheme = "default";
     var safeTheme = (normalizedTheme != "default") ? encodeURIComponent(normalizedTheme) : encodeURIComponent("..");
-    return "styles/themes/" + safeTheme + "/bootstrap-min.css";
+    return basePath + "styles/themes/" + safeTheme + "/bootstrap-min.css";
   }
 
   // Identify Bootswatch themes whose base palette is dark even before night mode.
@@ -40,6 +46,7 @@ var MeshCentralTheme = (function () {
   // Load or remove the stylesheet of an added theme. It goes before custom.css, so that still has the last word.
   function applyAddedTheme(theme) {
     var link = document.getElementById("theme-added"), href = addedThemes[normalizeTheme(theme)];
+    if (sharedPage && !modernPage) return;
     if (href && !link) {
       var after = document.querySelector('link[href*="select2-bootstrap"], link[href$="styles/style.css"]');
       if (!after) return;
@@ -53,6 +60,19 @@ var MeshCentralTheme = (function () {
       link.remove();
     }
     showNightModeSwitch();
+  }
+
+  // Swap the stylesheet of the classic UI for the ones of the modern UI. Written into the page, so nothing is measured or drawn before they are loaded.
+  function loadModernPage() {
+    var classic = document.querySelector('link[href$="styles/style.css"]'), theme = localStorage.getItem("theme"), added = addedThemes[normalizeTheme(theme)];
+    if (classic) classic.remove();
+    document.documentElement.classList.add("modern-page");
+    var write = function (href, id) { document.write('<link rel="stylesheet" href="' + href + '"' + (id ? ' id="' + id + '"' : "") + ">"); };
+    write(basePath + "styles/style-bootstrap.css");
+    write(getThemeHref(theme), "theme-stylesheet");
+    write(basePath + "styles/modern-pages.css");
+    if (added) write(basePath + added, "theme-added");
+    applyNightMode();
   }
 
   // Charts are drawn on a canvas, where a stylesheet can't reach: give them the text and line colors of an added theme.
@@ -85,8 +105,11 @@ var MeshCentralTheme = (function () {
   function applyNightMode() {
     if (typeof setNightMode === "function") {
       setNightMode();
-    } else if (document.getElementById("theme-added")) {
-      var dark = (getNightMode() == "1") || ((getNightMode() == "0") && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    } else if (modernPage || (!sharedPage && document.getElementById("theme-added"))) {
+      // 1 and 2 are also what the server uses for always dark and always light
+      var mode = (modernPage && /^[12]$/.test(tag.getAttribute("data-nightmode"))) ? tag.getAttribute("data-nightmode") : getNightMode();
+      var dark = (mode == "1") || ((mode != "2") && window.matchMedia("(prefers-color-scheme: dark)").matches);
+      if (modernPage && isDarkBaseTheme(localStorage.getItem("theme"))) dark = true;
       document.documentElement.setAttribute("data-bs-theme", dark ? "dark" : "light");
     }
     showNightModeSwitch();
@@ -108,7 +131,10 @@ var MeshCentralTheme = (function () {
     applyNightMode();
   }
 
+  if (modernPage) loadModernPage();
+
   return {
+    sharedPage: sharedPage,
     normalizeTheme: normalizeTheme,
     getThemeHref: getThemeHref,
     isDarkBaseTheme: isDarkBaseTheme,
@@ -121,13 +147,13 @@ var MeshCentralTheme = (function () {
 })();
 
 // Load a saved added theme before the page is drawn
-MeshCentralTheme.applyAddedTheme(localStorage.getItem("theme"));
+if (!MeshCentralTheme.sharedPage) MeshCentralTheme.applyAddedTheme(localStorage.getItem("theme"));
 
 document.addEventListener("DOMContentLoaded", function () {
 
   // Load saved theme from local storage
   const savedTheme = localStorage.getItem("theme");
-  if (savedTheme) {
+  if (savedTheme && !MeshCentralTheme.sharedPage) {
     MeshCentralTheme.applyTheme(savedTheme);
   }
 

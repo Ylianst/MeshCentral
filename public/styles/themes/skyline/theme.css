@@ -5333,3 +5333,36 @@ div:has(> .fa-square-caret-left):hover::before {
     color: var(--mc-fg);
     font-weight: 600;
 }
+
+/* -- Pages shared with the classic UI (modern-pages.css) -------------------
+   Their header has the titles in <font> and the logo as an inline picture. */
+.modern-page #masthead font {
+    color: var(--mc-fg);
+    font-family: var(--mc-font-title) !important;
+    text-shadow: none !important;
+}
+
+.modern-page #masthead:has(font:not(:empty)) {
+    background-image: none !important;
+}
+
+/* The phone version, the rule above for 46px has the others */
+.modern-page body #masthead font[style*="36px"]:not(:empty) {
+    padding-left: 44px;
+    font-size: 1.25rem !important;
+    background: url("images/mark.svg") left center / 34px no-repeat;
+}
+
+/* The server's own logo is made for a dark blue header */
+.modern-page #masthead:not(:has(font:not(:empty))) {
+    color-scheme: dark;
+    background-color: #036 !important;
+}
+
+.modern-page #dialog #id_dialogtitle {
+    border: 0;
+}
+
+.modern-page :is(#logoutControl, #logoutControl a) {
+    color: var(--mc-fg-soft) !important;
+}

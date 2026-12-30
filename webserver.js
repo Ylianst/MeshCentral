@@ -10815,6 +10815,8 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         });
         xargs.extitle = encodeURIComponent(xargs.title).split('\'').join('\\\'');
         xargs.domainurl = domain.url;
+        xargs.sitestyle = domain.sitestyle; // Pages shared by the classic and the modern UI look at this
+        xargs.nightmode = domain.nightmode;
         xargs.autocomplete = (domain.autocomplete === false) ? 'autocomplete=off x' : 'autocomplete'; // This option allows autocomplete to be turned off on the login page.
         if (typeof domain.hide == 'number') { xargs.hide = domain.hide; }
 
