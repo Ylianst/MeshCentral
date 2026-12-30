@@ -3811,22 +3811,63 @@ function registry_consentpromise_rejected(e)
     }
 }
 
+// See if a file has a byte at this position. Its size does not always tell: Windows has the size of the link for a symbolic link, and files in /sys end before their size.
+function hasByteAt(path, position)
+{
+    var f = fs.openSync(path, 'rbN'), len = fs.readSync(f, Buffer.alloc(1), 0, 1, position);
+    fs.closeSync(f);
+    return (len == 1);
+}
+
+// The end of a file is only written when it is closed, and nothing is thrown if that fails. See if all of it is there.
+function isFileComplete(path, size)
+{
+    var stats = fs.statSync(path);
+    return (!stats.isFile() || (stats.size >= size) || hasByteAt(path, size - 1));
+}
+
+// Copy a file and return false if the copy is too short. The agent copies what fits on the disk and throws nothing.
+function copyFile(sc, ds)
+{
+    var size = fs.statSync(sc).size; // Before the copy, the file may still grow
+    fs.copyFileSync(sc, ds);
+    if (isFileComplete(ds, size)) { return true; }
+    if (hasByteAt(sc, fs.statSync(ds).size)) { fs.unlinkSync(ds); } // The original goes on here, so remove the part
+    return false;
+}
+
+// Move a file, the original is only removed if there is a copy of it.
+function moveFile(sc, ds)
+{
+    var mtime = fs.statSync(sc).mtime;
+    if (copyFile(sc, ds) == false) { fs.renameSync(sc, ds); return; } // Works without space on the same disk
+    if (fs.statSync(sc).mtime == mtime) { fs.unlinkSync(sc); } // If the copy changed it, both paths are the same file
+}
+
+// The file of an upload can't be completed. Remove what is there of it and tell the other side.
+function uploadFailed(ws)
+{
+    var tunnel = ws.httprequest;
+    try { fs.closeSync(tunnel.uploadFile); } catch (ex) { }
+    try { fs.unlinkSync(tunnel.uploadFilePath); } catch (ex) { }
+    ws.write(Buffer.from(JSON.stringify({ action: 'uploaderror', reqid: tunnel.uploadFileid })));
+    delete tunnel.uploadFile;
+    delete tunnel.uploadFileid;
+    delete tunnel.uploadFilePath;
+    delete tunnel.uploadFileSize;
+}
+
 function onTunnelData(data)
 {
     //sendConsoleText('OnTunnelData, ' + data.length + ', ' + typeof data + ', ' + data);
 
     // If this is upload data, save it to file
     if ((this.httprequest.uploadFile) && (typeof data == 'object') && (data[0] != 123)) {
-        // Save the data to file being uploaded.
-        if (data[0] == 0) {
-            // If data starts with zero, skip the first byte. This is used to escape binary file data from JSON.
-            this.httprequest.uploadFileSize += (data.length - 1);
-            try { fs.writeSync(this.httprequest.uploadFile, data, 1, data.length - 1); } catch (ex) { sendConsoleText('FileUpload Error'); this.write(Buffer.from(JSON.stringify({ action: 'uploaderror' }))); return; } // Write to the file, if there is a problem, error out.
-        } else {
-            // If data does not start with zero, save as-is.
-            this.httprequest.uploadFileSize += data.length;
-            try { fs.writeSync(this.httprequest.uploadFile, data); } catch (ex) { sendConsoleText('FileUpload Error'); this.write(Buffer.from(JSON.stringify({ action: 'uploaderror' }))); return; } // Write to the file, if there is a problem, error out.
-        }
+        // If data starts with zero, skip the first byte. This is used to escape binary file data from JSON.
+        var offset = (data[0] == 0) ? 1 : 0, len = data.length - offset, written = 0;
+        this.httprequest.uploadFileSize += len;
+        try { written = fs.writeSync(this.httprequest.uploadFile, data, offset, len); } catch (ex) { }
+        if (written < len) { uploadFailed(this); return; } // On a full disk nothing is thrown, less is written.
         this.write(Buffer.from(JSON.stringify({ action: 'uploadack', reqid: this.httprequest.uploadFileid }))); // Ask for more data.
         return;
     }
@@ -4381,6 +4422,7 @@ function onTunnelData(data)
             }
         } else if (this.httprequest.protocol == 5) {
             // Process files commands
+            if ((typeof data == 'object') && (data[0] != 123)) { return; } // This is data of an upload that failed, don't take it for a command.
             var cmd = null;
             try { cmd = JSON.parse(data); } catch (ex) { };
             if (cmd == null) { return; }
@@ -4532,6 +4574,7 @@ function onTunnelData(data)
                         var filepath = cmd.name ? obj.path.join(cmd.path, cmd.name) : cmd.path;
                         this.httprequest.uploadFilePath = filepath;
                         this.httprequest.uploadFileSize = 0;
+                        if (cmd.append) { try { this.httprequest.uploadFileSize = fs.statSync(filepath).size; } catch (ex) { } }
                         try { this.httprequest.uploadFile = fs.openSync(filepath, cmd.append ? 'abN' : 'wbN'); } catch (ex) { this.write(Buffer.from(JSON.stringify({ action: 'uploaderror', reqid: cmd.reqid }))); break; }
                         this.httprequest.uploadFileid = cmd.reqid;
                         if (this.httprequest.uploadFile) { this.write(Buffer.from(JSON.stringify({ action: 'uploadstart', reqid: this.httprequest.uploadFileid }))); }
@@ -4541,8 +4584,11 @@ function onTunnelData(data)
                     {
                         // Indicates that an upload is done
                         if (this.httprequest.uploadFile) {
-                            MeshServerLogEx(105, [this.httprequest.uploadFilePath, this.httprequest.uploadFileSize], 'Upload: \"' + this.httprequest.uploadFilePath + '\", Size: ' + this.httprequest.uploadFileSize, this.httprequest);
                             fs.closeSync(this.httprequest.uploadFile);
+                            var complete = true;
+                            try { complete = isFileComplete(this.httprequest.uploadFilePath, this.httprequest.uploadFileSize); } catch (ex) { }
+                            if (complete == false) { uploadFailed(this); break; }
+                            MeshServerLogEx(105, [this.httprequest.uploadFilePath, this.httprequest.uploadFileSize], 'Upload: \"' + this.httprequest.uploadFilePath + '\", Size: ' + this.httprequest.uploadFileSize, this.httprequest);
                             this.write(Buffer.from(JSON.stringify({ action: 'uploaddone', reqid: this.httprequest.uploadFileid }))); // Indicate that we closed the file.
                             delete this.httprequest.uploadFile;
                             delete this.httprequest.uploadFileid;
@@ -4556,7 +4602,7 @@ function onTunnelData(data)
                         // Indicates that an upload is canceled
                         if (this.httprequest.uploadFile) {
                             fs.closeSync(this.httprequest.uploadFile);
-                            fs.unlinkSync(this.httprequest.uploadFilePath);
+                            try { fs.unlinkSync(this.httprequest.uploadFilePath); } catch (ex) { }
                             this.write(Buffer.from(JSON.stringify({ action: 'uploadcancel', reqid: this.httprequest.uploadFileid }))); // Indicate that we closed the file.
                             delete this.httprequest.uploadFile;
                             delete this.httprequest.uploadFileid;
@@ -4580,7 +4626,7 @@ function onTunnelData(data)
                         for (var i in cmd.names) {
                             var sc = obj.path.join(cmd.scpath, cmd.names[i]), ds = obj.path.join(cmd.dspath, cmd.names[i]);
                             MeshServerLogEx(51, [sc, ds], 'Copy: \"' + sc + '\" to \"' + ds + '\"', this.httprequest);
-                            if (sc != ds) { try { fs.copyFileSync(sc, ds); } catch (ex) { } }
+                            if (sc != ds) { try { copyFile(sc, ds); } catch (ex) { } }
                         }
                         break;
                     }
@@ -4590,7 +4636,7 @@ function onTunnelData(data)
                         for (var i in cmd.names) {
                             var sc = obj.path.join(cmd.scpath, cmd.names[i]), ds = obj.path.join(cmd.dspath, cmd.names[i]);
                             MeshServerLogEx(52, [sc, ds], 'Move: \"' + sc + '\" to \"' + ds + '\"', this.httprequest);
-                            if (sc != ds) { try { fs.copyFileSync(sc, ds); fs.unlinkSync(sc); } catch (ex) { } }
+                            if (sc != ds) { try { moveFile(sc, ds); } catch (ex) { } }
                         }
                         break;
                     }
