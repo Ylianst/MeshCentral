@@ -1121,10 +1121,6 @@ body {
     opacity: 1;
 }
 
-#xdevices.deviceNestFocusOn .DevSt {
-    opacity: 0.4;
-}
-
 /* Device nesting: drop target while dragging a device onto another device or onto its device group header */
 .deviceNestDropTarget {
     outline: 2px dashed #036 !important;

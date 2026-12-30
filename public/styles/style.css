@@ -1118,8 +1118,16 @@ body.night .icon-customization-modal .btn-close:hover,
     opacity: 1;
 }
 
-#xdevices.deviceNestFocusOn .DevSt {
-    opacity: 0.4;
+/* Device nesting: icon of the button that opens or closes all nests, drawn like the +/- box of a parent device */
+.deviceNestAllIcon {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border: 1px solid currentColor;
+    font-size: 9px;
+    line-height: 7px;
+    text-align: center;
+    font-family: Arial, sans-serif;
 }
 
 /* Device nesting: drop target while dragging a device onto another device or onto its device group header */

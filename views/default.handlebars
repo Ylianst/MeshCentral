@@ -330,6 +330,7 @@
                         <td id=devListToolbar class=style14 style="display:none">
                             <button type="button" title="Collapse All" id="CollapseAllButton" onclick="cmexpandaction(2)"><img src="images/icon-collapse.png" width="10" height="10"></button>
                             <button type="button" title="Expand All" id="ExpandAllButton" onclick="cmexpandaction(1)"><img src="images/icon-expand.png" width="10" height="10"></button>
+                            <button type="button" title="Expand All Nests" id="NestAllButton" onclick="toggleAllNests()" style="display:none"></button>
                             <input type=button id=SelectAllButton onclick="selectallButtonFunction();" value="Select All" />&nbsp;
                             <input type=button id=GroupActionButton disabled="disabled" value="Group Action" onclick=groupActionFunction() />&nbsp;
                             <span id="p1selectedcountspan" style="display:none;vertical-align:middle">
@@ -4688,8 +4689,32 @@
             }
             if (parentdiv != null) { var node = getNodeFromId(parentid); if (node != null) { updateDeviceViewHtml(view, parentdiv, node); } }
             applyDeviceNestFocus();
+            updateNestAllButton();
             onDevicesScrollEx();
             return false;
+        }
+
+        // Device nesting: show the button that opens or closes all nests, when the list shows parent devices
+        function updateNestAllButton() {
+            var view = Q('viewselect').value, parents = Object.keys(deviceNestChildren), show = (((view == 1) || (view == 2)) && (parents.length > 0)), open = false;
+            QV('NestAllButton', show);
+            if (show == false) return;
+            for (var i in parents) { if (deviceNestExpanded[parents[i]] === true) { open = true; break; } }
+            var button = Q('NestAllButton');
+            if (button.getAttribute('nestopen') == (open ? '1' : '0')) return;
+            button.setAttribute('nestopen', open ? '1' : '0');
+            button.title = open ? "Collapse All Nests" : "Expand All Nests";
+            button.innerHTML = '<span class=deviceNestAllIcon>' + (open ? '-' : '+') + '</span>';
+        }
+
+        // Device nesting: close every open nest, or open every nest if none is open
+        function toggleAllNests() {
+            var parents = Object.keys(deviceNestChildren), open = false;
+            for (var i in parents) { if (deviceNestExpanded[parents[i]] === true) { open = true; break; } }
+            for (var i in parents) { if (open) { delete deviceNestExpanded[parents[i]]; } else { deviceNestExpanded[parents[i]] = true; } }
+            putstore('_nestExpand', JSON.stringify(deviceNestExpanded));
+            deviceNestFocus = null;
+            mainUpdate(4);
         }
 
         // Device nesting: return an open parent device that has child devices, or null if there is none
@@ -5144,6 +5169,7 @@
             }
             oldviewmode = view;
             applyDeviceNestFocus();
+            updateNestAllButton();
             onDevicesScrollEx();
         }
 
