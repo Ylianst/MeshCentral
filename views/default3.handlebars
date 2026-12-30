@@ -4,17 +4,39 @@
 <head>
     <meta http-equiv="X-UA-Compatible" content="IE=edge" />
     <meta http-equiv="Content-Type" content="text/html;charset=utf-8" />
-    <meta name="viewport" content="user-scalable=yes,initial-scale=1.0,minimum-scale=1.0" />
+    <meta name="viewport" content="width=device-width,user-scalable=yes,initial-scale=1.0,minimum-scale=1.0" />
     <script>
-        var _desktopSiteRequested = ((navigator.maxTouchPoints > 0) && (navigator.userAgent.toLowerCase().indexOf('mobile') < 0));
-        if (_desktopSiteRequested) { document.querySelector('meta[name=viewport]').setAttribute('content', 'width=1280,user-scalable=yes'); }
+        // Work out what kind of touch device this is. The user agent alone is not enough: an unfolded phone (Galaxy Fold, Pixel Fold)
+        // drops "Mobile" from its user agent, or even sends a desktop one, without the user having asked for the desktop site.
+        // The user can always pick a layout in the user menu, "UI Settings". That choice is kept in this browser only.
+        var _uiLayoutChoice = null; // null = automatic, 'mobile' or 'desktop'
+        try { _uiLayoutChoice = localStorage.getItem('uiLayout'); } catch (ex) { }
+        var _seenUnfolded = false, _desktopSiteRequested = false;
+        function _isTouchDevice() { return (navigator.maxTouchPoints > 0); }
+        function _isPhoneScreen() { return _isTouchDevice() && (Math.min(screen.width, screen.height) < 600); }
+        function _isUnfoldedScreen() { // Phones that unfold have an almost square screen, tablets do not. iPads (4:3) are left out using the user agent.
+            var s = Math.min(screen.width, screen.height), l = Math.max(screen.width, screen.height), ua = navigator.userAgent.toLowerCase();
+            return _isTouchDevice() && (s >= 600) && (s <= 960) && ((l / s) < 1.45) && ((ua.indexOf('android') >= 0) || (ua.indexOf('x11; linux') >= 0));
+        }
+        function _updateDesktopSiteRequested() {
+            var ua = navigator.userAgent.toLowerCase();
+            if (_isUnfoldedScreen()) { _seenUnfolded = true; }
+            if (!_isTouchDevice()) { _desktopSiteRequested = false; }
+            else if (_uiLayoutChoice == 'desktop') { _desktopSiteRequested = true; }
+            else if ((_uiLayoutChoice == 'mobile') || _seenUnfolded) { _desktopSiteRequested = false; }
+            else { _desktopSiteRequested = (ua.indexOf('mobile') < 0) && !((ua.indexOf('android') >= 0) && _isPhoneScreen()); }
+            var viewport = 'width=device-width,user-scalable=yes,initial-scale=1.0,minimum-scale=1.0', meta = document.querySelector('meta[name=viewport]');
+            if (_desktopSiteRequested) { viewport = 'width=1280,user-scalable=yes'; }
+            if (meta.getAttribute('content') != viewport) { meta.setAttribute('content', viewport); }
+        }
+        _updateDesktopSiteRequested();
     </script>
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="format-detection" content="telephone=no" />
     <meta name="robots" content="noindex,nofollow">
     <link rel="manifest" href="{{{domainurl}}}manifest.json">
     <link type="image/x-icon" href="{{{domainurl}}}favicon.ico" rel="shortcut icon" />
-    <link keeplink=1 type="text/css" href="styles/style-bootstrap.css" media="screen" rel="stylesheet" title="CSS" />
+    <link keeplink=1 type="text/css" href="styles/style-bootstrap.css?v={{{cssver}}}" media="screen" rel="stylesheet" title="CSS" />
     <link type="text/css" href="styles/ol.css" media="screen" rel="stylesheet" title="CSS" />
     <link type="text/css" href="styles/ol3-contextmenu.min.css" media="screen" rel="stylesheet" title="CSS" />
     <link type="text/css" href="styles/xterm.css" media="screen" rel="stylesheet" title="CSS" />
@@ -22,6 +44,7 @@
     <link id="theme-stylesheet" href="styles/bootstrap{{{min}}}.css" rel="stylesheet" title="CSS">
     <link href="styles/select2.min.css" rel="stylesheet" title="CSS">
     <link href="styles/select2-bootstrap-5-theme.min.css" rel="stylesheet" title="CSS">
+    <link keeplink=1 type="text/css" href="styles/style-mobile.css?v={{{cssver}}}" media="screen" rel="stylesheet" title="CSS" />
     {{{customCSSTags}}}
     <link rel="apple-touch-icon" href="/favicon-303x303.png" />
     <script type="text/javascript" src="scripts/common-0.0.1{{{min}}}.js"></script>
@@ -72,17 +95,24 @@
 <body id="body" oncontextmenu="handleContextMenu(event)" style="display:none;min-width:495px"
     onload="if (typeof(startup) !== 'undefined') startup();">
     <script>
-        // Mobile layout only on phone-sized touch screens (up to 768px wide), not in desktop view.
+        // Mobile layout is used on phones in any orientation, on unfolded phones and on other narrow touch screens, not in desktop view.
+        // Classes on the body: is-mobile = mobile layout, is-wide = 600px or more across (unfolded, landscape), is-short = phone in landscape.
         function _isMobileLayout() {
-            return (!_desktopSiteRequested && ('ontouchstart' in window || navigator.maxTouchPoints > 0) && window.matchMedia('(pointer: coarse)').matches && (window.innerWidth <= 768));
+            if (_desktopSiteRequested || !_isTouchDevice()) return false;
+            if (_uiLayoutChoice == 'mobile') return true;
+            if (window.matchMedia('(pointer: coarse)').matches == false) return false;
+            return (_isPhoneScreen() || _isUnfoldedScreen() || (window.innerWidth <= 768));
         }
         function _updateMobileClass() {
+            _updateDesktopSiteRequested();
             var m = _isMobileLayout();
+            document.body.classList.toggle('is-wide', m && (window.innerWidth >= 600));
+            document.body.classList.toggle('is-short', m && _isPhoneScreen() && (window.innerWidth > window.innerHeight) && (window.innerHeight < 500));
             if (document.body.classList.contains('is-mobile') == m) return false;
             document.body.classList.toggle('is-mobile', m);
             document.documentElement.classList.toggle('is-mobile', m);
             if (!m) { document.body.classList.remove('is-landscape', 'native-zoom'); }
-            if (typeof adjustPanels === 'function') { try { adjustPanels(); } catch (ex) { } }
+            if (typeof uiMode !== 'undefined') { try { userInterfaceSelectMenu(); } catch (ex) { } } // Not set yet while the page loads
             return true;
         }
         _updateMobileClass();
@@ -176,6 +206,29 @@
             var inner = document.getElementById(tableId + 'ScrollInner');
             if (!inner) return;
             inner.scrollLeft += dir * 80;
+        }
+
+        // Keep the selected tab of the bottom bar in view
+        function mobileShowSelectedTab() {
+            var inner = document.getElementById('MainSubMenuScrollInner');
+            if ((inner == null) || !document.body.classList.contains('is-mobile')) return;
+            var sel = inner.querySelector('.style3sel');
+            if ((sel == null) || (sel.offsetWidth == 0)) return;
+            var a = inner.getBoundingClientRect(), b = sel.getBoundingClientRect();
+            inner.scrollLeft += (b.left + (b.width / 2)) - (a.left + (a.width / 2));
+        }
+
+        // Switch between the mobile and the desktop layout, only offered on touch devices
+        function toggleMobileLayout() {
+            var choice = document.body.classList.contains('is-mobile') ? 'desktop' : 'mobile';
+            try { localStorage.setItem('uiLayout', choice); } catch (ex) { }
+            window.location.reload();
+        }
+
+        // Show or hide the extra device list options on small screens
+        function mobileToggleDeviceOptions() {
+            var open = document.getElementById('devListToolbarSpan').classList.toggle('devoptions-open');
+            document.getElementById('devOptionsButton').setAttribute('aria-expanded', open);
         }
     </script>
     <!-- right click menu -->
@@ -319,6 +372,10 @@
                                     <div id="toggleModernUIMenuItem" class="userDropdownMenuItem" data-action="toggle-modern-ui" onclick="handleUserMenuItem('toggle-modern-ui')">
                                         <i class="fa fa-toggle-on userDropdownMenuIcon"></i>
                                         <span>Toggle Modern UI</span>
+                                    </div>
+                                    <div id="toggleMobileLayoutMenuItem" class="userDropdownMenuItem" style="display:none" onclick="toggleMobileLayout()">
+                                        <i class="fa fa-mobile-screen userDropdownMenuIcon"></i>
+                                        <span class="mobileLayoutOff">Desktop Layout</span><span class="mobileLayoutOn">Mobile Layout</span>
                                     </div>
                                     <div class="userDropdownMenuItem" data-action="left-bar" onclick="handleUserMenuItem('left-bar')">
                                         <i class="fa fa-window-maximize fa-rotate-270 userDropdownMenuIcon"></i>
@@ -586,6 +643,7 @@
                                 <i class="fa-solid fa-xmark"  style="color:var(--bs-body-color)"></i>
                             </span>
                         </span>
+                        <button type=button class="btn btn-secondary btn-sm" id=devOptionsButton onclick="mobileToggleDeviceOptions()" title="More options" aria-expanded="false"><i class="fa-solid fa-sliders"></i></button>
                         <select class="form-select-sm me-1" id=DevFilterSelect onchange=onOnlineCheckBox(event) title="Device Filter">
                             <option value=0 selected>All</option>
                             <option value=1>Online</option>
@@ -2656,7 +2714,7 @@
             showRealNames = (getstore('showRealNames', 0) == 1);
             Q('RealNameCheckBox').checked = showRealNames;
             Q('DevFilterSelect').value = getstore('devFilterSelect', 0);
-            Q('viewselect').value = getstore('deviceView', 1);
+            Q('viewselect').value = getstore('deviceView', document.body.classList.contains('is-mobile') ? 2 : 1); // The list view fits phones best
             Q('DeskControl').checked = (getstore('DeskControl', 1) == 1);
             QV('accountChangeEmailAddressSpan', (features & 0x200000) == 0);
 
@@ -3134,7 +3192,7 @@
 
         function userInterfaceSelectMenu(s) {
             if (s) { uiMode = s; putstore('uiMode', uiMode); }
-            webPageFullScreen = (uiMode < 3);
+            webPageFullScreen = (uiMode < 3) || document.body.classList.contains('is-mobile'); // No fixed width layout on phones
             webPageStackMenu = (uiMode > 1);
             toggleFullScreen(0);
             toggleStackMenu(0);
@@ -11667,7 +11725,7 @@
                     desktopNode = desktop = null;
                     QV('DeskFocus', false);
                     QV('DeskMonitorSelectionSpan', false);
-                    QV('deskMobileMonitorRow', false);
+                    if (Q('deskMobileMonitorRow') != null) { QV('deskMobileMonitorRow', false); }
                     QV('deskRecordIcon', false);
                     QV('DeskInputLockedButton', false);
                     QV('DeskInputUnLockedButton', false);
@@ -12792,6 +12850,8 @@
 
         function deskDisplayInfo(sender, displays, selDisplay) {
             _deskLastDisplays = displays; _deskLastSelDisplay = selDisplay;
+            // The fullscreen menu replaces the content of the mobile panel, put it back since the monitor list is part of it
+            if ((_deskMobilePanelStaticHTML !== null) && (Q('deskMobileActionsPanel').style.display == 'none')) { QH('deskMobileActionsPanel', _deskMobilePanelStaticHTML); _deskMobilePanelStaticHTML = null; }
             var displayCount = 0, displaySelector = '';
             for (var i in displays) {
                 displayCount++;
@@ -12809,8 +12869,10 @@
             }
             QH('DeskMonitorSelectionSpan', displaySelector);
             QV('DeskMonitorSelectionSpan', displayCount > 1);
-            QH('deskMobileMonitorIcons', displaySelector);
-            QV('deskMobileMonitorRow', displayCount > 1);
+            if (Q('deskMobileMonitorIcons') != null) {
+                QH('deskMobileMonitorIcons', displaySelector);
+                QV('deskMobileMonitorRow', displayCount > 1);
+            }
             var panel = Q('deskMobileActionsPanel');
             if (panel && panel.style.display !== 'none' && document.body.classList.contains('fulldesk')) {
                 _buildFullscreenPanel(panel);
@@ -13088,7 +13150,11 @@
             trackpadLastX = null; trackpadLastY = null; trackpadDown = false;
         }
 
+        var _multiTouch = false; // More than one finger was used, lifting the fingers must not click
+        var _fitPinch = null; // Two finger gesture that is not yet known to be a pinch or a scroll
         function dtouchstart(e) {
+            _fitPinch = null;
+            _multiTouch = (e.touches.length > 1);
             setSessionActivity();
             deskCloseMobileActions();
             dtouchReleaseDrag(); // a second finger landing mid-drag must not leave the button down
@@ -13135,6 +13201,9 @@
                     _nativePinchStartH = (cssH > 0) ? cssH : (sc ? sc.scrollHeight : 480);
                     _nativePinchMidX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
                     _nativePinchMidY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+                } else {
+                    // Scaled to fit: the first movement tells if this is a pinch (zoom in) or a two finger scroll
+                    _fitPinch = { d: Math.sqrt(fdx * fdx + fdy * fdy), y: dtouchTwoFingerLastY };
                 }
                 return;
             }
@@ -13191,6 +13260,28 @@
                     if (sc) { sc.scrollLeft -= dx; sc.scrollTop -= dy; }
                 }
                 return;
+            }
+            // Scaled to fit — 2 fingers: find out if this is a pinch or a scroll. A pinch continues in native zoom mode from the current size.
+            if ((_mobileZoomMode !== 'native') && (e.touches.length === 2) && (_fitPinch != null) && document.body.classList.contains('is-mobile')) {
+                var pdx = e.touches[0].clientX - e.touches[1].clientX, pdy = e.touches[0].clientY - e.touches[1].clientY;
+                var pdist = Math.sqrt(pdx * pdx + pdy * pdy), pmidY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+                if (Math.abs(pdist - _fitPinch.d) > 24) {
+                    var fitRect = Q('Desk').getBoundingClientRect(), fitArea = Q('deskarea3x').getBoundingClientRect();
+                    _fitPinch = null;
+                    _mobileSetZoom('native');
+                    document.documentElement.style.setProperty('--native-desk-w', fitRect.width + 'px');
+                    document.documentElement.style.setProperty('--native-desk-h', fitRect.height + 'px');
+                    _nativePinchStartDist = pdist;
+                    _nativePinchStartW = fitRect.width;
+                    _nativePinchStartH = fitRect.height;
+                    // The desktop was centered, now it starts at the top left. Zoom on the same spot of the desktop.
+                    _nativePinchMidX = ((e.touches[0].clientX + e.touches[1].clientX) / 2) - (fitRect.left - fitArea.left);
+                    _nativePinchMidY = pmidY - (fitRect.top - fitArea.top);
+                    dtouchMoved = true;
+                    return;
+                }
+                if (Math.abs(pmidY - _fitPinch.y) <= 10) return;
+                _fitPinch = null; // Scroll
             }
             // Native zoom mode — 2 fingers: pinch to resize canvas (zoom in/out)
             if (_mobileZoomMode === 'native' && e.touches.length === 2 && _nativePinchStartDist > 0) {
@@ -13272,6 +13363,11 @@
         }
 
         function dtouchend(e) {
+            // Pinched down to less than the available space, go back to scaled to fit
+            if ((_mobileZoomMode === 'native') && (_nativePinchStartDist > 0) && (e.touches.length == 0)) {
+                _nativePinchStartDist = 0;
+                if ((Q('Desk').offsetWidth < Q('deskarea3x').clientWidth) && (Q('Desk').offsetHeight < Q('deskarea3x').clientHeight)) { _mobileSetZoom('fit'); }
+            }
             setSessionActivity();
             if (dtouchLongPressTimer) { clearTimeout(dtouchLongPressTimer); dtouchLongPressTimer = null; }
             if (xxdialogMode || desktop == null) return;
@@ -13308,7 +13404,7 @@
             // that would block taps; only real drags exceed 30px.
             var totalDx = Math.abs(t.clientX - dtouchStartX);
             var totalDy = Math.abs(t.clientY - dtouchStartY);
-            if (totalDx > 30 || totalDy > 30) return; // real drag — no click
+            if (_multiTouch || totalDx > 30 || totalDy > 30) return; // real drag or pinch — no click
             var now = Date.now();
             var dx = Math.abs(t.clientX - dtouchLastTapX), dy = Math.abs(t.clientY - dtouchLastTapY);
             if ((now - dtouchLastTapTime) < 400 && dx < 30 && dy < 30) {
@@ -22066,10 +22162,11 @@
         }
 
         function toggleUISubmenu() {
+            QV('toggleMobileLayoutMenuItem', _isTouchDevice() && window.matchMedia('(pointer: coarse)').matches);
             uiSubmenuOpen = !uiSubmenuOpen;
 
             var uiSubmenu = Q('uiSubmenu');
-            var isDesktop = window.innerWidth > 769;
+            var isDesktop = (window.innerWidth > 769) && !document.body.classList.contains('is-mobile');
             var reduceMotion = (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
             if (uiSubmenuOpen) {
@@ -23794,6 +23891,10 @@
                 QC(panels[i]).remove('style3sel');
                 QC(panels[i]).add((x == i) ? 'style3sel' : 'style3x');
             }
+
+            QC('body').remove('in-device');
+            if ((x >= 9) && (x < 20)) { QC('body').add('in-device'); }
+            mobileShowSelectedTab();
 
             // If going to the remote desktop tab, adjust the tab.
             if (x == 11) { deskAdjust(); }

@@ -1,0 +1,579 @@
+/*
+ * Mobile layout of the Modern UI.
+ *
+ * Loaded after style-bootstrap.css. Everything here needs body.is-mobile, so desktop browsers are never affected.
+ *   is-mobile  phones, unfolded phones, other narrow touch screens
+ *   is-wide    600px or more across: unfolded phones and phones in landscape
+ *   is-short   phones in landscape, very little height
+ *   in-device  one of the device panels is shown
+ * The classes are set in default3.handlebars, _updateMobileClass().
+ *
+ * QV() hides elements with an inline display:none, so never use "display: ... !important" on something QV() controls.
+ */
+
+.mobileLayoutOn, #devOptionsButton { display: none; }
+body:not(.is-mobile) .mobileLayoutOff { display: none; }
+body:not(.is-mobile) .mobileLayoutOn { display: inline; }
+
+body.is-mobile {
+    --mob-head: 52px;       /* Top bar */
+    --mob-tabs: 50px;       /* Bottom tab bar */
+    --mob-title: 46px;      /* Panel title */
+    --mob-rail: 0px;        /* Left bar, unfolded phones only */
+    --mob-line: rgba(128, 128, 128, 0.25);
+    --sub-menu-bg: var(--bs-tertiary-bg, #f0f2f5);
+    min-width: 0 !important;
+    -webkit-text-size-adjust: 100%;
+}
+
+body.is-mobile.is-wide:not(.is-short) { --mob-rail: 60px; }
+body.is-mobile.is-short { --mob-head: 40px; --mob-tabs: 36px; --mob-title: 36px; }
+
+/* ---- Page frame ---- */
+
+/* dvh: the browser address bar is not part of the height, so nothing ends up under the bottom edge */
+body.is-mobile #container {
+    height: 100vh !important;
+    height: 100dvh !important;
+    max-height: none !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    grid-template-columns: var(--mob-rail) minmax(0, 1fr) !important;
+    grid-template-rows: var(--mob-head) 0 minmax(0, 1fr) 0 !important;
+    grid-template-areas: "header header" "sidebar nav" "sidebar content" "sidebar footer" !important;
+    overflow: hidden;
+}
+
+body.is-mobile:not(.fullscreen) #container { display: grid; }
+
+/* No room for the top bar in landscape, a device panel has its own title with a back button */
+body.is-mobile.is-short.in-device { --mob-head: 0px; }
+body.is-mobile.is-short.in-device #masthead { display: none !important; }
+
+body.is-mobile #column_l {
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    min-height: 0 !important;
+    height: 100% !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: 0 0 var(--mob-tabs) 0 !important;
+    box-sizing: border-box;
+    overflow: hidden;
+}
+
+/* My Devices, My Account and My Files have no bottom tabs */
+body.is-mobile #column_l:has(> #p1:not([style*="none"])),
+body.is-mobile #column_l:has(> #p2:not([style*="none"])),
+body.is-mobile #column_l:has(> #p5:not([style*="none"])) { padding-bottom: 0 !important; }
+
+body.is-mobile.fulldesk #container { grid-template-columns: minmax(0, 1fr) !important; }
+body.is-mobile.fulldesk #column_l { padding: 0 !important; }
+body.is-mobile.fulldesk #page_leftbar { display: none !important; }
+
+/* ---- Top bar ---- */
+
+body.is-mobile #masthead {
+    height: var(--mob-head) !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    padding: 0 6px 0 14px !important;
+    box-sizing: border-box;
+    overflow: visible;
+    display: flex;
+    align-items: center;
+    flex-wrap: nowrap;
+}
+
+body.is-mobile .masthead-left { max-width: none; flex: 1 1 0; min-width: 0; height: auto; align-items: center; }
+body.is-mobile .masthead-titles-container { flex-direction: row; align-items: baseline; gap: 8px; min-width: 0; }
+body.is-mobile #masthead .title { font-size: 1.3rem !important; line-height: 1.2; padding: 0 !important; white-space: nowrap; }
+body.is-mobile #masthead .title2 { font-size: 0.75rem !important; line-height: 1.2; padding: 0 !important; white-space: nowrap; }
+body.is-mobile .masthead-right { flex: 0 0 auto; flex-wrap: nowrap; align-items: center; gap: 8px; }
+body.is-mobile #userDropdownName { display: none !important; }
+body.is-mobile #userDropdownButton { height: 44px; }
+body.is-mobile.is-short #userDropdownButton { height: 36px; }
+
+/* User menu, this is also the main navigation on phones */
+body.is-mobile .userDropdownMobileOnly { display: flex; }
+body.is-mobile .userDropdownMobileOnly.d-none { display: none !important; }
+body.is-mobile #userDropdownMenuDivider { display: block; }
+body.is-mobile #userDropdownMenu {
+    min-width: 240px;
+    max-height: calc(100dvh - var(--mob-head) - 12px);
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+    overscroll-behavior: contain;
+}
+body.is-mobile .userDropdownMenuItem { min-height: 44px; padding: 8px 16px; }
+body.is-mobile .userDropdownMenuItem span { font-size: 0.95rem !important; }
+body.is-mobile.is-short .userDropdownMenuItem { min-height: 38px; padding: 6px 16px; }
+body.is-mobile .userDropdownSubmenu {
+    position: static !important;
+    width: 100% !important;
+    min-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 0 0 12px !important;
+    box-shadow: none !important;
+    background-color: transparent !important;
+}
+/* Choices that do nothing in the mobile layout */
+body.is-mobile .userDropdownMenuItem[data-action="left-bar"],
+body.is-mobile .userDropdownMenuItem[data-action="top-bar"],
+body.is-mobile .userDropdownMenuItem[data-action="fixed-width"],
+body.is-mobile .userDropdownMenuItem[data-action="toggle-footer"] { display: none; }
+
+body.is-mobile .notifiyBox { top: calc(var(--mob-head) + 4px) !important; right: 8px !important; left: auto; max-width: calc(100vw - 16px); max-height: calc(100dvh - var(--mob-head) - 20px); }
+
+/* ---- Left bar, unfolded phones only ---- */
+
+body.is-mobile.is-wide:not(.is-short):not(.fulldesk) #page_leftbar {
+    display: flex !important;
+    width: var(--mob-rail) !important;
+    height: 100%;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+    scrollbar-width: none;
+    padding-bottom: var(--mob-tabs);
+    box-sizing: border-box;
+}
+body.is-mobile #page_leftbar > div:first-of-type { display: none; }
+body.is-mobile #page_leftbar .nav { flex-wrap: nowrap; }
+body.is-mobile #page_leftbar .nav-link { padding-left: 0 !important; padding-right: 0 !important; font-size: 1.6rem; }
+body.is-mobile #page_leftbar .nav-link > .me-2 { margin-right: 0 !important; }
+
+/* Remote desktop or terminal in full screen, only the menu button floats over it */
+body.is-mobile.fulldesk #masthead,
+body.is-mobile.fulldesk #column_l #p11title,
+body.is-mobile.fulldesk #column_l #p12title,
+body.is-mobile.fulldesk #column_l #deskarea1,
+body.is-mobile.fulldesk #column_l #deskarea4,
+body.is-mobile.fulldesk #topbar { display: none !important; }
+body.is-mobile.fulldesk #container { display: block !important; }
+body.is-mobile.fulldesk #column_l { height: 100% !important; }
+
+/* ---- Bottom tab bar ---- */
+
+body.is-mobile #MainSubMenuSpan,
+body.is-mobile #MeshSubMenuSpan,
+body.is-mobile #EventsSubMenuSpan,
+body.is-mobile #UserSubMenuSpan,
+body.is-mobile #UsersSubMenuSpan,
+body.is-mobile #ServerSubMenuSpan,
+body.is-mobile #MainSubMenu,
+body.is-mobile #MeshSubMenu,
+body.is-mobile #EventsSubMenu,
+body.is-mobile #UserSubMenu,
+body.is-mobile #UsersSubMenu,
+body.is-mobile #ServerSubMenu,
+body.is-mobile #topbar .topbar_td { height: var(--mob-tabs) !important; box-sizing: border-box; }
+
+body.is-mobile .mobile-submenu-scroll { height: 100%; }
+body.is-mobile #topbar div[id$="SubMenuSpan"] { left: var(--mob-rail) !important; width: auto !important; }
+
+/* Swipe to scroll. The tab cut off at the edge shows that there is more, arrows only took space away from the tabs */
+body.is-mobile .mobile-submenu-arrow { display: none; }
+body.is-mobile .mobile-submenu-scroll-inner { overscroll-behavior-x: contain; }
+body.is-mobile #MainSubMenu { display: flex !important; min-width: 100%; width: max-content !important; }
+
+body.is-mobile #topbar .topbar_td {
+    flex: 1 0 auto !important;
+    padding: 0 14px !important;
+    font-size: 0.875rem !important;
+    font-weight: 500;
+    border-top: 3px solid transparent;
+    border-bottom: 0 !important;
+    border-right: 0 !important;
+    border-left: 0 !important;
+    color: rgba(255, 255, 255, 0.78) !important;
+    background: transparent !important;
+}
+body.is-mobile #topbar .topbar_td.style3sel {
+    color: #fff !important;
+    font-weight: 700;
+    border-top-color: #fff;
+    background: rgba(255, 255, 255, 0.16) !important;
+}
+
+body.is-mobile.is-wide #topbar .topbar_td { padding: 0 9px !important; }
+
+/* ---- Panel titles ---- */
+
+body.is-mobile #column_l > div > div[id$="title"],
+body.is-mobile #p20title,
+body.is-mobile #p6title {
+    min-height: var(--mob-title);
+    height: var(--mob-title);
+    background: var(--bs-body-bg, #fff);
+    box-sizing: border-box;
+    flex-shrink: 0 !important;
+}
+body.is-mobile.night #column_l > div > div[id$="title"],
+body.is-mobile.night #p20title,
+body.is-mobile.night #p6title { background: #15171a; }
+
+body.is-mobile #p1title,
+body.is-mobile #p2title { padding: 0 8px 0 14px !important; margin: 0 !important; }
+
+/* The device name can use two lines instead of being cut off */
+body.is-mobile #column_l div[id$="title"] .fs-4 {
+    display: -webkit-box !important;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    align-self: center;
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+    overflow: hidden !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+    font-size: 0.95rem !important;
+    line-height: 1.2 !important;
+    font-weight: 600 !important;
+    color: var(--bs-body-color) !important;
+}
+body.is-mobile #column_l div[id$="title"] .fs-4 span { font-size: inherit !important; font-weight: inherit; color: inherit; }
+body.is-mobile #p1title .fs-4 { font-size: 1.1rem !important; }
+body.is-mobile.is-short #column_l div[id$="title"] .fs-4 { -webkit-line-clamp: 1; }
+
+body.is-mobile #column_l div[id$="BackButton"] {
+    background: transparent;
+    border-radius: 0;
+    min-width: 46px;
+    margin: 0 4px 0 0;
+    padding: 0 !important;
+    justify-content: center;
+}
+body.is-mobile #column_l div[id$="BackButton"] .fa-square-caret-left {
+    color: var(--bs-primary) !important;
+    font-size: 1.6rem !important;
+    padding: 8px;
+    box-sizing: content-box;
+}
+body.is-mobile.night #column_l div[id$="BackButton"] .fa-square-caret-left { color: #dee2e6 !important; }
+
+/* ---- Touch targets and form fields ---- */
+
+body.is-mobile .btn-sm:not(.fa-layers) { min-height: 36px; }
+body.is-mobile .form-select-sm { min-height: 36px; }
+body.is-mobile .areaHead .btn-sm,
+body.is-mobile .areaHead2 .btn-sm,
+body.is-mobile .areaFoot .btn-sm { white-space: nowrap; flex-shrink: 0; }
+/* iOS zooms the page when a field with small text gets the focus */
+body.is-mobile input[type="text"],
+body.is-mobile input[type="search"],
+body.is-mobile input[type="password"],
+body.is-mobile input[type="email"],
+body.is-mobile input[type="number"],
+body.is-mobile textarea { font-size: 16px; }
+
+/* ---- Every panel is a column: title and toolbars on top, the content fills the rest ---- */
+
+body.is-mobile #p2,
+body.is-mobile #p9,
+body.is-mobile #p14,
+body.is-mobile #p18,
+body.is-mobile #p19 {
+    display: flex;
+    flex-direction: column;
+    height: 100% !important;
+    overflow: hidden !important;
+}
+
+body.is-mobile #column_l #p2info,
+body.is-mobile #column_l #xdevices,
+body.is-mobile #column_l #xdevicesmap,
+body.is-mobile #column_l #p3events,
+body.is-mobile #column_l #p3users,
+body.is-mobile #column_l #p50groups,
+body.is-mobile #column_l #serverMainStats,
+body.is-mobile #column_l #p5filetable,
+body.is-mobile #column_l #p9filetable,
+body.is-mobile #column_l #p10info,
+body.is-mobile #column_l #p13filetable {
+    flex: 1 1 0 !important;
+    min-height: 0 !important;
+    height: auto !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: 0 10px !important;
+    box-sizing: border-box;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+body.is-mobile #column_l #p10info,
+body.is-mobile #column_l #p2info { padding: 10px 14px 24px 14px !important; }
+body.is-mobile #p14 > :last-child,
+body.is-mobile #p18 > :last-child,
+body.is-mobile #p19 > :last-child { flex: 1 1 0; min-height: 0; overflow: auto; }
+
+/* ---- My Devices ---- */
+
+body.is-mobile #p1title [id^="devViewButton"] { font-size: 1.35rem; padding: 6px; box-sizing: content-box; }
+
+body.is-mobile #devListToolbarSpan {
+    flex-shrink: 0;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 10px !important;
+    margin: 0 !important;
+}
+/* One flow of controls instead of three nested boxes */
+body.is-mobile #devListToolbar:not(.visually-hidden) { display: contents !important; }
+body.is-mobile #kvmListToolbar:not(.visually-hidden),
+body.is-mobile #devMapToolbar:not(.visually-hidden) { flex-wrap: wrap; gap: 8px; width: 100%; }
+body.is-mobile #devListToolbarSpan > .d-flex.ms-auto { flex: 0 0 auto; margin: 0 !important; gap: 8px; }
+body.is-mobile #devListToolbarSpan .me-1,
+body.is-mobile #devListToolbarSpan .me-2:not(.form-check-input),
+body.is-mobile #devListToolbarSpan .ms-2 { margin-left: 0 !important; margin-right: 0 !important; }
+body.is-mobile #devListToolbarSpan .form-check { display: flex; align-items: center; gap: 6px; min-height: 36px; margin: 0; }
+body.is-mobile #devListToolbarSpan .form-check-label { white-space: nowrap; font-size: 0.9rem; }
+body.is-mobile #ScrollToTopButton { display: none; }
+
+body.is-mobile #SearchInput { order: -5; flex: 1 1 90px; min-width: 0; width: 0; height: 38px; margin: 0; }
+body.is-mobile #SearchInputClearButton { order: -4; width: 0; margin-left: -8px; align-self: center; }
+body.is-mobile #SearchInputClearButton > span { left: -34px !important; top: -16px !important; width: 32px; height: 32px; }
+body.is-mobile #p1searchcountspan { order: -3; align-self: center; }
+body.is-mobile #DevFilterSelect { order: -2; flex: 0 1 auto; max-width: 104px; min-width: 0; height: 38px; }
+body.is-mobile #devOptionsButton { order: -1; display: block; width: 42px; height: 38px; flex: 0 0 auto; }
+
+/* Phones, also in landscape: only the search row, the rest opens with the options button. The select and
+   group action buttons also show up as soon as a device is selected. */
+body.is-mobile:is(.is-short, :not(.is-wide)) #devListToolbarSpan:not(.devoptions-open) .form-check,
+body.is-mobile:is(.is-short, :not(.is-wide)) #devListToolbarSpan:not(.devoptions-open) > .d-flex.ms-auto,
+body.is-mobile:is(.is-short, :not(.is-wide)) #devListToolbarSpan:not(.devoptions-open) #CollapseAllButton,
+body.is-mobile:is(.is-short, :not(.is-wide)) #devListToolbarSpan:not(.devoptions-open) #ExpandAllButton,
+body.is-mobile:is(.is-short, :not(.is-wide)) #devListToolbarSpan:not(.devoptions-open) #SelectAllButton,
+body.is-mobile:is(.is-short, :not(.is-wide)) #devListToolbarSpan:not(.devoptions-open) #GroupActionButton { display: none !important; }
+body.is-mobile:is(.is-short, :not(.is-wide)) #devListToolbarSpan:not(.devoptions-open):has(#GroupActionButton:not([disabled])) #SelectAllButton,
+body.is-mobile:is(.is-short, :not(.is-wide)) #devListToolbarSpan:not(.devoptions-open):has(#GroupActionButton:not([disabled])) #GroupActionButton { display: block !important; }
+body.is-mobile.is-wide:not(.is-short) #devOptionsButton { display: none; }
+body.is-mobile.is-wide #DevFilterSelect { max-width: 150px; }
+
+/* List view */
+body.is-mobile #xdevices tr[name="xxdevice2"] > td { border-bottom: 1px solid var(--mob-line) !important; }
+body.is-mobile #xdevices tr[name="xxdevice2"] > td:first-child { padding: 6px 0 !important; border-bottom: 1px solid var(--mob-line) !important; }
+body.is-mobile #xdevices #devs.bar18 { height: auto !important; min-height: 32px; display: flex; align-items: center; }
+body.is-mobile #xdevices #devs.bar18 > .g1,
+body.is-mobile #xdevices #devs.bar18 > .g2 { display: none; }
+body.is-mobile #xdevices #devs.bar18 > .deviceBarCheckbox,
+body.is-mobile #xdevices #devs.bar18 > .deviceBarIcon { flex: 0 0 auto; float: none; height: auto; background-color: transparent; }
+body.is-mobile #xdevices #devs.bar18 > .deviceBarCheckbox { width: 32px; }
+body.is-mobile #xdevices #devs.bar18 > .deviceBarIcon { width: 22px; }
+body.is-mobile #xdevices #devs.bar18 > .deviceBarIcon > div { margin-left: 2px !important; }
+body.is-mobile #xdevices .DeviceCheckbox { width: 22px; height: 22px; margin: 4px 8px 4px 2px !important; }
+body.is-mobile #xdevices #devs.bar18 > .style10 {
+    flex: 1 1 0;
+    min-width: 0;
+    max-height: none !important;
+    padding: 4px 0 4px 6px;
+    font-size: 0.95rem !important;
+    line-height: 1.25;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+}
+body.is-mobile #xdevices .DevSt { display: flex; align-items: center; gap: 4px; padding: 8px 0 !important; }
+body.is-mobile #xdevices .DevSt > span:first-child { order: 9; margin-left: auto; float: none !important; white-space: nowrap; }
+body.is-mobile #xdevices .DevSt > span[id="MxMESH"] { flex: 0 1 auto; min-width: 0; font-weight: 600; font-size: 1rem; line-height: 1.2; }
+body.is-mobile #xdevices .DevSt > a { padding: 8px 6px !important; white-space: nowrap; }
+
+/* Phones: the other columns go on a second line under the name, which then has the full width */
+body.is-mobile:not(.is-wide) #xdevices tr[name="xxdevice2"] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 12px;
+    height: auto !important;
+    --mob-indent: 70px;
+    padding: 4px 0 6px var(--mob-indent);
+    border-bottom: 1px solid var(--mob-line);
+}
+body.is-mobile:not(.is-wide) #xdevices tr[name="xxdevice2"] > td {
+    display: block;
+    width: auto !important;
+    max-width: 100%;
+    padding: 0 !important;
+    border: 0 !important;
+    font-size: 0.8rem !important;
+    line-height: 1.4;
+    text-align: left !important;
+    opacity: 0.75;
+}
+body.is-mobile:not(.is-wide) #xdevices tr[name="xxdevice2"] > td:first-child {
+    flex: 0 0 calc(100% + var(--mob-indent));
+    max-width: none;
+    margin-left: calc(0px - var(--mob-indent));
+    opacity: 1;
+}
+body.is-mobile:not(.is-wide) #xdevices tr[name="xxdevice2"] > td:not(:first-child):empty { display: none; }
+body.is-mobile:not(.is-wide) #xdevices > table,
+body.is-mobile:not(.is-wide) #xdevices > table > tbody { display: block; }
+body.is-mobile:not(.is-wide) #xdevices > table > tbody > tr:has(> th) { display: none; }
+body.is-mobile:not(.is-wide) #xdevices > table > tbody > tr:has(> td[colspan]),
+body.is-mobile:not(.is-wide) #xdevices > table > tbody > tr > td[colspan] { display: block; max-width: none !important; padding: 0 !important; }
+
+/* Columns view: one device per line on phones, so that the whole name fits */
+body.is-mobile:not(.is-wide) #xdevices [name="xxdevice1"] { width: 100% !important; margin-right: 0 !important; }
+body.is-mobile:not(.is-wide) #xdevices [name="xxdevice1"] > table,
+body.is-mobile:not(.is-wide) #xdevices [name="xxdevice1"] .e2t,
+body.is-mobile:not(.is-wide) #xdevices [name="xxdevice1"] .e1t { width: 100% !important; max-width: none !important; }
+body.is-mobile:not(.is-wide) #xdevices [name="xxdevice1"] .e1t { white-space: normal !important; height: auto !important; max-height: none !important; }
+
+
+/* ---- Device: General ---- */
+
+body.is-mobile #p10info > table,
+body.is-mobile #p10info > table > tbody,
+body.is-mobile #p10info > table > tbody > tr > td { display: block; width: 100% !important; }
+body.is-mobile #p10info > table > tbody > tr { display: flex; flex-direction: column; }
+body.is-mobile #p10info > table > tbody > tr > td:nth-child(3) { display: none; }
+body.is-mobile #p10info > table > tbody > tr > td:nth-child(4) {
+    order: -1;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 10px;
+    padding-bottom: 10px !important;
+    border-bottom: 1px solid var(--mob-line);
+}
+body.is-mobile #p10info #MainComputerImage { width: 48px !important; height: 48px !important; object-fit: contain; margin: 0; }
+body.is-mobile #p10info #MainComputerState { order: 2; flex: 1; width: auto; text-align: left; margin: 0; padding: 0; }
+body.is-mobile #p10info .deviceNotifyLargeDot { order: 3; position: static; }
+body.is-mobile #p10info .deviceBatteryLarge { order: 4; position: static; margin: 0; }
+body.is-mobile #notesPanelArea { width: 100% !important; height: auto !important; max-height: 160px; }
+
+body.is-mobile #p10html > .row { flex-wrap: nowrap; margin: 0 !important; padding: 7px 0; border-bottom: 1px solid var(--mob-line); }
+body.is-mobile #p10html > .row > .col { width: auto; max-width: none; padding: 0; font-size: 0.875rem; line-height: 1.4; }
+body.is-mobile #p10html > .row > .col:first-child { flex: 0 0 122px; padding-right: 10px; }
+body.is-mobile #p10html > .row > .col:nth-child(2) { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+body.is-mobile.is-wide #p10html > .row > .col:first-child { flex-basis: 180px; }
+body.is-mobile #p10html input[type="button"] { margin: 4px 4px 4px 0; }
+
+/* ---- Toolbars of the device panels: one line, swipe for the rest ---- */
+
+body.is-mobile .areaHead,
+body.is-mobile .areaHead2,
+body.is-mobile .areaHead3,
+body.is-mobile .areaFoot { box-sizing: border-box; padding: 5px 8px !important; }
+
+body.is-mobile #column_l .areaHead.d-flex,
+body.is-mobile #column_l .areaHead2.d-flex,
+body.is-mobile #column_l .areaFoot.d-flex {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    gap: 8px !important;
+    width: 100% !important;
+    max-height: none !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    scrollbar-width: none;
+}
+body.is-mobile #column_l .areaHead.d-flex > .d-flex,
+body.is-mobile #column_l .areaHead2.d-flex > .d-flex,
+body.is-mobile #column_l .areaFoot.d-flex > .d-flex { flex: 0 0 auto; flex-wrap: nowrap !important; width: auto !important; max-width: none !important; }
+body.is-mobile #column_l .areaHead2 > .toright2:empty { display: none !important; }
+body.is-mobile #deskstatus, body.is-mobile #termstatus, body.is-mobile #p13Status, body.is-mobile #p9Status { white-space: nowrap; }
+
+/* Desktop: the status scrolls, the buttons on the right stay in place */
+body.is-mobile #column_l #deskarea1 > .d-flex:first-child { flex: 1 1 0; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+body.is-mobile #deskarea1 > .d-flex:first-child > * { flex-shrink: 0; }
+body.is-mobile .deskareaicon { padding: 6px; font-size: 1.1rem; }
+body.is-mobile #column_l #deskarea3x,
+body.is-mobile #column_l.room4submenu #deskarea3x { height: auto !important; max-height: none !important; margin: 0; }
+body.is-mobile #deskkeys { max-width: 150px !important; font-size: 0.875rem !important; }
+body.is-mobile #p11title .fa-maximize { font-size: 1.2rem; border: 0; padding: 8px; box-sizing: content-box; }
+body.is-mobile #deskMobileActionsPanel { bottom: calc(var(--mob-tabs) + 50px) !important; max-height: calc(100dvh - var(--mob-tabs) - 60px) !important; min-width: 260px !important; }
+body.is-mobile.fulldesk #deskMobileActionsPanel { bottom: 76px !important; max-height: calc(100dvh - 88px) !important; }
+body.is-mobile.fulldesk #deskFsBtn { bottom: 16px !important; }
+body.is-mobile #DeskTools { max-width: 100%; }
+
+/* Terminal */
+body.is-mobile #p12 { min-width: 0; }
+body.is-mobile #column_l #termarea3x,
+body.is-mobile #column_l.room4submenu #termarea3x,
+body.is-mobile #column_l #termarea3xdiv,
+body.is-mobile #column_l.room4submenu #termarea3xdiv,
+body.is-mobile #column_l #Term,
+body.is-mobile #column_l.room4submenu #Term { height: 100% !important; max-height: none !important; }
+body.is-mobile #termTable > table { table-layout: fixed; }
+
+/* Files and registry */
+body.is-mobile #p13toolbar, body.is-mobile #p13toolbar > tbody, body.is-mobile #p13toolbar > tbody > tr,
+body.is-mobile #p9toolbar, body.is-mobile #p9toolbar > tbody, body.is-mobile #p9toolbar > tbody > tr { display: block; width: 100%; flex-shrink: 0; }
+body.is-mobile #p9subhead[style*="none"] { display: none !important; }
+body.is-mobile .desktopFileAction, body.is-mobile .desktopAction { display: none !important; }
+body.is-mobile .mobileFileActionDropdown, body.is-mobile .mobileActionDropdown { display: inline-flex !important; }
+body.is-mobile .dropdown-menu .dropdown-item { padding-top: 10px; padding-bottom: 10px; }
+body.is-mobile .areaHead3 { height: auto !important; box-sizing: border-box; }
+body.is-mobile #p5filesubhead { height: auto !important; min-height: 44px; display: flex; align-items: center; padding: 4px 8px; }
+body.is-mobile #p5filesubhead > .toright2 { order: 2; float: none; margin-left: auto; }
+body.is-mobile #p13toolbar .areaHead3 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; }
+body.is-mobile #p13toolbar .areaHead3 > .toright2 { order: 2; float: none; display: flex; gap: 6px; margin-left: auto; }
+body.is-mobile #p13toolbar .areaHead3 select { margin: 0 !important; }
+
+/* Console */
+body.is-mobile #column_l #p15agentConsole,
+body.is-mobile #column_l.room4submenu #p15agentConsole,
+body.is-mobile #column_l #p15agentConsoleText,
+body.is-mobile #column_l.room4submenu #p15agentConsoleText { height: auto !important; max-height: none !important; }
+
+/* Details */
+body.is-mobile #p17info { font-size: 0.875rem; }
+body.is-mobile #p17info2 > table { margin-top: 16px; border-radius: 16px; corner-shape: round; border-collapse: separate; padding: 10px; box-sizing: border-box; }
+body.is-mobile #p17info2 > table > tbody > tr > td { padding: 2px !important; }
+body.is-mobile #p17info2 > table > tbody > tr > td > img { transform: none; }
+body.is-mobile #p17info2 > table > tbody > tr > td > div { margin: 0 0 10px 8px !important; }
+body.is-mobile #p17info2 > table > tbody > tr > td > div.DevSt { line-height: 2rem; margin-bottom: 0 !important; }
+body.is-mobile #p17info2 .row.mb-1 { flex-wrap: nowrap; padding: 3px 0; }
+body.is-mobile #p17info2 .row.mb-1 > div { padding: 0; width: auto; font-size: 0.85rem; white-space: normal; }
+body.is-mobile #p17info2 .row.mb-1 > div:first-child { flex: 0 0 38%; }
+body.is-mobile #p17info2 .row.mb-1 > div:nth-child(2) { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+
+/* ---- My Account ---- */
+
+body.is-mobile #p2AccountImageFrame { float: none !important; display: flex; align-items: center; gap: 14px; margin: 0 0 12px 0; text-align: left; }
+body.is-mobile #p2AccountImage { width: 64px !important; height: 64px !important; margin: 0; }
+body.is-mobile #p2info .mL { margin-left: 0 !important; }
+body.is-mobile #p2info .mL a,
+body.is-mobile #p2AccountSecurity a { display: inline-block; padding: 7px 0; }
+
+/* ---- Users, groups, events ---- */
+
+body.is-mobile #p4toolbarActions > .d-flex,
+body.is-mobile #p4toolbarActions { flex-wrap: wrap !important; row-gap: 6px; }
+/* Phones: leave the device group count out so that the user name has room */
+body.is-mobile:not(.is-wide) #p3users > table > tbody > tr > th:nth-child(2),
+body.is-mobile:not(.is-wide) #p3users > table > tbody > tr > td:nth-child(2) { display: none; }
+body.is-mobile:not(.is-wide) #p3users > table > tbody > tr > th:nth-child(n+3) { width: 88px !important; }
+body.is-mobile #p50groups > table > tbody > tr > td,
+body.is-mobile #p3users > table > tbody > tr > td { vertical-align: middle; font-size: 0.85rem; }
+body.is-mobile #p50groups td > div,
+body.is-mobile #p3users td > div { display: flex; align-items: center; max-width: 100%; }
+body.is-mobile #p50groups td > div > div:nth-child(2),
+body.is-mobile #p3users td > div > div:nth-child(2) { display: flex; align-items: center; flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+body.is-mobile #UserSearchInput { max-width: none; flex: 1 1 120px; min-width: 0; }
+
+/* ---- My Server ---- */
+
+body.is-mobile #p6info { overflow-x: hidden; }
+body.is-mobile #p6title { padding-right: 14px !important; }
+body.is-mobile #MainMeshImage { position: static; margin: 0 0 0 auto; }
+body.is-mobile #p6info #serverStats { width: 100%; }
+body.is-mobile #p6info #serverStats > div[id$="ChartView"] { display: flex !important; width: 100% !important; min-width: 0 !important; max-width: 100% !important; margin: 8px 0 !important; padding: 20px !important; box-sizing: border-box; border-radius: 16px; corner-shape: round; }
+body.is-mobile #p6info #serverStatsTable > div:not(:first-child) { grid-template-columns: 1fr 1fr; }
+body.is-mobile #p6info a { display: inline-block; padding: 5px 0; }
+
+/* ---- Dialogs and menus ---- */
+
+body.is-mobile .modal-dialog { margin: 8px auto !important; max-width: min(560px, calc(100vw - 16px)) !important; }
+body.is-mobile .modal-dialog.modal-xl, body.is-mobile .modal-dialog.modal-lg { max-width: calc(100vw - 16px) !important; }
+body.is-mobile .modal-dialog-centered { min-height: calc(100dvh - 16px); }
+body.is-mobile .modal-content { max-height: calc(100dvh - 16px); }
+body.is-mobile .modal-body { overflow-x: auto; overflow-y: auto; overscroll-behavior: contain; }
+body.is-mobile .modal-footer .btn { min-height: 42px; min-width: 84px; }
+body.is-mobile .contextMenu { max-height: calc(100dvh - 24px); overflow-y: auto; }
+body.is-mobile .contextMenu .cmtext { padding: 10px 16px; font-size: 0.95rem; }
