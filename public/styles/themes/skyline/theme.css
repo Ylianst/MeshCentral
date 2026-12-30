@@ -302,6 +302,11 @@ h1, h2, h3, h4, h5, h6,
     letter-spacing: -0.015em;
 }
 
+/* MeshCentral puts a black gradient behind these */
+[data-bs-theme="dark"] :is(h1, .h1) {
+    background-image: none;
+}
+
 a {
     text-decoration: none;
     transition: color var(--mc-speed) var(--mc-ease);
@@ -889,6 +894,10 @@ body:not(.is-mobile) #topbar .topbar_td_end {
 
 .notification:hover {
     background-color: var(--mc-accent);
+}
+
+.notification[style*="solid orange"] {
+    border-top-color: var(--mc-border) !important;
 }
 
 
@@ -2101,6 +2110,7 @@ label {
 [data-bs-theme="light"] .table th,
 [data-bs-theme="light"] .table tr {
     --bs-table-bg: transparent;
+    --bs-table-hover-bg: color-mix(in srgb, var(--mc-fg) 3.5%, transparent);
     color: var(--mc-fg-soft) !important;
 }
 
@@ -2126,6 +2136,7 @@ label {
 .userTableHeader {
     color: var(--mc-muted-fg) !important;
     background: var(--mc-card) !important;
+    border-color: var(--mc-border);
     font-weight: 500;
 }
 
@@ -2557,8 +2568,9 @@ span.flatpickr-weekday,
 }
 
 .gray {
-    -webkit-filter: grayscale(100%) opacity(55%);
-    filter: grayscale(100%) opacity(55%);
+    -webkit-filter: grayscale(100%) opacity(75%);
+    filter: grayscale(100%) opacity(75%);
+    opacity: 1;
 }
 
 /* Tags */
@@ -2812,6 +2824,36 @@ span.flatpickr-weekday,
     background-color: var(--mc-card);
     border-color: var(--mc-border);
 }
+
+#notesPanel > table > * > tr > * {
+    padding: 6px 10px;
+}
+
+#notesPanelArea :is(h1, h2, h3, h4, h5, h6) {
+    margin: 0.75rem 0 0.375rem;
+    font-size: 0.9375rem;
+}
+
+#notesPanelArea h1 { font-size: 1.25rem; }
+#notesPanelArea h2 { font-size: 1.0625rem; }
+#notesPanelArea > :first-child { margin-top: 0; }
+
+#notesPanelArea :is(th, td) {
+    padding: 2px 8px;
+    border: 1px solid var(--mc-border);
+}
+
+#notesPanelArea :is(pre, blockquote) {
+    padding: 6px 10px;
+    background-color: var(--mc-muted);
+    border-radius: var(--mc-radius-sm);
+}
+
+#notesPanelArea blockquote {
+    border-left: 3px solid var(--mc-border-strong);
+}
+
+#notesPanelArea blockquote > :last-child { margin-bottom: 0; }
 
 
 /* 13 · Remote desktop / terminal / files ================================== */
@@ -3819,18 +3861,35 @@ body .list-group-item:is([style*="background:#eee" i], [style*="background: rgb(
 
 /* -- Old PNG icons rendered as <img> -> Font Awesome SVGs ---------------- */
 
-img[src$="images/link2.png"],
-img[src$="images/link4.png"],
-img[src$="images/link5.png"],
-img[src$="images/link6.png"] { content: url("images/ic-edit.svg"); cursor: pointer; }
-img[src$="images/trash.png"] { content: url("images/ic-trash.svg"); cursor: pointer; }
-img[src$="images/padlock12.png"] { content: url("images/ic-lock.svg"); }
-img[src$="images/mail12.png"] { content: url("images/ic-mail.svg"); }
-img[src$="images/key12.png"] { content: url("images/ic-key.svg"); }
-img[src$="images/c2.png"] { content: url("images/ic-down.svg"); cursor: pointer; }
-img[src$="images/c3.png"] { content: url("images/ic-up.svg"); cursor: pointer; }
-img[src$="images/icon-installmesh.png"] { content: url("images/ic-install.svg"); }
-img[src$="images/info.png"] { content: url("images/ic-info.svg"); }
+/* One color can't be readable in both modes: the picture is moved out of view
+   and used as a mask on a color of the theme. */
+img:is([src$="images/link2.png"], [src$="images/link4.png"], [src$="images/link5.png"], [src$="images/link6.png"],
+    [src$="images/trash.png"], [src$="images/padlock12.png"], [src$="images/mail12.png"], [src$="images/key12.png"],
+    [src$="images/c2.png"], [src$="images/c3.png"], [src$="images/icon-installmesh.png"], [src$="images/info.png"],
+    [src$="images/icon-chat.png"], [src$="images/icon-notify.png"]) {
+    content: var(--mc-icon);
+    object-position: 100vw 0;
+    background-color: var(--mc-icon-color, var(--mc-muted-fg));
+    -webkit-mask: var(--mc-icon) center / contain no-repeat content-box;
+    mask: var(--mc-icon) center / contain no-repeat content-box;
+}
+
+img:is([src$="images/link2.png"], [src$="images/link4.png"], [src$="images/link5.png"], [src$="images/link6.png"]) {
+    --mc-icon: url("images/ic-edit.svg");
+    --mc-icon-color: var(--mc-brand);
+    cursor: pointer;
+}
+img:is([src$="images/link2.png"], [src$="images/link4.png"], [src$="images/link5.png"], [src$="images/link6.png"]):hover { --mc-icon-color: var(--mc-brand-light); }
+img[src$="images/trash.png"] { --mc-icon: url("images/ic-trash.svg"); cursor: pointer; }
+img[src$="images/trash.png"]:hover { --mc-icon-color: var(--mc-danger); }
+img[src$="images/padlock12.png"] { --mc-icon: url("images/ic-lock.svg"); }
+img[src$="images/mail12.png"] { --mc-icon: url("images/ic-mail.svg"); }
+img[src$="images/key12.png"] { --mc-icon: url("images/ic-key.svg"); --mc-icon-color: var(--mc-warning); }
+img[src$="images/c2.png"] { --mc-icon: url("images/ic-down.svg"); cursor: pointer; }
+img[src$="images/c3.png"] { --mc-icon: url("images/ic-up.svg"); cursor: pointer; }
+img[src$="images/icon-installmesh.png"] { --mc-icon: url("images/ic-install.svg"); --mc-icon-color: var(--mc-brand); }
+img[src$="images/info.png"] { --mc-icon: url("images/ic-info.svg"); }
+
 img[src$="images/icon-star-notify-10.png"],
 img[src$="images/icon-star-notify-16.png"] { content: url("images/ic-star.svg"); }
 img[src$="images/icon-help-notify-10.png"],
@@ -3839,11 +3898,6 @@ img[src$="images/icon-relay-notify10.png"],
 img[src$="images/icon-relay-notify.png"] { content: url("images/ic-relay.svg"); }
 img[src$="images/plugin24.png"] { content: url("images/ic-plugin.svg"); }
 
-img[src$="images/trash.png"]:hover { filter: brightness(1.4); }
-img[src$="images/link2.png"]:hover,
-img[src$="images/link4.png"]:hover,
-img[src$="images/link5.png"]:hover,
-img[src$="images/link6.png"]:hover { filter: brightness(1.2); }
 
 #NoMeshesPanel img[src$="images/info.png"] {
     filter: none;
@@ -4023,10 +4077,13 @@ body .tabcontent [style*="courier" i] {
 }
 
 #xouttext {
-    height: 100%;
+    width: calc(100% - 12px) !important;
+    height: 32px;
+    margin: 4px 8px 0 4px;
     color: var(--mc-fg);
     background: var(--mc-input-bg);
-    border: 0;
+    border: 1px solid var(--mc-input);
+    border-radius: var(--mc-radius);
     padding: 0 12px;
     font-family: var(--mc-font);
     font-size: 0.9375rem !important;
@@ -4034,25 +4091,32 @@ body .tabcontent [style*="courier" i] {
 
 #xouttext:focus {
     outline: 0;
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mc-brand) 60%, transparent);
+    border-color: var(--mc-brand);
+    box-shadow: var(--mc-ring);
 }
 
-.remoteBubble,
-.localBubble {
+/* "Connected.", "Connection closed." */
+#xmsg [style*="color:gray"] {
+    font-size: 0.8125rem;
+}
+
+#xmsg .remoteBubble,
+#xmsg .localBubble {
+    padding: 7px 12px;
     border-radius: 14px;
     box-shadow: none;
     font-family: var(--mc-font);
     font-size: 0.875rem;
 }
 
-.remoteBubble {
+#xmsg .remoteBubble {
     color: var(--mc-fg-soft);
     background-color: var(--mc-muted);
     border: 1px solid var(--mc-border);
     border-bottom-left-radius: 4px;
 }
 
-.localBubble {
+#xmsg .localBubble {
     color: var(--mc-brand-fg);
     background-color: var(--mc-brand-fill);
     border-bottom-right-radius: 4px;
@@ -4062,6 +4126,7 @@ body .tabcontent [style*="courier" i] {
 #localVideo {
     background-color: var(--mc-muted) !important;
     border: 1px solid var(--mc-border);
+    box-shadow: var(--mc-shadow-lg) !important;
 }
 
 /* ==========================================================================
@@ -4405,7 +4470,7 @@ body.is-mobile #p50groups {
 
 #xbottom input[type="button"] {
     height: 30px;
-    margin: 7px 8px 0 0;
+    margin: 4px 4px 0 0;
     padding: 0 0.875rem;
     font-family: var(--mc-font);
     font-size: 0.8125rem !important;
@@ -4426,7 +4491,7 @@ body.is-mobile #p50groups {
     background: var(--mc-muted);
     border: 1px solid var(--mc-border);
 }
-#xbottom input[type="button"]:disabled {
+#xbottom :is(#sendButton, #clearButton):disabled {
     color: var(--mc-subtle-fg);
     background: var(--mc-muted);
     border-color: var(--mc-border);
@@ -4627,8 +4692,8 @@ body:not(.is-mobile) #topbar {
    ========================================================================== */
 
 /* -- User list: "Chat" / "Notify" links ---------------------------------- */
-img[src$="images/icon-chat.png"]   { content: url("images/ic-chat.svg"); }
-img[src$="images/icon-notify.png"] { content: url("images/ic-notify.svg"); }
+img[src$="images/icon-chat.png"]   { --mc-icon: url("images/ic-chat.svg"); }
+img[src$="images/icon-notify.png"] { --mc-icon: url("images/ic-notify.svg"); }
 img[src$="images/icon-chat.png"],
 img[src$="images/icon-notify.png"] {
     box-sizing: content-box;
@@ -4636,12 +4701,11 @@ img[src$="images/icon-notify.png"] {
     height: 16px;
     padding: 3px !important;
     vertical-align: middle;
-    border-radius: var(--mc-radius-sm);
     transition: background-color var(--mc-speed) var(--mc-ease);
 }
 img[src$="images/icon-chat.png"]:hover,
 img[src$="images/icon-notify.png"]:hover {
-    background-color: var(--mc-accent);
+    --mc-icon-color: var(--mc-brand);
 }
 
 /* -- Dialog illustrations (2FA setup, AMT USB, reports, security keys) --- */
