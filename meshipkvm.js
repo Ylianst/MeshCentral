@@ -308,9 +308,8 @@ function CreateIPKVMManager(parent) {
             if ((t.kvmx != null) && (parent.webserver.destroyedSessions != null) && (parent.webserver.destroyedSessions[t.kvmu + '/' + t.kvmx] != null)) return null; // The web session logged out
             userid = t.kvmu;
         }
-        if (userid == null) return null;
+        if ((userid == null) || parent.webserver.isLockedOrRemoved(userid)) return null;
         const user = parent.webserver.users[userid];
-        if (user == null) return null;
         const rights = parent.webserver.GetNodeRights(user, reqinfo.kvmmanager.meshid, reqinfo.nodeid);
         if ((rights & MESHRIGHT_REMOTECONTROL) == 0) return null;
         return user;
@@ -359,6 +358,7 @@ function CreateIPKVMManager(parent) {
         reqinfo.username = user.name;
 
         // Process the request
+        parent.webserver.closeOnRightsLoss(ws._socket, user, reqinfo.nodeid);
         reqinfo.kvmmanager.handleIpKvmWebSocket(domain, reqinfo, ws, req);
     }
 

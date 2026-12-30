@@ -4775,6 +4775,7 @@
 
         // Show and enable the right buttons
         function updateDesktopButtons() {
+            if (currentNode == null) return; // The device can be gone before its session ends
             var mesh = meshes[currentNode.meshid];
             var deskState = 0;
             if (desktop != null) { deskState = desktop.State; }
@@ -5676,6 +5677,7 @@
 
         // Show and enable the right buttons
         function updateTerminalButtons() {
+            if (currentNode == null) return; // The device can be gone before its session ends
             var mtype = (currentNode.agent == 1) ? 1 : 2;
             var termState = ((terminal != null) && (terminal.state != 0));
             QE('termFullScreen', (termState != 0));
@@ -6591,6 +6593,7 @@
         }
 
         function p13setActions() {
+            if (currentNode == null) return; // The device can be gone before its session ends
             var advancedFeatures = ((currentNode.agent) && ((currentNode.agent.id != 14 && currentNode.agent.id != 46))); // Reduct file feature on some devices.
             if (p13filetree == null) {
                 QE('p13DeleteFileButton', false);

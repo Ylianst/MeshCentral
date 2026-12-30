@@ -3386,6 +3386,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
 
                     obj.users[req.session.userid] = user2;
                     obj.db.SetUser(user2);
+                    setSessionRandom(req); // Again, now that the account exists
                     var event = { etype: 'user', userid: req.session.userid, username: req.connection.user, account: obj.CloneSafeUser(user2), action: 'accountcreate', msg: 'Domain account created, user ' + req.connection.user, domain: domain.id };
                     if (obj.db.changeStream) { event.noact = 1; } // If DB change stream is active, don't use this event to create the user. Another event will come.
                     obj.parent.DispatchEvent(['*', 'server-users'], obj, event);
@@ -3938,6 +3939,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                     if ((cookie != null) && (typeof cookie.u == 'string') && (cookie.d == domain.id) && (cookie.a == 'pushAuth')) {
                         // Push authentication is a success, login the user
                         req.session = { userid: cookie.u };
+                        setSessionRandom(req);
 
                         // Check if we need to remember this device
                         if ((req.body.remembertoken === 'on') && ((domain.twofactorcookiedurationdays == null) || (domain.twofactorcookiedurationdays > 0))) {
@@ -4331,6 +4333,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             } else { startTransfer(); }
 
             function startTransfer() {
+                if (obj.closeOnRightsLoss(res, user, node._id) === false) return;
                 req.query.id = getRandomLowerCase(12);
                 obj.meshDeviceFileHandler.CreateMeshDeviceFile(obj, null, res, req, domain, user, node.meshid, node._id, c);
             }
@@ -4676,6 +4679,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             obj.db.Get('deviceshare-' + c.pid, function (err, docs) {
                 if ((err != null) || (docs == null) || (docs.length != 1)) { res.sendStatus(404); return; }
                 const doc = docs[0];
+                if (obj.parent.isCookieOlderThanUser(c, doc.userid)) { res.sendStatus(404); return; }
 
                 // If this is a recurrent share, check if we are at the correct time to make use of it
                 if (typeof doc.recurring == 'number') {
@@ -7469,6 +7473,9 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
 
         // Add HTTP security headers to all responses
         obj.app.use(async function (req, res, next) {
+            // Drop the session of a removed account that had the same name
+            if ((typeof req.session.userid == 'string') && isOldAccountSession(req.session)) { req.session = {}; }
+
             // Check if a session is destroyed
             if (typeof req.session.userid == 'string') {
                 if (typeof req.session.x == 'string') {
@@ -7892,6 +7899,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                         if (isUserIpAddressAllowed(req, domain) == false) { obj.blockedUsers++; try { ws.close(); } catch (e) { } return; }
                         // If no user is logged in and we have a default user, set it now.
                         if ((req.session.userid == null) && (typeof obj.args.user == 'string') && (obj.users['user/' + domain.id + '/' + obj.args.user.toLowerCase()])) { req.session.userid = 'user/' + domain.id + '/' + obj.args.user.toLowerCase(); }
+                        obj.closeOnRightsLoss(ws._socket, obj.users[req.session.userid]);
                         try { require('./apprelays.js').CreateMstscRelay(obj, obj.db, ws, req, obj.args, domain); } catch (ex) { console.log(ex); }
                     });
                 }
@@ -8381,6 +8389,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                             if (req.session.x != urlCookie.x) { req.session.x = urlCookie.x; } // Set the sessionid if missing
                             if (req.session.userid != urlCookie.ruserid) { req.session.userid = urlCookie.ruserid; } // Set the session userid if missing
                             if (req.session.z) { delete req.session.z; } // Clear the web relay guest session
+                            setSessionRandom(req); // This can be another account than before
                             userid = req.session.userid;
                             domainid = userid.split('/')[1];
                             domain = parent.config.domains[domainid];
@@ -9557,6 +9566,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
     function PerformWSRelayAuth(ws, req, noAuthOk, func, allowShareGuest) {
         PerformWSSessionAuth(ws, req, noAuthOk, function (ws1, req1, domain, user, cookie, authData) {
             if (obj.force2factorPending(domain, user, req1)) { parent.debug('web', 'WSERROR: 2FA setup required.'); try { ws1.send(JSON.stringify({ action: 'close', cause: 'noauth', msg: '2farequired' })); ws1.close(); ws1._socket.resume(); } catch (e) { } return; } // Resume the paused socket so the close handshake completes
+            if (obj.closeOnRightsLoss(ws1._socket, user, ((cookie != null) && (cookie.nodeid || cookie.nid)) || req1.query.nodeid || req1.query.host) === false) return;
             func(ws1, req1, domain, user, cookie, authData);
         }, allowShareGuest);
     }
@@ -10457,6 +10467,57 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             delete ((GetNodeRightsCache[user._id] || {})[meshid] || {})[nodeid]
             GetNodeRightsCacheCount--;
         }
+    }
+
+    // Return true if this account is locked or was removed
+    obj.isLockedOrRemoved = function (userid) {
+        const user = obj.users[userid];
+        return (user == null) || ((user.siteadmin != 0xFFFFFFFF) && ((user.siteadmin & SITERIGHT_LOCKED) != 0));
+    }
+
+    // Close the connection of a device session when the account is removed or locked, or loses rights it had on this device when the session started
+    // The socket is destroyed because ws.close() waits up to 30 seconds for the other side. Returns false if the session can't start.
+    obj.closeOnRightsLoss = function (stream, user, nodeid) {
+        if ((user == null) || stream.destroyed) return;
+        if (obj.isLockedOrRemoved(user._id)) { stream.destroy(); return false; }
+        const allowed = MESHRIGHT_REMOTECONTROL | MESHRIGHT_RELAY;
+        const limits = MESHRIGHT_REMOTEVIEWONLY | MESHRIGHT_NOTERMINAL | MESHRIGHT_NOFILES | MESHRIGHT_NOAMT | MESHRIGHT_DESKLIMITEDINPUT | MESHRIGHT_NODESKTOP | MESHRIGHT_NOREGISTRY;
+        var ids = [user._id], meshid = null, startRights = null;
+        const target = {
+            HandleEvent: function (source, event) {
+                if ((event == 'close') || ((event.action == 'removenode') && (event.nodeid == nodeid))) { stream.destroy(); return; }
+                if ((event.action == 'nodemeshchange') && (event.nodeid == nodeid)) { meshid = event.newMeshId; }
+                else if ((event.action != 'accountchange') && (event.action != 'usergroupchange')) return;
+                if (meshid == null) return;
+                subscribe();
+                obj.InvalidateNodeCache(user, meshid, nodeid);
+                checkRights(obj.GetNodeRights(user, meshid, nodeid));
+            }
+        };
+
+        // Rights can also come from the user groups of this account
+        function subscribe() {
+            parent.RemoveEventDispatch(ids, target);
+            ids = [user._id, nodeid];
+            for (var i in user.links) { if (i.startsWith('ugrp/')) { ids.push(i); } }
+            parent.AddEventDispatch(ids, target);
+        }
+
+        function checkRights(rights) {
+            if (rights == MESHRIGHT_ADMIN) { rights = MESHRIGHT_REMOTECONTROL; }
+            if ((rights & MESHRIGHT_REMOTECONTROL) != 0) { rights |= MESHRIGHT_RELAY; } // Remote control allows everything the relay right does
+            if (startRights == null) { startRights = rights; }
+            if (((rights & (allowed | MESHRIGHT_REMOTEVIEWONLY)) == 0) || ((startRights & ~rights & allowed) != 0) || ((rights & ~startRights & limits) != 0)) { stream.destroy(); }
+        }
+
+        parent.AddEventDispatch(ids, target);
+        stream.on('close', function () { parent.RemoveEventDispatch(ids, target); });
+        if (nodeid == null) return;
+        obj.GetNodeWithRights(null, user, nodeid, function (node, rights) {
+            if (stream.destroyed) return;
+            if (node != null) { meshid = node.meshid; subscribe(); }
+            checkRights(rights);
+        });
     }
 
     obj.FlushGetNodeRightsCache = function() {
@@ -11481,10 +11542,22 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         }
     }
 
+    // Return true if the account of this session was removed and another one has the same name now
+    function isOldAccountSession(session) {
+        const user = obj.users[session.userid], creation = (user != null) ? user.creation : 0;
+        if (session.c == null) { // Session from before this value was added, only the minute of its last use is known
+            if ((creation != null) && !(((session.t + 1) * 60) > creation)) return true;
+            session.c = creation;
+        }
+        return (user != null) && (session.c !== creation);
+    }
+
     // Set a random value to this session. Only works if the session has a userid.
     // This random value along with the userid is used to destroy the session when logging out.
     function setSessionRandom(req) {
-        if ((req.session == null) || (req.session.userid == null) || (req.session.x != null)) return;
+        if ((req.session == null) || (req.session.userid == null)) return;
+        if (obj.users[req.session.userid] != null) { req.session.c = obj.users[req.session.userid].creation; } else { delete req.session.c; } // Bind this session to the account, another one can get the same name later
+        if (req.session.x != null) return;
         var x = obj.crypto.randomBytes(6).toString('base64');
         while (obj.destroyedSessions[req.session.userid + '/' + x] != null) { x = obj.crypto.randomBytes(6).toString('base64'); }
         req.session.x = x;

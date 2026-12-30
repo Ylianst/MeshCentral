@@ -1321,6 +1321,7 @@ function CreateLocalRelayEx(parent, ws, req, domain, user, cookie) {
 
     // Perform data accounting
     function dataAccounting() {
+        if (obj.client == null) return; // Not connected yet
         const datain = ((obj.client.bytesRead - obj.client.bytesReadEx) + (ws._socket.bytesRead - ws._socket.bytesReadEx));
         const dataout = ((obj.client.bytesWritten - obj.client.bytesWrittenEx) + (ws._socket.bytesWritten - ws._socket.bytesWrittenEx));
         obj.client.bytesReadEx = obj.client.bytesRead;
@@ -1396,6 +1397,7 @@ function CreateLocalRelayEx(parent, ws, req, domain, user, cookie) {
         }
 
         parent.db.Get(obj.nodeid, function (err, docs) {
+            if (obj.ws == null) return; // The browser is already gone
             if ((err != null) || (docs == null) || (docs.length != 1)) { try { obj.close(); } catch (e) { } return; } // Disconnect websocket
             const node = docs[0];
             obj.host = node.host;

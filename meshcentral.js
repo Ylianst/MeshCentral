@@ -4087,6 +4087,7 @@ function CreateMeshCentralServer(config, args) {
             obj.debug('cookie', 'Upper/Lowercase cookie, try "CookieEncoding":"hex" in settings section of config.json.');
             console.log('Upper/Lowercase cookie, try "CookieEncoding":"hex" in settings section of config.json.');
         }
+        for (var i in r) { if (obj.isCookieOlderThanUser(r, r[i])) { obj.debug('cookie', 'ERR: Cookie is older than the account'); return null; } }
         if ((r != null) && (typeof r.once == 'string') && (r.once.length > 0)) {
             // This cookie must only be used once.
             if (timeout == null) { timeout = 2; }
@@ -4111,6 +4112,12 @@ function CreateMeshCentralServer(config, args) {
             } else { return null; }
         }
         return r;
+    }
+
+    // Return true if a cookie was made before this account, so for a removed account that had the same name
+    obj.isCookieOlderThanUser = function (cookie, userid) {
+        const user = (obj.webserver != null) ? obj.webserver.users[userid] : null;
+        return (user != null) && (cookie.time < (user.creation * 1000)) && ((user.creation * 1000) <= Date.now());
     }
 
     // Decode a cookie back into an object using a key using AES256-GCM. Return null if it's not a valid cookie. (key must be 32 bytes or more)
