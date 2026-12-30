@@ -1895,7 +1895,7 @@ body {
 
 #DeskToolsRefreshButton {
     float: right;
-    padding: 3px;
+    padding: 3px 8px;
     cursor: pointer;
 }
 
@@ -2634,7 +2634,6 @@ body[data-bs-theme] {
 
 [data-bs-theme] .content-area,
 [data-bs-theme] .panel-content,
-[data-bs-theme] .card-body,
 [data-bs-theme] .modal-content,
 [data-bs-theme] .table,
 [data-bs-theme] .list-group-item {
@@ -3553,6 +3552,11 @@ body:not(.fullscreen) .notifiyBox {
     height: 28px;
 }
 
+/* On the middle of the lists next to it */
+#p13pathrow {
+    line-height: 30px;
+}
+
 #p13filetable,
 #p9filetable {
     width: 100%;
@@ -4168,6 +4172,20 @@ body:not(.fullscreen) .notifiyBox {
 .card {
     background: var(--bs-tertiary-bg) !important;
 }
+
+/* The browser draws a white track, also in dark mode */
+progress {
+    appearance: none;
+    height: 0.5rem;
+    border: 0;
+    border-radius: var(--bs-border-radius-pill);
+    background-color: var(--bs-border-color);
+    overflow: hidden;
+}
+
+progress::-webkit-progress-bar { background-color: var(--bs-border-color); }
+progress::-webkit-progress-value { background-color: var(--bs-primary); }
+progress::-moz-progress-bar { background-color: var(--bs-primary); }
 
 /* Keep Bootstrap close buttons visible across light and dark themes. */
 .btn-close {

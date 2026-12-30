@@ -1768,6 +1768,13 @@ img[src$="images/user-256.png"] { content: url("images/user.svg"); }
     font-size: 0.75rem;
 }
 
+/* As high as a button */
+.form-control:where(:not(.form-control-sm)),
+.form-select:where(:not(.form-select-sm)) {
+    padding-top: 0.4375rem;
+    padding-bottom: 0.4375rem;
+}
+
 .form-control:hover,
 .form-select:hover,
 [data-bs-theme="dark"] select:hover {
@@ -1825,19 +1832,6 @@ textarea::placeholder {
 :where(input[type="button"], input[type="submit"], button:not([class])):where(:hover) {
     background-color: var(--mc-accent);
 }
-
-progress {
-    height: 0.5rem;
-    appearance: none;
-    background-color: var(--mc-accent);
-    border: 0;
-    border-radius: 999px;
-    overflow: hidden;
-}
-
-progress::-webkit-progress-bar { background-color: var(--mc-accent); }
-progress::-webkit-progress-value { background-color: var(--mc-brand-fill); }
-progress::-moz-progress-bar { background-color: var(--mc-brand-fill); }
 
 input:is([type="button"], [type="submit"]):disabled:not(.btn) {
     border: 1px solid var(--mc-border);
@@ -2878,15 +2872,13 @@ span.flatpickr-weekday,
 .areaFoot,
 .night .areaHead,
 .night .areaFoot,
-#p9toolbar .areaHead2,
 #p9toolbar .areaHead3 {
     color: var(--mc-fg-soft);
     background: var(--mc-card);
     padding: 6px 8px;
 }
 
-.areaHead,
-#p9toolbar .areaHead2 {
+.areaHead {
     border: 1px solid var(--mc-border);
     border-radius: var(--mc-radius-lg) var(--mc-radius-lg) 0 0;
 }
@@ -2942,6 +2934,9 @@ span.flatpickr-weekday,
     border: 1px solid var(--mc-border);
     border-radius: var(--mc-radius-lg);
 }
+
+#deskToolsAreaTop { border-bottom: 0; border-radius: var(--mc-radius-lg) var(--mc-radius-lg) 0 0; }
+#deskToolsArea { border-radius: 0 0 var(--mc-radius-lg) var(--mc-radius-lg); }
 
 #deskToolsHeader,
 #deskToolsServiceHeader {
@@ -3019,8 +3014,7 @@ body:not(.is-mobile) :is(#p5filehead, #p5filesubhead),
 #p5filehead,
 #p5filesubhead,
 .night #p5filesubhead,
-#p13toolbar .areaHead,
-#p13toolbar .areaHead2 {
+:is(#p9toolbar, #p13toolbar) :is(.areaHead, .areaHead2) {
     color: var(--mc-fg-soft);
     background: var(--mc-card);
     border: 1px solid var(--mc-border);
@@ -3037,6 +3031,7 @@ body:not(.is-mobile) :is(#p5filehead, #p5filesubhead),
 
 .filelist {
     padding: 3px 6px;
+    line-height: 24px;
     border-radius: var(--mc-radius-sm);
     transition: background-color var(--mc-speed) var(--mc-ease);
 }
@@ -3045,10 +3040,6 @@ body:not(.is-mobile) :is(#p5filehead, #p5filesubhead),
 .night .filelist:hover {
     background: var(--mc-muted);
     border-radius: var(--mc-radius-sm);
-}
-
-.filelist input[type="checkbox"] {
-    margin-top: 3px;
 }
 
 #p5PublicShare {
@@ -5206,10 +5197,6 @@ div:has(> .fa-square-caret-left):hover::before {
     vertical-align: middle;
 }
 
-:is([class^="fileIcon"]).mt-1 {
-    margin-top: 2.5px !important;
-}
-
 #devs > div > [class^="j"][style*="float:left"] {
     margin-right: 0.25rem;
 }
@@ -5238,16 +5225,6 @@ div:has(> .fa-square-caret-left):hover::before {
     align-items: center;
     justify-content: center;
     padding: 0;
-}
-
-/* Cards of the device groups in My Account */
-#p2meshes .card .row {
-    align-items: center;
-    padding: 0.625rem 0;
-}
-
-#p2meshes .card :is(.card-title, .card-text) {
-    margin: 0;
 }
 
 /* My Account and My Server: the same space above every heading */

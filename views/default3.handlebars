@@ -2834,7 +2834,7 @@
                     if (elem.type == 'text') { x += addHtmlFormFloating(elem.name, '<input id=cui:' + i + ' class=form-control autocomplete=off />'); }
                     if (elem.type == 'textarea') {
                         if (elem.name == null) {
-                            x += '<textarea class="form-control" id=cui:' + i + ' style=width:356px;resize:none;height:100px autocomplete=off></textarea>';
+                            x += '<textarea class="form-control mb-3" id=cui:' + i + ' style=resize:none;height:100px autocomplete=off></textarea>';
                         } else {
                             x += addHtmlFormFloating(elem.name, '<textarea class=form-control id=cui:' + i + ' style=resize:none;height:100px autocomplete=off></textarea>');
                         }
@@ -7770,7 +7770,7 @@
                 }
 
                 var x = '';
-                if (options.title) { x += options.title + '<br />'; }
+                if (options.title) { x += '<div class=mb-2>' + options.title + '</div>'; }
                 x += '<select id=d2cmdtype onclick=d2runCommandValidate() class="form-select mb-2">';
                 if (wintype == true) { x += '<option value=1' + ((runopt.type == 1) ? ' selected' : '') + '>' + "Windows Command Prompt" + '</option><option value=2' + ((runopt.type == 2) ? ' selected' : '') + '>' + "Windows PowerShell" + '</option>'; }
                 if (linuxtype == true) { x += '<option value=3' + ((runopt.type == 3) ? ' selected' : '') + '>' + "Linux/BSD/macOS Command Shell" + '</option>'; }
@@ -10467,7 +10467,7 @@
                 var wintype = false, linuxtype = false;
                 if (currentNode.agent) { if (isWindowsNode(currentNode)) { wintype = true; } else { linuxtype = true; } }
                 if ((wintype == true) || (linuxtype == true)) {
-                    var x = "Run commands on selected devices." + '<br />';
+                    var x = '<div class=mb-2>' + "Run commands on selected devices." + '</div>';
                     if (wintype == true) {
                         x += '<select id=d2cmdtype class="form-select mb-2">';
                         x += '<option value=1>' + "Windows Command Prompt" + '</option><option value=2>' + "Windows PowerShell" + '</option>';
@@ -12716,7 +12716,7 @@
                             if (service.failureActions.actions[2]) { x += addHtmlValue("Subsequent Failures", EscapeHtml(service.failureActions.actions[2].type)); }
                         }
                     }
-                    x += '<br/><div style=float:right;margin-bottom:12px><input class="btn btn-secondary btn-sm" type=button value="' + "Close" + '" onclick=showServiceDetailsDialogEx(0,' + index + ')></div><div style=margin-bottom:12px><input class="btn btn-primary btn-sm" type=button value="' + "Start" + '" onclick=showServiceDetailsDialogEx(1,' + index + ')><input class="btn btn-secondary btn-sm" type=button value="' + "Stop" + '" onclick=showServiceDetailsDialogEx(2,' + index + ')><input class="btn btn-secondary btn-sm" type=button value="' + "Restart" + '" onclick=showServiceDetailsDialogEx(3,' + index + ')></div>';
+                    x += '<div class="d-flex gap-2 mt-3"><input class="btn btn-secondary btn-sm order-last ms-auto" type=button value="' + "Close" + '" onclick=showServiceDetailsDialogEx(0,' + index + ')><input class="btn btn-primary btn-sm" type=button value="' + "Start" + '" onclick=showServiceDetailsDialogEx(1,' + index + ')><input class="btn btn-secondary btn-sm" type=button value="' + "Stop" + '" onclick=showServiceDetailsDialogEx(2,' + index + ')><input class="btn btn-secondary btn-sm" type=button value="' + "Restart" + '" onclick=showServiceDetailsDialogEx(3,' + index + ')></div>';
                     xxdialogTag = "service_" + index;
                     setModalContent('xxAddAgent', "Service Details", x);
                     showModal('xxAddAgentModal', 'idx_dlgOkButton');
@@ -14248,7 +14248,7 @@
             x += '<div style=margin-bottom:4px><b>' + "Name" + '</b></div><input class="form-control bg-body-secondary" type=text id=p9registryValueNameEditInput maxlength=255 value="' + EscapeHtml(item.displayName) + '" readonly=readonly />';
             x += '<div style="margin-top:8px;margin-bottom:4px"><b>' + "Type" + '</b></div><select class="form-select" id=p9registryValueTypeEditInput onchange=p9registryValueEditCheck()>' + p9renderRegistryTypeOptions(item.type) + '</select>';
             if (p9canEditValue(item) == false) { x += '<div class=text-body-secondary style="margin-top:6px">' + "This type is currently shown as read-only." + '</div>'; }
-            x += '<textarea class="form-control" id=p9registryValueEditInput onkeyup=p9registryValueEditCheck(event) style=height:140px;resize:none>' + EscapeHtml(item.value || '') + '</textarea>';
+            x += '<div style="margin-top:8px;margin-bottom:4px"><b>' + "Data" + '</b></div><textarea class="form-control" id=p9registryValueEditInput onkeyup=p9registryValueEditCheck(event) style=height:140px;resize:none>' + EscapeHtml(item.value || '') + '</textarea>';
             xxdialogButtons = 3;
             setModalContent('xxAddAgent', "Edit Registry Value", x);
             showModal('xxAddAgentModal', 'idx_dlgOkButton', p9editRegistryValueEx, null, { kind: item.kind, hive: item.hive, path: item.path, name: item.rawName, type: item.type });
@@ -14643,22 +14643,22 @@
                 } else if ((data.msg == 'zipping') && ((!xxdialogMode) || (xxdialogTag == 'fileMsgDialog'))) {
                     // Show the dialog box message
                     xxdialogMode = 1; xxdialogTag = 'fileMsgDialog';
-                    setModalContent('xxAddAgent', "File Operation", '<div style=margin:10px>' + "Compressing files..." + '</div>');
+                    setModalContent('xxAddAgent', "File Operation", '<div>' + "Compressing files..." + '</div>');
                     showModal('xxAddAgentModal', 'idx_dlgOkButton', () => p13fileOperationDialogEx(10));
                 } else if ((data.msg == 'zippingFile') && ((!xxdialogMode) || (xxdialogTag == 'fileMsgDialog'))) {
                     // Show the dialog box message
                     xxdialogMode = 1; xxdialogTag = 'fileMsgDialog';
-                    setModalContent('xxAddAgent', "File Operation", '<div style=margin:10px>' + EscapeHtml(data.file) + '</div><br /><progress value="' + (parseInt(data.progress) || 0) + '" style=width:100% max=100 />');
+                    setModalContent('xxAddAgent', "File Operation", '<div>' + EscapeHtml(data.file) + '</div><br /><progress value="' + (parseInt(data.progress) || 0) + '" style=width:100% max=100 />');
                     showModal('xxAddAgentModal', 'idx_dlgOkButton', () => p13fileOperationDialogEx(10));
                 } else if ((data.msg == 'unzipping') && ((!xxdialogMode) || (xxdialogTag == 'fileMsgDialog'))) {
                     // Show the dialog box message
                     xxdialogMode = 1; xxdialogTag = 'fileMsgDialog';
-                    setModalContent('xxAddAgent', "File Operation", '<div style=margin:10px>' + "Unzipping file..." + '</div>');
+                    setModalContent('xxAddAgent', "File Operation", '<div>' + "Unzipping file..." + '</div>');
                     showModal('xxAddAgentModal', 'idx_dlgOkButton');
                 } else if ((data.msg == 'unziperror') && ((!xxdialogMode) || (xxdialogTag == 'fileMsgDialog'))) {
                     // Show the dialog box message
                     xxdialogMode = 1; xxdialogTag = 'fileMsgDialog';
-                    setModalContent('xxAddAgent', "File Operation", '<div style=margin:10px>' + "Unzipping Error" + '</div><br />' + EscapeHtml(data.error));
+                    setModalContent('xxAddAgent', "File Operation", '<div>' + "Unzipping Error" + '</div><br />' + EscapeHtml(data.error));
                     showModal('xxAddAgentModal', 'idx_dlgOkButton');
                 }
 
@@ -16941,7 +16941,7 @@
             if (userinfo.phone != null) {
                 x = '<table style=width:100%><tr class="align-top"><td style=width:56px><img src="images/phone80.png" style=padding:8px>';
                 x += '<td style=text-align:center><div style=padding:6px>' + "Verified phone number" + '</div><div style=font-size:20px>' + EscapeHtml(userinfo.phone) + '</div>';
-                x += '<div style=margin:10px><label><input id=d2delPhone type=checkbox class="form-check-input me-2" onclick=account_managePhoneRemoveValidate() />' + "Remove phone number" + '</label></div>';
+                x += '<div class=my-2><label><input id=d2delPhone type=checkbox class="form-check-input me-2" onclick=account_managePhoneRemoveValidate() />' + "Remove phone number" + '</label></div>';
                 setModalContent('xxAddAgent', "Phone Notifications", x);
                 showModal('xxAddAgentModal', 'idx_dlgOkButton', () => account_managePhoneRemove());
                 account_managePhoneRemoveValidate();
@@ -16971,7 +16971,7 @@
             if (userinfo.msghandle != null) {
                 x = '<table style=width:100%><tr><td style=width:56px><img src="images/messaging40.png" style=padding:8px>';
                 x += '<td style=text-align:center><div style=padding:6px>' + "Verified handle" + '</div><div style=font-weight:bold>' + EscapeHtml(userinfo.msghandle) + '</div>';
-                x += '<div style=margin:10px><label><input id=d2delPhone type=checkbox class="form-check-input me-2" onclick=account_managePhoneRemoveValidate() />' + "Remove messaging" + '</label></div>';
+                x += '<div class=my-2><label><input id=d2delPhone type=checkbox class="form-check-input me-2" onclick=account_managePhoneRemoveValidate() />' + "Remove messaging" + '</label></div>';
                 setModalContent('xxAddAgent', "Messaging Notifications", x);
                 showModal('xxAddAgentModal', 'idx_dlgOkButton', () => account_manageMessagingRemove());
                 account_managePhoneRemoveValidate();
@@ -17682,14 +17682,14 @@
                             onkeypress="if (event.key=='Enter') gotoMesh('` + sortedMeshes[i]._id + `')"
                             style="cursor:pointer;">
                         <div class="card mb-3">
-                            <div class="row g-0">
+                            <div class="row g-0 align-items-center">
                                 <div class="col-2 parent" style="display: flex; justify-content: center; align-items: center;">
                                     <i class="mi me-1"></i>
                                 </div>
                                 <div class="col-10 mx-auto" tabindex="0">
-                                    <div class="card-body" style=padding:0;>
-                                        <h5 class="card-title e1">` + EscapeHtml(sortedMeshes[i].name) + `</h5>
-                                        <p class="card-text">` + rights + `</p>
+                                    <div class="card-body px-0 py-2">
+                                        <h5 class="card-title e1 mb-0">` + EscapeHtml(sortedMeshes[i].name) + `</h5>
+                                        <p class="card-text mb-0">` + rights + `</p>
                                         <div class="g2"></div>
                                     </div>
                                 </div>
