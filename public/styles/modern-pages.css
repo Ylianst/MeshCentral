@@ -738,6 +738,11 @@ body.fulldesk:has(.pageTitle) > :is(#p11, #p12, #p13):is(#p11, #p12, #p13) {
     padding: 0;
 }
 
+/* Keeps the title on the left in dialogs without the close button */
+#id_dialogtitle {
+    margin-right: auto;
+}
+
 #id_dialogclose {
     float: none;
     margin: 0;
@@ -762,6 +767,19 @@ body.fulldesk:has(.pageTitle) > :is(#p11, #p12, #p13):is(#p11, #p12, #p13) {
 
 #dialogBody :is(td > b > input:not([type="checkbox"]), td > b > select, #dialog7 select) {
     width: 100% !important;
+}
+
+/* The file editor sets its size on the dialog itself, where it would stay for the dialogs after it */
+.modern-page #dialog:has(#dialogHeader):has(#dialog4[style*="none"]) {
+    top: 12vh !important;
+    right: auto !important;
+    bottom: auto !important;
+    left: calc(50% - min(14rem, 50vw - 1rem)) !important;
+    width: min(28rem, 100vw - 2rem) !important;
+}
+
+#dialog7 select {
+    direction: ltr;
 }
 
 #dialogBody #d4editorarea {
@@ -931,6 +949,24 @@ input[type="button"][style*="100%/5"] { width: auto !important; min-width: calc(
 
 #p10terminal {
     background-color: #000 !important;
+}
+
+/* The dialog of the phone version: fields as wide as the dialog, and no empty space below the buttons */
+#dialog:not(:has(#dialogHeader)) table {
+    width: 100%;
+    margin-bottom: .5rem;
+}
+
+#dialog:not(:has(#dialogHeader)) td > b {
+    font-weight: 400;
+}
+
+#dialog:not(:has(#dialogHeader)) td > b > :is(input:not([type="checkbox"]), select) {
+    width: 100% !important;
+}
+
+#dialog:not(:has(#dialogHeader)) #idx_dlgButtonBar {
+    margin-bottom: 0 !important;
 }
 
 /* The dialog of the phone version has its header without an id */

@@ -227,8 +227,9 @@ input[type=button]:hover:enabled {
 }
 
 input:is([type=checkbox], [type=radio]) {
+    margin: 0 .375rem 0 0;
     accent-color: var(--bs-primary);
-    vertical-align: middle;
+    vertical-align: -.125em;
 }
 
 /* OK, Connect and Disconnect */
@@ -365,6 +366,10 @@ td:is([style*="#ccc" i], [style*="204, 204, 204"], [style*="#d3d9d6" i], [style*
     border-bottom: 1px solid var(--bs-border-color);
 }
 
+#dialog > div:first-child > div:first-child {
+    padding: 5px !important;
+}
+
 #dialog > div:first-child > div:last-child {
     display: none;
 }
@@ -377,9 +382,21 @@ td:is([style*="#ccc" i], [style*="204, 204, 204"], [style*="#d3d9d6" i], [style*
     display: none;
 }
 
+/* A field and its name. The row grows with a name that needs two lines. */
 #dialog div:is([style*="height:26px"], [style*="height: 26px"]) {
-    height: 36px !important;
-    line-height: 30px;
+    display: flow-root;
+    height: auto !important;
+    min-height: 30px;
+    padding-bottom: 6px;
+    line-height: 20px;
+}
+
+#dialog div:is([style*="height:26px"], [style*="height: 26px"]) > div:not([style*="float"]) {
+    padding-block: 5px !important;
+}
+
+#dialog select {
+    direction: ltr;
 }
 
 #dialog div:has(> [style*="height:20px"], > [style*="height: 20px"]) {
