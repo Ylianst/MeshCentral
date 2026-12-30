@@ -219,12 +219,36 @@ html:not([data-bs-theme]) body.night .fc-root {
     color: var(--fc-sel-fg);
 }
 
+/* Selected rows stand out in any theme: tinted with the accent color, whatever the theme's subtle colors are */
+@supports (background: color-mix(in srgb, red 50%, blue)) {
+    .fc-row.fc-marked,
+    .fc-row.fc-marked td {
+        background: color-mix(in srgb, var(--fc-accent) 38%, var(--fc-bg));
+    }
+    .fc-row.fc-marked:hover,
+    .fc-row.fc-marked:hover td {
+        background: color-mix(in srgb, var(--fc-accent) 48%, var(--fc-bg));
+    }
+}
+
+.fc-row.fc-marked td:first-child {
+    box-shadow: inset 3px 0 0 var(--fc-accent);
+}
+
 .fc-row.fc-cursor td {
     box-shadow: inset 0 1px 0 var(--fc-muted), inset 0 -1px 0 var(--fc-muted);
 }
 
 .fc-active .fc-scroll:focus .fc-row.fc-cursor td {
     box-shadow: inset 0 1px 0 var(--fc-accent), inset 0 -1px 0 var(--fc-accent);
+}
+
+.fc-row.fc-marked.fc-cursor td:first-child {
+    box-shadow: inset 3px 0 0 var(--fc-accent), inset 0 1px 0 var(--fc-muted), inset 0 -1px 0 var(--fc-muted);
+}
+
+.fc-active .fc-scroll:focus .fc-row.fc-marked.fc-cursor td:first-child {
+    box-shadow: inset 3px 0 0 var(--fc-accent), inset 0 1px 0 var(--fc-accent), inset 0 -1px 0 var(--fc-accent);
 }
 
 .fc-empty {

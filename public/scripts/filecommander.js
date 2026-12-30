@@ -1395,7 +1395,12 @@ var FileCommander = (function () {
                 var i = rowIndex(ev); if (i < 0) return;
                 setActive(p.idx);
                 if (ev.button == 2) { if (!p.rows[i].up && !p.marked[p.rows[i].name]) { p.marked = {}; p.marked[p.rows[i].name] = 1; } p.cursor = i; renderMarks(p); return; }
-                if (ev.shiftKey) { setCursor(p, i, true); }
+                if (ev.shiftKey && (ev.ctrlKey || ev.metaKey)) { // Add the range to what is already selected
+                    var lo = Math.min(p.anchor, i), hi = Math.max(p.anchor, i);
+                    for (var j = lo; j <= hi; j++) { if (!p.rows[j].up) { p.marked[p.rows[j].name] = 1; } }
+                    p.cursor = i; renderMarks(p);
+                }
+                else if (ev.shiftKey) { setCursor(p, i, true); }
                 else if (ev.ctrlKey || ev.metaKey) { toggleMark(p, i); p.anchor = i; p.cursor = i; renderMarks(p); }
                 else if (!p.marked[(p.rows[i] || {}).name]) { p.marked = {}; toggleMark(p, i); setCursor(p, i); }
                 else { p.cursor = i; p.anchor = i; renderMarks(p); }
