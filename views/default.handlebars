@@ -4198,7 +4198,7 @@
                     break;
                 }
                 case 'getmqttlogin': {
-                    if ((currentNode == null) || (currentNode._id != message.nodeid) || (xxdialogMode != null)) return;
+                    if ((currentNode == null) || (currentNode._id != message.nodeid) || xxdialogMode) return;
                     var x = "These settings can be used to connect MQTT for this device." + '<br /><br />';
                     delete message.action;
                     delete message.nodeid;
@@ -8960,7 +8960,7 @@
 
         // Lock desktop
         function deviceLockFunction() {
-            if ((xxdialogMode == null) && (desktop != null) && (desktop.contype == 1)) { setDialogMode(2, "Lock Desktop", 3, function() { if ((desktop != null) && (desktop.contype == 1)) { desktop.sendCtrlMsg('{"ctrlChannel":"102938","type":"lock"}'); } }, "Lock user desktop?"); }
+            if (!xxdialogMode && (desktop != null) && (desktop.contype == 1)) { setDialogMode(2, "Lock Desktop", 3, function() { if ((desktop != null) && (desktop.contype == 1)) { desktop.sendCtrlMsg('{"ctrlChannel":"102938","type":"lock"}'); } }, "Lock user desktop?"); }
         }
 
         function showShareDevice() {
@@ -10585,7 +10585,7 @@
             haltEvent(e);
             QV('p11bigfail', false);
             QV('p11bigok', false);
-            if ((xxdialogMode != null) || (desktop == null) || (desktop.State != 3) || (e.dataTransfer == null) || (e.dataTransfer.files.length == 0)) return;
+            if (xxdialogMode || (desktop == null) || (desktop.State != 3) || (e.dataTransfer == null) || (e.dataTransfer.files.length == 0)) return;
 
             var file = e.dataTransfer.files[0];
             var filename = file.name.toLowerCase();
@@ -10602,7 +10602,7 @@
         function p11fileDragOver(e) {
             haltEvent(e);
             if (p11dragtimer != null) { clearTimeout(p11dragtimer); p11dragtimer = null; }
-            var ac = ((xxdialogMode == null) && (desktop != null) && (desktop.State == 3));
+            var ac = (!xxdialogMode && (desktop != null) && (desktop.State == 3));
             QV('p11bigok', ac);
             QV('p11bigfail', !ac);
         }
