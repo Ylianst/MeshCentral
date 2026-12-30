@@ -3867,11 +3867,6 @@ img[src$="details/graph64.png"] { content: url("images/detail-graph.svg"); }
     background-image: none !important;
 }
 
-/* The light, system and dark buttons take the place of the layout menu. */
-.mc-mode ~ #container #topbar {
-    display: none;
-}
-
 #column_l form input[type="submit"] {
     color: var(--mc-brand-fg);
     background-color: var(--mc-brand-fill);
@@ -5158,6 +5153,10 @@ div:has(> .fa-square-caret-left):hover::before {
     color: var(--mc-fg);
     font-family: var(--mc-font-title) !important;
     text-shadow: none !important;
+}
+
+.modern-page #masthead:has(~ #page_leftbar) {
+    height: 60px !important;
 }
 
 .modern-page #masthead:has(font:not(:empty)) {

@@ -1,4 +1,4 @@
-/* Pages that the classic and the modern UI share: guest sharing, messages, downloads, terms, web SSH, RDP and terminal, recording player.
+/* Pages that the classic and the modern UI share: guest sharing, messages, downloads, terms, invitations, web SSH, RDP and terminal, recording player.
    Loaded by themes/theme-switcher.js after Bootstrap, only when the modern UI is used. Colors come from the theme. */
 
 body {
@@ -66,6 +66,11 @@ input:is([type="checkbox"], [type="radio"]) {
     color: #fff;
     background-color: var(--bs-danger);
     border-color: var(--bs-danger);
+}
+
+/* Bootstrap makes these square */
+button:not([class]) {
+    border-radius: var(--bs-border-radius-sm);
 }
 
 /* ---- Messages, 404 and downloads ---- */
@@ -175,7 +180,7 @@ body:has(#centralTable) {
     color: inherit;
 }
 
-/* ---- Terms of use ---- */
+/* ---- Terms of use and invitations, pages with the frame of the classic UI ---- */
 
 /* The titles have fixed heights and margins on the elements */
 #masthead:not(.masthead-container) {
@@ -194,11 +199,11 @@ body:has(#centralTable) {
     vertical-align: middle;
 }
 
-body:has(#backLink) {
+body:has(#page_leftbar) {
     max-height: 100vh;
 }
 
-body:has(#backLink) #container {
+body:has(#page_leftbar) #container {
     display: flex !important;
     flex-direction: column;
     width: 100%;
@@ -208,31 +213,31 @@ body:has(#backLink) #container {
     border: 0;
 }
 
-body:has(#backLink) :is(#topbar, #page_leftbar) {
+body:has(#page_leftbar) :is(#topbar, #page_leftbar) {
     display: none;
 }
 
-body:has(#backLink) #masthead {
+body:has(#page_leftbar) #masthead {
     flex: none;
     justify-content: flex-start;
     gap: .5rem;
 }
 
-:where(body:has(#backLink)) #masthead font {
+:where(body:has(#page_leftbar)) #masthead font {
     font-family: inherit !important;
     font-size: .875rem !important;
 }
 
-:where(body:has(#backLink)) #masthead > div:nth-child(2) font {
+:where(body:has(#page_leftbar)) #masthead > div:nth-child(2) font {
     font-size: 1.75rem !important;
 }
 
-body:has(#backLink) #logoutControl {
+body:has(#page_leftbar) #logoutControl {
     margin: 0 0 0 auto !important;
     font-size: .875rem !important;
 }
 
-body:has(#backLink) #column_l {
+body:has(#page_leftbar) #column_l {
     flex: 1;
     box-sizing: border-box;
     width: 100%;
@@ -242,11 +247,11 @@ body:has(#backLink) #column_l {
     padding: 1.5rem max(1rem, (100% - 60rem) / 2);
 }
 
-body:has(#backLink) #column_l h1 {
+body:has(#page_leftbar) #column_l h1 {
     font-size: 1.75rem;
 }
 
-body:has(#backLink) #column_l span {
+body:has(#page_leftbar) #column_l span {
     font-family: inherit !important;
     font-size: inherit !important;
 }
@@ -256,9 +261,112 @@ body:has(#backLink) #column_l span {
     background-color: transparent;
 }
 
-body:has(#backLink) #footer {
+body:has(#page_leftbar) #footer {
     position: static;
     flex: none;
+}
+
+/* Invitation code */
+#column_l td:has(> form) {
+    color: var(--bs-body-color);
+    background-color: var(--bs-tertiary-bg) !important;
+}
+
+/* It is between two empty cells of a third each, a phone has no room for them */
+#column_l table:has(td > form) {
+    table-layout: fixed;
+}
+
+@media (max-width: 600px) {
+    #column_l tr:has(> td > form) > td:empty {
+        display: none;
+    }
+}
+
+#column_l td > #message b {
+    color: var(--bs-danger-text-emphasis) !important;
+}
+
+/* The agents to install, a tab for each system */
+.tab {
+    display: flex;
+    flex-wrap: wrap;
+    background-color: var(--bs-tertiary-bg) !important;
+    border-color: var(--bs-border-color) !important;
+}
+
+.tab button {
+    float: none !important;
+    padding: .625rem .875rem !important;
+    color: inherit;
+    border-radius: 0;
+}
+
+.tab button:hover {
+    background-color: var(--bs-secondary-bg) !important;
+}
+
+.tab button.active {
+    background-color: var(--bs-body-bg) !important;
+    box-shadow: inset 0 -2px var(--bs-primary);
+}
+
+.tabcontent {
+    padding: 1rem !important;
+    color: inherit !important;
+    background-color: transparent !important;
+    border-color: var(--bs-border-color) !important;
+}
+
+.tabcontent h3 {
+    font-size: 1.25rem;
+}
+
+.tabcontent img {
+    max-width: 100%;
+}
+
+.tabcontent table {
+    table-layout: fixed;
+    width: 100%;
+}
+
+.tabcontent select {
+    min-width: 0 !important;
+}
+
+.tabcontent #aginsTypeHelp {
+    color: var(--bs-secondary-color) !important;
+}
+
+/* No room for text next to the QR code */
+@media (max-width: 600px) {
+    .tabcontent #agins_qrcode, .tabcontent #android_qrimage {
+        float: none !important;
+        margin-left: 0 !important;
+    }
+
+    .tabcontent #agins_qrcode {
+        margin-bottom: 1rem;
+    }
+}
+
+.tabcontent [style*="courier"] {
+    margin-left: 0 !important;
+    padding: .5rem .75rem;
+    font-size: .8125rem;
+    background-color: var(--bs-tertiary-bg);
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius);
+    overflow-wrap: anywhere;
+}
+
+.tabcontent > :is(label, input[type="button"]) {
+    margin: .5rem 0 0 !important;
+}
+
+.tabcontent > input[type="button"] + p {
+    margin-top: 1.25rem;
 }
 
 /* ---- Bars above and below the picture, terminal or files ---- */
