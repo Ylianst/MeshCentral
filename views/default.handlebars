@@ -2012,8 +2012,8 @@
                 }
             }
 
-            // Session Refresh Timer
-            if (sessionTime >= 10) { sessionRefreshTimer = setTimeout(refreshCookieSession, Math.round((sessionTime * 60000) * 0.8)); }
+            // Session Refresh Timer, a timer can't be larger than 0x7FFFFFFF
+            if (sessionTime >= 10) { sessionRefreshTimer = setTimeout(refreshCookieSession, Math.min(Math.round((sessionTime * 60000) * 0.8), 0x7FFFFFFF)); }
 
             // Set the user's desktop shortcut keys
             loadDeskShortcutKeys(null);
@@ -2044,7 +2044,7 @@
             if (!xdr) xdr = new XMLHttpRequest();
             xdr.open('GET', window.location.origin + domainUrl + 'refresh.ashx');
             xdr.timeout = 15000;
-            xdr.onload = function () { sessionRefreshTimer = setTimeout(refreshCookieSession, Math.round((sessionTime * 60000) * 0.8)); };
+            xdr.onload = function () { sessionRefreshTimer = setTimeout(refreshCookieSession, Math.min(Math.round((sessionTime * 60000) * 0.8), 0x7FFFFFFF)); };
             xdr.onerror = xdr.ontimeout = function () { sessionRefreshTimer = null; };
             xdr.send();
         }
