@@ -181,18 +181,26 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             user.siteadminDirect = (typeof user.siteadmin == 'number') ? user.siteadmin : 0;
         }
 
-        var groupRights = 0, hasGroupServerRights = false;
+        const RESTRICTION_MASK = 32 | 64 | 128 | 1024 | 4096; // Lock Account, No New Device Groups, No Tools, Lock Account Settings, No New Devices
+        var grantRights = 0, restrictionRights = 0;
+        var hasFullAdmin = false, hasGroupServerRights = false;
         if (user.links != null) {
             for (var groupid in user.links) {
                 if (groupid.startsWith('ugrp/')) {
                     const group = obj.userGroups[groupid];
                     if ((group != null) && (typeof group.siteadmin == 'number')) {
-                        groupRights |= group.siteadmin;
                         hasGroupServerRights = true;
+                        if (group.siteadmin === 0xFFFFFFFF) {
+                            hasFullAdmin = true;
+                            break;
+                        }
+                        grantRights |= (group.siteadmin & ~RESTRICTION_MASK);
+                        restrictionRights |= (group.siteadmin & RESTRICTION_MASK); // |= and restrictionRights = 0 for most restrictive wins. & for least restrictive wins and restrictionRights = RESTRICTION_MASK.
                     }
                 }
             }
         }
+        var groupRights = hasFullAdmin ? 0xFFFFFFFF : ((grantRights | restrictionRights) >>> 0);
         var rights = ((user.groupwinsoveruser === true) && hasGroupServerRights) ? groupRights : user.siteadminDirect;
         user.siteadmin = rights >>> 0;
         user.siteadminEffective = user.siteadmin;
