@@ -6725,7 +6725,7 @@
                 try {
                     j = JSON.parse(r.target.result);
                 } catch (ex) {
-                    setModalContent('xxAddAgent', "Intel&reg; AMT Device Import", format("Invalid JSON file: {0}.", ex));
+                    setModalContent('xxAddAgent', "Intel&reg; AMT Device Import", format("Invalid JSON file: {0}.", ex.message));
                     showModal('xxAddAgentModal', 'idx_dlgOkButton');
                     return;
                 }
@@ -18250,7 +18250,7 @@
                 try {
                     j = JSON.parse(r.target.result);
                 } catch (ex) {
-                    setModalContent('xxAddAgent', "Import Intel&reg; AMT Devices", format("Invalid JSON file: {0}.", ex));
+                    setModalContent('xxAddAgent', "Import Intel&reg; AMT Devices", format("Invalid JSON file: {0}.", ex.message));
                     showModal('xxAddAgentModal', 'idx_dlgOkButton');
                     return;
                 }
@@ -18269,12 +18269,13 @@
                         }
                     }
                     if (ok == 0) {
-                        setModalContent('xxAddAgent', "User Account Import", 'Unable to import any device.');
+                        setModalContent('xxAddAgent', "Import Intel&reg; AMT Devices", 'Unable to import any device.');
+                        showModal('xxAddAgentModal', 'idx_dlgOkButton');
                     }
                 } else {
                     setModalContent('xxAddAgent', "Import Intel&reg; AMT Devices", 'Invalid JSON file format.');
+                    showModal('xxAddAgentModal', 'idx_dlgOkButton');
                 }
-                showModal('xxAddAgentModal', 'idx_dlgOkButton');
             };
             fr.readAsText(Q('d4importFile').files[0]);
         }
@@ -20538,17 +20539,19 @@
                         }
                         if (ok == false) {
                             setModalContent('xxAddAgent', "User Account Import", "Invalid CSV file format.");
+                            showModal('xxAddAgentModal', 'idx_dlgOkButton');
                         } else {
                             meshserver.send({ action: 'adduserbatch', users: j });
                         }
                     } else {
                         setModalContent('xxAddAgent', "User Account Import", "Invalid CSV file format.");
+                        showModal('xxAddAgentModal', 'idx_dlgOkButton');
                     }
                 } else {
                     try {
                         j = JSON.parse(r.target.result);
                     } catch (ex) {
-                        setModalContent('xxAddAgent', "User Account Import", format("Invalid JSON file: {0}.", ex));
+                        setModalContent('xxAddAgent', "User Account Import", format("Invalid JSON file: {0}.", ex.message));
                         showModal('xxAddAgentModal', 'idx_dlgOkButton');
                         return;
                     }
@@ -20562,13 +20565,14 @@
                         }
                         if (ok == false) {
                             setModalContent('xxAddAgent', "User Account Import", "Invalid JSON file format.");
+                            showModal('xxAddAgentModal', 'idx_dlgOkButton');
                         } else {
                             meshserver.send({ action: 'adduserbatch', users: j });
                         }
                     } else {
                         setModalContent('xxAddAgent', "User Account Import", "Invalid JSON file format.");
+                        showModal('xxAddAgentModal', 'idx_dlgOkButton');
                     }
-                    showModal('xxAddAgentModal', 'idx_dlgOkButton');
                 }
             };
             fr.readAsText(Q('d4importFile').files[0]);
