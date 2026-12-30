@@ -1236,6 +1236,33 @@ tr[name="xxdevice2"] > td {
     border-bottom: 1px solid var(--mc-border);
 }
 
+/* With many columns the list scrolls sideways, instead of leaving no room for the device names. */
+body:not(.is-mobile) #xdevices:has(th:nth-child(7)) { overflow-x: auto; }
+body:not(.is-mobile) #xdevices table:has(th:nth-child(7)) { min-width: 1050px; }
+body:not(.is-mobile) #xdevices table:has(th:nth-child(9)) { min-width: 1300px; }
+body:not(.is-mobile) #xdevices table:has(th:nth-child(11)) { min-width: 1550px; }
+body:not(.is-mobile) #xdevices table:has(th:nth-child(13)) { min-width: 1800px; }
+body:not(.is-mobile) #xdevices table:has(th:nth-child(15)) { min-width: 2050px; }
+body:not(.is-mobile) #xdevices table:has(th:nth-child(17)) { min-width: 2300px; }
+
+/* Links are not underlined: keep them apart, or "HTTP Wiki SSH" reads as one. */
+:is(.p10html3left, .p10html3right, #xdevices > div, tr[name="xxdevice2"] > td) > a + a {
+    margin-left: 0.5rem;
+}
+
+tr[name="xxdevice2"] > td > a {
+    display: inline-block;
+}
+
+/* The description next to the name */
+tr[name="xxdevice2"] .style10 > .flex-grow-1 + div {
+    padding-left: 0.75rem;
+}
+
+#devsCustomUIBar:not(:empty) {
+    margin-left: 0.5rem;
+}
+
 /* -- Status dots & badges ------------------------------------------------ */
 
 .pwState {
@@ -4319,6 +4346,45 @@ body.is-mobile #p50groups {
     box-shadow: 0 0 0 1px var(--mc-brand), 0 2px 6px rgba(0, 0, 0, 0.45);
 }
 
+/* The number of messages, in the middle of its badge */
+div:is(.deviceNotifyDotSub, .deviceNotifySmallDotSub) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1;
+}
+div.deviceNotifySmallDotSub {
+    font-size: 0.625rem;
+}
+
+/* The list writes no number: a chat icon instead of an empty badge */
+div.deviceNotifySmallDotSub:empty::before {
+    content: "";
+    width: 10px;
+    height: 10px;
+    background-color: var(--mc-brand);
+    mask: url("images/ic-chat.svg") center / contain no-repeat;
+}
+
+/* Same size as the badges next to it on the device page */
+#p10deviceMsg {
+    width: 18px;
+    height: 18px;
+    margin-right: 4px;
+}
+
+/* Desktops: inside the title of the card */
+#devs > div > .deviceNotifyDot {
+    top: 2px;
+}
+
+/* The badges go next to the battery, not over it */
+.deviceBatterySmall + :is(.deviceNotifyDot, .deviceNotifySmallDot) {
+    right: 38px;
+}
+
 /* Installed software tab (p18): the section headings use emoji (💻, 🏫)
    and thick Bootstrap-coloured underlines. Swap in Font Awesome glyphs. */
 #p18html h4 {
@@ -4855,9 +4921,19 @@ img[src$="images/login/file48.png"] {
 
 /* 17 · MeshCentral brand ================================================== */
 
-/* The mark, then the server's title. A titlePicture set in config.json takes their place. */
+/* The mark, then the server's title. */
 #masthead {
     background-image: none;
+}
+
+/* A titlePicture set in config.json takes their place (the server then leaves the title empty).
+   These pictures are made for the dark blue header of MeshCentral, often with white text. */
+#masthead:has(.masthead-title:empty):has(.title:empty) {
+    color-scheme: dark;
+    background-color: #036 !important;
+    background-image: url("../../../logo.png");
+    background-position: left center !important;
+    background-size: auto 100% !important;
 }
 
 #masthead .title {
