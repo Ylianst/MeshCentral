@@ -1239,6 +1239,9 @@ module.exports.CreateSshRelay = function (parent, db, ws, req, args, domain) {
 
     // Start the looppback server
     function startRelayConnection() {
+        // The relay accepts the cookie for one hour, but the page may wait longer than that for the login
+        if (parent.parent.decodeCookie(obj.xcookie, parent.parent.loginCookieEncryptionKey, 60) == null) { obj.ws.send(JSON.stringify({ action: 'sessionerror' })); obj.close(); return; }
+
         try {
             // Setup the correct URL with domain and use TLS only if needed.
             const options = { rejectUnauthorized: false };
@@ -1304,6 +1307,7 @@ module.exports.CreateSshRelay = function (parent, db, ws, req, args, domain) {
                             obj.relayActive = false;
                             delete obj.sshClient;
                             delete obj.ser.forwardwrite;
+                            try { obj.ws.send(JSON.stringify({ action: 'autherror' })); } catch (ex) { }
                             obj.close();
                             return;
                         }
@@ -1389,6 +1393,7 @@ module.exports.CreateSshRelay = function (parent, db, ws, req, args, domain) {
                     case 'connectKeyPass': {
                         // Verify inputs
                         if (typeof msg.keypass != 'string') break;
+                        if ((typeof msg.rows != 'number') || (typeof msg.cols != 'number') || (typeof msg.height != 'number') || (typeof msg.width != 'number')) break;
 
                         // Check if we have SSH credentials for this device
                         obj.privateKeyPass = msg.keypass;
@@ -1396,10 +1401,13 @@ module.exports.CreateSshRelay = function (parent, db, ws, req, args, domain) {
                         parent.parent.db.Get(obj.cookie.nodeid, function (err, nodes) {
                             if ((err != null) || (nodes == null) || (nodes.length != 1)) return;
                             const node = parent.common.unEscapeLinksFieldName(nodes[0]); // unEscape node data for rdp/ssh credentials
-                            if (node.ssh != null) {
-                                obj.username = node.ssh.u;
-                                obj.privateKey = node.ssh.k;
+                            if ((domain.allowsavingdevicecredentials !== false) && (node.ssh != null) && (node.ssh[obj.userid] != null) && (typeof node.ssh[obj.userid].k == 'string')) {
+                                obj.username = node.ssh[obj.userid].u;
+                                obj.privateKey = node.ssh[obj.userid].k;
                                 startRelayConnection();
+                            } else {
+                                // The key is not stored anymore, send a request for SSH authentication
+                                try { ws.send(JSON.stringify({ action: 'sshauth' })) } catch (ex) { }
                             }
                         });
                         break;
@@ -1646,6 +1654,7 @@ module.exports.CreateSshTerminalRelay = function (parent, db, ws, req, domain, u
                             obj.relayActive = false;
                             delete obj.sshClient;
                             delete obj.ser.forwardwrite;
+                            this.removeAllListeners('message'); this.removeAllListeners('close'); this.close(); // The next login gets a new relay connection, the end of this one would close the session
                             try { ws.send(JSON.stringify({ action: 'sshauth', askkeypass: ((obj.username != null) && (obj.privateKey != null)) })) } catch (ex) { }
                         }
 
@@ -1993,6 +2002,7 @@ module.exports.CreateSshFilesRelay = function (parent, db, ws, req, domain, user
                             obj.relayActive = false;
                             delete obj.sshClient;
                             delete obj.ser.forwardwrite;
+                            this.removeAllListeners('message'); this.removeAllListeners('close'); this.close(); // The next login gets a new relay connection, the end of this one would close the session
                             try { ws.send(JSON.stringify({ action: 'sshauth', askkeypass: ((obj.username != null) && (obj.privateKey != null)) })) } catch (ex) { }
                         }
 
