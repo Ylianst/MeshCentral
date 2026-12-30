@@ -44,6 +44,7 @@ var MESHRIGHT_LIMITEVENTS = 8192;
 var MESHRIGHT_CHATNOTIFY = 16384;
 var MESHRIGHT_UNINSTALL = 32768;
 var MESHRIGHT_NODESKTOP = 65536;
+var MESHRIGHT_NOREGISTRY = 4194304;
 var MESHRIGHT_NOSOFTWARE = 8388608;
 var MESHRIGHT_ADMIN = 0xFFFFFFFF;
 
@@ -924,6 +925,7 @@ try {
 } catch (ex) { }
 
 var meshServerConnectionState = 0;
+var connectionEvent = 0; // Time of the last server connect, consumed by the next getSystemInformation() to report power events
 var tunnels = {};
 var lastNetworkInfo = null;
 var lastPublicLocationInfo = null;
@@ -933,6 +935,7 @@ var net = require('net');
 var fs = require('fs');
 var rtc = require('ILibWebRTC');
 var amt = null;
+var amtSkuProbe = null;
 var processManager = require('process-manager');
 var wifiScannerLib = null;
 var wifiScanner = null;
@@ -1033,14 +1036,33 @@ try {
                 SMBiosTables = require('smbios').parse(data)
                 if (mesh.isControlChannelConnected) { mesh.SendCommand({ action: 'smbios', value: SMBiosTablesRaw }); }
 
-                // If SMBios tables say that Intel AMT is present, try to connect MEI
-                if (SMBiosTables.amtInfo && (SMBiosTables.amtInfo.AMT == true)) {
+                var startAmt = function () {
                     var amtmodule = require('amt-manage');
                     amt = new amtmodule(mesh, db, false);
                     amt.on('portBinding_LMS', function (map) { mesh.SendCommand({ action: 'lmsinfo', value: { ports: map.keys() } }); });
                     amt.on('stateChange_LMS', function (v) { if (!meshCoreObj.intelamt) { meshCoreObj.intelamt = {}; } meshCoreObj.intelamt.microlms = v; meshCoreObjChanged(); }); // 0 = Disabled, 1 = Connecting, 2 = Connected
                     amt.onStateChange = function (state) { if (state == 2) { sendPeriodicServerUpdate(1); } } // MEI State
                     amt.reset();
+                };
+
+                // If SMBios tables say that Intel AMT is present, try to connect MEI
+                if (SMBiosTables.amtInfo && (SMBiosTables.amtInfo.AMT == true)) {
+                    startAmt();
+                } else {
+                    // Intel Standard Manageability machines can report no AMT in SMBios, so ask the ME which SKU it is
+                    try {
+                        var amtMeiLib = require('amt-mei');
+                        amtSkuProbe = new amtMeiLib(); // Held in a global so it is not garbage collected before it answers
+                        // amt-mei reports connection errors to the first instance created, so pass them on to amt-manage
+                        amtSkuProbe.on('error', function (e) { if ((amt != null) && (amt.amtMei != null)) { amt.amtMei.emit('error', e); } });
+                        amtSkuProbe.getVersion(function (result) {
+                            if ((result == null) || (result.Versions == null)) return;
+                            for (var i in result.Versions) {
+                                // SKU bits: 0x08 = Intel AMT, 0x10 = Intel Standard Manageability
+                                if ((result.Versions[i].Description == 'Sku') && ((parseInt(result.Versions[i].Version) & 0x18) != 0)) { startAmt(); break; }
+                            }
+                        });
+                    } catch (ex) { } // No MEI driver on this machine
                 }
             }
         });
@@ -1347,7 +1369,28 @@ function tunnel_finalized()
 {
     console.info1('Tunnel Request Finalized');
 }
-function tunnel_checkServerIdentity(certs)
+
+// The agent shows the certificate of its current control channel connection, before the server is authenticated on it
+// and none while it reconnects, so it only proves the server's identity while the control channel is authenticated.
+function isControlChannelCert(cert)
+{
+    if (require('MeshAgent').isControlChannelConnected != true) return false;
+    var serverInfo = require('MeshAgent').ServerInfo;
+    if ((serverInfo == null) || (serverInfo.ControlChannelCertificate == null)) return false;
+    if (serverInfo.ControlChannelCertificate.digest == cert.digest) return true; // Control channel certificate matches using full cert hash
+    if ((cert.fingerprint != null) && (serverInfo.ControlChannelCertificate.fingerprint == cert.fingerprint)) return true; // Control channel certificate matches using public key hash
+    return false;
+}
+
+// Check if this is one of the certificates the server listed, used when the server is reachable with more than one certificate
+function isListedServerCert(cert)
+{
+    var hashes = obj.serverInfo.tlsCertHashes;
+    if ((hashes == null) || (cert.digest == null)) return false;
+    return (hashes.indexOf(cert.digest.split(':').join('').toLowerCase()) >= 0);
+}
+
+function tunnel_checkServerIdentity(certs, servertlshash)
 {
     /*
     try { sendConsoleText("certs[0].digest: " + certs[0].digest); } catch (ex) { sendConsoleText(ex); }
@@ -1357,14 +1400,19 @@ function tunnel_checkServerIdentity(certs)
     */
 
     // Check if this is an old agent, no certificate checks are possible in this situation. Display a warning.
-    if ((require('MeshAgent').ServerInfo == null) || (require('MeshAgent').ServerInfo.ControlChannelCertificate == null) || (certs[0].digest == null)) { sendAgentMessage("This agent is using insecure tunnels, consider updating.", 3, 119, true); return; }
+    // Agents that have the control channel certificate report it as null while disconnected, which is not an old agent.
+    if ((require('MeshAgent').ServerInfo == null) || (require('MeshAgent').ServerInfo.ControlChannelCertificate === undefined) || (certs[0].digest == null)) { sendAgentMessage("This agent is using insecure tunnels, consider updating.", 3, 119, true); return; }
 
     // If the tunnel certificate matches the control channel certificate, accept the connection
-    if (require('MeshAgent').ServerInfo.ControlChannelCertificate.digest == certs[0].digest) return; // Control channel certificate matches using full cert hash
-    if ((certs[0].fingerprint != null) && (require('MeshAgent').ServerInfo.ControlChannelCertificate.fingerprint == certs[0].fingerprint)) return; // Control channel certificate matches using public key hash
+    if (isControlChannelCert(certs[0]) || isListedServerCert(certs[0])) return;
 
-    // Check that the certificate is the one expected by the server, fail if not.
-    if ((tunnel_checkServerIdentity.servertlshash != null) && (tunnel_checkServerIdentity.servertlshash.toLowerCase() != certs[0].digest.split(':').join('').toLowerCase())) { throw new Error('BadCert') }
+    // Check that the certificate is the one expected by the server
+    if ((servertlshash != null) && (servertlshash.toLowerCase() == certs[0].digest.split(':').join('').toLowerCase())) return;
+
+    // With ignoreAgentHashCheck the server does not check the control channel certificate either, so accept any certificate
+    if (obj.serverInfo.ignoreAgentHashCheck === true) return;
+
+    throw new Error('BadCert');
 }
 
 function tunnel_onError()
@@ -1410,7 +1458,7 @@ function handleServerCommand(data) {
 
                                 // Perform manual server TLS certificate checking based on the certificate hash given by the server.
                                 woptions.rejectUnauthorized = 0;
-                                woptions.checkServerIdentity = tunnel_checkServerIdentity;
+                                woptions.checkServerIdentity = function checkServerIdentity(certs) { tunnel_checkServerIdentity(certs, checkServerIdentity.servertlshash); }
                                 woptions.checkServerIdentity.servertlshash = data.servertlshash;
 
                                 //sendConsoleText(JSON.stringify(woptions));
@@ -2277,10 +2325,9 @@ function downloadFile(downloadoptions) {
     options.rejectUnauthorized = false;
     options.checkServerIdentity = function checkServerIdentity(certs) {
         // If the tunnel certificate matches the control channel certificate, accept the connection
-        try { if (require('MeshAgent').ServerInfo.ControlChannelCertificate.digest == certs[0].digest) return; } catch (ex) { }
-        try { if (require('MeshAgent').ServerInfo.ControlChannelCertificate.fingerprint == certs[0].fingerprint) return; } catch (ex) { }
+        if (isControlChannelCert(certs[0]) || isListedServerCert(certs[0])) return;
         // Check that the certificate is the one expected by the server, fail if not.
-        if (checkServerIdentity.servertlshash == null) { if (require('MeshAgent').ServerInfo == null || require('MeshAgent').ServerInfo.ControlChannelCertificate == null) return; throw new Error('BadCert'); }
+        if (checkServerIdentity.servertlshash == null) { if (require('MeshAgent').ServerInfo == null || require('MeshAgent').ServerInfo.ControlChannelCertificate === undefined) return; throw new Error('BadCert'); }
         if (certs[0].digest == null) return;
         if ((checkServerIdentity.servertlshash != null) && (checkServerIdentity.servertlshash.toLowerCase() != certs[0].digest.split(':').join('').toLowerCase())) { throw new Error('BadCert') }
     }
@@ -2328,13 +2375,7 @@ function serverFetchFile() {
 
     // Perform manual server TLS certificate checking based on the certificate hash given by the server.
     agentFileHttpOptions.rejectUnauthorized = 0;
-    agentFileHttpOptions.checkServerIdentity = function checkServerIdentity(certs) {
-        // If the tunnel certificate matches the control channel certificate, accept the connection
-        try { if (require('MeshAgent').ServerInfo.ControlChannelCertificate.digest == certs[0].digest) return; } catch (ex) { }
-        try { if (require('MeshAgent').ServerInfo.ControlChannelCertificate.fingerprint == certs[0].fingerprint) return; } catch (ex) { }
-        // Check that the certificate is the one expected by the server, fail if not.
-        if ((checkServerIdentity.servertlshash != null) && (checkServerIdentity.servertlshash.toLowerCase() != certs[0].digest.split(':').join('').toLowerCase())) { throw new Error('BadCert') }
-    }
+    agentFileHttpOptions.checkServerIdentity = function checkServerIdentity(certs) { tunnel_checkServerIdentity(certs, checkServerIdentity.servertlshash); }
     agentFileHttpOptions.checkServerIdentity.servertlshash = data.servertlshash;
 
     if (agentFileHttpAgent == null) {
@@ -2414,49 +2455,59 @@ function getSystemInformation(func) {
                 }
                 if (results.hardware.windows.partitions) { for (var i in results.hardware.windows.partitions) { delete results.hardware.windows.partitions[i].Node; } }
             } catch (ex) { }
-            if (x.LastBootUpTime) { // detect windows uptime
-                var thedate = {
-                    year: parseInt(x.LastBootUpTime.substring(0, 4)),
-                    month: parseInt(x.LastBootUpTime.substring(4, 6)) - 1, // Months are 0-based in JavaScript (0 - January, 11 - December)
-                    day: parseInt(x.LastBootUpTime.substring(6, 8)),
-                    hours: parseInt(x.LastBootUpTime.substring(8, 10)),
-                    minutes: parseInt(x.LastBootUpTime.substring(10, 12)),
-                    seconds: parseInt(x.LastBootUpTime.substring(12, 14)),
-                };
-                var thelastbootuptime = new Date(thedate.year, thedate.month, thedate.day, thedate.hours, thedate.minutes, thedate.seconds);
-                meshCoreObj.lastbootuptime = thelastbootuptime.getTime(); // store the last boot up time in coreinfo for columns
-                meshCoreObjChanged();
-                var nowtime = new Date();
-                var differenceInMilliseconds = Math.abs(thelastbootuptime - nowtime);
-                if (differenceInMilliseconds < 300000) { // computer uptime less than 5 minutes
-                    MeshServerLogEx(159, [thelastbootuptime.toString()], "Device Powered On", null);
+        }
+
+        // Detect the last boot time and report "Device Powered On" (once per agent process).
+        // Windows uses the CIM datetime format "yyyymmddHHMMSS.mmmmmm+UUU" where UUU is the UTC offset in minutes.
+        // The time portion is either local time with its offset, or UTC with a zero offset, both resolve to the same instant.
+        // Linux is either an ISO 8601 string (UTC) or "YYYY-MM-DD HH:MM:SS" (local time). macOS is a seconds epoch.
+        var bootTime = null;
+        if (results.hardware != null) {
+            try {
+                if (results.hardware.windows && results.hardware.windows.osinfo && (typeof results.hardware.windows.osinfo.LastBootUpTime == 'string')) {
+                    var m = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})(?:\.\d+)?(?:([+-])(\d{3}))?/.exec(results.hardware.windows.osinfo.LastBootUpTime);
+                    if (m != null) {
+                        var year = parseInt(m[1], 10), month = parseInt(m[2], 10) - 1, day = parseInt(m[3], 10);
+                        var hours = parseInt(m[4], 10), minutes = parseInt(m[5], 10), seconds = parseInt(m[6], 10);
+                        if (m[7] != null) {
+                            var offset = parseInt(m[8], 10) * ((m[7] == '-') ? -1 : 1);
+                            bootTime = Date.UTC(year, month, day, hours, minutes, seconds) - offset * 60000;
+                        } else {
+                            bootTime = new Date(year, month, day, hours, minutes, seconds).getTime();
+                        }
+                    }
+                }
+                if (results.hardware.linux && (typeof results.hardware.linux.LastBootUpTime == 'string')) {
+                    var m = /^(\d{4})-(\d{2})-(\d{2})([T ])(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(Z)?/.exec(results.hardware.linux.LastBootUpTime);
+                    if (m != null) {
+                        var year = parseInt(m[1], 10), month = parseInt(m[2], 10) - 1, day = parseInt(m[3], 10);
+                        var hours = parseInt(m[5], 10), minutes = parseInt(m[6], 10), seconds = parseInt(m[7], 10);
+                        if ((m[4] == 'T') || (m[8] == 'Z')) { bootTime = Date.UTC(year, month, day, hours, minutes, seconds); }
+                        else { bootTime = new Date(year, month, day, hours, minutes, seconds).getTime(); }
+                    }
+                }
+                if (results.hardware.darwin && (typeof results.hardware.darwin.LastBootUpTime == 'number')) {
+                    bootTime = results.hardware.darwin.LastBootUpTime * 1000;
+                }
+            } catch (ex) { }
+            // Normalize to whole seconds so the value stays stable between runs, this is used to detect new boots
+            if (bootTime != null) { bootTime = Math.floor(bootTime / 1000) * 1000; }
+        }
+        if (bootTime != null) {
+            var newBoot = (meshCoreObj.lastbootuptime != bootTime); // True when this agent process has not seen this boot yet
+            if (newBoot) { meshCoreObj.lastbootuptime = bootTime; meshCoreObjChanged(); } // Store the last boot up time in coreinfo for columns
+            if (connectionEvent != 0) {
+                // Report the power on only for connect-triggered updates, manual refreshes and console commands never generate events
+                var eventTime = connectionEvent;
+                connectionEvent = 0;
+                if (newBoot && (Date.now() - eventTime <= 120000)) { // Ignore stale connects where the system information update never arrived
+                    var uptime = Date.now() - bootTime;
+                    if ((uptime >= 0) && (uptime < 300000)) { // Booted less than 5 minutes ago
+                        MeshServerLogEx(159, [new Date(bootTime).toString()], "Device Powered On", null);
+                    }
                 }
             }
         }
-        if(results.hardware && results.hardware.linux) {
-            if(results.hardware.linux.LastBootUpTime) {
-                var thelastbootuptime = new Date(results.hardware.linux.LastBootUpTime);
-                meshCoreObj.lastbootuptime = thelastbootuptime.getTime(); // store the last boot up time in coreinfo for columns
-                meshCoreObjChanged();
-                var nowtime = new Date();
-                var differenceInMilliseconds = Math.abs(thelastbootuptime - nowtime);
-                if (differenceInMilliseconds < 300000) { // computer uptime less than 5 minutes
-                    MeshServerLogEx(159, [thelastbootuptime.toString()], "Device Powered On", null);
-                }
-            }
-        }
-        if(results.hardware && results.hardware.darwin){
-            if(results.hardware.darwin.LastBootUpTime) {
-                var thelastbootuptime = new Date(results.hardware.darwin.LastBootUpTime * 1000); // must times by 1000 even tho timestamp is correct?
-                meshCoreObj.lastbootuptime = thelastbootuptime.getTime(); // store the last boot up time in coreinfo for columns
-                meshCoreObjChanged();
-                var nowtime = new Date();
-                var differenceInMilliseconds = Math.abs(thelastbootuptime - nowtime);
-                if (differenceInMilliseconds < 300000) { // computer uptime less than 5 minutes
-                    MeshServerLogEx(159, [thelastbootuptime.toString()], "Device Powered On", null);
-                }
-            }
-        }    
         results.hardware.agentvers = process.versions;
         results.hardware.network = { dns: require('os').dns() }; 
         replaceSpacesWithUnderscoresRec(results);
@@ -2950,12 +3001,14 @@ function terminal_promise_connection_resolved(term)
     }
     this.ws = null;
 }
+// True if the local user declined the message-box prompt, and not if it timed out. Windows returns IDNO (7), the other platforms 'denied'.
+function isConsentDeclined(e) { return ((e.toString() == '7') || (e.toString() == 'denied')); }
 function terminal_promise_consent_rejected(e)
 {
     // DO NOT start terminal
     if (this.that) {
         if(this.that.httprequest){ // User Consent Denied
-            if ((this.that.httprequest.oldStyle === true) && (this.that.httprequest.consentAutoAccept === true) && (e.toString() != "7")) {
+            if ((this.that.httprequest.oldStyle === true) && (this.that.httprequest.consentAutoAccept === true) && !isConsentDeclined(e)) {
                 terminal_promise_consent_resolved.call(this); // oldStyle prompt timed out and User Consent is not required so connect anyway
                 return;
             }
@@ -3203,8 +3256,16 @@ function terminal_promise_consent_resolved()
                 if (this.httprequest.xoptions.rows) { env.LINES = ('' + this.httprequest.xoptions.rows); }
                 if (this.httprequest.xoptions.cols) { env.COLUMNS = ('' + this.httprequest.xoptions.cols); }
             }
-            var options = { type: childProcess.SpawnTypes.TERM, uid: (this.httprequest.protocol == 8) ? require('user-sessions').consoleUid() : null, env: env };
-            if (this.httprequest.xoptions && this.httprequest.xoptions.requireLogin)
+            var requireLogin = this.httprequest.xoptions && this.httprequest.xoptions.requireLogin;
+            var userShellPolicy = this.httprequest.soptions && (this.httprequest.soptions.terminalShellPolicy === 'user');
+            // Under the user policy, Linux Login Shell authenticates through login without a console session.
+            var linuxLogin = (process.platform == 'linux') && (requireLogin === true) && userShellPolicy;
+            var uid = ((this.httprequest.protocol == 8) && !linuxLogin) ? require('user-sessions').consoleUid() : null;
+            if (userShellPolicy && (this.httprequest.protocol == 8) && !linuxLogin && !(uid > 0)) {
+                throw new Error('No non-root console user found for User Shell');
+            }
+            var options = { type: childProcess.SpawnTypes.TERM, uid: uid, env: env };
+            if (requireLogin)
             {
                 if (!require('fs').existsSync(login)) { throw ('Unable to spawn login process'); }
                 this.httprequest.connectionPromise._res(childProcess.execFile(login, ['login'], options)); // Start login shell
@@ -3301,8 +3362,7 @@ function tunnel_kvm_end()
         this.httprequest.desktop.kvm.end();
         if (this.httprequest.desktop.kvm.connectionBar)
         {
-            this.httprequest.desktop.kvm.connectionBar.removeAllListeners('close');
-            this.httprequest.desktop.kvm.connectionBar.close();
+            kvm_closeConnectionBar(this.httprequest.desktop.kvm.connectionBar);
             this.httprequest.desktop.kvm.connectionBar = null;
         }
     } else
@@ -3313,29 +3373,13 @@ function tunnel_kvm_end()
             {
                 for (var j in this.httprequest.desktop.kvm.rusers) { if (this.httprequest.desktop.kvm.rusers[j] == this.httprequest.realname) { this.httprequest.desktop.kvm.rusers.splice(j, 1); break; } }
                 this.httprequest.desktop.kvm.users.splice(i, 1);
-                this.httprequest.desktop.kvm.connectionBar.removeAllListeners('close');
-                this.httprequest.desktop.kvm.connectionBar.close();
-                if (require('notifybar-desktop').MaxWidth != null) { require('notifybar-desktop').MaxWidth = this.httprequest.privacybarmaxwidth; }
-                this.httprequest.desktop.kvm.connectionBar = require('notifybar-desktop')(this.httprequest.privacybartext.replace(/\{0\}/g, this.httprequest.desktop.kvm.rusers.join(', ')).replace(/\{1\}/g, this.httprequest.desktop.kvm.users.join(', ')).replace(/'/g, "\\'\\"), require('MeshAgent')._tsid, color_options);
-                this.httprequest.desktop.kvm.connectionBar.httprequest = this.httprequest;
-                this.httprequest.desktop.kvm.connectionBar.on('close', function ()
+                try { kvm_showConnectionBar(this.httprequest.desktop.kvm, (this.httprequest.desktop.kvm.tunnels[0] || this).httprequest); } catch (ex)
                 {
-                    MeshServerLogEx(29, null, "Remote Desktop Connection forcefully closed by local user (" + this.httprequest.remoteaddr + ")", this.httprequest);
-                    for (var i in this.httprequest.desktop.kvm._pipedStreams)
-                    {
-                        this.httprequest.desktop.kvm._pipedStreams[i].end();
-                    }
-                    this.httprequest.desktop.kvm.end();
-                });
+                    MeshServerLogEx(32, null, "Remote Desktop Connection Bar Failed or not Supported (" + this.httprequest.remoteaddr + ")", this.httprequest);
+                }
                 break;
             }
         }
-    }
-
-    if(this.httprequest.desktop.kvm.connectionBar)
-    {
-        console.info1('Setting ConnectionBar request to NULL');
-        this.httprequest.desktop.kvm.connectionBar.httprequest = null;
     }
 
     this.httprequest = null;
@@ -3345,6 +3389,112 @@ function tunnel_kvm_end()
 function kvm_tunnel_consentpromise_closehandler()
 {
     if (this._consentpromise && this._consentpromise.close) { this._consentpromise.close(); }
+}
+
+// The session at the windows console, or null when there is none and on other platforms
+function kvm_consoleSession() {
+    if (process.platform != 'win32') { return null; }
+    try { return require('user-sessions').consoleUid(); } catch (ex) { return null; }
+}
+
+// Shows the privacy bar and replaces the one already there
+function kvm_showConnectionBar(kvm, req) {
+    if (kvm.connectionBar) {
+        kvm_closeConnectionBar(kvm.connectionBar);
+        kvm.connectionBar = null;
+    } else {
+        // A session picked at the console follows the console from here on, as the KVM does
+        kvm.connectionBarTsid = (mesh._tsid === kvm_consoleSession()) ? null : mesh._tsid;
+    }
+    // A copy, because this viewer can leave before the bar ends
+    kvm_startConnectionBar(kvm, {
+        tsid: kvm.connectionBarTsid,
+        text: req.privacybartext.replace(/\{0\}/g, kvm.rusers.join(', ')).replace(/\{1\}/g, kvm.users.join(', ')).replace(/'/g, "\\'\\"),
+        maxWidth: req.privacybarmaxwidth,
+        userid: req.userid,
+        xuserid: req.xuserid,
+        username: req.username,
+        sessionid: req.sessionid,
+        remoteaddr: req.remoteaddr,
+        guestname: req.guestname
+    });
+}
+
+function kvm_startConnectionBar(kvm, state) {
+    var notifybar = require('notifybar-desktop');
+    var session = kvm_consoleSession();
+    if (notifybar.MaxWidth != null) { notifybar.MaxWidth = state.maxWidth; }
+    var bar = notifybar(state.text, state.tsid, color_options);
+    kvm.connectionBar = bar;
+    bar.on('close', function (code) {
+        bar.ended = true;
+        kvm_closeLogonBar(bar);
+        var logout = (code == 0x40010004); // The exit code of a process that windows ends at a logout
+        kvm_connectionBarClosed(kvm, bar, state, session, kvm_consoleSession(), logout, logout ? 30 : 10);
+    });
+    if ((process.platform == 'win32') && (state.tsid == null)) {
+        try { kvm_startLogonBar(bar, state); } catch (ex) { }
+        kvm_watchConnectionBar(kvm, bar, state, session, session);
+    }
+}
+
+// The logon screen, the lock screen and a UAC prompt are on the winlogon desktop, where the bar above does not show.
+// So an agent that runs as a service starts a second bar there, in the console session.
+function kvm_startLogonBar(bar, state) {
+    if (require('user-sessions').getProcessOwnerName(process.pid).tsid != 0) { return; }
+    var notifybar = require('notifybar-desktop');
+    var script = "require('notifybar-desktop').DefaultPinned=" + notifybar.DefaultPinned + ";require('notifybar-desktop').MaxWidth=" + notifybar.MaxWidth + ";require('notifybar-desktop')('" + state.text + "', " + JSON.stringify(color_options) + ").on('close', function(){process._exit();});require('DescriptorEvents').addDescriptor(require('util-descriptors').getProcessHandle(" + process.pid + ")).on('signaled', function(){process._exit();});";
+    bar.logon = require('child_process').execFile(process.execPath, [process.execPath.split('\\').pop(), '-b64exec', Buffer.from(script).toString('base64')], { type: 2 });
+    bar.logon.descriptorMetadata = 'notifybar-desktop';
+    bar.logon.stdout.on('data', function (c) { });
+    bar.logon.stderr.on('data', function (c) { });
+    // Exit code 0 is a click on its X, which ends the other bar too and is then handled as closed by the user
+    bar.logon.on('exit', function (code) { if (code == 0) { bar.close(); } });
+}
+
+function kvm_closeLogonBar(bar) {
+    if (bar.logon) { bar.logon.removeAllListeners('exit'); bar.logon.kill(); }
+}
+
+function kvm_closeConnectionBar(bar) {
+    bar.removeAllListeners('close');
+    bar.close();
+    kvm_closeLogonBar(bar);
+}
+
+// A user switch leaves the old session and its bar running, so move the bar once a new console session is seen twice
+function kvm_watchConnectionBar(kvm, bar, state, session, seen) {
+    setTimeout(function () {
+        if ((kvm.connectionBar !== bar) || bar.ended) { return; }
+        var now = kvm_consoleSession();
+        if ((now != null) && (now !== session) && (now === seen)) {
+            try {
+                kvm_startConnectionBar(kvm, state);
+                kvm_closeConnectionBar(bar);
+                return;
+            } catch (ex) { }
+        }
+        kvm_watchConnectionBar(kvm, bar, state, session, now);
+    }, 1000);
+}
+
+function kvm_connectionBarClosed(kvm, bar, state, session, seen, logout, tries) {
+    // The bar also ends with its session, at a logout or a login into another session.
+    // The console can take several seconds to change its session after that, so look at it once a second.
+    setTimeout(function () {
+        if (kvm.connectionBar !== bar) { return; } // The last viewer left, or there is a new bar
+        var now = kvm_consoleSession();
+        if ((state.tsid == null) && (tries > 0) && (logout || (now !== session))) {
+            if ((now != null) && (now !== session) && (now === seen)) {
+                try { kvm_startConnectionBar(kvm, state); return; } catch (ex) { }
+            }
+            kvm_connectionBarClosed(kvm, bar, state, session, now, logout, tries - 1);
+            return;
+        }
+        MeshServerLogEx(29, null, "Remote Desktop Connection forcefully closed by local user (" + state.remoteaddr + ")", state);
+        for (var i in kvm._pipedStreams) { kvm._pipedStreams[i].end(); }
+        kvm.end();
+    }, (process.platform == 'win32') ? 1000 : 0);
 }
 
 function kvm_consent_ok(ws) {
@@ -3364,35 +3514,11 @@ function kvm_consent_ok(ws) {
     }
     if (ws.httprequest.consent && (ws.httprequest.consent & 0x40)) {
         // Connection Bar is required
-        if (ws.httprequest.desktop.kvm.connectionBar) {
-            ws.httprequest.desktop.kvm.connectionBar.removeAllListeners('close');
-            ws.httprequest.desktop.kvm.connectionBar.close();
-        }
         try {
-            if (require('notifybar-desktop').MaxWidth != null) { require('notifybar-desktop').MaxWidth = ws.httprequest.privacybarmaxwidth; }
-            ws.httprequest.desktop.kvm.connectionBar = require('notifybar-desktop')(ws.httprequest.privacybartext.replace(/\{0\}/g, ws.httprequest.desktop.kvm.rusers.join(', ')).replace(/\{1\}/g, ws.httprequest.desktop.kvm.users.join(', ')).replace(/'/g, "\\'\\"), require('MeshAgent')._tsid, color_options);
+            kvm_showConnectionBar(ws.httprequest.desktop.kvm, ws.httprequest);
             MeshServerLogEx(31, null, "Remote Desktop Connection Bar Activated/Updated (" + ws.httprequest.remoteaddr + ")", ws.httprequest);
         } catch (ex) {
             MeshServerLogEx(32, null, "Remote Desktop Connection Bar Failed or not Supported (" + ws.httprequest.remoteaddr + ")", ws.httprequest);
-        }
-        if (ws.httprequest.desktop.kvm.connectionBar) {
-            ws.httprequest.desktop.kvm.connectionBar.state = {
-                userid: ws.httprequest.userid,
-                xuserid: ws.httprequest.xuserid,
-                username: ws.httprequest.username,
-                sessionid: ws.httprequest.sessionid,
-                remoteaddr: ws.httprequest.remoteaddr,
-                guestname: ws.httprequest.guestname,
-                desktop: ws.httprequest.desktop
-            };
-            ws.httprequest.desktop.kvm.connectionBar.on('close', function () {
-                console.info1('Connection Bar Forcefully closed');
-                MeshServerLogEx(29, null, "Remote Desktop Connection forcefully closed by local user (" + this.state.remoteaddr + ")", this.state);
-                for (var i in this.state.desktop.kvm._pipedStreams) {
-                    this.state.desktop.kvm._pipedStreams[i].end();
-                }
-                this.state.desktop.kvm.end();
-            });
         }
     }
     ws.httprequest.desktop.kvm.pipe(ws, { dataTypeSkip: 1 });
@@ -3447,7 +3573,7 @@ function kvm_consentpromise_rejected(e)
 {
     if (this.ws) {
         if(this.ws.httprequest){ // User Consent Denied
-            if ((this.ws.httprequest.oldStyle === true) && (this.ws.httprequest.consentAutoAccept === true) && (e.toString() != "7")) {
+            if ((this.ws.httprequest.oldStyle === true) && (this.ws.httprequest.consentAutoAccept === true) && !isConsentDeclined(e)) {
                 kvm_consentpromise_resolved.call(this); // oldStyle prompt timed out and User Consent is not required so connect anyway
                 return;
             }
@@ -3481,40 +3607,15 @@ function kvm_consentpromise_resolved(always)
     if (this.ws.httprequest.consent && (this.ws.httprequest.consent & 0x40))
     {
         // Connection Bar is required
-        if (this.ws.httprequest.desktop.kvm.connectionBar)
-        {
-            this.ws.httprequest.desktop.kvm.connectionBar.removeAllListeners('close');
-            this.ws.httprequest.desktop.kvm.connectionBar.close();
-        }
         try
         {
-            if (require('notifybar-desktop').MaxWidth != null) { require('notifybar-desktop').MaxWidth = this.ws.httprequest.privacybarmaxwidth; }
-            this.ws.httprequest.desktop.kvm.connectionBar = require('notifybar-desktop')(this.ws.httprequest.privacybartext.replace(/\{0\}/g, this.ws.httprequest.desktop.kvm.rusers.join(', ')).replace(/\{1\}/g, this.ws.httprequest.desktop.kvm.users.join(', ')).replace(/'/g, "\\'\\"), require('MeshAgent')._tsid, color_options);
+            kvm_showConnectionBar(this.ws.httprequest.desktop.kvm, this.ws.httprequest);
             MeshServerLogEx(31, null, "Remote Desktop Connection Bar Activated/Updated (" + this.ws.httprequest.remoteaddr + ")", this.ws.httprequest);
         } catch (ex)
         {
             if (process.platform != 'darwin')
             {
                 MeshServerLogEx(32, null, "Remote Desktop Connection Bar Failed or Not Supported (" + this.ws.httprequest.remoteaddr + ")", this.ws.httprequest);
-            }
-        }
-        try {
-			if (this.ws.httprequest.desktop.kvm.connectionBar) {
-				this.ws.httprequest.desktop.kvm.connectionBar.httprequest = this.ws.httprequest;
-				this.ws.httprequest.desktop.kvm.connectionBar.on('close', function () {
-					MeshServerLogEx(29, null, "Remote Desktop Connection forcefully closed by local user (" + this.httprequest.remoteaddr + ")", this.httprequest);
-					for (var i in this.httprequest.desktop.kvm._pipedStreams) {
-						this.httprequest.desktop.kvm._pipedStreams[i].end();
-					}
-					this.httprequest.desktop.kvm.end();
-				});
-			}
-		}
-		catch (ex)
-        {
-            if (process.platform != 'darwin')
-            {
-                MeshServerLogEx(32, null, "Failed2(" + this.ws.httprequest.remoteaddr + ")", this.ws.httprequest);
             }
         }
     }
@@ -3615,7 +3716,7 @@ function files_consentpromise_rejected(e)
 {
     if (this.ws) {
         if(this.ws.httprequest){ // User Consent Denied
-            if ((this.ws.httprequest.oldStyle === true) && (this.ws.httprequest.consentAutoAccept === true) && (e.toString() != "7")) {
+            if ((this.ws.httprequest.oldStyle === true) && (this.ws.httprequest.consentAutoAccept === true) && !isConsentDeclined(e)) {
                 files_consentpromise_resolved.call(this); // oldStyle prompt timed out and User Consent is not required so connect anyway
                 return;
             }
@@ -3709,7 +3810,7 @@ function registry_consentpromise_rejected(e)
 {
     if (this.ws) {
         if (this.ws.httprequest) {
-            if ((this.ws.httprequest.oldStyle === true) && (this.ws.httprequest.consentAutoAccept === true) && (e.toString() != "7")) {
+            if ((this.ws.httprequest.oldStyle === true) && (this.ws.httprequest.consentAutoAccept === true) && !isConsentDeclined(e)) {
                 registry_consentpromise_resolved.call(this);
                 return;
             }
@@ -3792,6 +3893,15 @@ function onTunnelData(data)
                 //
                 // Remote Terminal
                 //
+
+                var terminalShellPolicy = this.httprequest.soptions && this.httprequest.soptions.terminalShellPolicy;
+                var isUserShell = (this.httprequest.protocol == 8) || (this.httprequest.protocol == 9);
+                if (((terminalShellPolicy === 'admin') && isUserShell) || ((terminalShellPolicy === 'user') && !isUserShell)) {
+                    this.httprequest.protocol = 999999;
+                    this.httprequest.s.end();
+                    sendConsoleText("Error: Terminal shell mode disabled by server policy.");
+                    return;
+                }
 
                 // Check user access rights for terminal
                 if (((this.httprequest.rights & MESHRIGHT_REMOTECONTROL) == 0) || ((this.httprequest.rights != 0xFFFFFFFF) && ((this.httprequest.rights & MESHRIGHT_NOTERMINAL) != 0)))
@@ -4035,7 +4145,7 @@ function onTunnelData(data)
                 //
 
                 // Check user access rights for registry
-                if ((this.httprequest.rights & MESHRIGHT_REMOTECONTROL) == 0) {
+                if (((this.httprequest.rights & MESHRIGHT_REMOTECONTROL) == 0) || ((this.httprequest.rights != 0xFFFFFFFF) && ((this.httprequest.rights & MESHRIGHT_NOREGISTRY) != 0))) {
                     // Disengage this tunnel, user does not have the rights to do this!!
                     this.httprequest.protocol = 999999;
                     this.httprequest.s.end();
@@ -4378,8 +4488,8 @@ function onTunnelData(data)
                     }
                 case 'findfile':
                     {
-                        // Search for files
-                        var r = require('file-search').find('"' + cmd.path + '"', cmd.filter);
+                        // Search for files, the quotes are only for the PowerShell command line used on Windows
+                        var r = require('file-search').find((process.platform == 'win32') ? ('"' + cmd.path + '"') : cmd.path, cmd.filter);
                         if (!r.cancel) { r.cancel = function cancel() { this.child.kill(); }; }
                         this._search = r;
                         r.socket = this;
@@ -7348,12 +7458,11 @@ function agentUpdate_Start(updateurl, updateoptions) {
             options.rejectUnauthorized = false;
             options.checkServerIdentity = function checkServerIdentity(certs) {
                 // If the tunnel certificate matches the control channel certificate, accept the connection
-                try { if (require('MeshAgent').ServerInfo.ControlChannelCertificate.digest == certs[0].digest) return; } catch (ex) { }
-                try { if (require('MeshAgent').ServerInfo.ControlChannelCertificate.fingerprint == certs[0].fingerprint) return; } catch (ex) { }
+                if (isControlChannelCert(certs[0]) || isListedServerCert(certs[0])) return;
 
                 // Check that the certificate is the one expected by the server, fail if not.
                 if (checkServerIdentity.servertlshash == null) {
-                    if (require('MeshAgent').ServerInfo == null || require('MeshAgent').ServerInfo.ControlChannelCertificate == null) { return; }
+                    if (require('MeshAgent').ServerInfo == null || require('MeshAgent').ServerInfo.ControlChannelCertificate === undefined) { return; }
                     sendConsoleText('Self Update failed, because the url cannot be verified: ' + updateurl, sessionid);
                     sendAgentMessage('Self Update failed, because the url cannot be verified: ' + updateurl, 3);
                     throw new Error('BadCert');
@@ -7484,10 +7593,12 @@ function handleServerConnection(state) {
     meshServerConnectionState = state;
     if (meshServerConnectionState == 0) {
         // Server disconnected
+        connectionEvent = 0;
         if (selfInfoUpdateTimer != null) { clearInterval(selfInfoUpdateTimer); selfInfoUpdateTimer = null; }
         lastSelfInfo = null;
     } else {
         // Server connected, send mesh core information
+        connectionEvent = Date.now();
         if (require('MeshAgent').ServerInfo == null || require('MeshAgent').ServerInfo.ControlChannelCertificate == null) {
             // Outdated Agent, will have insecure tunnels
             sendAgentMessage("This agent has an outdated certificate validation mechanism, consider updating.", 3, 118);
@@ -7717,10 +7828,19 @@ function sendPeriodicServerUpdate(flags, force) {
                 try {
                     require('MeshAgent')._securitycenter = require('win-securitycenter').status();
                     meshCoreObj['wsc'] = require('MeshAgent')._securitycenter; // Windows Security Central (WSC)
+                    var wscTimer = null;
                     require('win-securitycenter').on('changed', function () {
-                        require('MeshAgent')._securitycenter = require('win-securitycenter').status();
-                        meshCoreObj['wsc'] = require('MeshAgent')._securitycenter; // Windows Security Central (WSC)
-                        require('MeshAgent').SendCommand({ action: 'coreinfo', wsc: require('MeshAgent')._securitycenter });
+                        // Don't query WSC from inside its own change callback: the callback thread is blocked until
+                        // this handler returns, which can deadlock the agent (#8619). Read the status a bit later.
+                        if (wscTimer != null) { clearTimeout(wscTimer); }
+                        wscTimer = setTimeout(function () { // Keep the reference, or the timer gets garbage collected
+                            wscTimer = null;
+                            try {
+                                require('MeshAgent')._securitycenter = require('win-securitycenter').status();
+                                meshCoreObj['wsc'] = require('MeshAgent')._securitycenter; // Windows Security Central (WSC)
+                                require('MeshAgent').SendCommand({ action: 'coreinfo', wsc: require('MeshAgent')._securitycenter });
+                            } catch (ex) { }
+                        }, 5000);
                     });
                 } catch (ex) { }
             }

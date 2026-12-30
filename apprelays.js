@@ -70,6 +70,15 @@ function SerialTunnel(options) {
     return obj;
 }
 
+// Validate a header name against the HTTP token grammar (RFC 7230 token = 1*tchar).
+// Returns true when the (already lowercased) name is a valid HTTP token. Used by the
+// web relay response parser to drop malformed header lines before they reach Express
+// res.setHeader(), which throws ERR_INVALID_HTTP_TOKEN on invalid names.
+function isValidHttpToken(name) {
+    if ((typeof name != 'string') || (name.length == 0)) { return false; }
+    return !/[^!#$%&'*+\-.^_`|~0-9a-z]/.test(name);
+}
+
 // Construct a Web relay object
 module.exports.CreateWebRelaySession = function (parent, db, req, args, domain, userid, nodeid, addr, port, appid, sessionid, expire, mtype) {
     const obj = {};
@@ -435,7 +444,7 @@ module.exports.CreateWebRelay = function (parent, db, args, domain, mtype) {
         }
 
         // Close any pending request
-        if (obj.res) { obj.res.socket.removeListener('end', handleResponseClosure); obj.res.end(); delete obj.res; }
+        if (obj.res) { if (obj.res.socket) { obj.res.socket.removeListener('end', handleResponseClosure); } try { obj.res.end(); } catch (ex) { } delete obj.res; }
         if (obj.ws) { obj.ws.close(); delete obj.ws; }
 
         // Event disconnection
@@ -550,8 +559,11 @@ module.exports.CreateWebRelay = function (parent, db, args, domain, mtype) {
                 for (var i in obj.socketHeader) {
                     if (i != 0) {
                         var x2 = obj.socketHeader[i].indexOf(':');
+                        if (x2 < 1) { continue; } // Skip malformed header lines (no colon, or starting with colon -> empty name)
                         const n = obj.socketHeader[i].substring(0, x2).toLowerCase();
                         const v = obj.socketHeader[i].substring(x2 + 2);
+                        // Validate header name against the HTTP token grammar (RFC 7230). An invalid name would make Node's setHeader throw.
+                        if (!isValidHttpToken(n)) { continue; }
                         if (n == 'set-cookie') { // Since "set-cookie" can be present many times in the header, handle it as an array of values
                             if (obj.socketXHeader[n] == null) { obj.socketXHeader[n] = [v]; } else { obj.socketXHeader[n].push(v); }
                         } else {
@@ -707,7 +719,7 @@ module.exports.CreateWebRelay = function (parent, db, args, domain, mtype) {
             // If there is a header, send it
             if (header != null) {
                 const statusCode = parseInt(header.Directive[1]);
-                if ((!isNaN(statusCode)) && (statusCode > 0) && (statusCode <= 999)) { obj.res.status(statusCode); } // Set the status
+                if ((!isNaN(statusCode)) && (statusCode >= 100) && (statusCode <= 999)) { obj.res.status(statusCode); } // Set the status, Node only accepts 100 to 999 and throws on anything else
                 const blockHeaders = ['Directive', 'sec-websocket-extensions', 'connection', 'transfer-encoding', 'last-modified', 'content-security-policy', 'cache-control']; // We do not forward these headers 
                 for (var i in header) {
                     if (i == 'set-cookie') {
@@ -727,13 +739,13 @@ module.exports.CreateWebRelay = function (parent, db, args, domain, mtype) {
                                     //console.log('clear-cookie', newCookieName);
                                 } else if (((newCookie.secure != true) || (obj.tls != null))) {
                                     parent.webCookies[newCookieName] = newCookie; // Keep this cookie in the session
-                                    if (newCookie.httponly != true) { obj.res.set(i, header[i]); } // if the cookie is not HTTP-only, forward it to the browser. We need to do this to allow JavaScript to read it.
+                                    if (newCookie.httponly != true) { try { obj.res.set(i, header[i]); } catch (ex) { } } // if the cookie is not HTTP-only, forward it to the browser. We need to do this to allow JavaScript to read it.
                                     //console.log('new-cookie', newCookieName, newCookie);
                                 }
                             }
                         }
                     }
-                    else if (blockHeaders.indexOf(i) == -1) { obj.res.set(i.trim(), header[i]); } // Set the headers if not blocked
+                    else if (blockHeaders.indexOf(i) == -1) { try { obj.res.set(i.trim(), header[i]); } catch (ex) { } } // Set the headers if not blocked (ignore invalid header name/value instead of crashing the async listener)
                 }
                 // Dont set any Content-Security-Policy at all because some applications like Node-Red, access external websites from there javascript which would be forbidden by the below CSP
                 //obj.res.set('Content-Security-Policy', "default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob:;"); // Set an "allow all" policy, see if the can restrict this in the future
@@ -747,8 +759,8 @@ module.exports.CreateWebRelay = function (parent, db, args, domain, mtype) {
             // If we are done, close the response
             if (done == true) {
                 // Close the response
-                obj.res.socket.removeListener('end', handleResponseClosure);
-                obj.res.end();
+                if (obj.res.socket) { obj.res.socket.removeListener('end', handleResponseClosure); }
+                try { obj.res.end(); } catch (ex) { } // The response may already be closed
                 delete obj.res;
 
                 // Event completion
@@ -1227,6 +1239,9 @@ module.exports.CreateSshRelay = function (parent, db, ws, req, args, domain) {
 
     // Start the looppback server
     function startRelayConnection() {
+        // The relay accepts the cookie for one hour, but the page may wait longer than that for the login
+        if (parent.parent.decodeCookie(obj.xcookie, parent.parent.loginCookieEncryptionKey, 60) == null) { obj.ws.send(JSON.stringify({ action: 'sessionerror' })); obj.close(); return; }
+
         try {
             // Setup the correct URL with domain and use TLS only if needed.
             const options = { rejectUnauthorized: false };
@@ -1292,6 +1307,7 @@ module.exports.CreateSshRelay = function (parent, db, ws, req, args, domain) {
                             obj.relayActive = false;
                             delete obj.sshClient;
                             delete obj.ser.forwardwrite;
+                            try { obj.ws.send(JSON.stringify({ action: 'autherror' })); } catch (ex) { }
                             obj.close();
                             return;
                         }
@@ -1377,6 +1393,7 @@ module.exports.CreateSshRelay = function (parent, db, ws, req, args, domain) {
                     case 'connectKeyPass': {
                         // Verify inputs
                         if (typeof msg.keypass != 'string') break;
+                        if ((typeof msg.rows != 'number') || (typeof msg.cols != 'number') || (typeof msg.height != 'number') || (typeof msg.width != 'number')) break;
 
                         // Check if we have SSH credentials for this device
                         obj.privateKeyPass = msg.keypass;
@@ -1384,10 +1401,13 @@ module.exports.CreateSshRelay = function (parent, db, ws, req, args, domain) {
                         parent.parent.db.Get(obj.cookie.nodeid, function (err, nodes) {
                             if ((err != null) || (nodes == null) || (nodes.length != 1)) return;
                             const node = parent.common.unEscapeLinksFieldName(nodes[0]); // unEscape node data for rdp/ssh credentials
-                            if (node.ssh != null) {
-                                obj.username = node.ssh.u;
-                                obj.privateKey = node.ssh.k;
+                            if ((domain.allowsavingdevicecredentials !== false) && (node.ssh != null) && (node.ssh[obj.userid] != null) && (typeof node.ssh[obj.userid].k == 'string')) {
+                                obj.username = node.ssh[obj.userid].u;
+                                obj.privateKey = node.ssh[obj.userid].k;
                                 startRelayConnection();
+                            } else {
+                                // The key is not stored anymore, send a request for SSH authentication
+                                try { ws.send(JSON.stringify({ action: 'sshauth' })) } catch (ex) { }
                             }
                         });
                         break;
@@ -1634,6 +1654,7 @@ module.exports.CreateSshTerminalRelay = function (parent, db, ws, req, domain, u
                             obj.relayActive = false;
                             delete obj.sshClient;
                             delete obj.ser.forwardwrite;
+                            this.removeAllListeners('message'); this.removeAllListeners('close'); this.close(); // The next login gets a new relay connection, the end of this one would close the session
                             try { ws.send(JSON.stringify({ action: 'sshauth', askkeypass: ((obj.username != null) && (obj.privateKey != null)) })) } catch (ex) { }
                         }
 
@@ -1981,6 +2002,7 @@ module.exports.CreateSshFilesRelay = function (parent, db, ws, req, domain, user
                             obj.relayActive = false;
                             delete obj.sshClient;
                             delete obj.ser.forwardwrite;
+                            this.removeAllListeners('message'); this.removeAllListeners('close'); this.close(); // The next login gets a new relay connection, the end of this one would close the session
                             try { ws.send(JSON.stringify({ action: 'sshauth', askkeypass: ((obj.username != null) && (obj.privateKey != null)) })) } catch (ex) { }
                         }
 

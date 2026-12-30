@@ -99,33 +99,12 @@
 				e.preventDefault();
 				return false;
 			});
-			this.canvas.addEventListener('DOMMouseScroll', function (e) {
+			this.canvas.addEventListener('wheel', function (e) {
 				if (!self.socket || !self.activeSession) return;
                 if (self.mouseNagleTimer != null) { clearTimeout(self.mouseNagleTimer); self.mouseNagleTimer = null; }
-				var isHorizontal = false;
-				var delta = e.detail;
-                //var step = Math.round(Math.abs(delta) * 15 / 8);
-                //var step = Math.abs(e.detail);
-                var step = 128;
-                //console.log('DOMMouseScroll', delta, step, e.detail);
                 var rect = e.target.getBoundingClientRect();
-                self.socket.send(JSON.stringify(['wheel', e.clientX - rect.left, e.clientY - rect.top, step, delta > 0, isHorizontal]));
-				e.preventDefault();
-				return false;
-			});
-			this.canvas.addEventListener('mousewheel', function (e) {
-				if (!self.socket || !self.activeSession) return;
-                if (self.mouseNagleTimer != null) { clearTimeout(self.mouseNagleTimer); self.mouseNagleTimer = null; }
-				var isHorizontal = Math.abs(e.deltaX) > Math.abs(e.deltaY);
-				var delta = isHorizontal?e.deltaX:e.deltaY;
-				//var step = Math.round(Math.abs(delta) * 15 / 8);
-                var step = 128;
-                //console.log('mousewheel', delta, step, e);
-                var rect = e.target.getBoundingClientRect();
-                self.socket.send(JSON.stringify(['wheel', e.clientX - rect.left, e.clientY - rect.top, step, delta > 0, isHorizontal]));
-				e.preventDefault();
-				return false;
-			});
+                return sendWheel(self, e, e.clientX - rect.left, e.clientY - rect.top, false);
+			}, { passive: false });
 			
 			// Bind keyboard event
 			window.addEventListener('keydown', function (e) {
@@ -167,7 +146,7 @@
 		connect : function (ip, domain, username, password, options, next) {
 			// Start connection
             var self = this;
-            this.socket = new WebSocket('wss://' + window.location.host + '/mstscrelay.ashx');
+            this.socket = new WebSocket(new URL('mstscrelay.ashx', 'wss://' + window.location.host + window.location.pathname).href);
             this.socket.binaryType = 'arraybuffer';
             this.socket.onopen = function () {
                 //console.log("WS-OPEN");
@@ -255,5 +234,38 @@
 		}
 	}
 	
-	MstscClient = { create : function (canvas) { return new Client(canvas); } }
+    // A wheel notch is 120 RDP units. Accumulate small trackpad events in
+    // hundredths of a line so 100 CSS pixels (or three lines) send one notch.
+    function sendWheel(client, e, x, y, reverse) {
+        if (e.preventDefault) { e.preventDefault(); }
+        var mode = e.deltaMode, delta;
+        if (typeof e.deltaY == 'number') {
+            // The relay handles vertical scrolling only.
+            if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return false;
+            delta = e.deltaY * (mode == 1 ? 100 : mode == 2 ? 300 : 3);
+        } else if (e.detail) {
+            if (e.axis && e.axis == e.HORIZONTAL_AXIS) return false;
+            delta = e.detail * 100;
+        } else {
+            // Legacy mousewheel and synthetic touch events in the desktop view.
+            delta = -(e.wheelDeltaY != null ? e.wheelDeltaY : e.wheelDelta) * 2.5;
+        }
+        if (!isFinite(delta) || !delta) return false;
+
+        var now = performance.now(), wheel = client.wheel;
+        if (!wheel || wheel.socket != client.socket || now - wheel.time > 500 || wheel.remainder * delta < 0) {
+            wheel = client.wheel = { socket: client.socket, remainder: 0 };
+        }
+        wheel.time = now;
+        wheel.remainder += Math.max(-300, Math.min(300, delta));
+        var lines = Math.trunc(wheel.remainder / 100);
+        if (lines) {
+            wheel.remainder -= lines * 100;
+            var step = lines * (reverse ? 40 : -40);
+            client.socket.send(JSON.stringify(['wheel', x, y, step, step < 0, false]));
+        }
+        return false;
+    }
+
+	MstscClient = { create : function (canvas) { return new Client(canvas); }, sendWheel : sendWheel }
 })();

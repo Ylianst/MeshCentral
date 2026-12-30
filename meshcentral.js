@@ -172,18 +172,7 @@ function CreateMeshCentralServer(config, args) {
             'indexmcrec', 'mpsdebug', 'dumpcores', 'dev', 'mysql', 'mariadb', 'trustedproxy', 'migratevolumeinfo'
         ];
         for (var arg in obj.args) { obj.args[arg.toLocaleLowerCase()] = obj.args[arg]; if (validArguments.indexOf(arg.toLocaleLowerCase()) == -1) { console.log('Invalid argument "' + arg + '", use --help.'); return; } }
-        const ENVVAR_PREFIX = "meshcentral_"
-        let envArgs = []
-        for (let [envvar, envval] of Object.entries(process.env)) {
-            if (envvar.toLocaleLowerCase().startsWith(ENVVAR_PREFIX)) {
-                let argname = envvar.slice(ENVVAR_PREFIX.length).toLocaleLowerCase()
-                if (!!argname && !(validArguments.indexOf(argname) == -1)) {
-                    envArgs = envArgs.concat([`--${argname}`, envval])
-                }
-            }
-        }
-        envArgs = require('minimist')(envArgs)
-        obj.args = Object.assign(envArgs, obj.args)
+        obj.args = Object.assign(getEnvArgs(validArguments), obj.args)
         if (obj.args.mongodb == true) { console.log('Must specify: --mongodb [connectionstring] \r\nSee https://docs.mongodb.com/manual/reference/connection-string/ for MongoDB connection string.'); return; }
         if (obj.args.mysql == true) { console.log('Must specify: --mysql [connectionstring] \r\nExample mysql://user:password@127.0.0.1:3306/database'); return; }
         if (obj.args.mariadb == true) { console.log('Must specify: --mariadb [connectionstring] \r\nExample mariadb://user:password@127.0.0.1:3306/database'); return; }
@@ -1942,10 +1931,15 @@ function CreateMeshCentralServer(config, args) {
             if (obj.config.domains[i].amtacmactivation == null) { obj.config.domains[i].amtacmactivation = {}; }
             obj.certificateOperations.loadIntelAmtAcmCerts(obj.config.domains[i].amtacmactivation);
             if (obj.config.domains[i].amtacmactivation.acmCertErrors != null) { for (var j in obj.config.domains[i].amtacmactivation.acmCertErrors) { obj.addServerWarning(obj.config.domains[i].amtacmactivation.acmCertErrors[j]); } }
-            if (typeof obj.config.domains[i].certurl == 'string') {
-                obj.supportsProxyCertificatesRequest = true; // If a certurl is set, enable proxy cert requests
-                // Then, fix the URL and add 'https://' if needed
-                if (obj.config.domains[i].certurl.indexOf('://') < 0) { obj.config.domains[i].certurl = 'https://' + obj.config.domains[i].certurl; }
+            if (obj.config.domains[i].certurl != null) {
+                // certurl is one URL, a comma separated list or an array of URLs, one for each certificate agents can see. Turn it into an array and add 'https://' if needed
+                const certurls = [].concat(obj.config.domains[i].certurl).filter(function (u) { return typeof u == 'string'; }).join(',').split(',').map(function (u) { return u.trim(); }).filter(function (u) { return u != ''; }).map(function (u) { return (u.indexOf('://') < 0) ? ('https://' + u) : u; });
+                if (certurls.length > 0) {
+                    obj.config.domains[i].certurl = certurls;
+                    obj.supportsProxyCertificatesRequest = true; // If a certurl is set, enable proxy cert requests
+                } else {
+                    delete obj.config.domains[i].certurl;
+                }
             }
         }
 
@@ -2410,46 +2404,60 @@ function CreateMeshCentralServer(config, args) {
         for (var i in obj.config.domains) {
             if (obj.config.domains[i].certurl != null) {
                 // Load web certs
-                obj.pendingProxyCertificatesRequests++;
                 var dnsname = obj.config.domains[i].dns;
                 if ((dnsname == null) && (obj.config.settings.cert != null)) { dnsname = obj.config.settings.cert; }
-                obj.certificateOperations.loadCertificate(obj.config.domains[i].certurl, dnsname, obj.config.domains[i], function (url, cert, xhostname, xdomain) {
-                    obj.pendingProxyCertificatesRequests--;
-                    if (cert != null) {
-                        // Hash the entire cert
-                        const hash = obj.crypto.createHash('sha384').update(Buffer.from(cert, 'binary')).digest('hex');
-                        if (xdomain.certhash != hash) { // The certificate has changed.
-                            xdomain.certkeyhash = hash;
-                            xdomain.certhash = hash;
-
-                            try {
-                                // Decode a RSA certificate and hash the public key, if this is not RSA, skip this.
-                                const forgeCert = obj.certificateOperations.forge.pki.certificateFromAsn1(obj.certificateOperations.forge.asn1.fromDer(cert));
-                                xdomain.certkeyhash = obj.certificateOperations.forge.pki.getPublicKeyFingerprint(forgeCert.publicKey, { md: obj.certificateOperations.forge.md.sha384.create(), encoding: 'hex' });
-                                obj.webserver.webCertificateExpire[xdomain.id] = Date.parse(forgeCert.validity.notAfter); // Update certificate expire time
-                                //console.log('V1: ' + xdomain.certkeyhash);
-                            } catch (ex) {
-                                delete obj.webserver.webCertificateExpire[xdomain.id]; // Remove certificate expire time
-                                delete xdomain.certkeyhash;
-                            }
-
-                            if (obj.webserver) {
-                                obj.webserver.webCertificateHashs[xdomain.id] = obj.webserver.webCertificateFullHashs[xdomain.id] = Buffer.from(hash, 'hex').toString('binary');
-                                if (xdomain.certkeyhash != null) { obj.webserver.webCertificateHashs[xdomain.id] = Buffer.from(xdomain.certkeyhash, 'hex').toString('binary'); }
-
-                                // Disconnect all agents with bad web certificates
-                                for (var i in obj.webserver.wsagentsWithBadWebCerts) { obj.webserver.wsagentsWithBadWebCerts[i].close(1); }
-                            }
-
-                            console.log(obj.common.format("Loaded web certificate from \"{0}\", host: \"{1}\"", url, xhostname));
-                            console.log(obj.common.format("  SHA384 cert hash: {0}", xdomain.certhash));
-                            if ((xdomain.certkeyhash != null) && (xdomain.certhash != xdomain.certkeyhash)) { console.log(obj.common.format("  SHA384 key hash: {0}", xdomain.certkeyhash)); }
+                for (var j in obj.config.domains[i].certurl) {
+                    obj.pendingProxyCertificatesRequests++;
+                    obj.certificateOperations.loadCertificate(obj.config.domains[i].certurl[j], dnsname, obj.config.domains[i], function (url, cert, xhostname, xdomain) {
+                        obj.pendingProxyCertificatesRequests--;
+                        if (cert != null) {
+                            setProxyCertificate(xdomain, url, cert, xhostname);
+                        } else {
+                            console.log(obj.common.format("Failed to load web certificate at: \"{0}\", host: \"{1}\"", url, xhostname));
                         }
-                    } else {
-                        console.log(obj.common.format("Failed to load web certificate at: \"{0}\", host: \"{1}\"", url, xhostname));
-                    }
-                });
+                    });
+                }
             }
+        }
+    }
+
+    // Record the certificate loaded from one of the certurl's of a domain. If a URL fails to load, the last certificate seen on it is kept.
+    function setProxyCertificate(domain, url, cert, hostname) {
+        // Hash the entire cert
+        const info = { hash: obj.crypto.createHash('sha384').update(Buffer.from(cert, 'binary')).digest('hex') };
+        if (domain.proxycerts == null) { domain.proxycerts = {}; }
+        if ((domain.proxycerts[url] != null) && (domain.proxycerts[url].hash == info.hash)) return; // The certificate has not changed.
+        domain.proxycerts[url] = info;
+
+        info.keyhash = info.hash;
+        try {
+            // Decode a RSA certificate and hash the public key, if this is not RSA, skip this.
+            const forgeCert = obj.certificateOperations.forge.pki.certificateFromAsn1(obj.certificateOperations.forge.asn1.fromDer(cert));
+            info.keyhash = obj.certificateOperations.forge.pki.getPublicKeyFingerprint(forgeCert.publicKey, { md: obj.certificateOperations.forge.md.sha384.create(), encoding: 'hex' });
+            info.expire = Date.parse(forgeCert.validity.notAfter);
+        } catch (ex) { }
+
+        console.log(obj.common.format("Loaded web certificate from \"{0}\", host: \"{1}\"", url, hostname));
+        console.log(obj.common.format("  SHA384 cert hash: {0}", info.hash));
+        if (info.hash != info.keyhash) { console.log(obj.common.format("  SHA384 key hash: {0}", info.keyhash)); }
+
+        // The first certurl that loaded gives the primary certificate of the domain, all of them are accepted.
+        const loaded = domain.certurl.map(function (u) { return domain.proxycerts[u]; }).filter(function (c) { return c != null; });
+        domain.certhash = loaded[0].hash;
+        domain.certkeyhash = loaded[0].keyhash;
+
+        if (obj.webserver) {
+            const binary = function (hex) { return Buffer.from(hex, 'hex').toString('binary'); };
+            obj.webserver.webCertificateFullHashs[domain.id] = binary(loaded[0].hash);
+            obj.webserver.webCertificateHashs[domain.id] = binary(loaded[0].keyhash);
+            obj.webserver.webCertificateProxyHashs[domain.id] = loaded.map(function (c) { return { full: binary(c.hash), key: binary(c.keyhash) }; });
+
+            // Keep the expire time of the certificate that expires first
+            const expires = loaded.map(function (c) { return c.expire; }).filter(function (e) { return e != null; });
+            if (expires.length > 0) { obj.webserver.webCertificateExpire[domain.id] = Math.min.apply(null, expires); } else { delete obj.webserver.webCertificateExpire[domain.id]; }
+
+            // Disconnect all agents with bad web certificates
+            for (var i in obj.webserver.wsagentsWithBadWebCerts) { obj.webserver.wsagentsWithBadWebCerts[i].close(1); }
         }
     }
 
@@ -2708,6 +2716,22 @@ function CreateMeshCentralServer(config, args) {
         }
     };
 
+    // Returns the users that set notifications on this device or its device group and can see the device.
+    // All users are checked, ManageAllDeviceGroups and rights on just this device do not show up in the device group links.
+    function getDeviceNotifyUsers(meshid, nodeid) {
+        const users = [];
+        for (var i in obj.webserver.users) {
+            const user = obj.webserver.users[i];
+            if (((user.links == null) || (user.links[meshid] == null) || (user.links[meshid].notify == null)) && ((user.notify == null) || ((user.notify[meshid] == null) && (user.notify[nodeid] == null)))) continue;
+            var visible = obj.webserver.IsMeshViewable(user, meshid) || ((user.links != null) && (user.links[nodeid] != null));
+            if ((visible == false) && (user.links != null)) {
+                for (var j in user.links) { if (j.startsWith('ugrp/')) { const g = obj.webserver.userGroups[j]; if ((g != null) && (g.links != null) && (g.links[nodeid] != null)) { visible = true; } } }
+            }
+            if (visible) { users.push(i); }
+        }
+        return users;
+    }
+
     // See if we need to notifiy any user of device state change
     obj.NotifyUserOfDeviceStateChange = function (meshid, nodeid, connectTime, connectType, powerState, serverid, stateSet, extraInfo) {
         // Check if there is a email server for this domain
@@ -2723,15 +2747,7 @@ function CreateMeshCentralServer(config, args) {
         if ((mesh == null) || (mesh.links == null)) return;
 
         // Get the list of users that have visibility to this device
-        // This includes users that are part of user groups
-        const users = [];
-        for (var i in mesh.links) {
-            if (i.startsWith('user/') && (users.indexOf(i) < 0)) { users.push(i); }
-            if (i.startsWith('ugrp/')) {
-                var usergrp = obj.webserver.userGroups[i];
-                if (usergrp.links != null) { for (var j in usergrp.links) { if (j.startsWith('user/') && (users.indexOf(j) < 0)) { users.push(j); } } }
-            }
-        }
+        const users = getDeviceNotifyUsers(meshid, nodeid);
 
         // Check if any user needs email notification
         for (var i in users) {
@@ -2740,7 +2756,7 @@ function CreateMeshCentralServer(config, args) {
                 var notify = 0;
 
                 // Device group notifications
-                const meshLinks = user.links[meshid];
+                const meshLinks = (user.links != null) ? user.links[meshid] : null;
                 if ((meshLinks != null) && (meshLinks.notify != null)) { notify |= meshLinks.notify; }
 
                 // User notifications
@@ -2805,15 +2821,7 @@ function CreateMeshCentralServer(config, args) {
         if ((mesh == null) || (mesh.links == null)) return;
 
         // Get the list of users that have visibility to this device
-        // This includes users that are part of user groups
-        const users = [];
-        for (var i in mesh.links) {
-            if (i.startsWith('user/') && (users.indexOf(i) < 0)) { users.push(i); }
-            if (i.startsWith('ugrp/')) {
-                var usergrp = obj.webserver.userGroups[i];
-                if (usergrp.links != null) { for (var j in usergrp.links) { if (j.startsWith('user/') && (users.indexOf(j) < 0)) { users.push(j); } } }
-            }
-        }
+        const users = getDeviceNotifyUsers(meshid, nodeid);
 
         // Check if any user needs email notification
         for (var i in users) {
@@ -2822,7 +2830,7 @@ function CreateMeshCentralServer(config, args) {
                 var notify = 0;
 
                 // Device group notifications
-                const meshLinks = user.links[meshid];
+                const meshLinks = (user.links != null) ? user.links[meshid] : null;
                 if ((meshLinks != null) && (meshLinks.notify != null)) { notify |= meshLinks.notify; }
 
                 // User notifications
@@ -2832,10 +2840,10 @@ function CreateMeshCentralServer(config, args) {
                 }
 
                 // Mail help request
-                if ((user.email != null) && (user.emailVerified == true) && ((notify & 64) != 0)) { mailserver.sendDeviceHelpMail(domain, user.name, user.email, devicename, nodeid, helpusername, helprequest, user.llang); }
+                if ((user.email != null) && (user.emailVerified == true) && (mailserver != null) && ((notify & 64) != 0)) { mailserver.sendDeviceHelpMail(domain, user.name, user.email, devicename, nodeid, helpusername, helprequest, user.llang); }
 
                 // Message help request
-                if ((user.msghandle != null) && ((notify & 512) != 0)) { obj.msgserver.sendDeviceHelpRequest(domain, user.name, user.msghandle, devicename, nodeid, helpusername, helprequest, user.llang); }
+                if ((user.msghandle != null) && (obj.msgserver != null) && ((notify & 512) != 0)) { obj.msgserver.sendDeviceHelpRequest(domain, user.name, user.msghandle, devicename, nodeid, helpusername, helprequest, user.llang); }
             }
         }
     }
@@ -4139,12 +4147,19 @@ function CreateMeshCentralServer(config, args) {
             if (key == null) { key = obj.serverKey; }
             if (key.length < 80) { return null; }
             cookie = Buffer.from(cookie.replace(/\@/g, '+').replace(/\$/g, '/'), obj.args.cookieencoding ? obj.args.cookieencoding : 'base64');
+            if ((cookie.length < 80) || ((cookie.length % 16) != 0)) { return null; } // 16 byte IV, then the 48 byte HMAC and the message, padded to 16 byte blocks
             const decipher = obj.crypto.createDecipheriv('aes-256-cbc', key.slice(48, 80), cookie.slice(0, 16));
-            const rawmsg = decipher.update(cookie.slice(16), 'binary', 'binary') + decipher.final('binary');
+            decipher.setAutoPadding(false); // The padding is checked below together with the HMAC, so a bad padding and a bad HMAC are handled the same way
+            const raw = Buffer.concat([decipher.update(cookie.slice(16)), decipher.final()]);
+            const padlen = raw[raw.length - 1];
+            var badpad = ((padlen < 1) || (padlen > 16)) ? 1 : 0;
+            for (var i = 1; i <= 16; i++) { if ((i <= padlen) && (raw[raw.length - i] !== padlen)) { badpad = 1; } }
+            const msg = raw.slice(48, raw.length - (badpad ? 16 : padlen));
             const hmac = obj.crypto.createHmac('sha384', key.slice(0, 48));
-            hmac.update(rawmsg.slice(48));
-            if (Buffer.compare(hmac.digest(), Buffer.from(rawmsg.slice(0, 48))) == false) { return null; }
-            const o = JSON.parse(rawmsg.slice(48).toString('utf8'));
+            hmac.update(msg);
+            const hmacok = obj.crypto.timingSafeEqual(hmac.digest(), raw.slice(0, 48));
+            if ((badpad !== 0) || (hmacok !== true)) { obj.debug('cookie', 'ERR: Bad AESSHA cookie'); return null; }
+            const o = JSON.parse(msg.toString('utf8'));
             if ((o.time == null) || (o.time == null) || (typeof o.time != 'number')) { obj.debug('cookie', 'ERR: Bad cookie due to invalid time'); return null; }
             o.time = o.time * 1000; // Decode the cookie creation time
             o.dtime = Date.now() - o.time; // Decode how long ago the cookie was created (in milliseconds)
@@ -4320,6 +4335,27 @@ async function resolveDomainsToIps(originalArray) {
     return flatResult;
 }
 
+// Return the arguments set with MESHCENTRAL_ environment variables, only the ones in the list of names
+function getEnvArgs(names) {
+    const ENVVAR_PREFIX = "meshcentral_"
+    let envArgs = []
+    for (let [envvar, envval] of Object.entries(process.env)) {
+        if (envvar.toLocaleLowerCase().startsWith(ENVVAR_PREFIX)) {
+            let argname = envvar.slice(ENVVAR_PREFIX.length).toLocaleLowerCase()
+            if (!!argname && !(names.indexOf(argname) == -1) && (envval != '')) {
+                envArgs = envArgs.concat([`--${argname}=${envval}`])
+            }
+        }
+    }
+    envArgs = require('minimist')(envArgs)
+    // Environment variables are always text, but the settings are checked for a real true or false
+    for (let i in envArgs) {
+        const value = String(envArgs[i]).toLowerCase()
+        if ((value == 'true') || (value == 'false')) { envArgs[i] = (value == 'true') }
+    }
+    return envArgs
+}
+
 // Return the server configuration
 function getConfig(createSampleConfig) {
     // Figure out the datapath location
@@ -4334,7 +4370,7 @@ function getConfig(createSampleConfig) {
     try { fs.mkdirSync(datapath); } catch (ex) { }
 
     // Read configuration file if present and change arguments.
-    var config = {}, configFilePath = path.join(datapath, 'config.json');
+    var config = {}, configFilePath = path.resolve(datapath, 'config.json');
     if (args.configfile) { configFilePath = common.joinPath(datapath, args.configfile); }
     if (fs.existsSync(configFilePath)) {
         // Load and validate the configuration file
@@ -4573,6 +4609,10 @@ function mainStart() {
             if ((typeof config.domains[i].duo2factor == 'object') && (passport.indexOf('@duosecurity/duo_universal') == -1)) { passport.push('@duosecurity/duo_universal@2.1.0'); }
         }
 
+        // A database or Vault can also be set with an environment variable, but config.json and the command line win
+        const envArgs = getEnvArgs(['mysql', 'mongodb', 'mariadb', 'vault']);
+        for (var i in envArgs) { if (envArgs[i] && !(i in config.settings)) { config.settings[i] = envArgs[i]; } }
+
         // Build the list of required modules
         // NOTE: ALL MODULES MUST HAVE A VERSION NUMBER AND THE VERSION MUST MATCH THAT USED IN Dockerfile
         var modules = []; // Base modules
@@ -4585,7 +4625,7 @@ function mainStart() {
         if (sessionRecording == true) { modules.push('image-size@2.0.2'); } // Need to get the remote desktop JPEG sizes to index the recording file.
         if (config.letsencrypt != null) { modules.push('acme-client@4.2.5'); } // Add acme-client module. We need to force v4.2.4 or higher since olver versions using SHA-1 which is no longer supported by Let's Encrypt.
         if (config.settings.mqtt != null) { modules.push('aedes@0.51.3'); } // Add MQTT Modules
-        if (config.settings.mysql != null) { modules.push('mysql2@3.15.1'); } // Add MySQL.
+        if (config.settings.mysql != null) { modules.push('mysql2@3.27.0'); } // Add MySQL.
         //if (config.settings.mysql != null) { modules.push('@mysql/xdevapi@8.0.33'); } // Add MySQL, official driver (https://dev.mysql.com/doc/dev/connector-nodejs/8.0/)
         if (config.settings.mongodb != null) { modules.push('mongodb@4.17.2'); modules.push('@mongodb-js/saslprep@1.3.1')} // Add MongoDB, official driver.
         if (config.settings.postgres != null) { modules.push('pg@8.16.3') } // Add Postgres, official driver.

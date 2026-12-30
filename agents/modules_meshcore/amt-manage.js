@@ -87,7 +87,9 @@ function AmtManager(agent, db, isdebug) {
     obj.getMeiState = function(flags, func) {
         if ((amtMei == null) || (amtMeiState < 2)) { if (func != null) { func(null); } return; }
         try {
-            var amtMeiTmpState = { 'core-ver': 1, OsHostname: require('os').hostname(), Flags: 0 }; // Flags: 1=EHBC, 2=CCM, 4=ACM
+            // On Windows os.hostname() is in the ANSI code page, which garbles non-ASCII names and with letters like ö makes the server drop the agent. The agent's own copy is UTF-8.
+            var osHostname = ((process.platform == 'win32') && (typeof agent.hostname == 'function')) ? agent.hostname() : require('os').hostname();
+            var amtMeiTmpState = { 'core-ver': 1, OsHostname: osHostname, Flags: 0 }; // Flags: 1=EHBC, 2=CCM, 4=ACM
             if (getMeiStateCache.MeiVersion != null) { amtMeiTmpState.MeiVersion = getMeiStateCache.MeiVersion; } else { amtMei.getProtocolVersion(function (result) { if (result != null) { getMeiStateCache.MeiVersion = amtMeiTmpState.MeiVersion = result; } }); }
             if ((flags & 1) != 0) {
                 if (getMeiStateCache.Versions != null) {

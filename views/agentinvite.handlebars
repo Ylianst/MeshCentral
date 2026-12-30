@@ -100,6 +100,11 @@
                     <div style="text-align:center">
                         <a id="win64url2"><img class="winagent-img" src="images/winagent.png" /></a>
                     </div>
+                    <p>Or paste the following command in PowerShell.</p>
+                    <div id="winpsinstall64" style="font-family:courier,'courier new',monospace;margin-left:30px;word-break:break-all"></div>
+                    <label style="display:block;margin-left:30px;margin-top:4px"><input type="checkbox" id="winpsskipcert64" onchange="updateWinInstall(this.checked)" /> Skip certificate check (insecure)</label>
+                    <input type="button" value="Copy to clipboard" style="margin-left:30px;margin-top:4px" onclick="copyToClipWinInstall()" />
+                    <br /><br />
                 </div>
 
                 <div id="wintab32" class="tabcontent" style="background-color:white;color:black">
@@ -108,6 +113,11 @@
                     <div style="text-align:center">
                         <a id="win32url2"><img class="winagent-img" src="images/winagent.png" /></a>
                     </div>
+                    <p>Or paste the following command in PowerShell.</p>
+                    <div id="winpsinstall32" style="font-family:courier,'courier new',monospace;margin-left:30px;word-break:break-all"></div>
+                    <label style="display:block;margin-left:30px;margin-top:4px"><input type="checkbox" id="winpsskipcert32" onchange="updateWinInstall(this.checked)" /> Skip certificate check (insecure)</label>
+                    <input type="button" value="Copy to clipboard" style="margin-left:30px;margin-top:4px" onclick="copyToClipWinInstall()" />
+                    <br /><br />
                 </div>
 
                 <div id="wintabarm64" class="tabcontent" style="background-color:white;color:black">
@@ -116,6 +126,11 @@
                     <div style="text-align:center">
                         <a id="winarm64url2"><img class="winagent-img" src="images/winagent.png" /></a>
                     </div>
+                    <p>Or paste the following command in PowerShell.</p>
+                    <div id="winpsinstallarm64" style="font-family:courier,'courier new',monospace;margin-left:30px;word-break:break-all"></div>
+                    <label style="display:block;margin-left:30px;margin-top:4px"><input type="checkbox" id="winpsskipcertarm64" onchange="updateWinInstall(this.checked)" /> Skip certificate check (insecure)</label>
+                    <input type="button" value="Copy to clipboard" style="margin-left:30px;margin-top:4px" onclick="copyToClipWinInstall()" />
+                    <br /><br />
                 </div>
 
                 <div id="linuxtab" class="tabcontent" style="background-color:white;color:black">
@@ -158,14 +173,14 @@
                 <div id="androtab" class="tabcontent" style="background-color:white;color:black">
                     <h3>Android</h3>
                     <div id=agins_qrcode style=min-height:220px;min-width:220px;float:right>
-                        <a id=android_qrimage2 href="{{{magenturl}}}" rel="noreferrer noopener" target=_blank>
+                        <a id=android_qrimage2 rel="noreferrer noopener" target=_blank>
                             <div id=android_qrimage style=float:right;margin-left:10px;width:220px;height:220px;cursor:pointer;margin-left:25px></div>
                         </a>
                     </div>
                     <div style="min-height:220px">
                         <p>Download the agent software using the Google Play store or APK file, install it and use the QR code on the right or the pairing link below to setup your device on this server.</p>
                         <p>
-                            <a rel="noreferrer noopener" target=_blank href="https://play.google.com/store/apps/details?id=com.meshcentral.agent2"><img style=cursor:pointer src="images/google-play-140.png" width=140 srcset="images/google-play-280.png 2x" /></a>
+                            <a rel="noreferrer noopener" target=_blank href="https://play.google.com/store/apps/details?id=com.thedevryan.meshagent"><img style=cursor:pointer src="images/google-play-140.png" width=140 srcset="images/google-play-280.png 2x" /></a>
                         </p>
                         <p>
                             <a rel="noreferrer noopener" target=_blank href="https://www.amazon.co.uk/gp/product/B097Z4Q7SK/"><img style=cursor:pointer src="images/amazon-appstore-140.png" width=140 srcset="images/amazon-appstore-280.png 2x" /></a>
@@ -173,16 +188,17 @@
                         <p>
                             <a id="androidurl">Android APK Download</a>
                         </p>
-                        <p>
-                            <a rel="noreferrer noopener" target=_blank href="{{{magenturl}}}">Server Pairing Link</a>
+                        <p id="androidpairinglink">
+                            <a id=androidpairinglink_a rel="noreferrer noopener" target=_blank>Server Pairing Link</a>
                         </p>
+                        <p><button type="button" onclick="copyPairingLink(magenturl, this)">Copy Pairing String</button></p>
                     </div>
                 </div>
 
                 <div id="iostab" class="tabcontent" style="background-color:white;color:black">
                     <h3>iPhone / iPad</h3>
                     <p>Install or update Mesh Agent, then open it from this page and tap Connect.</p>
-                    <p><a href="https://apps.apple.com/app/id6757406184" rel="noreferrer noopener" target="_blank">Get Mesh Agent on the App Store</a></p>
+                    <p><a href="https://apps.apple.com/app/id6757406184" rel="noreferrer noopener" target="_blank" title="Get Mesh Agent on the App Store"><img style=cursor:pointer src="images/apple-appstore.svg" width=140 /></a></p>
                     <p><a id="iospairinglink">Open MeshAgent</a></p>
                     <p>If the app does not open, copy the pairing string into Manual Entry in MeshAgent, or scan this QR code from another device.</p>
                     <p><button type="button" onclick="copyTextToClip(magenturl)">Copy Pairing String</button></p>
@@ -227,6 +243,13 @@
         var serverHttps = '{{{serverhttps}}}';
         var serverNoProxy = '{{{servernoproxy}}}';
         var installFlags = '{{{installflags}}}';
+        // Mesh agent installation types, keyed by the agent "installflags" value, in display order, with plain-language names and explanations.
+        // Keep in sync with agentInstallTypes in default3.handlebars (each page holds its own copy so the text gets translated).
+        var agentInstallTypes = [
+            { flags: 0, name: "Let the user choose (install or connect once)", help: "When the file is run, the person at the computer chooses: install it permanently, or just connect for this one session without installing anything." },
+            { flags: 2, name: "Install permanently (background access)", help: "Installs the agent as a background service. The computer can be reached after a restart and when nobody is signed in. Best for computers you manage." },
+            { flags: 1, name: "Connect once, no install (temporary help)", help: "Nothing is installed. The computer is only reachable while the person keeps the program open. Best for one-time remote help." }
+        ];
         var showAgents = parseInt('{{{showagents}}}'); // 0 = Show all agents, 1 = Windows only, 2 = Linux only, 4 = MacOS only, 8 = Assistant only, 16 = Android, 32 = iOS
         var magenturl = '{{{magenturl}}}';
         var groupName = decodeURIComponent('{{{meshname}}}');
@@ -322,7 +345,8 @@
             x += addHtmlValue("System Type", '<select id=aginsSysType onchange=addAgentToMeshClick() style=width:236px>' + moreoptions + '</select>');
             x += '</div>';
             x += '<div id=aginsTypeDiv>';
-            x += addHtmlValue("Installation Type", '<select id=aginsType onchange=addAgentToMeshClick() style=width:236px><option value=0>' + "Background & interactive" + '</option><option value=2>' + "Background only" + '</option><option value=1>' + "Interactive only" + '</option></select>');
+            x += addHtmlValue("Installation Type", '<select id=aginsType onchange="setAgentInstallTypeHelp(agentInstallTypes, \'aginsType\');addAgentToMeshClick()" style=min-width:236px>' + agentInstallTypeOptions(agentInstallTypes) + '</select>');
+            x += '<div id=aginsTypeHelp style="margin-left:124px;max-width:360px;font-size:smaller;color:#555;margin-bottom:6px">' + EscapeHtml(agentInstallTypes[0].help) + '</div>';
             x += '</div><hr>';
             x += '<div id=agins_linux_inst style=display:none>' + "This is a executable on OS's with graphical user interfaces" + '<br /><br />' + "Apple macOS executables will need to be removed from quarantine by running 'xattr -r -d com.apple.quarantine meshagent'." + '<br /><br />' + "You need to run 'chmod +x meshagent', and then run this file." + '<br /><br />';
             x += addHtmlValue("Mesh Agent", '<a id=aginsbinlnk name="meshagents?id=' + meshid + '&installflags=0' + (urlargs.key?('&key=' + urlargs.key):'') + '">' + "meshagent" + '</a> <img src=images/link4.png height=10 width=10 title="' + "Copy agent URL to clipboard" + '" style=cursor:pointer onclick=copyAgentUrl("meshagents?id=' + meshid + '&installflags=",1)>');
@@ -333,7 +357,7 @@
         }
 
         function addAgentToMeshClick() {
-            if (installFlags != 0) { Q('aginsType').value = installFlags; }
+            if (installFlags != 0) { Q('aginsType').value = installFlags; setAgentInstallTypeHelp(agentInstallTypes, 'aginsType'); }
             var v = Q('aginsSelect').value;
             QV('agins_linux_un', v == 4);
             QV('agins_linux_inst', v == 5);
@@ -346,7 +370,16 @@
 
         // Create the QR code
         new QRCode(Q('android_qrimage'), { text: magenturl, width: 220, height: 220, colorDark: '#000000', colorLight: '#FFF', correctLevel: QRCode.CorrectLevel.M });
-        Q('android_qrimage2').setAttribute('href', magenturl)
+
+        // Desktop browsers cut the pairing link when opening it, so copy it instead. Phones open it in the app.
+        if (!/Android|iPhone|iPad/i.test(navigator.userAgent)) {
+            Q('android_qrimage2').onclick = function () { copyPairingLink(magenturl, Q('android_qrimage'), true); return false; };
+            Q('android_qrimage').title = "Copy link to clipboard";
+            QV('androidpairinglink', false); // The copy button below does the same on a computer
+        } else {
+            Q('android_qrimage2').setAttribute('href', getMobileAgentLink(magenturl));
+            Q('androidpairinglink_a').setAttribute('href', getMobileAgentLink(magenturl));
+        }
 
         // Wrap the pairing string so iOS can open links containing custom ports.
         Q('iospairinglink').setAttribute('href', 'mc://pair?link=' + encodeURIComponent(magenturl));
@@ -441,7 +474,7 @@
             if (evt != null) { evt.currentTarget.className += ' active'; } else { document.getElementById('t' + tabname).className += ' active'; }
         }
 
-        var linuxInstall, linuxUnInstall;
+        var linuxInstall, linuxUnInstall, winInstall, winInstallPlain;
         function setup() {
             var servername = window.location.hostname;
             var domainUrlNoSlash = domainUrl.substring(0, domainUrl.length - 1);
@@ -467,6 +500,11 @@
             if (installFlags != 0) { url += ('&installflags=' + installFlags); }
             Q('winarm64url').href = url;
             Q('winarm64url2').href = url;
+
+            // Windows PowerShell install command
+            var winPortStr = (serverPort == ((serverHttps == 1) ? 443 : 80)) ? '' : (':' + serverPort);
+            winInstallPlain = 'irm \'' + ((serverHttps == 1) ? 'https://' : 'http://') + servername + winPortStr + domainUrl + 'meshinstall.ps1?id=' + encodeURIComponent(meshid).split('\'').join('%27') + ((installFlags != 0) ? ('&installflags=' + installFlags) : '') + loginkey + '&prompt=1\' | iex';
+            updateWinInstall(false);
 
             // MacOS Universal Setup
             url = 'meshosxagent?id=10005&meshid=' + meshid;
@@ -530,12 +568,36 @@
         }
 
         function copyToClipLinuxInstall() { copyTextToClip(linuxInstall); }
+        function copyToClipWinInstall() { copyTextToClip(winInstall); }
+
+        // Windows PowerShell skips the check only through ServicePointManager, PowerShell 7 only through -SkipCertificateCheck, which the script's own downloads also get
+        // The callback is a compiled delegate, because .NET calls it on a thread without a runspace, where a script block fails
+        function updateWinInstall(skipCert) {
+            winInstall = winInstallPlain;
+            if (skipCert) { winInstall = '& { $PSDefaultParameterValues = @{ \'Invoke-*:SkipCertificateCheck\' = $true }; $skipExpr = [Linq.Expressions.Expression]; $skipType = [Net.Security.RemoteCertificateValidationCallback]; [Net.ServicePointManager]::ServerCertificateValidationCallback = $skipExpr::Lambda($skipType, $skipExpr::Constant($true), [Linq.Expressions.ParameterExpression[]]($skipType.GetMethod(\'Invoke\').GetParameters() | % { $skipExpr::Parameter($_.ParameterType) })).Compile(); try { ' + winInstallPlain + ' } finally { [Net.ServicePointManager]::ServerCertificateValidationCallback = $null } }'; }
+            Q('winpsinstall64').textContent = Q('winpsinstall32').textContent = Q('winpsinstallarm64').textContent = winInstall;
+            Q('winpsskipcert64').checked = Q('winpsskipcert32').checked = Q('winpsskipcertarm64').checked = skipCert;
+        }
         function copyToClipLinuxUnInstall() { copyTextToClip(linuxUnInstall); }
         function copyTextToClip(txt) { function selectElementText(e) { if (document.selection) { var range = document.body.createTextRange(); range.moveToElementText(e); range.select(); } else if (window.getSelection) { var range = document.createRange(); range.selectNode(e); window.getSelection().removeAllRanges(); window.getSelection().addRange(range); } } var e = document.createElement('DIV'); e.textContent = txt; document.body.appendChild(e); selectElementText(e); document.execCommand('copy'); e.remove(); }
         function format(format) { var args = Array.prototype.slice.call(arguments, 1); return format.replace(/{(\d+)}/g, function (match, number) { return typeof args[number] != 'undefined' ? args[number] : match; }); };
         function escapeHtml(string) { return String(string).replace(/[&<>"'`=\/]/g, function (s) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '/': '&#x2F;', '`': '&#x60;', '=': '&#x3D;' }[s]; }); };
         function escapeHtmlBreaks(string) { return String(string).replace(/[&<>"'`=\/]/g, function (s) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '/': '&#x2F;', '`': '&#x60;', '=': '&#x3D;', '\r': '<br />', '\n': '' }[s]; }); };
         function addHtmlValue(t, v) { return '<table><td style=width:120px>' + t + '<td><b>' + v + '</b></table>'; }     
+        // Copy the pairing link and show a short confirmation, over the QR code or next to the clicked link.
+        function copyPairingLink(link, e, overlay) {
+            copyTextToClip(link);
+            var old = Q('pairingLinkCopied');
+            if (old) { old.remove(); }
+            var m = document.createElement('span');
+            m.id = 'pairingLinkCopied';
+            m.setAttribute('role', 'status');
+            m.textContent = "Link copied to clipboard";
+            m.style.cssText = 'background-color:#222;color:#fff;padding:6px 10px;border-radius:6px;font-size:14px;text-align:center;position:absolute;' + (overlay ? 'top:50%;left:50%;transform:translate(-50%,-50%);width:max-content;max-width:90%;box-sizing:border-box' : 'margin-left:8px;white-space:nowrap;z-index:1');
+            if (overlay) { e.style.position = 'relative'; e.appendChild(m); } else { e.parentNode.appendChild(m); }
+            setTimeout(function () { m.remove(); }, 2000);
+        }
+
         function copyAgentUrl(url,addflag) {
             var servername = window.location.hostname;
             if ((servername.indexOf('.') == -1)) { servername = window.location.hostname; } // If the server name is not set or it's in LAN-only mode, use the URL hostname as server name.

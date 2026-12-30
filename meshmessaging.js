@@ -689,6 +689,9 @@ module.exports.CreateServer = function (parent) {
         connections.sort(sortCollator.compare);
         disconnections.sort(sortCollator.compare);
 
+        // Clean up, even if this message can't be sent, so later notifications start a new timer
+        delete obj.deviceNotifications[userid];
+
         // Get the user and domain
         const user = parent.webserver.users[userid];
         if ((user == null) || (user.msghandle == null)) return;
@@ -697,9 +700,6 @@ module.exports.CreateServer = function (parent) {
 
         // Send the message
         obj.sendDeviceNotify(domain, user.name, user.msghandle, connections, disconnections, user.llang);
-
-        // Clean up
-        delete obj.deviceNotifications[userid];
     }
 
     return obj;

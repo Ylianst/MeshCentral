@@ -8,7 +8,7 @@
 [Video Tutorials](#video-tutorials)
 [Community Meetings](#community-meetings)
 [Feedback](#feedback)
-[Unofficial Chatrooms](#unofficial-chatrooms)
+[Official Chatrooms](#official-chatrooms)
 [Archive PDFs](#archive-pdfs)
 [License](#license)
 
@@ -70,7 +70,7 @@ If you are having issues with the following other products, you should file a re
 [MeshAgent](https://github.com/Ylianst/MeshAgent/issues)
 [MeshRouter](https://github.com/Ylianst/MeshCentralRouter/issues)
 
-## Unofficial chatrooms
+## Official chatrooms
 - Discord Server: https://discord.gg/8wHC6ASWAc
 - Telegram Channel: https://t.me/meshcentral
 

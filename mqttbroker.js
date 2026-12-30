@@ -29,9 +29,19 @@ module.exports.CreateMQTTBroker = function (parent, db, args) {
         return { meshid: meshid, nodeid: nodeid, user: username, pass: parent.config.settings.mqtt.auth.keyid + ':' + nonce + ':' + parent.crypto.createHash('sha384').update(username + ':' + nonce + ':' + parent.config.settings.mqtt.auth.key).digest("base64") };
     }
 
-    // Connection Authentication
+    // Connection Authentication. Aedes calls this hook without exception handling, so refuse malformed CONNECT
+    // packets and turn any unexpected exception into an authentication failure, answering aedes exactly once.
     aedes.authenticate = function (client, username, password, callback) {
-        obj.parent.debug('mqtt', "Authentication User:" + username + ", Pass:" + password.toString() + ", ClientID:" + client.id + ", " + client.conn.xtransport + "://" + cleanRemoteAddr(client.conn.xip));
+        var answered = false;
+        function answer(err, successful) { if (answered) return; answered = true; callback(err, successful); }
+        function guard(func) { return function () { try { return func.apply(this, arguments); } catch (ex) { obj.parent.debug('mqtt', "Authentication exception: " + ex); answer(authError, null); } }; }
+        guard(authenticateEx)(client, username, password, answer, guard);
+    }
+
+    function authenticateEx(client, username, password, callback, guard) {
+        // MQTT allows CONNECT packets without a user name or password, aedes then passes undefined.
+        if ((typeof username != 'string') || ((typeof password != 'string') && (Buffer.isBuffer(password) == false))) { obj.parent.debug('mqtt', "Missing user/pass, " + client.conn.xtransport + "://" + cleanRemoteAddr(client.conn.xip)); callback(authError, null); return; }
+        obj.parent.debug('mqtt', "Authentication User:" + username + ", ClientID:" + client.id + ", " + client.conn.xtransport + "://" + cleanRemoteAddr(client.conn.xip)); // Never log the password, it is a reusable credential
 
         // Parse the username and password
         var usersplit = username.split(':');
@@ -61,7 +71,7 @@ module.exports.CreateMQTTBroker = function (parent, db, args) {
         client.xdomainid = xdomainid;
 
         // Check if this node exists in the database
-        db.Get(client.xdbNodeKey, function (err, nodes) {
+        db.Get(client.xdbNodeKey, guard(function (err, nodes) {
             if ((nodes == null) || (nodes.length != 1)) { callback(authError, null); return; } // Node does not exist
 
             // If this device now has a different meshid, fix it here.
@@ -93,7 +103,7 @@ module.exports.CreateMQTTBroker = function (parent, db, args) {
                 this.parent.close();
             });
             callback(null, true);
-        });
+        }));
     }
 
     // Check if a client can publish a packet

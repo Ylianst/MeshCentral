@@ -1,8 +1,8 @@
-FROM node:24.22.1-alpine3.24 AS node-amd64
-FROM node:24.22.1-alpine3.24 AS node-arm64
+FROM node:24.24.0-alpine3.25 AS node-amd64
+FROM node:24.24.0-alpine3.25 AS node-arm64
 
 # The node:24 Alpine images are not published for 32-bit ARM, so arm/v6 and arm/v7 use Alpine's nodejs.
-FROM alpine:3.24 AS node-arm
+FROM alpine:3.25 AS node-arm
 
 RUN apk add --no-cache --update \
         nodejs npm
@@ -198,7 +198,7 @@ RUN case "$INCLUDE_MARIADB_TOOLS" in \
             apk add --no-cache mariadb-client && \
             cd meshcentral && \
             echo -e "----------\nPREINSTALLING MARIADB/MYSQL LIBRARIES...\n----------"; \
-            npm install mariadb@3.4.5 mysql2@3.15.1;; \
+            npm install mariadb@3.4.5 mysql2@3.27.0;; \
         false|no|FALSE|NO) \
             echo "Not including MariaDB/MySQL Tools.";; \
         *) \

@@ -71,9 +71,87 @@ function getStatus()
     return (ret);
 }
 
+var CLSID_WSCProductList = '{17072F7B-9ABE-4A74-A261-1EB76B55107A}';
+var IID_IWSCProductList = '{722A338C-6E8E-4E72-AC27-1417FB0C81C2}';
+var WSC_SECURITY_PRODUCT_STATE_ON = 0;
+var WSC_SECURITY_PRODUCT_UP_TO_DATE = 1;
+
+// Both interfaces derive from IDispatch, so its methods come first in the vtable
+var DispatchFunctions = ['QueryInterface', 'AddRef', 'Release', 'GetTypeInfoCount', 'GetTypeInfo', 'GetIDsOfNames', 'Invoke'];
+var ProductListFunctions = DispatchFunctions.concat(['Initialize', 'get_Count', 'get_Item']);
+var ProductFunctions = DispatchFunctions.concat(['get_ProductName', 'get_ProductState', 'get_SignatureStatus', 'get_RemediationPath']);
+
+function checkResult(hr, name)
+{
+    // A negative HRESULT is a failure, success codes such as S_FALSE are not
+    var code = hr.Val >>> 0;
+    if (code >= 0x80000000) { throw (name + '() failed: 0x' + code.toString(16)); }
+}
+function getNumber(obj, ptr, name)
+{
+    var val = require('_GenericMarshal').CreateVariable(4);
+    checkResult(obj.funcs[name](ptr, val), name);
+    return (val.toBuffer().readUInt32LE());
+}
+var oleaut = null;
+function getString(obj, ptr, name)
+{
+    var val = require('_GenericMarshal').CreatePointer();
+    checkResult(obj.funcs[name](ptr, val), name);
+    var bstr = val.Deref();
+    if (bstr.Val == 0) { return (''); }
+    try { return (bstr.Wide2UTF8); } finally { oleaut.SysFreeString(bstr); }
+}
+
+// Needs windows 8 or later. Throws when the product list is not available, so the caller can fall back
+function products(provider)
+{
+    // Windows 7 does not have this class, and QueryKey() throws when the key is missing
+    var reg = require('win-registry');
+    reg.QueryKey(reg.HKEY.LocalMachine, 'SOFTWARE\\Classes\\CLSID\\' + CLSID_WSCProductList + '\\InprocServer32');
+
+    var GM = require('_GenericMarshal');
+    var COM = require('win-com');
+    if (oleaut == null)
+    {
+        var proxy = GM.CreateNativeProxy('OleAut32.dll');
+        proxy.CreateMethod('SysFreeString');
+        oleaut = proxy;
+    }
+
+    var ret = [];
+    var list = COM.createInstance(COM.CLSIDFromString(CLSID_WSCProductList), COM.IIDFromString(IID_IWSCProductList));
+    list.funcs = COM.marshalFunctions(list, ProductListFunctions);
+    try
+    {
+        checkResult(list.funcs.Initialize(list, provider ? provider : WSC_SECURITY_PROVIDER_ANTIVIRUS), 'Initialize');
+        var count = getNumber(list, list, 'get_Count');
+        for (var i = 0; i < count; ++i)
+        {
+            var item = GM.CreatePointer();
+            checkResult(list.funcs.get_Item(list, i, item), 'get_Item');
+            var ptr = item.Deref();
+			if (ptr.Val == 0) { throw ('get_Item() returned no product'); }
+            item.funcs = COM.marshalFunctions(ptr, ProductFunctions);
+            try
+            {
+                ret.push({
+                    product: getString(item, ptr, 'get_ProductName'),
+                    path: getString(item, ptr, 'get_RemediationPath'),
+                    enabled: getNumber(item, ptr, 'get_ProductState') == WSC_SECURITY_PRODUCT_STATE_ON,
+                    updated: getNumber(item, ptr, 'get_SignatureStatus') == WSC_SECURITY_PRODUCT_UP_TO_DATE
+                });
+            }
+            finally { item.funcs.Release(ptr); }
+        }
+    }
+    finally { list.funcs.Release(list); }
+    return (ret);
+}
+
 if (process.platform == 'win32' && seccenter != null)
 {
-    var j = { status: getStatus };
+    var j = { status: getStatus, products: products };
     require('events').EventEmitter.call(j, true)
         .createEvent('changed');
     j._H = require('_GenericMarshal').CreatePointer();

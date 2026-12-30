@@ -575,6 +575,9 @@
                         </button>
                         <input type=button class="btn btn-secondary me-1 btn-sm" id=SelectAllButton onclick="selectallButtonFunction();" value="Select All" />
                         <input type=button class="btn btn-primary me-1 btn-sm" id=GroupActionButton disabled="disabled" value="Group Action" onclick=groupActionFunction() />
+                        <span id="p1selectedcountspan" style="display:none;white-space:nowrap;vertical-align:middle">
+                            <span id="p1selectedcount" class="badge rounded-pill text-bg-info me-1">0 selected</span>
+                        </span>
                         <input type=button class="btn btn-secondary me-1 btn-sm" id=ScrollToTopButton onclick="onDevicesScroll(true);" value="Scroll To Top" />
                         <input type="text" id=SearchInput class="form-control-sm me-1 btn-sm" placeholder="Filter" onchange=onDeviceSearchChanged(event) onclick=onDeviceSearchChanged(event) onkeyup=onDeviceSearchChanged(event) onfocus=onSearchFocus(1) onblur=onSearchFocus(0) title="Filter devices by name or prefix: user: (u:) ip: group: (g:) tag: (t:) atag: (a:) os: amt: desc: wsc:ok/noav/noupdate/nofirewall/any connectivity: (c:) - Prefix with ! to negate, e.g. !tag:abc - Separate terms with `,`, `or`, or `and`: `device1,device2` or `device1 or device2` = OR; `device1 and device2` = AND; prefix with `!` to exclude, e.g. `u:user1 and !g:group1`.">
                         <span id=SearchInputClearButton style="display:none;position:relative">
@@ -594,6 +597,9 @@
                             <option value=7>Tagged</option>
                             <option value=8>Untagged</option>
                         </select>
+                        <span id="p1searchcountspan" style="display:none;white-space:nowrap;vertical-align:middle">
+                            <span id="p1searchcount" class="badge rounded-pill text-bg-secondary me-1">0 / 0</span>
+                        </span>
                         <div class="form-check" title="Show devices operating system name"><input class="form-check-input me-1" type=checkbox id=RealNameCheckBox onclick=onRealNameCheckBox() /><label class="form-check-label" for="RealNameCheckBox">OS Name</label></div>
                         <label style="display:none"><input type=checkbox id=OnlineCheckBox class="form-check-input me-2" onclick=onOnlineCheckBox(event) /><span title="Only show devices that are online">Online</span></label>
                         <span id="devsCustomUIBar"></span>
@@ -953,6 +959,11 @@
                                         style="display:none"><strong>&#x2713;</strong></span></div><a href=#
                                     onclick="return server_showErrorsDlg()">Show server error log</a>
                             </div>
+                            <div id="p2ServerActionsAgentIssues">
+                                <div class="p2AccountActions"><span
+                                        style="display:none"><strong>&#x2713;</strong></span></div><a href=#
+                                    onclick="return server_showAgentIssuesDlg()">Show agent issues</a>
+                            </div>
                             <div id="p2ServerActionsConfig">
                                 <div class="p2AccountActions"><span
                                         style="display:none"><strong>&#x2713;</strong></span></div><a href=#
@@ -1240,6 +1251,16 @@
                                 <i class="fa-solid fa-keyboard"></i>
                             </button>
                             <div id="DeskControlSpan" title="Toggle mouse and keyboard input" class="form-check"><input id="DeskControl" type="checkbox" class="form-check-input" onkeypress="return false" onkeydown="return false" onclick="toggleKvmControl()"><label class="form-check-label" for="DeskControl">Input</label></div>&nbsp;
+                            <span id="DeskAndroidNavigation" style="display:none">
+                                <input type="button" class="btn btn-secondary btn-sm me-1" value="Back" onkeypress="return false" onkeydown="return false" onclick="sendAndroidNavigationKey(27)" />
+                                <input type="button" class="btn btn-secondary btn-sm me-1" value="Home" onkeypress="return false" onkeydown="return false" onclick="sendAndroidNavigationKey(36)" />
+                                <input type="button" class="btn btn-secondary btn-sm me-1" value="Recents" onkeypress="return false" onkeydown="return false" onclick="sendAndroidNavigationKey(93)" />
+                                <input type="button" class="btn btn-secondary btn-sm me-1" value="Apps" onkeypress="return false" onkeydown="return false" onclick="sendAndroidNavigationKey(200)" />
+                                <input type="button" class="btn btn-secondary btn-sm me-1" value="Notifications" onkeypress="return false" onkeydown="return false" onclick="sendAndroidNavigationKey(201)" />
+                                <input type="button" class="btn btn-secondary btn-sm me-1" value="Quick settings" onkeypress="return false" onkeydown="return false" onclick="sendAndroidNavigationKey(202)" />
+                                <input type="button" class="btn btn-secondary btn-sm me-1" value="Lock screen" onkeypress="return false" onkeydown="return false" onclick="sendAndroidNavigationKey(203)" />
+                                <input type="button" class="btn btn-secondary btn-sm me-1" value="Power menu" onkeypress="return false" onkeydown="return false" onclick="sendAndroidNavigationKey(204)" />
+                            </span>
                         </div>
                         <!-- Mobile-only "More" button — opens a fixed-position action panel -->
                         <div id="deskMobileActions" class="ms-auto align-items-center" style="display:none">
@@ -1361,19 +1382,19 @@
                                         <button type="button" class="btn btn-success btn-sm" id=connectbutton2 title="Connect using MeshAgent remote desktop" onclick=connectTerminal(event,1) onkeypress="return false" onkeydown="return false" disabled="disabled">Connect</button>
                                         <button type="button" class="btn btn-success btn-sm dropdown-toggle dropdown-toggle-split" id=connectbutton2d data-bs-toggle="dropdown" aria-expanded="false" onclick=newContextMenu(event,1)><span class="visually-hidden">Toggle Dropdown</span></button>
                                         <ul class="dropdown-menu">
-                                            <li><a class="dropdown-item" onclick="cmtermaction(1,0,event)"><b>Admin Shell</b></a></li>
-                                            <li><a class="dropdown-item" onclick="cmtermaction(6,0,event)">Admin PowerShell</a></li>
-                                            <li><a class="dropdown-item" onclick="cmtermaction(8,0,event)">User Shell</a></li>
-                                            <li><a class="dropdown-item" onclick="cmtermaction(9,0,event)">User PowerShell</a></li>
-                                            <li><a class="dropdown-item" onclick="cmtermaction(1,0x10,event)">Ask Admin Shell</a></li>
-                                            <li><a class="dropdown-item" onclick="cmtermaction(6,0x10,event)">Ask Admin PowerShell</a></li>
-                                            <li><a class="dropdown-item" onclick="cmtermaction(8,0x10,event)">Ask User Shell</a></li>
-                                            <li><a class="dropdown-item" onclick="cmtermaction(9,0x10,event)">Ask User PowerShell</a></li>
-                                            <li class="ass"><a class="dropdown-item" onclick="cmtermaction(8,0,event)"><b>User Shell</b></a></li>
-                                            <li class="ass"><a class="dropdown-item" onclick="cmtermaction(9,0,event)">User PowerShell</a></li>
-                                            <li class="lin"><a class="dropdown-item" onclick="cmtermaction(1,0,event)"><b>Root Shell</b></a></li>
-                                            <li class="lin"><a class="dropdown-item" onclick="cmtermaction(8,0,event)">User Shell</a></li>
-                                            <li class="lin"><a class="dropdown-item" onclick="cmtermaction(100,0,event)">Login Shell</a></li>
+                                            <li data-shell-mode="admin"><a class="dropdown-item" onclick="cmtermaction(1,0,event)"><b>Admin Shell</b></a></li>
+                                            <li data-shell-mode="admin"><a class="dropdown-item" onclick="cmtermaction(6,0,event)">Admin PowerShell</a></li>
+                                            <li data-shell-mode="user"><a class="dropdown-item" onclick="cmtermaction(8,0,event)">User Shell</a></li>
+                                            <li data-shell-mode="user"><a class="dropdown-item" onclick="cmtermaction(9,0,event)">User PowerShell</a></li>
+                                            <li data-shell-mode="admin"><a class="dropdown-item" onclick="cmtermaction(1,0x10,event)">Ask Admin Shell</a></li>
+                                            <li data-shell-mode="admin"><a class="dropdown-item" onclick="cmtermaction(6,0x10,event)">Ask Admin PowerShell</a></li>
+                                            <li data-shell-mode="user"><a class="dropdown-item" onclick="cmtermaction(8,0x10,event)">Ask User Shell</a></li>
+                                            <li data-shell-mode="user"><a class="dropdown-item" onclick="cmtermaction(9,0x10,event)">Ask User PowerShell</a></li>
+                                            <li class="ass" data-shell-mode="user"><a class="dropdown-item" onclick="cmtermaction(8,0,event)"><b>User Shell</b></a></li>
+                                            <li class="ass" data-shell-mode="user"><a class="dropdown-item" onclick="cmtermaction(9,0,event)">User PowerShell</a></li>
+                                            <li class="lin" data-shell-mode="admin"><a class="dropdown-item" onclick="cmtermaction(1,0,event)"><b>Root Shell</b></a></li>
+                                            <li class="lin" data-shell-mode="user"><a class="dropdown-item" onclick="cmtermaction(8,0,event)">User Shell</a></li>
+                                            <li class="lin" data-shell-mode="login"><a class="dropdown-item" onclick="cmtermaction(100,0,event)">Login Shell</a></li>
                                         </ul>
                                     </div>
                                     <div class="btn-group dropdown-center me-1" id=connectbutton2sspan>
@@ -2448,6 +2469,44 @@
         var deskKeyboardStrings = [];
         var deskLastClipboardSent = null;
         var deskLastClipboardReceived = null;
+        // Firefox and Safari have no clipboard permission and need a click for each read or write, so the buttons stay next to Automatic Clipboard
+        var deskClipboardNeedsClick = (navigator.permissions == null);
+        if (navigator.permissions != null) { navigator.permissions.query({ name: 'clipboard-read' }).catch(function (err) { deskClipboardNeedsClick = true; }); }
+        var deskClipboardClickText = "This browser doesn't let Automatic Clipboard send your local clipboard to the device. Use the clipboard buttons for that. Copying from the device still works, but may need a click in the page first.";
+        var deskClipboardBlocked = false; // The browser denies this site readText(), the clipboard dialog is then shown next to Automatic Clipboard
+        // Shows a clipboard notice over the desktop for 15 seconds, a click removes it
+        function deskClipboardNotice(text) {
+            Q('p11DeskConsoleMsg').innerHTML += text + '<br />';
+            QV('p11DeskConsoleMsg', true);
+            if (p11DeskConsoleMsgTimer != null) { clearTimeout(p11DeskConsoleMsgTimer); }
+            p11DeskConsoleMsgTimer = setTimeout(p11clearConsoleMsg, 15000);
+        }
+        // Marks the Automatic Clipboard settings in browsers that need a click for clipboard access
+        function deskClipboardSettingsHint() {
+            if (!deskClipboardNeedsClick) return;
+            ['d7deskAutoClipboard', 'd7rdpclip'].forEach(function (id) {
+                var row = Q(id).parentNode;
+                if (row.title != '') return; // Already marked
+                row.title = deskClipboardClickText;
+                var icon = document.createElement('span');
+                icon.textContent = ' \u26A0';
+                icon.style.color = 'orange';
+                icon.style.cursor = 'help';
+                row.appendChild(icon);
+            });
+        }
+        var deskClipboardClickNotice = false; // The notice for Firefox and Safari is shown once per page load
+        // readText() also fails without focus, so only a denied permission counts as blocked
+        function deskClipboardReadFailed() {
+            if (deskClipboardBlocked || (navigator.permissions == null)) return;
+            navigator.permissions.query({ name: 'clipboard-read' }).then(function (p) {
+                if ((p.state != 'denied') || deskClipboardBlocked || (desktop == null) || (currentNode == null)) return;
+                deskClipboardBlocked = true;
+                updateDesktopButtons();
+                deskClipboardNotice("The browser blocks reading the clipboard for this site. Allow it in the site permissions, or use the Clipboard button.");
+            }).catch(function (err) { }); // Safari and Firefox don't know this permission name
+        }
+        var deskClipboardRequests = {}; // Clipboard requests this page is waiting for, by tag (2 = clipboard-in button, 3 = auto clipboard): { nodeid, time }
         var requestedLastConnects = false;
         var devicePagingState = null;
 
@@ -2702,10 +2761,7 @@
             if (sessionTime >= 10) { sessionRefreshTimer = setTimeout(refreshCookieSession, Math.round((sessionTime * 60000) * 0.8)); }
 
             // Set the user's desktop shortcut keys
-            deskKeyboardShortcuts = [];
-            var deskKeyboardShortcutsStr = getstore('deskKeyShortcuts', '0x0A002E,0x100000,0x100028,0x100026,0x10004C,0x10004D,0x11004D,0x100052,0x020073,0x080057,0x020009,0x100025,0x100027').split(',');
-            for (var i in deskKeyboardShortcutsStr) { if (deskKeyboardShortcutsStr[i] != "") { deskKeyboardShortcuts.push(parseInt(deskKeyboardShortcutsStr[i])); } }
-            updateDeskShortcutKeys();
+            loadDeskShortcutKeys(null);
 
             // Set the user's desktop strings
             try { deskKeyboardStrings = JSON.parse(getstore('deskStrings', '[]')); } catch (ex) { }
@@ -3194,7 +3250,7 @@
         function saveUserInterfaceMode() {
             var nUiViewMode = 3;
             if (Q('ui0').checked) { nUiViewMode = 2; }
-            if (getstore('uiViewMode', 3) != nUiViewMode) {
+            if ((nUiViewMode != 3) || (getstore('uiViewMode', 3) != nUiViewMode)) {
                 putstore('uiViewMode', nUiViewMode);
                 // Check if the URL includes 'sitestyle=' and remove it
                 var url = new URL(window.location.href);
@@ -3208,9 +3264,8 @@
 
         function toggleBootstrapUIMode() {
             if (xxdialogMode) return;
-            var uiViewMode = getstore('uiViewMode', 3);
-            var x = '<div class=form-check><input type=radio class=form-check-input id=ui0 name=uiradio value=2 ' + ((uiViewMode == 2)?'checked':'') + '><label class=form-check-label for=ui0>' + "Classic" + '</label></div>';
-            x += '<div class=form-check><input type=radio class=form-check-input id=ui1 name=uiradio value=3 ' + ((uiViewMode == 3)?'checked':'') + '><label class=form-check-label for=ui1>' + "Modern" + '</label></div>';
+            var x = '<div class=form-check><input type=radio class=form-check-input id=ui0 name=uiradio value=2><label class=form-check-label for=ui0>' + "Classic" + '</label></div>';
+            x += '<div class=form-check><input type=radio class=form-check-input id=ui1 name=uiradio value=3 checked><label class=form-check-label for=ui1>' + "Modern" + '</label></div>';
             setModalContent('xxAddAgent', "User Interface", x);
             showModal('xxAddAgentModal', 'idx_dlgOkButton', saveUserInterfaceMode);
             QV('uiMenu', false);
@@ -3305,6 +3360,7 @@
             QV('p2ServerActionsRestore', (siteRights & 4) && ((serverFeatures & 2) != 0));
             QV('p2ServerActionsVersion', (siteRights & 16) && ((serverFeatures & 4) != 0));
             QV('p2ServerActionsErrors', (siteRights & 16) && ((serverFeatures & 8) != 0));
+            QV('p2ServerActionsAgentIssues', (siteRights & 16) && ((serverFeatures & 8) != 0));
             QV('p2ServerActionsConfig', (siteRights & 16) && ((serverFeatures & 128) != 0));
             QV('MainMenuMyFiles', siteRights & 8);
             QV('LeftMenuMyFiles', siteRights & 8);
@@ -3729,6 +3785,7 @@
                     break;
                 }
                 case 'software': {
+                    if ((currentNode == null) || (message.nodeid != currentNode._id)) break; // Only show the software of the device that is open
                     try {
                         var softwareData = message.value;
                         if (JSON.parse(message.value).error) {
@@ -3805,8 +3862,9 @@
                             } else if ((message.type === 'getclip') && (currentNode != null) && (currentNode._id == message.nodeid)) {
                                 if ((message.tag == 1) && (xxdialogTag === 'clipboard')) {
                                     Q('d2clipText').value = message.data; // Put remote clipboard data into dialog box
-                                } else if ((message.tag === 2) || (message.tag === 3)) {
-                                    // tag 2 = manual clipboard-in button, tag 3 = auto-clipboard poll
+                                } else if (((message.tag === 2) || (message.tag === 3)) && (deskClipboardRequests[message.tag] != null) && (deskClipboardRequests[message.tag].nodeid == message.nodeid) && ((Date.now() - deskClipboardRequests[message.tag].time) < 10000)) {
+                                    // tag 2 = manual clipboard-in button, tag 3 = auto-clipboard poll. Only the reply to a request this page made to this device, with the same tag, is used, and only once.
+                                    delete deskClipboardRequests[message.tag];
                                     if ((navigator.clipboard != null) && (message.data != deskLastClipboardReceived) && document.hasFocus()) {
                                         deskLastClipboardReceived = message.data;
                                         deskLastClipboardSent = message.data; // prevent echo back to remote
@@ -3921,13 +3979,13 @@
                             if (splitip.length > 2) {
                                 // IPv6
                                 var v6addr = splitip.slice(0, -1).join(':');
-                                x += addHtmlValue2("Last agent address", (isPrivateIP(v6addr) ? currentNode.lastaddr : '<a href="https://iplocation.com/?ip=' + encodeURIComponent(v6addr) + '" rel="noreferrer noopener" target="MeshIPLookup">' + currentNode.lastaddr + '</a>') + ' <i class="fa-fw fa-regular fa-clipboard fa-sm" role=button title="' + "Copy address to clipboard" + '" onclick=copyTextToClip2("' + encodeURIComponentEx(currentNode.lastaddr) + '")></i>');
+                                x += addHtmlValue2("Last agent address", (isPrivateIP(v6addr) ? EscapeHtml(currentNode.lastaddr) : '<a href="https://iplocation.com/?ip=' + encodeURIComponent(v6addr) + '" rel="noreferrer noopener" target="MeshIPLookup">' + EscapeHtml(currentNode.lastaddr) + '</a>') + ' <i class="fa-fw fa-regular fa-clipboard fa-sm" role=button title="' + "Copy address to clipboard" + '" onclick=copyTextToClip2("' + encodeURIComponentEx(currentNode.lastaddr) + '")></i>');
                             } else {
                                 // IPv4
                                 if (isPrivateIP(currentNode.lastaddr)) {
-                                    x += addHtmlValue2("Last agent address", splitip[0] + ' <i class="fa-fw fa-regular fa-clipboard fa-sm" role=button title="' + "Copy address to clipboard" + '" onclick=copyTextToClip2("' + encodeURIComponentEx(splitip[0]) + '")></i>');
+                                    x += addHtmlValue2("Last agent address", EscapeHtml(splitip[0]) + ' <i class="fa-fw fa-regular fa-clipboard fa-sm" role=button title="' + "Copy address to clipboard" + '" onclick=copyTextToClip2("' + encodeURIComponentEx(splitip[0]) + '")></i>');
                                 } else {
-                                    x += addHtmlValue2("Last agent address", '<a href="https://iplocation.com/?ip=' + splitip[0] + '" rel="noreferrer noopener" target="MeshIPLookup">' + splitip[0] + '</a> <i class="fa-fw fa-regular fa-clipboard fa-sm" role=button title="' + "Copy address to clipboard" + '" onclick=copyTextToClip2("' + encodeURIComponentEx(splitip[0]) + '")></i>');
+                                    x += addHtmlValue2("Last agent address", '<a href="https://iplocation.com/?ip=' + encodeURIComponent(splitip[0]) + '" rel="noreferrer noopener" target="MeshIPLookup">' + EscapeHtml(splitip[0]) + '</a> <i class="fa-fw fa-regular fa-clipboard fa-sm" role=button title="' + "Copy address to clipboard" + '" onclick=copyTextToClip2("' + encodeURIComponentEx(splitip[0]) + '")></i>');
                                 }
                             }
                         }
@@ -4007,8 +4065,8 @@
                         // Warn about any Node.js version incompatibility for the available update targets.
                         if ((features & 2048) != 0) {
                             var warn = '';
-                            if (!stableOk) { warn += "Stable version is not compatible with the running Node.js version" + ' (' + EscapeHtml(message.tags.hostNodeVersion) + ').'; }
-                            if (!latestOk) { if (warn != '') { warn += ' '; } warn += "Latest version is not compatible with the running Node.js version" + ' (' + EscapeHtml(message.tags.hostNodeVersion) + ').'; }
+                            if (!stableOk) { warn += format("Stable version requires Node.js {0} but the running Node.js version is {1}.", message.tags.stableEnginesNode, message.tags.hostNodeVersion); }
+                            if (!latestOk) { if (warn != '') { warn += ' '; } warn += format("Latest version requires Node.js {0} but the running Node.js version is {1}.", message.tags.latestEnginesNode, message.tags.hostNodeVersion); }
                             if (warn != '') { x += '<div style=color:red>' + warn + ' ' + "The current version is being kept." + '</div>'; }
                         }
                         if (((message.tags.current == message.tags.latest) && (message.tags.current == message.tags.stable)) || ((features & 2048) == 0)) {
@@ -4039,6 +4097,18 @@
                             showModal('xxAddAgentModal', 'idx_dlgOkButton', server_showErrorsDlgEx);
                             server_showErrorsDlgUpdate();
                         }
+                    }
+                    break;
+                }
+                case 'serveragentissues': {
+                    if ((xxdialogMode == 2) && (xxdialogTag == 'MeshCentralAgentIssues')) {
+                        var x = '<div class=mb-2>' + format("Agent issues and error counters since {0}.", printDateTime(new Date(message.time))) + '</div>';
+                        x += server_agentIssuesList("Agent errors", 'fa-exclamation-triangle', 'warning', message.issues, "No agent errors.");
+                        x += server_agentIssuesList("Duplicate agents", 'fa-copy', 'info', message.duplicates, "No duplicate agents.");
+                        x += '<div><label><input id=d2clearAgentIssuesCheck type=checkbox class="form-check-input me-2" onclick=server_showAgentIssuesDlgUpdate() /> ' + "Check and click OK to clear agent issues and reset the agent error counters." + '</label></div>';
+                        setModalContent('xxAddAgent', "Agent Issues", x);
+                        showModal('xxAddAgentModal', 'idx_dlgOkButton', server_showAgentIssuesDlgEx);
+                        server_showAgentIssuesDlgUpdate();
                     }
                     break;
                 }
@@ -4399,7 +4469,7 @@
 
                                     // Update the web page
                                     //if ((webstate.deskAspectRatio != null) && (webstate.deskAspectRatio != deskAspectRatio)) { deskAspectRatio = webstate.deskAspectRatio; deskAdjust(); }
-                                    if ((webstate.showRealNames != null) && (webstate.showRealNames != oldShowRealNames)) { showRealNames = Q('RealNameCheckBox').checked = (webstate.showRealNames == '1'); mainUpdate(6); }
+                                    if ((webstate.showRealNames != null) && (webstate.showRealNames != oldShowRealNames)) { showRealNames = Q('RealNameCheckBox').checked = (webstate.showRealNames == '1'); mainUpdate(7); }
                                     if ((webstate.uiMode != null) && (webstate.uiMode != oldUiMode)) { userInterfaceSelectMenu(parseInt(webstate.uiMode)); }
                                     if ((webstate.sort != null) && (webstate.sort != oldSort)) { document.getElementById('sortselect').selectedIndex = sort = parseInt(webstate.sort); mainUpdate(6); }
                                     if ((webstate.loctag != null) && (webstate.loctag != oldLoctag)) { if (webstate.loctag != null) { args.locale = webstate.loctag; } else { delete args.locale; } mainUpdate(0xFFFFFFFF); }
@@ -4410,12 +4480,9 @@
                                         if (Q('DevFilterSelect').value == 3) { mainUpdate(5); } else { mainUpdate(4); }
                                         if (currentNode) { refreshDevice(currentNode._id); }
                                     }
-                                    if (webstate.deskKeyShortcuts != null) {
+                                    if ((webstate.deskKeyShortcuts != null) || (webstate.deskKeyShortcutsMac != null)) {
                                         // Set the user's desktop shortcut keys
-                                        deskKeyboardShortcuts = [];
-                                        var deskKeyboardShortcutsStr = webstate.deskKeyShortcuts.split(',');
-                                        for (var i in deskKeyboardShortcutsStr) { if (deskKeyboardShortcutsStr[i] != "") { deskKeyboardShortcuts.push(parseInt(deskKeyboardShortcutsStr[i])); } }
-                                        updateDeskShortcutKeys();
+                                        loadDeskShortcutKeys(webstate);
                                     }
                                     if (webstate.deskStrings != null) {
                                         // Set the user's desktop strings
@@ -4822,7 +4889,7 @@
                                 if ((message.event.conn & 1) && currentNode && (currentNode._id == node._id) && (xxcurrentView == 18)) { loadInstalledApps(); }
 
                                 // Clear sesssion and battery information if needed
-                                if ((node.conn & 1) == 0) { delete node.sessions; }
+                                if ((node.conn & 1) == 0) { delete node.sessions; delete node.sessionNames; }
 
                                 // Web page update
                                 var filter = Q('DevFilterSelect').value;
@@ -4929,6 +4996,7 @@
                                 for (var i in node.sessions) { if (Object.keys(node.sessions[i]).length == 0) { delete node.sessions[i]; } }
                                 if (Object.keys(node.sessions).length == 0) { delete node.sessions; }
                             }
+                            if ((node.sessions != null) && (message.event.sessionNames != null)) { node.sessionNames = message.event.sessionNames; } else { delete node.sessionNames; }
                             updateDeviceViewDevice(node);
                             if ((currentNode != null) && (currentNode._id == message.event.nodeid)) { gotoDevice(currentNode._id, xxcurrentView, true); }
 
@@ -5110,7 +5178,7 @@
                     break;
                 }
                 case 'pluginError': {
-                    setModalContent('xxAddAgent', "Plugin Error", message.msg);
+                    setModalContent('xxAddAgent', "Plugin Error", EscapeHtml(message.msg));
                     showModal('xxAddAgentModal', 'idx_dlgOkButton');
                     break;
                 }
@@ -5126,6 +5194,7 @@
                 case 'previousLogins': {
                     var tag = 'previousLogins';
                     if (message.userid != null) { tag += ':' + message.userid; }
+                    if (xxdialogTag != tag) break;
                     var x = '', c = 'BBB', xx = '';
                     if (message.events.length == 0) {
                         x += 'No previous login.';
@@ -5380,9 +5449,9 @@
             if (xxdialogMode || xxcurrentView != 1) return;
             if (e.ctrlKey == true && e.charCode == 96) {
                 showRealNames = !showRealNames;
-                Q('RealNameCheckBox').value = showRealNames;
+                Q('RealNameCheckBox').checked = showRealNames;
                 putstore('showRealNames', showRealNames ? 1 : 0);
-                mainUpdate(6)
+                mainUpdate(7);
                 return;
             }
             if (e.ctrlKey == true || e.altKey == true || e.metaKey == true) return;
@@ -5832,7 +5901,7 @@
                 }
                 if ((userinfo.siteadmin == 0xFFFFFFFF) || ((userinfo.siteadmin & 128) == 0)) {
                     r += '<a href=# onclick=\'return p10showMeshCmdDialog(0)\' style=cursor:pointer title="' + "Download MeshCmd, a command line tool that performs many functions." + '">' + "MeshCmd" + '</a>&nbsp';
-                    if ((navigator.platform.toLowerCase() == 'win32') || (navigator.platform.toLowerCase() == 'macintel')) { r += '<a href=# onclick=\'return p10showMeshRouterDialog()\' style=cursor:pointer title="' + "Download MeshCentral Router, a TCP port mapping tool." + '">' + "Router" + '</a>&nbsp'; }
+                    r += '<a href=# onclick=\'return p10showMeshRouterDialog()\' style=cursor:pointer title="' + "Download MeshCentral Router, a TCP port mapping tool." + '">' + "Router" + '</a>&nbsp';
                 }
                 r += '</div><div style=height:60px></div>';
 
@@ -5884,6 +5953,7 @@
                                 desktop.onStateChanged = onMultiDesktopStateChange;
                                 desktop.m.onRemoteInputLockChanged = null;
                                 desktop.m.onKeyboardStateChanged = null;
+                                desktop.m.onKeyCapsChanged = null;
                                 multiDesktop[id] = desktop;
                                 desktop = desktopNode = currentNode = null;
                                 // Setup a replacement desktop
@@ -6190,33 +6260,25 @@
                     x += '<a href=# onclick=p10WebRouter("' + node._id + '",2,' + (node.httpsport ? node.httpsport : 443) + ')>' + "HTTPS" + ((node.httspport && (node.httpsport != 443)) ? '/' + node.httpsport : '') + '</a>&nbsp;';
                 }
                 if ((node.agent.id > 0) && (node.agent.id < 5)) {
-                    if (navigator.platform.toLowerCase() == 'win32') {
-                        if ((serverinfo.devicemeshrouterlinks == null) || (serverinfo.devicemeshrouterlinks.rdp != false)) {
-                            x += '<a href=# cmenu=altPortContextMenu id=rdpMCRouterLink onclick=p10MCRouter("' + node._id + '",3)>' + "RDP" + '</a>&nbsp;';
-                        }
+                    if ((serverinfo.devicemeshrouterlinks == null) || (serverinfo.devicemeshrouterlinks.rdp != false)) {
+                        x += '<a href=# cmenu=altPortContextMenu id=rdpMCRouterLink onclick=p10MCRouter("' + node._id + '",3)>' + "RDP" + '</a>&nbsp;';
                     }
                 }
                 if (node.agent.id > 4) {
-                    if ((navigator.platform.toLowerCase() == 'win32') || (navigator.platform.toLowerCase() == 'macintel')) {
-                        if ((serverinfo.devicemeshrouterlinks == null) || (serverinfo.devicemeshrouterlinks.ssh != false)) {
-                            x += '<a href=# onclick=p10MCRouter("' + node._id + '",4,' + (node.sshport ? node.sshport : 22) + ')>' + "SSH" + '</a>&nbsp;';
-                        }
+                    if ((serverinfo.devicemeshrouterlinks == null) || (serverinfo.devicemeshrouterlinks.ssh != false)) {
+                        x += '<a href=# onclick=p10MCRouter("' + node._id + '",4,' + (node.sshport ? node.sshport : 22) + ')>' + "SSH" + '</a>&nbsp;';
                     }
-                    if (navigator.platform.toLowerCase() == 'win32') {
-                        if ((serverinfo.devicemeshrouterlinks == null) || (serverinfo.devicemeshrouterlinks.scp != false)) {
-                            x += '<a href=# onclick=p10MCRouter("' + node._id + '",5,' + (node.sshport ? node.sshport : 22) + ')>' + "SCP" + '</a>&nbsp;';
-                        }
+                    if ((serverinfo.devicemeshrouterlinks == null) || (serverinfo.devicemeshrouterlinks.scp != false)) {
+                        x += '<a href=# onclick=p10MCRouter("' + node._id + '",5,' + (node.sshport ? node.sshport : 22) + ')>' + "SCP" + '</a>&nbsp;';
                     }
                 }
-                if ((navigator.platform.toLowerCase() == 'win32') || (navigator.platform.toLowerCase() == 'macintel')) {
-                    if ((serverinfo.devicemeshrouterlinks != null) && (Array.isArray(serverinfo.devicemeshrouterlinks.extralinks))) {
-                        for (var i in serverinfo.devicemeshrouterlinks.extralinks) {
-                            var r = serverinfo.devicemeshrouterlinks.extralinks[i], p = '\"' + r.protocol + '\"';
-                            if (doesDeviceMatchFilterTags(node, r.filter)) {
-                                if ((node.mtype == 3) && ((r.protocol == 'mcrdesktop') || (r.protocol == 'mcrfiles'))) continue;
-                                if (typeof r.protocol == 'number') { p = r.protocol; } else if (r.protocol == 'http') { p = 1; } else if (r.protocol == 'https') { p = 2; } else if (r.protocol == 'rdp') { p = 3; } else if (r.protocol == 'ssh') { p = 4; } else if (r.protocol == 'scp') { p = 5; } else if (r.protocol == 'mcrdesktop') { p = 6; } else if (r.protocol == 'mcrfiles') { p = 7; }
-                                x += '<a href=# onclick=p10MCRouter("' + node._id + '",' + p + ',' + r.port + (r.ip ? (',\"' + r.ip + '\"') : ',null') + ',' + (r.localport ? r.localport : 0) + ')>' + r.name + '</a>&nbsp;';
-                            }
+                if ((serverinfo.devicemeshrouterlinks != null) && (Array.isArray(serverinfo.devicemeshrouterlinks.extralinks))) {
+                    for (var i in serverinfo.devicemeshrouterlinks.extralinks) {
+                        var r = serverinfo.devicemeshrouterlinks.extralinks[i], p = '\"' + r.protocol + '\"';
+                        if (doesDeviceMatchFilterTags(node, r.filter)) {
+                            if ((node.mtype == 3) && ((r.protocol == 'mcrdesktop') || (r.protocol == 'mcrfiles'))) continue;
+                            if (typeof r.protocol == 'number') { p = r.protocol; } else if (r.protocol == 'http') { p = 1; } else if (r.protocol == 'https') { p = 2; } else if (r.protocol == 'rdp') { p = 3; } else if (r.protocol == 'ssh') { p = 4; } else if (r.protocol == 'scp') { p = 5; } else if (r.protocol == 'mcrdesktop') { p = 6; } else if (r.protocol == 'mcrfiles') { p = 7; }
+                            x += '<a href=# onclick=p10MCRouter("' + node._id + '",' + p + ',' + r.port + (r.ip ? (',\"' + r.ip + '\"') : ',null') + ',' + (r.localport ? r.localport : 0) + ')>' + r.name + '</a>&nbsp;';
                         }
                     }
                 }
@@ -6270,7 +6332,7 @@
                         if (j.startsWith('user/')) {
                             var trash = '';
                             if (((j == userinfo._id) || (GetNodeRights(node) == 0xFFFFFFFF))) { trash = ' <i role=button onclick=\'return endDeviceSession("kvm", "' + encodeURIComponentEx(node._id) + '", "' + encodeURIComponentEx(j) + '")\' title="' + "Disconnect this session" + '" class="fa-fw fa-solid fa-trash text-danger" ></i>'; }
-                            x += addHtmlValue2(getUserName(j), ((node.sessions.kvm[j] == 1) ? "1 session" : nobreak(format("{0} sessions", node.sessions.kvm[j]))) + trash);
+                            x += addHtmlValue2(getUserName(j, node), ((node.sessions.kvm[j] == 1) ? "1 session" : nobreak(format("{0} sessions", node.sessions.kvm[j]))) + trash);
                         } else if (j == 'busy') {
                             x += addHtmlValue2("Device is busy", ((node.sessions.kvm[j] == 1) ? "1 session" : nobreak(format("{0} sessions", node.sessions.kvm[j]))));
                         }
@@ -6280,42 +6342,42 @@
                     for (var j in node.sessions.multidesk) {
                         var trash = '';
                         if ((j == userinfo._id) || (GetNodeRights(node) == 0xFFFFFFFF)) { trash = ' <i role=button onclick=\'return endDeviceSession("multidesk", "' + encodeURIComponentEx(node._id) + '", "' + encodeURIComponentEx(j) + '")\' title="' + "Disconnect this session" + '" class="fa-fw fa-solid fa-trash text-danger"></i>'; }
-                        x += addHtmlValue2(getUserName(j), ((node.sessions.multidesk[j] == 1) ? "1 session" : nobreak(format("{0} sessions", node.sessions.multidesk[j]))) + trash);
+                        x += addHtmlValue2(getUserName(j, node), ((node.sessions.multidesk[j] == 1) ? "1 session" : nobreak(format("{0} sessions", node.sessions.multidesk[j]))) + trash);
                     }
                 } else if (i == 'terminal') {
                     x += '<u>' + "Terminal" + '</u>';
                     for (var j in node.sessions.terminal) {
                         var trash = '';
                         if ((j == userinfo._id) || (GetNodeRights(node) == 0xFFFFFFFF)) { trash = ' <i role=button onclick=\'return endDeviceSession("terminal", "' + encodeURIComponentEx(node._id) + '", "' + encodeURIComponentEx(j) + '")\' title="' + "Disconnect this session" + '" class="fa-fw fa-solid fa-trash text-danger"></i>'; }
-                        x += addHtmlValue2(getUserName(j), ((node.sessions.terminal[j] == 1) ? "1 session" : nobreak(format("{0} sessions", node.sessions.terminal[j]))) + trash);
+                        x += addHtmlValue2(getUserName(j, node), ((node.sessions.terminal[j] == 1) ? "1 session" : nobreak(format("{0} sessions", node.sessions.terminal[j]))) + trash);
                     }
                 } else if (i == 'files') {
                     x += '<u>' + "Files" + '</u>';
                     for (var j in node.sessions.files) {
                         var trash = '';
                         if ((j == userinfo._id) || (GetNodeRights(node) == 0xFFFFFFFF)) { trash = ' <i role=button onclick=\'return endDeviceSession("files", "' + encodeURIComponentEx(node._id) + '", "' + encodeURIComponentEx(j) + '")\' title="' + "Disconnect this session" + '" class="fa-fw fa-solid fa-trash text-danger"></i>'; }
-                        x += addHtmlValue2(getUserName(j), ((node.sessions.files[j] == 1) ? "1 session" : nobreak(format("{0} sessions", node.sessions.files[j]))) + trash);
+                        x += addHtmlValue2(getUserName(j, node), ((node.sessions.files[j] == 1) ? "1 session" : nobreak(format("{0} sessions", node.sessions.files[j]))) + trash);
                     }
                 } else if (i == 'registry') {
                     x += '<u>' + "Registry" + '</u>';
                     for (var j in node.sessions.registry) {
                         var trash = '';
                         if ((j == userinfo._id) || (GetNodeRights(node) == 0xFFFFFFFF)) { trash = ' <i role=button onclick=\'return endDeviceSession("registry", "' + encodeURIComponentEx(node._id) + '", "' + encodeURIComponentEx(j) + '")\' title="' + "Disconnect this session" + '" class="fa-fw fa-solid fa-trash text-danger"></i>'; }
-                        x += addHtmlValue2(getUserName(j), ((node.sessions.registry[j] == 1) ? "1 session" : nobreak(format("{0} sessions", node.sessions.registry[j]))) + trash);
+                        x += addHtmlValue2(getUserName(j, node), ((node.sessions.registry[j] == 1) ? "1 session" : nobreak(format("{0} sessions", node.sessions.registry[j]))) + trash);
                     }
                 } else if (i == 'tcp') {
                     x += '<u>' + "TCP Routing" + '</u>';
                     for (var j in node.sessions.tcp) {
                         var trash = '';
                         if ((j == userinfo._id) || (GetNodeRights(node) == 0xFFFFFFFF)) { trash = ' <i role=button onclick=\'return endDeviceSession("tcp", "' + encodeURIComponentEx(node._id) + '", "' + encodeURIComponentEx(j) + '")\' title="' + "Disconnect this session" + '" class="fa-fw fa-solid fa-trash text-danger"></i>'; }
-                        x += addHtmlValue2(getUserName(j), ((node.sessions.tcp[j] == 1) ? "1 session" : nobreak(format("{0} sessions", node.sessions.tcp[j]))) + trash);
+                        x += addHtmlValue2(getUserName(j, node), ((node.sessions.tcp[j] == 1) ? "1 session" : nobreak(format("{0} sessions", node.sessions.tcp[j]))) + trash);
                     }
                 } else if (i == 'udp') {
                     x += '<u>' + "UDP Routing" + '</u>';
                     for (var j in node.sessions.udp) {
                         var trash = '';
                         if ((j == userinfo._id) || (GetNodeRights(node) == 0xFFFFFFFF)) { trash = ' <i role=button onclick=\'return endDeviceSession("udp", "' + encodeURIComponentEx(node._id) + '", "' + encodeURIComponentEx(j) + '")\' title="' + "Disconnect this session" + '" class="fa-fw fa-solid fa-trash text-danger"></i>'; }
-                        x += addHtmlValue2(getUserName(j), ((node.sessions.udp[j] == 1) ? "1 session" : nobreak(format("{0} sessions", node.sessions.udp[j]))) + trash);
+                        x += addHtmlValue2(getUserName(j, node), ((node.sessions.udp[j] == 1) ? "1 session" : nobreak(format("{0} sessions", node.sessions.udp[j]))) + trash);
                     }
                 }
             }
@@ -6538,6 +6600,7 @@
                     // Setup the Mesh Agent remote desktop
                     desk = CreateAgentRedirect(meshserver, CreateAgentRemoteDesktop('kvmid_' + shortid), serverPublicNamePort, authCookie, authRelayCookie, domainUrl);
                     desk.m.UseExtendedKeyFlag = isWindowsNode(node);
+                    desk.m.RemoteIsMac = isMacNode(node);
                     desk.m.mouseCursorActive(xxcurrentView == 11);
                     desk.shortid = shortid;
                     desk.attemptWebRTC = attemptWebRTC;
@@ -6817,7 +6880,7 @@
                 x += addHtmlFormFloating("Link Expiration", '<select id=agentInviteExpire class=form-select><option value=1>' + "1 hour" + '</option><option value=8>' + "8 hours" + '</option><option value=24>' + "1 day" + '</option><option value=168>' + "1 week" + '</option><option value=5040>' + "1 month" + '</option><option value=0>' + "Unlimited" + '</option></select>');
                 x += '</div>';
                 x += '<div id=d2agentInstallTypeDiv2>';
-                x += addHtmlFormFloating("Installation Type", '<select id=agentInviteType class=form-select><option value=0>' + "Background and interactive" + '</option><option value=2>' + "Background only" + '</option><option value=1>' + "Interactive only" + '</option></select>');
+                x += addAgentInstallTypeSelect('agentInviteType');
                 x += '</div>';
                 x += addHtmlFormFloating("Message" + ' ' + "(optional)", '<textarea id="agentInviteMessage" class="form-control" style="height:100px;resize:none;" maxlength="1024"></textarea>');
                 x += '</div>';
@@ -6826,7 +6889,7 @@
             x += addHtmlFormFloating("Link Expiration", '<select id=d2inviteExpire class=form-select onchange=d2RequestInvitationLink()><option value=1>' + "1 hour" + '</option><option value=8>' + "8 hours" + '</option><option value=24>' + "1 day" + '</option><option value=168>' + "1 week" + '</option><option value=5040>' + "1 month" + '</option><option value=0>' + "Unlimited" + '</option></select>');
             x += addHtmlFormFloating("Agents", '<select id=d2agentType class=form-select onchange=d2ChangedInviteType()><option value=0>' + "All Available Agents" + '</option><option value=1>' + "Windows MeshAgent" + '</option><option value=2>' + "Linux MeshAgent" + '</option><option value=4>' + "MacOS MeshAgent" + '</option><option value=8>' + "MeshCentral Assistant" + '</option><option value=16>' + "Android MeshAgent" + '</option><option value=32>' + "iOS MeshAgent" + '</option></select>');
             x += '<div id=d2agentInstallTypeDiv>';
-            x += addHtmlFormFloating("Installation Type", '<select id=d2agentInviteType class=form-select onchange=d2RequestInvitationLink()><option value=0>' + "Background and interactive" + '</option><option value=2>' + "Background only" + '</option><option value=1>' + "Interactive only" + '</option></select>');
+            x += addAgentInstallTypeSelect('d2agentInviteType', 'd2RequestInvitationLink()');
             x += '</div>';
             x += '<div id=agentInvitationLinkDiv style="text-align:center;font-size:large;margin:16px;display:none"><a href=# id=agentInvitationLink rel="noreferrer noopener" target="_blank" style=cursor:pointer></a> <img src=images/link4.png height=10 width=10 title="' + "Copy link to clipboard" + '" style=cursor:pointer onclick=d2CopyInviteToClip()></div></div>';
             xxdialogTag = meshid;
@@ -6900,7 +6963,7 @@
 
             // Add agent and assistant installation type option
             x += '<div id="aginsTypeDiv">';
-            x += addHtmlFormFloating("Installation Type", '<select id="aginsType" onchange="addAgentToMeshClick()" class="form-select"><option value="0">' + "Background & interactive" + '</option><option value="2">' + "Background only" + '</option><option value="1">' + "Interactive only" + '</option></select>');
+            x += addAgentInstallTypeSelect('aginsType', 'addAgentToMeshClick()');
             x += '</div><div id="asinsTypeDiv">';
             x += addHtmlFormFloating("Installation Type", '<select id="asinsType" onchange="addAgentToMeshClick()" class="form-select"><option value="2">' + "Application, Connect on user request" + '</option><option value="3">' + "Application, Always connected" + '</option><option value="0">' + "System Tray, Connect on user request" + '</option><option value="1">' + "System Tray, Always connected" + '</option><option value="4">' + "System Tray, Monitor only" + '</option></select>');
             x += '</div><hr>';
@@ -6914,6 +6977,7 @@
             x += addHtmlValue("Mesh Agent", '<a class=text-decoration-underline id=aginsw32lnk name="meshagents?id=3&meshid=' + meshid.split('/')[2] + '&installflags=0' + (urlargs.key ? ('&key=' + urlargs.key) : '') + '" title="' + "x86 32bit version of the MeshAgent" + '">' + "Windows x86-32 (.exe)" + '</a> <i class="fa-regular fa-clipboard" title="' + "Copy Windows x86 32bit agent URL to clipboard" + '" style=cursor:pointer onclick=copyAgentUrl("meshagents?id=3&meshid=' + meshid.split('/')[2] + '&installflags=",1)></i>', ['col-md-4', 'col-md-8']);
             x += addHtmlValue("Mesh Agent", '<a class=text-decoration-underline id=aginsw64lnk name="meshagents?id=4&meshid=' + meshid.split('/')[2] + '&installflags=0' + (urlargs.key ? ('&key=' + urlargs.key) : '') + '" title="' + "x86 64bit version of the MeshAgent" + '">' + "Windows x86-64 (.exe)" + '</a> <i class="fa-regular fa-clipboard" title="' + "Copy Windows x86 64bit agent URL to clipboard" + '" style=cursor:pointer onclick=copyAgentUrl("meshagents?id=4&meshid=' + meshid.split('/')[2] + '&installflags=",1)></i>', ['col-md-4', 'col-md-8']);
             x += addHtmlValue("Mesh Agent", '<a class=text-decoration-underline id=aginswa64lnk name="meshagents?id=43&meshid=' + meshid.split('/')[2] + '&installflags=0' + (urlargs.key ? ('&key=' + urlargs.key) : '') + '" title="' + "ARM 64bit version of the MeshAgent" + '">' + "Windows ARM-64 (.exe)" + '</a> <i class="fa-regular fa-clipboard" title="' + "Copy Windows ARM 64bit agent URL to clipboard" + '" style=cursor:pointer onclick=copyAgentUrl("meshagents?id=43&meshid=' + meshid.split('/')[2] + '&installflags=",1)></i>', ['col-md-4', 'col-md-8']);
+            x += addHtmlValue("PowerShell" + '&nbsp;<i class="fa-regular fa-clipboard" title="' + "Copy PowerShell install command to clipboard" + '" style=cursor:pointer onclick=copyAgentIdValue("aginswpscmd")></i>', '<input id=aginswpscmd type=text class="form-control" readonly /><br /><label><input id=aginswpsprompt type=checkbox onchange=addAgentToMeshClick()>' + "Ask to install or connect" + '</label><br /><label><input id=aginswpsskipcert type=checkbox onchange=addAgentToMeshClick()>' + "Skip certificate check (insecure)" + '</label>', ['col-md-4 d-flex align-items-center', 'col-md-8']);
             if (debugmode > 0) { x += addHtmlValue("Settings File", '<a id=aginswmshlnk name="meshsettings?id=' + meshid.split('/')[2] + '&installflags=0' + (urlargs.key ? ('&key=' + urlargs.key) : '') + '">' + format("{0} settings (.msh)", EscapeHtml(mesh.name)) + '</a>'); }
             x += '</div>';
 
@@ -6930,12 +6994,13 @@
             x += '</div>';
 
             // QR code agent install
-            x += '<div id=agins_qrcode style=display:none;min-height:180px><a id=agins_qrimage_a rel="noreferrer noopener" target=_blank><div id=agins_qrimage style=float:right;margin-left:10px;width:180px;height:180px;cursor:pointer></div></a><div>' + format("To add a mobile device to group \"{0}\", download the MeshAgent application and scan this QR code.", EscapeHtml(mesh.name)) + '</div>';
+            x += '<div id=agins_qrcode style=display:none;min-height:210px><a id=agins_qrimage_a rel="noreferrer noopener" target=_blank><div id=agins_qrimage style=float:right;margin-left:10px;width:180px;height:180px;padding:15px;box-sizing:content-box;background-color:#EEE;cursor:pointer></div></a><div>' + format("To add a mobile device to group \"{0}\", download the MeshAgent application and scan this QR code.", EscapeHtml(mesh.name)) + '</div>';
             x += '<table style=width:180px>';
-            x += '<tr><td style=text-align:center><a title="' + "Google Play Store" + '"rel="noreferrer noopener" target=_blank href="https://play.google.com/store/apps/details?id=com.meshcentral.agent2"><img style=cursor:pointer src="images/google-play-140.png" width=140 srcset="images/google-play-280.png 2x" /></a></td></tr>';
+            x += '<tr><td style=text-align:center><a title="' + "Google Play Store" + '"rel="noreferrer noopener" target=_blank href="https://play.google.com/store/apps/details?id=com.thedevryan.meshagent"><img style=cursor:pointer src="images/google-play-140.png" width=140 srcset="images/google-play-280.png 2x" /></a></td></tr>';
+            x += '<tr><td style=text-align:center><a title="' + "Get Mesh Agent on the App Store" + '" rel="noreferrer noopener" target=_blank href="https://apps.apple.com/app/id6757406184"><img style=cursor:pointer src="images/apple-appstore.svg" width=140 /></a></td></tr>';
             x += '<tr><td style=text-align:center><a title="' + "Amazon App Store" + '" rel="noreferrer noopener" target=_blank href="https://www.amazon.co.uk/gp/product/B097Z4Q7SK/"><img style=cursor:pointer src="images/amazon-appstore-140.png"  width=140 srcset="images/amazon-appstore-280.png 2x" /></a></td></tr>';
             x += '</table>';
-            x += addHtmlValue("Android APK", '<a class=text-decoration-underline onclick=downloadFile("meshagents?id=14' + (urlargs.key ? ('&key=' + urlargs.key) : '') + '",null,true) title="' + "APK version of the MeshAgent" + '">' + "APK" + '</a> <i class="fa-regular fa-clipboard" title="' + "Copy URL to clipboard" + '" style=cursor:pointer onclick=copyAgentUrl("meshagents?id=14&meshid=' + meshid.split('/')[2] + (urlargs.key ? ('&key=' + urlargs.key) : '') + '")></i>');
+            x += addHtmlValue("Android APK", '<a class=text-decoration-underline onclick=downloadFile("meshagents?id=14' + (urlargs.key ? ('&key=' + urlargs.key) : '') + '",null,true) title="' + "APK version of the MeshAgent" + '">' + "APK" + '</a> <i class="fa-regular fa-clipboard" title="' + "Copy URL to clipboard" + '" style=cursor:pointer onclick=copyAgentUrl("meshagents?id=14&meshid=' + meshid.split('/')[2] + (urlargs.key ? ('&key=' + urlargs.key) : '') + '")></i>', ['col-auto', 'col-auto']);
             x += '</div>'
 
             // MeshCentral Assistant
@@ -6975,8 +7040,15 @@
             showModal('xxAddAgentModal', 'idx_dlgOkButton');
 
             // Create the QR code
-            new QRCode(Q('agins_qrimage'), { text: serverinfo.magenturl + ',' + serverinfo.agentCertHash + ',' + meshid.split('/')[2], width: 180, height: 180, colorDark: '#000000', colorLight: '#EEE', correctLevel: QRCode.CorrectLevel.M });
-            Q('agins_qrimage_a').setAttribute('href', serverinfo.magenturl + ',' + serverinfo.agentCertHash + ',' + meshid.split('/')[2])
+            var pairingLink = serverinfo.magenturl + ',' + serverinfo.agentCertHash + ',' + meshid.split('/')[2];
+            new QRCode(Q('agins_qrimage'), { text: pairingLink, width: 180, height: 180, colorDark: '#000000', colorLight: '#EEE', correctLevel: QRCode.CorrectLevel.M });
+            // Desktop browsers cut the pairing link when opening it, so copy it instead. Phones open it in the app.
+            if (!/Android|iPhone|iPad/i.test(navigator.userAgent)) {
+                Q('agins_qrimage_a').onclick = function () { copyPairingLink(pairingLink, Q('agins_qrimage')); return false; };
+                Q('agins_qrimage').title = "Copy link to clipboard";
+            } else {
+                Q('agins_qrimage_a').setAttribute('href', getMobileAgentLink(pairingLink));
+            }
 
             if ((features & 0x2000) == 0) {
                 Q('agins_linux_area').value = '(wget "https://' + servername + portStr + domainUrl + 'meshagents?script=1' + (urlargs.key ? ('&key=' + urlargs.key) : '') + '"' + (((features & 0x80000000) != 0) ? ' --no-check-certificate' : '') + ' -O ./meshinstall.sh || wget "https://' + servername + portStr + domainUrl + 'meshagents?script=1" --no-proxy' + (((features & 0x80000000) != 0) ? ' --no-check-certificate' : '') + ' -O ./meshinstall.sh) && chmod 755 ./meshinstall.sh && sudo -E ./meshinstall.sh https://' + servername + portStr + domainUrlNoSlash + ' \'' + meshid.split('/')[2] + '\' || ./meshinstall.sh https://' + servername + portStr + domainUrlNoSlash + ' \'' + meshid.split('/')[2] + '\'\r\n';
@@ -6989,6 +7061,7 @@
                 Q('agins_linux_area_un').value = 'wget "https://' + servername + portStr + domainUrl + 'meshagents?script=1' + (urlargs.key ? ('&key=' + urlargs.key) : '') + '" --no-proxy' + (((features & 0x80000000) != 0) ? ' --no-check-certificate' : '') + ' -O ./meshinstall.sh && chmod 755 ./meshinstall.sh && sudo -E ./meshinstall.sh uninstall https://' + servername + portStr + domainUrlNoSlash + ' \'' + meshid.split('/')[2] + '\' || ./meshinstall.sh uninstall https://' + servername + portStr + domainUrlNoSlash + ' \'' + meshid.split('/')[2] + '\'\r\n';
                 //Q('agins_linux_area_un').value = 'wget "https://' + servername + portStr + domainUrl + 'meshagents?script=1' + (urlargs.key?('&key=' + urlargs.key):'') + '" --no-proxy' + (((features & 0x80000000) != 0)?' --no-check-certificate':'') + ' -O ./meshinstall.sh && chmod 755 ./meshinstall.sh && sudo ./meshinstall.sh uninstall\r\n';
             }
+            Q('aginswpscmd').name = 'https://' + servername + portStr + domainUrl + 'meshinstall.ps1?id=' + meshid.split('/')[2].split('$').join('%24').split('@').join('%40');
             Q('aginsSelect').focus();
             addAgentToMeshClick();
             return false;
@@ -7064,7 +7137,8 @@
         var xxModalPendingOpen = null;
 
         function showModal(modalId, okButtonId, okCallback, b = null, tag = null) {
-            if (xxModal != null && (xxModalHidePending || xxModal._isTransitioning)) {
+            // Wait only while a dialog closes. One that is still fading in already has the new content and needs its buttons now.
+            if (xxModal != null && (xxModalHidePending || (xxModalShown && !xxModal._isShown))) {
                 xxModalPendingOpen = function () { showModal(modalId, okButtonId, okCallback, b, tag); };
                 return;
             }
@@ -7073,13 +7147,16 @@
                 xxModalShown = false; xxModalHidePending = false;
                 var shownModal = function (event) {
                     xxModalShown = true;
-                    if (xxModalHidePending) { xxModalHidePending = false; if (xxModal) xxModal.hide(); }
+                    if (xxModalHidePending) { if (xxModal) xxModal.hide(); xxModalHidePending = false; }
                 };
                 document.getElementById(modalId).addEventListener('shown.bs.modal', shownModal);
+                // Events and late answers find their dialog by its tag. A closed one must not come back or replace the next one.
+                // After a pending hide the tag may already be the one of the dialog that waits.
+                var hideStart = function (event) { if (!xxModalHidePending) { xxdialogTag = ''; } };
+                document.getElementById(modalId).addEventListener('hide.bs.modal', hideStart);
                 var hiddenModal = function (event) {
                     xxModalShown = false; xxModalHidePending = false;
-                    if (xxdialogMode != 0) { xxdialogMode = 0; }
-                    if (xxModalPendingOpen) { var fn = xxModalPendingOpen; xxModalPendingOpen = null; fn(); }
+                    if (xxModalPendingOpen) { var fn = xxModalPendingOpen; xxModalPendingOpen = null; fn(); } else { xxdialogMode = 0; }
                 };
                 document.getElementById(modalId).addEventListener('hidden.bs.modal', hiddenModal);
             }
@@ -7095,18 +7172,22 @@
                     xxdialogMode = 0; // reset xxdialogMode back to 0 because we might be opening up another dialog and it checks if one is already open
                     var callbackResult = okCallback(b, tag);
                     // Close the modal by default unless `false` is explicitly returned or okCallback opened another modal
-                    if (callbackResult !== false && xxModal && xxModal._showCount === showCount && !xxModalPendingOpen) { xxModal.hide(); }
+                    if (callbackResult !== false && xxModal && xxModal._showCount === showCount) { hideModal(); }
+                    // A button that gets disabled loses the focus, and Escape only works with the focus in the modal
+                    else if (this.disabled && (document.activeElement === this)) { Q(modalId).focus(); }
                 } else {
-                    if (xxModal) { xxModal.hide(); }
+                    hideModal();
                 }
             };
         }
 
         // Bootstrap drops hide() during the fade-in, which left tiny-file uploads with a stuck-open dialog.
-        // Defer the hide until shown.bs.modal fires if the modal has not finished showing yet.
+        // Defer the hide until shown.bs.modal fires if the modal is still fading in. With no modal open there is
+        // nothing to hide, and a pending hide would hold back every later showModal().
         function hideModal() {
             if (xxModal == null) return;
-            if (xxModalShown) { xxModal.hide(); } else { xxModalHidePending = true; }
+            Q('idx_dlgOkButton').onclick = null; // It takes clicks until the modal is gone, a second one must not run the action again
+            if (xxModalShown) { xxModal.hide(); } else if (xxModal._isShown) { xxModalHidePending = true; xxdialogTag = ''; }
         }
 
         function copyAgentIdValue(id) {
@@ -7126,6 +7207,21 @@
                 width: width,
                 showConfirmButton: confirmButtonText !== null
             });
+        }
+
+        // Copy the pairing link and show a short confirmation over the QR code.
+        function copyPairingLink(link, e) {
+            copyTextToClip(link);
+            var old = Q('pairingLinkCopied');
+            if (old) { old.remove(); }
+            var m = document.createElement('span');
+            m.id = 'pairingLinkCopied';
+            m.setAttribute('role', 'status');
+            m.textContent = "Link copied to clipboard";
+            m.style.cssText = 'background-color:#222;color:#fff;padding:6px 10px;border-radius:6px;font-size:14px;text-align:center;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:max-content;max-width:90%;box-sizing:border-box';
+            e.style.position = 'relative';
+            e.appendChild(m);
+            setTimeout(function () { m.remove(); }, 2000);
         }
 
         function copyAgentUrl(url, addflag) {
@@ -7160,6 +7256,11 @@
             QV('asinsTypeDiv', (v == 7));
 
             // Fix the links if needed
+            var pscmd = 'irm \'' + Q('aginswpscmd').name + ((Q('aginsType').value != 0) ? ('&installflags=' + Q('aginsType').value) : '') + (urlargs.key ? ('&key=' + urlargs.key) : '') + (Q('aginswpsprompt').checked ? '&prompt=1' : '') + '\' | iex';
+            // Windows PowerShell skips the check only through ServicePointManager, PowerShell 7 only through -SkipCertificateCheck, which the script's own downloads also get
+            // The callback is a compiled delegate, because .NET calls it on a thread without a runspace, where a script block fails
+            if (Q('aginswpsskipcert').checked) { pscmd = '& { $PSDefaultParameterValues = @{ \'Invoke-*:SkipCertificateCheck\' = $true }; $skipExpr = [Linq.Expressions.Expression]; $skipType = [Net.Security.RemoteCertificateValidationCallback]; [Net.ServicePointManager]::ServerCertificateValidationCallback = $skipExpr::Lambda($skipType, $skipExpr::Constant($true), [Linq.Expressions.ParameterExpression[]]($skipType.GetMethod(\'Invoke\').GetParameters() | % { $skipExpr::Parameter($_.ParameterType) })).Compile(); try { ' + pscmd + ' } finally { [Net.ServicePointManager]::ServerCertificateValidationCallback = $null } }'; }
+            Q('aginswpscmd').value = pscmd;
             Q('aginsw32lnk').onclick = function () { downloadFile((Q('aginsw32lnk').name.split('installflags=')[0]) + 'installflags=' + Q('aginsType').value + (urlargs.key ? ('&key=' + urlargs.key) : ''), null, true); }
             Q('aginsw64lnk').onclick = function () { downloadFile((Q('aginsw64lnk').name.split('installflags=')[0]) + 'installflags=' + Q('aginsType').value + (urlargs.key ? ('&key=' + urlargs.key) : ''), null, true); }
             Q('aginswa64lnk').onclick = function () { downloadFile((Q('aginswa64lnk').name.split('installflags=')[0]) + 'installflags=' + Q('aginsType').value + (urlargs.key ? ('&key=' + urlargs.key) : ''), null, true); }
@@ -7274,6 +7375,10 @@
                 QV('cxmdesktop', false);
             }
 
+            // Device count badges (My Devices toolbar, issue #8469)
+            p1updateSelectedCountBadge();
+            p1updateSearchCountBadge();
+
             // Custom UI
             if (customui != null) {
                 if (customui.devicesbarbuttons) {
@@ -7282,6 +7387,52 @@
                         if (customui.devicesbarbuttons[i].selection == 'many') { QE('cui:' + i, checkcount >= 1); }
                     }
                 }
+            }
+        }
+
+        // Device count badges for the My Devices toolbar (issue #8469)
+        // Shows how many devices are currently selected (with the names on hover) and,
+        // while a search text or filter is active, how many devices match (shown / total).
+        function p1updateSelectedCountBadge() {
+            var checkcount = Object.keys(checkedNodeids).length;
+            if (checkcount > 0) {
+                var title = checkcount + ' selected';
+                var names = [];
+                for (var id in checkedNodeids) { var n = getNodeFromId(id); if (n != null) { names.push(n.name); } }
+                if (names.length > 0) {
+                    names.sort();
+                    var maxNames = 25;
+                    var listed = names.slice(0, maxNames);
+                    title += '\n' + listed.join('\n');
+                    if (names.length > maxNames) { title += '\n+' + (names.length - maxNames) + ' ...'; }
+                }
+                QH('p1selectedcount', checkcount + ' selected');
+                Q('p1selectedcountspan').setAttribute('title', title);
+                QV('p1selectedcountspan', true);
+            } else {
+                Q('p1selectedcountspan').removeAttribute('title');
+                QV('p1selectedcountspan', false);
+            }
+        }
+
+        function p1updateSearchCountBadge() {
+            if ((nodes == null) || (Q('SearchInput') == null) || (Q('DevFilterSelect') == null)) return;
+            var totalCount = Object.keys(nodes).length;
+            var shownCount = 0;
+            for (var i in nodes) { if (nodes[i].v === true) { shownCount++; } }
+            var searchtext = (Q('SearchInput').value || '').trim();
+            var devfilter = Q('DevFilterSelect').value;
+            if ((searchtext != '') || (devfilter != 0)) {
+                if (shownCount == 0) {
+                    QH('p1searchcount', '0 / ' + totalCount);
+                    Q('p1searchcount').className = 'badge rounded-pill text-bg-warning me-1';
+                } else {
+                    QH('p1searchcount', shownCount + ' / ' + totalCount);
+                    Q('p1searchcount').className = 'badge rounded-pill text-bg-secondary me-1';
+                }
+                QV('p1searchcountspan', true);
+            } else {
+                QV('p1searchcountspan', false);
             }
         }
 
@@ -7537,12 +7688,12 @@
                 var csv = 'id,name,rname,host,icon,ip,osdesc,state,groupname,conn,pwr,av,update,firewall,avdetails,tags,lastbootuptime' + '\r\n', r = [];
                 for (var i in chkNodeIds) {
                     var n = getNodeFromId(chkNodeIds[i]);
-                    csv += '"' + n._id.split(',').join('') + '","' + n.name.split(',').join('') + '","' + (n.rname ? (n.rname.split(',').join('')) : '') + '","' + (n.host ? (n.host.split(',').join('')) : '') + '","' + n.icon + '","' + (n.ip ? n.ip : '') + '","' + (n.osdesc ? (n.osdesc.split(',').join('')) : '') + '","' + n.state + '","' + meshes[n.meshid].name.split(',').join('') + '","' + (n.conn ? n.conn : '') + '","' + (n.pwr ? n.pwr : '') + '"';
+                    csv += '"' + n._id.split(',').join('') + '","' + n.name.split(',').join('') + '","' + (n.rname ? (n.rname.split(',').join('')) : '') + '","' + (n.host ? (n.host.split(',').join('')) : '') + '","' + n.icon + '","' + (n.ip ? n.ip : '') + '","' + (n.osdesc ? (n.osdesc.split(',').join('')) : '') + '","' + n.state + '","' + (meshes[n.meshid] ? meshes[n.meshid].name.split(',').join('') : '') + '","' + (n.conn ? n.conn : '') + '","' + (n.pwr ? n.pwr : '') + '"';
                     if (typeof n.wsc == 'object') { csv += ',"' + csvClean(n.wsc.antiVirus) + '","' + csvClean(n.wsc.autoUpdate) + '","' + csvClean(n.wsc.firewall) + '"'; }
                     else if (typeof n.lsc == 'object') { csv += ',"' + csvClean(n.lsc.antiVirus) + '",,"' + csvClean(n.lsc.firewall) + '"'; } else { csv += ',,,'; }
                     if (typeof n.av == 'object') {
                         var avdetails = '', firstav = true;
-                        for (var a in n.av) { if (typeof n.av[a].product == 'string') { if (firstav) { firstav = false; } else { avdetails += '|'; } avdetails += (n.av[a].product + '/' + ((n.av[a].enabled) ? 'enabled' : 'disabled') + '/' + ((n.av[a].updated) ? 'updated' : 'notupdated')); } }
+                        for (var a in n.av) { if (typeof n.av[a].product == 'string') { if (firstav) { firstav = false; } else { avdetails += '|'; } avdetails += (n.av[a].product + '/' + ((n.av[a].enabled) ? 'enabled' : 'disabled') + '/' + ((n.av[a].updated == null) ? 'unknown' : (n.av[a].updated ? 'updated' : 'notupdated'))); } }
                         csv += ',"' + csvClean(avdetails) + '"';
                     }
                     else {
@@ -7797,7 +7948,7 @@
                 for (var d in nodes) { if ((nodes[d].ip != null) && (nodes[d].ip.toLowerCase().indexOf(ipSearch) >= 0)) { r.push(d); } }
             } else if (groupSearch != null) {
                 // Group filter
-                for (var d in nodes) { if (meshes[nodes[d].meshid].name.toLowerCase().indexOf(groupSearch) >= 0) { r.push(d); } }
+                for (var d in nodes) { if (meshes[nodes[d].meshid] && (meshes[nodes[d].meshid].name.toLowerCase().indexOf(groupSearch) >= 0)) { r.push(d); } }
             } else if (tagSearch != null) {
                 // Tag filter
                 for (var d in nodes) {
@@ -7872,20 +8023,20 @@
                     for (var d in nodes) {
                         if (features2 & 0x00008000) { // Both server and client names must match
                             if (features2 & 0x10000000) {
-                                if (rx.test(nodes[d].name.toLowerCase()) || rx.test(meshes[nodes[d].meshid].name.toLowerCase()) || ((nodes[d].rnamel != null) && rx.test(nodes[d].rnamel.toLowerCase()))) { r.push(d); }
+                                if (rx.test(nodes[d].name.toLowerCase()) || (meshes[nodes[d].meshid] && rx.test(meshes[nodes[d].meshid].name.toLowerCase())) || ((nodes[d].rnamel != null) && rx.test(nodes[d].rnamel.toLowerCase()))) { r.push(d); }
                             } else {
                                 if (rx.test(nodes[d].name.toLowerCase()) || ((nodes[d].rnamel != null) && rx.test(nodes[d].rnamel.toLowerCase()))) { r.push(d); }
                             }
                         } else {
                             if (features2 & 0x10000000) {
                                 if (showRealNames) {
-                                    if (nodes[d].rnamel != null && rx.test(nodes[d].rnamel.toLowerCase()) || rx.test(meshes[nodes[d].meshid].name.toLowerCase())) { r.push(d); }
+                                    if ((nodes[d].rnamel != null && rx.test(nodes[d].rnamel.toLowerCase())) || ((deviceServerFilter != '') && rx.test(nodes[d].name.toLowerCase())) || (meshes[nodes[d].meshid] && rx.test(meshes[nodes[d].meshid].name.toLowerCase()))) { r.push(d); }
                                 } else {
-                                    if (rx.test(nodes[d].name.toLowerCase()) || rx.test(meshes[nodes[d].meshid].name.toLowerCase())) { r.push(d); }
+                                    if (rx.test(nodes[d].name.toLowerCase()) || (meshes[nodes[d].meshid] && rx.test(meshes[nodes[d].meshid].name.toLowerCase()))) { r.push(d); }
                                 }
                             } else {
                                 if (showRealNames) {
-                                    if (nodes[d].rnamel != null && rx.test(nodes[d].rnamel.toLowerCase())) { r.push(d); }
+                                    if ((nodes[d].rnamel != null && rx.test(nodes[d].rnamel.toLowerCase())) || ((deviceServerFilter != '') && rx.test(nodes[d].name.toLowerCase()))) { r.push(d); }
                                 } else {
                                     if (rx.test(nodes[d].name.toLowerCase())) { r.push(d); }
                                 }
@@ -7941,26 +8092,30 @@
             if (devFilter == 6) { for (var d in nodes) { var n = nodes[d]; if ((n.sessions == null) || (n.sessions.help == null)) { n.v = false; } } } // Sessions
             if (devFilter == 7) { for (var d in nodes) { var n = nodes[d]; if ((n.tags == null) || (n.tags.length == 0)) { n.v = false; } } } // Tagged
             if (devFilter == 8) { for (var d in nodes) { var n = nodes[d]; if ((n.tags != null) && (n.tags.length > 0)) { n.v = false; } } } // Untagged
+
+            // Device count badge (My Devices toolbar, issue #8469)
+            p1updateSearchCountBadge();
         }
 
         function newContextMenu(event, cmenu) {
             switch (cmenu) {
                 case 1: { // Terminal connect button context menu
                     if ((currentNode == null) || (currentNode.agent == null) || (currentNode.mtype == 3)) return true;
-                    // If the server has a specific terminal shell mode, don't show connection options
-                    if (serverinfo.linuxshell && (currentNode.agent.id > 4) && !isWindowsNode(currentNode)) return;
-                    var nextElement = event.target.nextElementSibling;
-                    if (nextElement) {
-                        var children = nextElement.children;  // This will get only element nodes
-                        var displayClass = (currentNode.agent.id > 4 && !isWindowsNode(currentNode)) ? 'lin' : (currentNode.agent.id == 34) ? 'add' : null;
-                        for (var i = 0; i < children.length; i++) {
-                            if (displayClass) {
-                                children[i].style.display = children[i].classList.contains(displayClass) ? 'block' : 'none';
-                            } else {
-                                children[i].style.display = (children[i].classList.contains('lin') || children[i].classList.contains('ass')) ? 'none' : 'block';
-                            }
-                        }
+                    var isLinux = (currentNode.agent.id > 4) && !isWindowsNode(currentNode);
+                    // If the server has a specific Linux shell mode, don't show connection options.
+                    if (serverinfo.linuxshell && isLinux) { event.stopPropagation(); return; }
+                    var menu = event.currentTarget.nextElementSibling;
+                    var displayClass = (currentNode.agent.id == 34) ? 'ass' : (isLinux ? 'lin' : null);
+                    var hasShellOption = false;
+                    for (var i = 0; i < menu.children.length; i++) {
+                        var item = menu.children[i];
+                        var matchesDevice = displayClass ? item.classList.contains(displayClass) : !item.classList.contains('lin') && !item.classList.contains('ass');
+                        var shellMode = item.getAttribute('data-shell-mode');
+                        var allowed = matchesDevice && (!serverinfo.shellPolicy || (shellMode == serverinfo.shellPolicy) || (shellMode == 'login'));
+                        item.style.display = allowed ? '' : 'none';
+                        if (allowed) { hasShellOption = true; }
                     }
+                    if (!hasShellOption) { event.stopPropagation(); }
                     break;
                 }
             }
@@ -8013,10 +8168,8 @@
                     QV('cxrdp', false); // always have the RDP hidden
                     if ((((node.conn & 1) != 0) || (node.mtype == 3)) && (node.agent) && ((rights & 8) != 0)) {
                         if ((node.agent.id > 0) && (node.agent.id < 5)) {
-                            if (navigator.platform.toLowerCase() == 'win32') {
-                                if ((serverinfo.devicemeshrouterlinks == null) || (serverinfo.devicemeshrouterlinks.rdp != false)) {
-                                    QV('cxrdp', true);
-                                }
+                            if ((serverinfo.devicemeshrouterlinks == null) || (serverinfo.devicemeshrouterlinks.rdp != false)) {
+                                QV('cxrdp', true);
                             }
                         }
                     }
@@ -8120,7 +8273,7 @@
             if (action < 100) {
                 connectTerminal(null, 1, { protocol: action, consent: consent });
             } else if (action == 100) {
-                connectTerminal(null, 1, { protocol: 1, requireLogin: true, consent: consent });
+                connectTerminal(null, 1, { protocol: (serverinfo.shellPolicy === 'user') ? 8 : 1, requireLogin: true, consent: consent });
             }
         }
 
@@ -8468,10 +8621,10 @@
                         map_cm_popup.setPosition(coord);
                         var featid = feature.getId();
                         if (featid) {
-                            QH('xmap-info-window', feature.get('name'));
+                            QH('xmap-info-window', EscapeHtml(feature.get('name')));
                         } else {
                             var nodeFeat = getCorrespondingFeature(feature); // Return the node feature associated to pointer.
-                            QH('xmap-info-window', nodeFeat.get('name'));
+                            QH('xmap-info-window', EscapeHtml(nodeFeat.get('name')));
                         }
                     } else {
                         xxmap.map.getTargetElement().style.cursor = '';
@@ -8966,6 +9119,7 @@
             var mesh = meshes[node.meshid];
             var meshrights = GetNodeRights(node);
             var deviceSwitch = ((currentNode == null) || (currentNode._id != nodeid));
+            if (deviceSwitch) { deskClipboardRequests = {}; } // Clipboard requests made to the previous device no longer count
             if (!currentNode || currentNode._id != node._id || refresh == true) {
                 currentNode = node;
 
@@ -9189,7 +9343,8 @@
                         if (node.av[i].product) {
                             var avx = EscapeHtml(node.av[i].product);
                             if (node.av[i].enabled !== true) { avx += ' - <span style=color:red>' + "Disabled" + '</span>'; }
-                            if (node.av[i].updated !== true) { avx += ' - <span style=color:red>' + "Out of date" + '</span>'; }
+                            if (node.av[i].updated == null) { avx += ' - <span style=color:orange>' + "Unknown" + '</span>'; }
+                            else if (node.av[i].updated !== true) { avx += ' - <span style=color:red>' + "Out of date" + '</span>'; }
                             if ((node.av[i].enabled == true) && (node.av[i].updated == true)) { avx += ' - <span style=color:green>' + "OK" + '</span>'; }
                             y.push(avx);
                         }
@@ -9375,33 +9530,25 @@
                             x += '<a href=# cmenu=httpsPortContextMenu onclick=p10WebRouter("' + node._id + '",2,' + (node.httpsport ? node.httpsport : 443) + ')>' + "HTTPS" + ((node.httpsport && (node.httpsport != 443)) ? '/' + node.httpsport : '') + '</a>&nbsp;';
                         }
                         if ((node.agent.id > 0) && (node.agent.id < 5)) {
-                            if (navigator.platform.toLowerCase() == 'win32') {
-                                if ((serverinfo.devicemeshrouterlinks == null) || (serverinfo.devicemeshrouterlinks.rdp != false)) {
-                                    x += '<a href=# cmenu=altPortContextMenu id=rdpMCRouterLink onclick=p10MCRouter("' + node._id + '",3) title="' + "Requires installation of MeshCentral Router" + '.">' + "RDP" + ((node.rdpport && (node.rdpport != 3389)) ? '/' + node.rdpport : '') + '</a>&nbsp;';
-                                }
+                            if ((serverinfo.devicemeshrouterlinks == null) || (serverinfo.devicemeshrouterlinks.rdp != false)) {
+                                x += '<a href=# cmenu=altPortContextMenu id=rdpMCRouterLink onclick=p10MCRouter("' + node._id + '",3) title="' + "Requires installation of MeshCentral Router" + '.">' + "RDP" + ((node.rdpport && (node.rdpport != 3389)) ? '/' + node.rdpport : '') + '</a>&nbsp;';
                             }
                         }
                         if (node.agent.id > 4) {
-                            if ((navigator.platform.toLowerCase() == 'win32') || (navigator.platform.toLowerCase() == 'macintel')) {
-                                if ((serverinfo.devicemeshrouterlinks == null) || (serverinfo.devicemeshrouterlinks.ssh != false)) {
-                                    x += '<a href=# cmenu=sshPortContextMenu onclick=p10MCRouter("' + node._id + '",4,' + (node.sshport ? node.sshport : 22) + ') title="' + "Requires installation of MeshCentral Router." + '">' + "SSH" + ((node.sshport && (node.sshport != 22)) ? '/' + node.sshport : '') + '</a>&nbsp;';
-                                }
+                            if ((serverinfo.devicemeshrouterlinks == null) || (serverinfo.devicemeshrouterlinks.ssh != false)) {
+                                x += '<a href=# cmenu=sshPortContextMenu onclick=p10MCRouter("' + node._id + '",4,' + (node.sshport ? node.sshport : 22) + ') title="' + "Requires installation of MeshCentral Router." + '">' + "SSH" + ((node.sshport && (node.sshport != 22)) ? '/' + node.sshport : '') + '</a>&nbsp;';
                             }
-                            if (navigator.platform.toLowerCase() == 'win32') {
-                                if ((serverinfo.devicemeshrouterlinks == null) || (serverinfo.devicemeshrouterlinks.scp != false)) {
-                                    x += '<a href=# cmenu=sshPortContextMenu onclick=p10MCRouter("' + node._id + '",5,' + (node.sshport ? node.sshport : 22) + ') title="' + "Requires installation of MeshCentral Router." + '">' + "SCP" + ((node.sshport && (node.sshport != 22)) ? '/' + node.sshport : '') + '</a>&nbsp;';
-                                }
+                            if ((serverinfo.devicemeshrouterlinks == null) || (serverinfo.devicemeshrouterlinks.scp != false)) {
+                                x += '<a href=# cmenu=sshPortContextMenu onclick=p10MCRouter("' + node._id + '",5,' + (node.sshport ? node.sshport : 22) + ') title="' + "Requires installation of MeshCentral Router." + '">' + "SCP" + ((node.sshport && (node.sshport != 22)) ? '/' + node.sshport : '') + '</a>&nbsp;';
                             }
                         }
-                        if ((navigator.platform.toLowerCase() == 'win32') || (navigator.platform.toLowerCase() == 'macintel')) {
-                            if ((serverinfo.devicemeshrouterlinks != null) && (Array.isArray(serverinfo.devicemeshrouterlinks.extralinks))) {
-                                for (var i in serverinfo.devicemeshrouterlinks.extralinks) {
-                                    var r = serverinfo.devicemeshrouterlinks.extralinks[i], p = '\"' + r.protocol + '\"';;
-                                    if (doesDeviceMatchFilterTags(node, r.filter)) {
-                                        if (typeof r.protocol == 'number') { p = r.protocol; } else if (r.protocol == 'http') { p = 1; } else if (r.protocol == 'https') { p = 2; } else if (r.protocol == 'rdp') { p = 3; } else if (r.protocol == 'ssh') { p = 4; } else if (r.protocol == 'scp') { p = 5; } else if (r.protocol == 'mcrdesktop') { p = 6; } else if (r.protocol == 'mcrfiles') { p = 7; }
-                                        if (((p == 6) || (p == 7)) && (node.mtype != 2)) continue; // If this is not an agent device, don't show MeshCentral Router desktop/file links.
-                                        x += '<a href=# onclick=p10MCRouter("' + node._id + '",' + p + ',' + r.port + (r.ip ? (',\"' + r.ip + '\"') : ',null') + ',' + (r.localport ? r.localport : 0) + ') title="' + "Requires installation of MeshCentral Router." + '">' + r.name + '</a>&nbsp;';
-                                    }
+                        if ((serverinfo.devicemeshrouterlinks != null) && (Array.isArray(serverinfo.devicemeshrouterlinks.extralinks))) {
+                            for (var i in serverinfo.devicemeshrouterlinks.extralinks) {
+                                var r = serverinfo.devicemeshrouterlinks.extralinks[i], p = '\"' + r.protocol + '\"';;
+                                if (doesDeviceMatchFilterTags(node, r.filter)) {
+                                    if (typeof r.protocol == 'number') { p = r.protocol; } else if (r.protocol == 'http') { p = 1; } else if (r.protocol == 'https') { p = 2; } else if (r.protocol == 'rdp') { p = 3; } else if (r.protocol == 'ssh') { p = 4; } else if (r.protocol == 'scp') { p = 5; } else if (r.protocol == 'mcrdesktop') { p = 6; } else if (r.protocol == 'mcrfiles') { p = 7; }
+                                    if (((p == 6) || (p == 7)) && (node.mtype != 2)) continue; // If this is not an agent device, don't show MeshCentral Router desktop/file links.
+                                    x += '<a href=# onclick=p10MCRouter("' + node._id + '",' + p + ',' + r.port + (r.ip ? (',\"' + r.ip + '\"') : ',null') + ',' + (r.localport ? r.localport : 0) + ') title="' + "Requires installation of MeshCentral Router." + '">' + r.name + '</a>&nbsp;';
                                 }
                             }
                         }
@@ -9567,7 +9714,7 @@
                     if (usergroups != null) {
                         var userGroupCount = 0, newUserGroup = false;
                         for (var i in usergroups) {
-                            if ((usergroups[i].membershipType != null) || (usergroups[i]._id.split('/')[1] != nodeid.split('/')[1])) continue;
+                            if (usergroups[i]._id.split('/')[1] != nodeid.split('/')[1]) continue;
                             userGroupCount++; if ((currentNode.links == null) || (currentNode.links[i] == null)) { newUserGroup = true; }
                         }
                         if ((userGroupCount > 0) && (newUserGroup)) { x += '<a href=# onclick="return p20showAddMeshUserDialog(6)" style=cursor:pointer;margin-right:10px><i class="fa-solid fa-circle-plus"></i> ' + "Add User Group" + '</a>'; }
@@ -9929,7 +10076,7 @@
                 var text = desktop.m.getClipboard();
                 if ((text != null) && (navigator.clipboard != null)) { navigator.clipboard.writeText(text).then(function () { }).catch(function (err) { console.log(err); }) } // Put remote clipboard data into our clipboard
             } else {
-                meshserver.send({ action: 'msg', type: 'getclip', nodeid: currentNode._id, tag: 2 });
+                deskClipboardRequests[2] = { nodeid: currentNode._id, time: Date.now() }; meshserver.send({ action: 'msg', type: 'getclip', nodeid: currentNode._id, tag: 2 });
             }
         }
 
@@ -9945,7 +10092,7 @@
                 try {
                     navigator.clipboard.readText().then(function (text) {
                         if (desktop.m.setClipboard) { desktop.m.setClipboard(text); } else { meshserver.send({ action: 'msg', type: 'setclip', nodeid: currentNode._id, data: text }); }
-                    }).catch(function (err) { console.log(err); });
+                    }).catch(function (err) { console.log(err); deskClipboardReadFailed(); });
                 } catch (ex) { console.log(ex); }
             }
             return true;
@@ -10068,6 +10215,13 @@
                 row(cls, 'fa-sliders',           "Keyboard Shortcuts",                       'deskCustomizeKeys();deskCloseMobileActions()') +
                 row(cls, 'fa-paste',             "Clipboard",                               'showDeskClip();deskCloseMobileActions()') +
                 row(cls, 'fa-clipboard',         "Upload Clipboard",                         'deskClipboardOutFunction();deskCloseMobileActions()') +
+                // The Android buttons are on the toolbar, which is hidden in fullscreen on a phone.
+                (canSendAndroidInput() ? (
+                    row(cls, 'fa-bell',          "Notifications",                            'sendAndroidNavigationKey(201);deskCloseMobileActions()') +
+                    row(cls, 'fa-sliders',       "Quick settings",                           'sendAndroidNavigationKey(202);deskCloseMobileActions()') +
+                    row(cls, 'fa-lock',          "Lock screen",                              'sendAndroidNavigationKey(203);deskCloseMobileActions()') +
+                    row(cls, 'fa-power-off',     "Power menu",                               'sendAndroidNavigationKey(204);deskCloseMobileActions()')
+                ) : '') +
                 row(cls, 'fa-rotate-right',      "Rotate Right",                             'drotate(1);deskCloseMobileActions()') +
                 row(cls, 'fa-rotate-left',       "Rotate Left",                              'drotate(-1);deskCloseMobileActions()') +
                 row(cls, 'fa-rotate',            "Refresh Desktop",                          'deskRefreshFunction();deskCloseMobileActions()') +
@@ -10246,6 +10400,7 @@
             } else {
                 meshserver.send({ action: 'createDeviceShareLink', nodeid: currentNode._id, guestname: Q('d2inviteName').value.trim(), p: q, start: Math.floor(tag.start.selectedDates[0].getTime() / 1000), expire: parseInt(Q('d2inviteDuration').value), recurring: Q('d2timeRange').value - 1, consent: consent, viewOnly: viewOnly });
             }
+            QE('idx_dlgOkButton', false); // One link per dialog, it stays open until the server answers
             return false;
         }
 
@@ -10314,11 +10469,11 @@
             } else if (op == 106) {
                 // Run commands
                 var wintype = false, linuxtype = false;
-                if (currentNode.agent) { if (isWindowsNode(n)) { wintype = true; } else { linuxtype = true; } }
+                if (currentNode.agent) { if (isWindowsNode(currentNode)) { wintype = true; } else { linuxtype = true; } }
                 if ((wintype == true) || (linuxtype == true)) {
                     var x = "Run commands on selected devices." + '<br />';
                     if (wintype == true) {
-                        x += '<select id=d2cmdtype style=width:100%;margin-bottom:4px;margin-top:4px> class=form-select>';
+                        x += '<select id=d2cmdtype style=width:100%;margin-bottom:4px;margin-top:4px class=form-select>';
                         x += '<option value=1>' + "Windows Command Prompt" + '</option><option value=2>' + "Windows PowerShell" + '</option>';
                         if (linuxtype == true) { x += '<option value=3>' + "Linux/BSD/macOS Command Shell" + '</option>'; }
                         x += '</select>';
@@ -10354,6 +10509,12 @@
             } else if (op == 312) { // Intel AMT reset to BIOS
                 setModalContent('xxAddAgent', "Intel&reg; AMT Power Operation", "Perform Intel&reg; AMT reset to BIOS?");
                 showModal('xxAddAgentModal', 'idx_dlgOkButton', function () { meshserver.send({ action: 'poweraction', nodeids: [currentNode._id], actiontype: parseInt(op) + ((xxcurrentView == 12) ? 2 : 0) }); });
+            } else if (op == 315) { // Intel AMT power on to PXE
+                setModalContent('xxAddAgent', "Intel&reg; AMT Power Operation", "Perform Intel&reg; AMT power on to PXE?");
+                showModal('xxAddAgentModal', 'idx_dlgOkButton', function () { meshserver.send({ action: 'poweraction', nodeids: [currentNode._id], actiontype: parseInt(op) }); });
+            } else if (op == 316) { // Intel AMT reset to PXE
+                setModalContent('xxAddAgent', "Intel&reg; AMT Power Operation", "Perform Intel&reg; AMT reset to PXE?");
+                showModal('xxAddAgentModal', 'idx_dlgOkButton', function () { meshserver.send({ action: 'poweraction', nodeids: [currentNode._id], actiontype: parseInt(op) }); });
             } else if ((op == 400) || (op == 401)) {
                 // Flash / vibrate
                 meshserver.send({ action: 'poweraction', nodeids: [currentNode._id], actiontype: parseInt(op), time: parseInt(Q('d2devicetime').value) });
@@ -10731,9 +10892,7 @@
             x += '<br /><a style=cursor:pointer target="mcrouterframe" rel="noreferrer noopener" href="' + url + '"><input type=button style=width:100%;cursor:pointer value="' + "Launch MeshCentral Router" + '" class="btn btn-primary btn-block" /></a>';
             x += '<iframe class="d-none" name="mcrouterframe"></iframe>';
             setModalContent('xxAddAgent', "MeshCentral Router", x);
-            showModal('xxAddAgentModal', 'idx_dlgOkButton', function () {
-                p20showAddMeshUserDialogEx(1, 'fileDownload');
-            });
+            showModal('xxAddAgentModal', 'idx_dlgOkButton');
         }
 
         // Request MQTT login credentials
@@ -10934,6 +11093,7 @@
                         QS('p11scrolllock').display = ((state & 2) ? 'inline-block' : 'none');
                         QS('p11capslock').display = ((state & 4) ? 'inline-block' : 'none');
                     }
+                    desktop.m.onKeyCapsChanged = function () { updateDesktopButtons(); };
                     desktopNode = currentNode;
                     onDesktopStateChange(desktop, desktop.State);
                     delete multiDesktop[currentNode._id];
@@ -11006,16 +11166,21 @@
             var hwonline = ((currentNode.conn & 6) != 0); // If CIRA (2) or AMT (4) connected, enable hardware terminal
             QE('connectbutton1h', hwonline);
             QV('deskFocusBtn', (desktop != null) && (desktop.contype == 2) && (deskState != 0) && (desktopsettings.showfocus));
+            // Android agents (id 14) are left out of inputAllowed above, but do accept input and clipboard text.
+            var androidTouchAllowed = currentNode.agent && currentNode.agent.id == 14 &&
+                ((features2 & 0x2000) == 0) && ((rights == 0xFFFFFFFF) || ((rights & 8) != 0 && (rights & 0x11100) == 0));
+            var androidInput = androidTouchAllowed && (deskState == 3) && (desktop.contype == 1);
             QE('DeskClip', deskState == 3);
             QE('DeskSoftKbdBtn', deskState == 3);
-            QV('DeskClip', (inputAllowed) && (currentNode.agent) && ((features2 & 0x1800) != 0x1800) && (currentNode.agent.id != 11) && (currentNode.agent.id != 16) && ((desktop == null) || (desktop.contype != 2)) && ((desktopsettings.autoclipboard != true) || (navigator.clipboard == null) || (navigator.clipboard.readText == null))); // Clipboard not supported on macOS
+            QV('DeskClip', (inputAllowed) && (currentNode.agent) && ((features2 & 0x1800) != 0x1800) && (currentNode.agent.id != 11) && (currentNode.agent.id != 16) && ((desktop == null) || (desktop.contype != 2)) && ((desktopsettings.autoclipboard != true) || deskClipboardBlocked || deskClipboardNeedsClick || (navigator.clipboard == null) || (navigator.clipboard.readText == null))); // Clipboard not supported on macOS
             QE('DeskESC', (deskState == 3) && (desktop.contype != 4));
             QV('DeskESC', browserfullscreen && inputAllowed);
             QE('DeskType', deskState == 3);
             QV('DeskType', inputAllowed);
             QE('DeskWD', deskState == 3);
-            QV('DeskWD', inputAllowed);
-            QV('deskkeys', inputAllowed);
+            setDeskShortcutMode(deskShortcutModeFor(currentNode));
+            QV('DeskWD', inputAllowed && deskShortcutsUsable());
+            QV('deskkeys', inputAllowed && deskShortcutsUsable());
             QE('deskkeys', desktop != null);
             QV('DeskTimer', deskState == 3);
             QV('DeskLatency', deskState == 3);
@@ -11023,9 +11188,9 @@
 
             // Enable browser clipboard read if supported
             var autoclipboard = ((desktop) && (desktop.contype == 4)) ? desktopsettings.rdpautoclipboard : desktopsettings.autoclipboard;
-            QV('DeskClipboardOutButton', online && inputAllowed && (desktop != null) && ((features2 & 0x1000) == 0) && (navigator.clipboard != null) && (navigator.clipboard.readText != null) && ((autoclipboard != true) || (navigator.clipboard == null) || (navigator.clipboard.readText == null)));
+            QV('DeskClipboardOutButton', online && (inputAllowed || androidInput) && (desktop != null) && ((features2 & 0x1000) == 0) && (navigator.clipboard != null) && (navigator.clipboard.readText != null) && ((autoclipboard != true) || deskClipboardNeedsClick || (navigator.clipboard == null) || (navigator.clipboard.readText == null)));
             QV('d7deskAutoClipboardLabel', (navigator.clipboard.readText != null) && ((features2 & 0x1000) == 0));
-            QV('DeskClipboardInButton', online && inputAllowed && (desktop != null) && ((features2 & 0x0800) == 0) && (navigator.clipboard != null) && (navigator.clipboard.writeText != null) && ((autoclipboard != true) || (navigator.clipboard == null) || (navigator.clipboard.readText == null)));
+            QV('DeskClipboardInButton', online && (inputAllowed || androidInput) && (desktop != null) && ((features2 & 0x0800) == 0) && (navigator.clipboard != null) && (navigator.clipboard.writeText != null) && ((autoclipboard != true) || deskClipboardNeedsClick || (navigator.clipboard == null) || (navigator.clipboard.readText == null)));
             if (deskState != 3) {
                 QV('DeskInputLockedButton', false);
                 QV('DeskInputUnLockedButton', false);
@@ -11045,15 +11210,24 @@
             QE('DeskToolsButton', inputAllowed);
             QV('DeskOpenWebButton', (browserfullscreen == false) && (inputAllowed) && (currentNode.agent) && online);
             QV('DeskBackgroundButton', inputAllowed && (deskState == 3) && (desktop.contype == 1) && (currentNode.agent) && (currentNode.agent.id != 11) && (currentNode.agent.id != 16) && online);
-            QV('DeskControlSpan', inputAllowed)
+            if (androidInput) {
+                QV('DeskClip', (features2 & 0x1800) != 0x1800);
+            }
+            QV('DeskControlSpan', inputAllowed || androidTouchAllowed);
+            QV('DeskAndroidNavigation', androidInput);
+            if (androidInput) QV('DeskType', true);
             QV('DeskRefreshButton', (deskState == 3) && (desktop.contype == 1))
-            // GetNodeRights() returns 0 when currentNode is null or its device group is not (yet) in the
-            // local "meshes" cache, which is indistinguishable from "no remote control right". Remote input
-            // is enforced server-side by the agent and the desktop multiplexor, so only clear the toggle when
-            // we could actually evaluate the rights, instead of silently unchecking it on a transient state.
-            var deskRightsKnown = (currentNode != null) && (meshes[currentNode.meshid] != null);
-            if (rights & 8) { Q('DeskControl').checked = (getstore('DeskControl', 1) == 1); }
-            else if (deskRightsKnown) { Q('DeskControl').checked = false; }
+            if (currentNode.agent && currentNode.agent.id == 14) {
+                Q('DeskControl').checked = androidTouchAllowed && (getstore('DeskControl', 1) == 1);
+            } else {
+                // GetNodeRights() returns 0 when currentNode is null or its device group is not (yet) in the
+                // local "meshes" cache, which is indistinguishable from "no remote control right". Remote input
+                // is enforced server-side by the agent and the desktop multiplexor, so only clear the toggle when
+                // we could actually evaluate the rights, instead of silently unchecking it on a transient state.
+                var deskRightsKnown = (currentNode != null) && (meshes[currentNode.meshid] != null);
+                if (rights & 8) { Q('DeskControl').checked = (getstore('DeskControl', 1) == 1); }
+                else if (deskRightsKnown) { Q('DeskControl').checked = false; }
+            }
             QS('DeskControlSpan').color = Q('DeskControl').checked ? null : 'red';
 
             if (online == false) QV('DeskTools', false);
@@ -11120,6 +11294,8 @@
                                     webRtcDesktop.webRtcActive = true;
                                     webRtcDesktop.softdesktop = CreateKvmDataChannel(webRtcDesktop.webchannel, CreateAgentRemoteDesktop('Desk', Q('id_mainarea')), desktop.m);
                                     webRtcDesktop.softdesktop.m.UseExtendedKeyFlag = isWindowsNode(desktopNode);
+                                    webRtcDesktop.softdesktop.m.RemoteIsMac = isMacNode(desktopNode);
+                                    webRtcDesktop.softdesktop.m.keyViewer = desktop.m;
                                     webRtcDesktop.softdesktop.m.setRotation(desktop.m.rotation);
                                     webRtcDesktop.softdesktop.m.onScreenSizeChange = deskAdjust;
                                     webRtcDesktop.softdesktop.m.ImageType = webpSupport ? 4 : 1; // Send 4 if WebP is supported, otherwise send 1 for JPEG.
@@ -11175,7 +11351,9 @@
                 } else if ((contype == null) || (contype == 1) || ((contype == 3) && ((currentNode.agent.id > 4) && ((debugmode == null))))) {
                     // Setup the Mesh Agent remote desktop
                     desktop = CreateAgentRedirect(meshserver, CreateAgentRemoteDesktop('Desk'), serverPublicNamePort, authCookie, authRelayCookie, domainUrl);
+                    desktop.m.androidDevice = !!desktopNode.agent && desktopNode.agent.id == 14;
                     desktop.m.UseExtendedKeyFlag = isWindowsNode(desktopNode);
+                    desktop.m.RemoteIsMac = isMacNode(desktopNode);
                     desktop.m.mouseCursorActive(xxcurrentView == 11);
                     desktop.debugmode = debugmode;
                     desktop.m.debugmode = debugmode;
@@ -11193,6 +11371,7 @@
                         QS('p11scrolllock').display = ((state & 2) ? 'inline-block' : 'none');
                         QS('p11capslock').display = ((state & 4) ? 'inline-block' : 'none');
                     }
+                    desktop.m.onKeyCapsChanged = function () { updateDesktopButtons(); };
                     desktop.onConsoleMessageChange = function () {
                         if (desktop.consoleMessage) {
                             Q('p11DeskConsoleMsg').innerHTML += formatAgentConsoleMessage(desktop.consoleMessage, desktop.consoleMessageId, desktop.consoleMessageArgs);
@@ -11288,9 +11467,9 @@
                             };
                         })();
                     }
+                    desktop.contype = 1;
                     desktop.Start(desktopNode._id);
                     desktop.latency.callback = function (ms) { /* console.log('latency', ms); */ updateSessionTime(); };
-                    desktop.contype = 1;
                 } else if (contype == 3) {
                     // Ask for user sessions
                     meshserver.send({ action: 'msg', type: 'userSessions', nodeid: currentNode._id, tag: consent });
@@ -11482,6 +11661,9 @@
             if ((desktop != null) && (desktop.webRtcActive == true)) { str += ", WebRTC"; }
             if ((desktop != null) && (xstate == 3) && (desktop.contype == 4)) { str += ", RDP"; }
             //if (desktop.m.stopInput == true) { str += ', Loopback'; }
+            var waitingForIosShare = (state === 1 || state === 2) && xdesktop.contype === 1 && desktopNode && desktopNode.agent && desktopNode.agent.id === 46;
+            if (waitingForIosShare) { str = "Waiting for the user to start screen sharing"; }
+            Q('disconnectbutton1').textContent = waitingForIosShare ? "Cancel" : "Disconnect";
             QH('deskstatus', str);
             switch (state) {
                 case 0:
@@ -11585,11 +11767,16 @@
                 // Auto-clipboard
                 var autoClipEnabled = ((desktop.contype != 4) && (desktopsettings.autoclipboard === true)) || ((desktop.contype == 4) && (desktopsettings.rdpautoclipboard === true));
                 if (autoClipEnabled && (navigator.clipboard != null)) {
+                    if (deskClipboardNeedsClick && !deskClipboardClickNotice) {
+                        deskClipboardClickNotice = true;
+                        deskClipboardNotice(deskClipboardClickText);
+                    }
                     // Local -> Remote: skip on Firefox as readText triggers an annoying paste popup every second
                     if ((Mstsc.browser() != 'firefox') && (navigator.clipboard.readText != null)) {
                         try {
                             navigator.clipboard.readText().then(function (text) {
                                 if (desktop == null) return;
+                                if (deskClipboardBlocked) { deskClipboardBlocked = false; updateDesktopButtons(); }
                                 if ((text != null) && (deskLastClipboardSent != text)) {
                                     if (desktop.m.setClipboard) {
                                         desktop.m.setClipboard(text);
@@ -11598,12 +11785,12 @@
                                     }
                                     deskLastClipboardSent = text;
                                 }
-                            }).catch(function (err) { });
+                            }).catch(function (err) { deskClipboardReadFailed(); });
                         } catch (ex) { console.log(ex); }
                     }
                     // Remote -> Local: poll remote clipboard every second (non-RDP only; RDP uses onClipboardChanged callback)
                     if ((desktop.contype != 4) && (currentNode != null) && (navigator.clipboard.writeText != null)) {
-                        meshserver.send({ action: 'msg', type: 'getclip', nodeid: currentNode._id, tag: 3 });
+                        deskClipboardRequests[3] = { nodeid: currentNode._id, time: Date.now() }; meshserver.send({ action: 'msg', type: 'getclip', nodeid: currentNode._id, tag: 3 });
                     }
                 }
             } else {
@@ -11629,6 +11816,7 @@
             if (xxdialogMode) return;
             applyDesktopSettings();
             updateDesktopButtons();
+            deskClipboardSettingsHint();
 
             var tabSelected = false; // See if a visible tab is currently selected
             if ((QS('td7meshkvm').display != 'none') && (Q('td7meshkvm').className.indexOf('active') > 0)) { tabSelected = true; }
@@ -11935,6 +12123,34 @@
         // Desktop Shortcut Keys
         //
 
+        // A Mac remote gets a shortcut list of its own, stored apart from the list for other remotes, because Windows key combinations do nothing on a Mac.
+        // On a Mac the Win flag stands for Cmd and the Alt flag for Option.
+        var deskShortcutDefaults = { pc: '0x0A002E,0x100000,0x100028,0x100026,0x10004C,0x10004D,0x11004D,0x100052,0x020073,0x080057,0x020009,0x100025,0x100027', mac: '0x100009,0x110009,0x100020,0x12001B,0x180051,0x080026,0x080028,0x080025,0x080027,0x110033,0x110034,0x110035,0x100051,0x100057,0x100048,0x10004D' };
+        var deskShortcutLists = null, deskShortcutMode = 'pc';
+        function deskShortcutStoreName(m) { return (m == 'mac') ? 'deskKeyShortcutsMac' : 'deskKeyShortcuts'; }
+        function deskShortcutModeFor(node) { return ((node != null) && isMacNode(node)) ? 'mac' : 'pc'; }
+        // The Mac shortcut list is only shown for an agent that applies held modifiers itself, see earlyMods() in agent-desktop-0.0.2.js
+        function deskShortcutsUsable() { return (deskShortcutModeFor(currentNode) != 'mac') || ((desktop != null) && (desktop.m != null) && ((desktop.m.agentKeyCaps & 2) != 0)); }
+        function parseDeskShortcutKeys(s) { var r = [], a = s.split(','); for (var i in a) { if (a[i] != '') { r.push(parseInt(a[i])); } } return r; }
+
+        // Takes both lists from the server's copy of the settings when given, else from local storage
+        function loadDeskShortcutKeys(state) {
+            deskShortcutLists = {};
+            for (var m in deskShortcutDefaults) {
+                var n = deskShortcutStoreName(m);
+                deskShortcutLists[m] = parseDeskShortcutKeys(((state != null) && (typeof state[n] == 'string')) ? state[n] : getstore(n, deskShortcutDefaults[m]));
+            }
+            deskKeyboardShortcuts = deskShortcutLists[deskShortcutMode];
+            updateDeskShortcutKeys();
+        }
+
+        // The list follows the device shown, a Mac or another kind
+        function setDeskShortcutMode(m) {
+            if ((deskShortcutLists == null) || (m == deskShortcutMode)) return;
+            deskShortcutLists[deskShortcutMode] = deskKeyboardShortcuts; deskShortcutMode = m; deskKeyboardShortcuts = deskShortcutLists[m];
+            updateDeskShortcutKeys();
+        }
+
         function updateDeskShortcutKeys() {
             var x = '', v = parseInt(Q('deskkeys').value);
             if ((v == '') && (deskKeyboardShortcuts.length > 0)) { v = deskKeyboardShortcuts[0]; }
@@ -11948,9 +12164,9 @@
         function keyShortcutTotext(n) {
             var x = [];
             if (n & 0x010000) { x.push("Shift"); }
-            if (n & 0x020000) { x.push("Alt"); }
+            if (n & 0x020000) { x.push(((deskShortcutMode == 'mac') ? "Option" : "Alt")); }
             if (n & 0x080000) { x.push("Ctrl"); }
-            if (n & 0x100000) { x.push("Win"); }
+            if (n & 0x100000) { x.push(((deskShortcutMode == 'mac') ? "Cmd" : "Win")); }
             n = (n & 0xFFFF);
             if ((n >= 112) && (n <= 123)) { x.push('F' + (n - 111)); } // Fx keys
             else if ((n != 0) && (keyStrings[n])) { x.push(keyStrings[n]); }
@@ -11966,9 +12182,9 @@
             // Modifier checkboxes
             x += '<div class="d-flex flex-wrap gap-3 mb-2">';
             x += '<div class="form-check"><input id="d1kshift" type="checkbox" class="form-check-input"><label class="form-check-label" for="d1kshift">Shift</label></div>';
-            x += '<div class="form-check"><input id="d1kalt"   type="checkbox" class="form-check-input"><label class="form-check-label" for="d1kalt">Alt</label></div>';
+            x += '<div class="form-check"><input id="d1kalt"   type="checkbox" class="form-check-input"><label class="form-check-label" for="d1kalt">' + ((deskShortcutMode == 'mac') ? "Option" : "Alt") + '</label></div>';
             x += '<div class="form-check"><input id="d1kctrl"  type="checkbox" class="form-check-input"><label class="form-check-label" for="d1kctrl">Ctrl</label></div>';
-            x += '<div class="form-check"><input id="d1kwin"   type="checkbox" class="form-check-input"><label class="form-check-label" for="d1kwin">Win</label></div>';
+            x += '<div class="form-check"><input id="d1kwin"   type="checkbox" class="form-check-input"><label class="form-check-label" for="d1kwin">' + ((deskShortcutMode == 'mac') ? "Cmd" : "Win") + '</label></div>';
             x += '</div>';
             // Key select + Add button
             x += '<div class="d-flex gap-2 mb-3">';
@@ -11988,7 +12204,8 @@
         }
 
         function deskCustomizeKeysEx() {
-            putstore('deskKeyShortcuts', deskKeyboardShortcuts.join(','));
+            deskShortcutLists[deskShortcutMode] = deskKeyboardShortcuts;
+            putstore(deskShortcutStoreName(deskShortcutMode), deskKeyboardShortcuts.join(','));
             updateDeskShortcutKeys();
         }
 
@@ -12035,9 +12252,8 @@
 
         function restoreDeskCustomizeKey() {
             deskKeyboardShortcuts = [];
-            putstore('deskKeyShortcuts', null);
-            var deskKeyboardShortcutsStr = getstore('deskKeyShortcuts', '0x0A002E,0x100000,0x100028,0x100026,0x10004C,0x10004D,0x11004D,0x100052,0x020073,0x080057,0x020009,0x100025,0x100027').split(',');
-            for (var i in deskKeyboardShortcutsStr) { if (deskKeyboardShortcutsStr[i] != "") { deskKeyboardShortcuts.push(parseInt(deskKeyboardShortcutsStr[i])); } }
+            putstore(deskShortcutStoreName(deskShortcutMode), null);
+            deskKeyboardShortcuts = deskShortcutLists[deskShortcutMode] = parseDeskShortcutKeys(deskShortcutDefaults[deskShortcutMode]);
             updateDeskShortcutKeys();
             deskUpdateShortcutList();
         }
@@ -12234,6 +12450,10 @@
         function showDeskTypeEx(text) {
             var txt, ltxt, x = [], shift = false;
             if (typeof text == 'string') { txt = text, ltxt = text.toUpperCase() } else { txt = Q('d2typeText').value, ltxt = Q('d2typeText').value.toUpperCase(); }
+            if (desktop.m.androidDevice) {
+                sendAndroidText(txt);
+                return;
+            }
             if (desktop.contype == 2) {
                 // Intel AMT
                 for (var i in txt) { var a = txt.charCodeAt(i); x.push([a, 1], [a, 0]); }
@@ -12534,6 +12754,27 @@
         }
 
         // Toggle mouse and keyboard input
+        function canSendAndroidInput() {
+            if (!desktop || desktop.State != 3 || desktop.contype != 1 || !desktop.m.androidDevice ||
+                !desktopNode || !currentNode || desktopNode._id != currentNode._id || !Q('DeskControl').checked ||
+                desktop.m.stopInput) return false;
+            var rights = GetNodeRights(currentNode);
+            return ((features2 & 0x2000) == 0) &&
+                (rights == 0xFFFFFFFF || ((rights & 8) != 0 && (rights & 0x11100) == 0));
+        }
+
+        function sendAndroidNavigationKey(key) {
+            if (!canSendAndroidInput()) return;
+            desktop.m.SendKeyMsgKC(1, key);
+            desktop.m.SendKeyMsgKC(2, key);
+        }
+
+        function sendAndroidText(text) {
+            if (canSendAndroidInput() && text.length > 0) {
+                desktop.m.SendMessage('android-text:' + encodeURIComponent(text.slice(0, 4096).replace(/[\uD800-\uDBFF]$/, '')));
+            }
+        }
+
         function toggleKvmControl() { Q('DeskControl').blur(); putstore('DeskControl', (Q('DeskControl').checked ? 1 : 0)); QS('DeskControlSpan').color = Q('DeskControl').checked ? null : 'red'; }
 
         // Toggle desktop session recording
@@ -13271,7 +13512,7 @@
             setModalContent('xxAddAgent', "Authentication", x);
             var closeFunc = function(event,a) {
                 document.getElementById('xxAddAgentModal').removeEventListener('hide.bs.modal', closeFunc);
-                connectTerminal();
+                func(0, 'ssh');
             }
             document.getElementById('xxAddAgentModal').addEventListener('hide.bs.modal', closeFunc);
             showModal('xxAddAgentModal', 'idx_dlgOkButton', () => {
@@ -13426,6 +13667,13 @@
                         if (serverinfo.linuxshell == 'root') { termoptions.protocol = 1; delete termoptions.requireLogin; }
                         if (serverinfo.linuxshell == 'user') { termoptions.protocol = 8; delete termoptions.requireLogin; }
                         if (serverinfo.linuxshell == 'login') { termoptions.protocol = 1; termoptions.requireLogin = true; }
+                    }
+                    if (options == null) {
+                        if (serverinfo.shellPolicy === 'user') {
+                            termoptions.protocol = 8;
+                        } else if ((serverinfo.shellPolicy === 'admin') && (termoptions.protocol == 8)) {
+                            termoptions.protocol = 1;
+                        }
                     }
 
                     if (args.xterm !== 0) {
@@ -13590,7 +13838,7 @@
             QE('p13Connect', online); QE('p13Connectdrop', online); // Files Connect button and dropdown
             QE('p13Connects', online); QE('p13Connectsdrop', online); // Files SFTP Connect button and dropdown
             QV('p13Connectspan', (files == null) && (filesNode.mtype == 2));
-            QV('p13Connectsspan', ((features2 & 0x200) != 0) && (filesNode.agent != null) && (filesNode.agent.id != 3) && (filesNode.agent.id != 4) && ((features2 & 0x800000) == 0));
+            QV('p13Connectsspan', (files == null) && ((features2 & 0x200) != 0) && (filesNode.agent != null) && (filesNode.agent.id != 3) && (filesNode.agent.id != 4) && ((features2 & 0x800000) == 0));
             QV('p13Disconnect', files != null);
             p13setActions();
         }
@@ -14405,7 +14653,7 @@
                 } else if ((data.msg == 'zippingFile') && ((!xxdialogMode) || (xxdialogTag == 'fileMsgDialog'))) {
                     // Show the dialog box message
                     xxdialogMode = 1; xxdialogTag = 'fileMsgDialog';
-                    setModalContent('xxAddAgent', "File Operation", '<div style=margin:10px>' + EscapeHtml(data.file) + '</div><br /><progress value=' + EscapeHtml(data.progress) + ' style=width:100% max=100 />');
+                    setModalContent('xxAddAgent', "File Operation", '<div style=margin:10px>' + EscapeHtml(data.file) + '</div><br /><progress value="' + (parseInt(data.progress) || 0) + '" style=width:100% max=100 />');
                     showModal('xxAddAgentModal', 'idx_dlgOkButton', () => p13fileOperationDialogEx(10));
                 } else if ((data.msg == 'unzipping') && ((!xxdialogMode) || (xxdialogTag == 'fileMsgDialog'))) {
                     // Show the dialog box message
@@ -14962,8 +15210,7 @@
             if ((e.dataTransfer == null) || (e.dataTransfer.files.length == 0) || (p13filetree == null)) return;
 
             // Check if these are files we can upload, remove all folders.
-            var files = [];
-            for (var i in e.dataTransfer.files) { if ((e.dataTransfer.files[i].size != null) && (e.dataTransfer.files[i].size != 0)) { files.push(e.dataTransfer.files[i]); } }
+            var files = getDroppedFiles(e);
             if (files.length == 0) return;
 
             p13doUploadFiles(files);
@@ -15296,6 +15543,12 @@
                 case 'uploadstart':
                     uploadFile.blocksInFlight = 0;
                     uploadFile.uploadComplete = false;
+                    if ((uploadFile.xfile ? uploadFile.xfile.size : uploadFile.xdata.byteLength) == 0) {
+                        // An empty file: the device created it when it got the upload command, there is no data to send, close it
+                        uploadFile.uploaddoneSent = true;
+                        files.sendText(JSON.stringify({ action: 'uploaddone', reqid: uploadFile.xfilePtr }));
+                        break;
+                    }
                     p13uploadNextPart();
                     break;
                 case 'uploadack':
@@ -15650,9 +15903,9 @@
                     } else {
                         // IPv4
                         if (isPrivateIP(node.lastaddr)) {
-                            x += addDetailItem("Last agent address", splitip[0]);
+                            x += addDetailItem("Last agent address", EscapeHtml(splitip[0]));
                         } else {
-                            x += addDetailItem("Last agent address", '<a href="https://iplocation.com/?ip=' + splitip[0] + '" rel="noreferrer noopener" target="MeshIPLookup">' + splitip[0] + '</a>');
+                            x += addDetailItem("Last agent address", '<a href="https://iplocation.com/?ip=' + encodeURIComponent(splitip[0]) + '" rel="noreferrer noopener" target="MeshIPLookup">' + EscapeHtml(splitip[0]) + '</a>');
                         }
                     }
                 }
@@ -16289,7 +16542,7 @@
 						x += '<td style="text-align:center">';
 						var userRights = GetNodeRights(currentNode);
 						if (hasUninstall && (userRights == 0xFFFFFFFF)) {
-							x += '<button class="btn btn-sm btn-secondary" onclick="uninstallStoreApp(\'' + encodeURIComponent(app.name) + '\')">Remove</button>';
+							x += '<button class="btn btn-sm btn-secondary" onclick="uninstallStoreApp(\'' + encodeURIComponentEx(app.name) + '\')">Remove</button>';
 						} else {
 							x += '<span style="color:var(--bs-secondary)">-</span>';
 						}
@@ -16683,7 +16936,7 @@
         function account_manageImageEx2(b, userid) {
             // Send updated image, or 0 if we pressed the delete button
             meshserver.send({ action: 'updateUserImage', userid: userid, image: (b == 2) ? 0 : Q('p2canvas').toDataURL(Q('p2file').files[0].type) });
-            if (b == 2) { xxModal.hide(); } // Close dialog on delete
+            if (b == 2) { hideModal(); } // Close dialog on delete
             //meshserver.send({ action: 'updateUserImage', image: (b == 2)?0:Q('p2canvas').toDataURL('image/png', 0.8) });
         }
 
@@ -16772,7 +17025,7 @@
             else { Q('d2handleinput')['placeholder'] = "Username"; }
             var ok = (Q('d2handleinput').value.length > 0); QE('idx_dlgOkButton', ok); if ((x == 1) && ok) { dialogclose(1); }
         }
-        function account_manageMessagingAdd() { if (Q('d2handleinput').value.length == 0) return; QE('d2handleinput', false); meshserver.send({ action: 'verifyMessaging', service: Q('d2serviceselect').value, handle: Q('d2handleinput').value }); return false; }
+        function account_manageMessagingAdd() { if (Q('d2handleinput').value.length == 0) return; QE('d2handleinput', false); QE('idx_dlgOkButton', false); meshserver.send({ action: 'verifyMessaging', service: Q('d2serviceselect').value, handle: Q('d2handleinput').value }); return false; }
         function account_manageMessagingConfirm(b, tag) { meshserver.send({ action: 'confirmMessaging', code: Q('d2phoneCodeInput').value, cookie: tag }); }
         function account_manageMessagingRemove() { if (Q('d2delPhone').checked) { meshserver.send({ action: 'removeMessaging' }); } }
 
@@ -16914,6 +17167,7 @@
                 showModal('xxAddAgentModal', 'idx_dlgOkButton');
             } else if (type == 3) {
                 meshserver.send({ action: 'webauthn-startregister', name: name });
+                QE('idx_dlgOkButton', false);
                 return false;
             }
         }
@@ -17017,6 +17271,7 @@
             if (Q('d2tokenCustomExpire').checked) { expire = parseInt(Q('d2tokenCustomMinutes').value); }
             else { expire = parseInt(Q('d2tokenExpire').value); }
             meshserver.send({ action: 'createLoginToken', name: Q('d2tokenName').value, expire: expire });
+            QE('idx_dlgOkButton', false);
             return false;
         }
 
@@ -17542,30 +17797,29 @@
             Q('dbackup_password').focus();
             return false;
         }
+        var backup_statusShowCount = null;
         function backup_enterPassword() {
             meshserver.send({ action: 'serverbackuppassword', check: false, prepare: true, password: Q('dbackup_password').value, override: Q('doverrulepw').checked });
             // Keep the dialog open as a status box, with only the Cancel button to close it
             setModalContent('xxAddAgent', "Download server backup", "Preparing server backup, this can take a few minutes. The download will start when it is ready.");
             QV('idx_dlgOkButton', false);
+            backup_statusShowCount = xxModal._showCount;
             return false;
         }
         function server_backupReady(message) {
-            hideModal();
-            if (!message.ok) { backup_showMessage(EscapeHtml(message.msg ? message.msg : "Backup error.")); return; }
+            // Only close the status box, it may have been cancelled and another dialog opened since
+            if ((xxModal != null) && (xxModal._showCount === backup_statusShowCount)) { hideModal(); }
+            backup_statusShowCount = null;
+            if (!message.ok) { messagebox("Download server backup", EscapeHtml(message.msg ? message.msg : "Backup error.")); return; }
             // Navigating the page makes Firefox drop the control web socket and the reconnect reload cancels the download, and
             // downloadFile() removes its frame after 10s, before a big backup is ready. Downloads never fire onload, errors do.
             var f = Q('fileDownloadFrame');
             f.onload = function () {
                 f.onload = null;
                 var x = ''; try { x = EscapeHtml(f.contentDocument.body.innerText); } catch (ex) { }
-                backup_showMessage(x);
+                messagebox("Download server backup", x);
             };
             f.src = '{{{domainurl}}}backup.zip' + ((urlargs.key)?('?key=' + urlargs.key):'');
-        }
-        function backup_showMessage(x) {
-            var show = function () { setModalContent('xxAddAgent', "Download server backup", x); showModal('xxAddAgentModal', 'idx_dlgOkButton'); };
-            // The status dialog may still be fading out, and Bootstrap ignores show() mid-transition
-            if (xxModal) { Q('xxAddAgentModal').addEventListener('hidden.bs.modal', show, { once: true }); } else { show(); }
         }
 
         function server_showRestoreDlg() {
@@ -17651,6 +17905,21 @@
         function server_showErrorsDlgUpdate() { QE('idx_dlgOkButton', Q('d2clearErrorsCheck').checked); }
         function server_showErrorsDlgEx() { meshserver.send({ action: 'serverclearerrorlog' }); }
         function d2CopyServerErrorsToClip() { saveAs(new Blob([Q('d2ServerErrorsLogPre').innerText], { type: 'application/octet-stream' }), "servererrors.txt"); }
+
+        function server_showAgentIssuesDlg() {
+            if (xxdialogMode) return false;
+            xxdialogMode = 2; xxdialogTag = 'MeshCentralAgentIssues';
+            setModalContent('xxAddAgent', "Agent Issues", "Loading...");
+            meshserver.send({ action: 'serveragentissues' });
+            return false;
+        }
+        function server_agentIssuesList(title, icon, color, issues, none) {
+            var x = '<div class="border border-' + color + ' mb-2"><div class="bg-' + color + '-subtle fw-bold px-2 py-1"><i class="fa-solid ' + icon + ' fa-fw"></i> ' + title + '</div>', lines = [];
+            for (var i in issues) { lines.push(printDateTime(new Date(issues[i][0])) + ', ' + EscapeHtml(issues[i][1] + ', ' + issues[i][2])); }
+            return x + '<pre class="dialogText dialogTextLog p-2 mb-0" style=max-height:15vh>' + ((lines.length == 0) ? none : lines.join('\r\n')) + '</pre></div>';
+        }
+        function server_showAgentIssuesDlgUpdate() { QE('idx_dlgOkButton', Q('d2clearAgentIssuesCheck').checked); }
+        function server_showAgentIssuesDlgEx() { meshserver.send({ action: 'serverclearagentissues' }); }
 
         function server_showConfigDlg() {
             if (xxdialogMode) return false;
@@ -17807,7 +18076,7 @@
                 if (usergroups != null) {
                     var userGroupCount = 0, newUserGroup = false;
                     for (var i in usergroups) {
-                        if ((usergroups[i].membershipType != null) || (usergroups[i]._id.split('/')[1] != currentMesh._id.split('/')[1])) continue;
+                        if (usergroups[i]._id.split('/')[1] != currentMesh._id.split('/')[1]) continue;
                         userGroupCount++;
                         if ((currentMesh.links == null) || (currentMesh.links[i] == null)) { newUserGroup = true; }
                     }
@@ -18333,7 +18602,7 @@
                 if (selected == null) {
                     var ousergroups = getOrderedList(usergroups, 'name');
                     for (var i in ousergroups) {
-                        if ((ousergroups[i].membershipType != null) || (currentNode._id.split('/')[1] != ousergroups[i]._id.split('/')[1])) continue;
+                        if (currentNode._id.split('/')[1] != ousergroups[i]._id.split('/')[1]) continue;
                         if ((currentNode.links == null) || (currentNode.links[ousergroups[i]._id] == null)) { y += '<option value=' + encodeURIComponentEx(ousergroups[i]._id) + '>' + EscapeHtml(ousergroups[i].name) + '</option>'; }
                     }
                 } else {
@@ -18832,7 +19101,7 @@
                 x += addHtmlFormFloating("Invite Codes", '<input id=agentInviteCode class="form-control" onkeyup=p20editmeshInviteCodeValidate() placeholder="code1, code2, code3" />');
                 x += addHtmlFormFloating("Agents", '<select id=agentType class="form-select" onchange=p20editmeshInviteCodeValidate()><option value=0>' + "All Available Agents" + '</option><option value=1>' + "Windows MeshAgent" + '</option><option value=2>' + "Linux MeshAgent" + '</option><option value=4>' + "MacOS MeshAgent" + '</option><option value=8>' + "MeshCentral Assistant" + '</option></select>');
                 x += '<div id=d2agentInstallTypeDiv>';
-                x += addHtmlFormFloating("Installation Type", '<select id=agentInviteType class="form-select"><option value=0>' + "Background and interactive" + '</option><option value=2>' + "Background only" + '</option><option value=1>' + "Interactive only" + '</option></select>');
+                x += addAgentInstallTypeSelect('agentInviteType');
                 x += '</div>';
                 setModalContent('xxAddAgent', "Invite Codes", x);
                 showModal('xxAddAgentModal', 'idx_dlgOkButton', p20editmeshInviteCodeEx);
@@ -18841,6 +19110,7 @@
                     Q('agentInviteCode').value = currentMesh.invite.codes.join(', ');
                     if (currentMesh.invite.ag) { Q('agentType').value = currentMesh.invite.ag; }
                     Q('agentInviteType').value = (currentMesh.invite.flags & 3);
+                    updateAgentInstallTypeHelp('agentInviteType');
                 }
                 p20editmeshInviteCodeValidate();
             } else {
@@ -18848,7 +19118,7 @@
                 var x = "Invitation codes can be used by anyone to join devices to this device group using the following public link:" + '<br /><br />';
                 x += '<div style=width:100%;text-align:center><a rel="noreferrer noopener" target=_blank href="' + url + '">' + url + '</a></div><br />';
                 x += addHtmlValue("Invite Codes", EscapeHtml(currentMesh.invite.codes.join(', ')));
-                x += addHtmlValue("Installation Type", ["Background and interactive", "Interactive only", "Background only"][currentMesh.invite.flags & 3]);
+                x += addHtmlValue("Installation Type", EscapeHtml(agentInstallTypeName(currentMesh.invite.flags)));
                 setModalContent('xxAddAgent', "Invite Codes", x);
                 showModal('xxAddAgentModal', 'idx_dlgOkButton');
             }
@@ -19371,6 +19641,23 @@
         function p5updateClipview() { var x = ''; if ((p5clipboard != null) && (p5clipboard.length > 0)) { x = format("Holding {0} entrie{1} for {2}", p5clipboard.length, ((p5clipboard.length > 1) ? 's' : ''), (p5clipboardCut == 0 ? "Copy" : "Move")) + ', <a href=# onclick="return p5clearClip()" style=cursor:pointer>' + "Clear" + '</a>.' } QH('p5bottomstatus', x); p5setActions(); }
         function p5clearClip() { p5clipboard = null; p5clipboardFolder = null; p5clipboardCut = 0; p5updateClipview(); return false; }
 
+        // The files dropped on the page, without the folders, as a new FileList. The copy matters: the browser empties the
+        // dropped list once the drop event is over, before the user answers the overwrite question. Folders are found with
+        // webkitGetAsEntry(). Browsers without it give folders as empty files with no type, so there those are left out, as before.
+        function getDroppedFiles(e) {
+            var r = [], dt = e.dataTransfer;
+            if ((dt == null) || (dt.files == null)) return r;
+            var canTell = (dt.items != null) && (dt.items.length == dt.files.length) && (dt.items.length > 0) && (typeof dt.items[0].webkitGetAsEntry == 'function');
+            for (var i = 0; i < dt.files.length; i++) {
+                var f = dt.files[i];
+                if (canTell) { var entry = null; try { entry = dt.items[i].webkitGetAsEntry(); } catch (ex) { } if ((entry != null) && entry.isDirectory) continue; }
+                else if ((f.size == 0) && (f.type == '')) continue;
+                r.push(f);
+            }
+            try { var copy = new DataTransfer(); for (var i = 0; i < r.length; i++) { copy.items.add(r[i]); } return copy.files; } catch (ex) { } // A FileList, as the upload dialog needs
+            return r;
+        }
+
         function p5fileDragDrop(e) {
             if (xxdialogMode) return;
             haltEvent(e);
@@ -19380,8 +19667,7 @@
 
             // Check if these are files we can upload, remove all folders.
             if (e.dataTransfer == null) return;
-            var files = [];
-            for (var i in e.dataTransfer.files) { if ((e.dataTransfer.files[i].size != null) && (e.dataTransfer.files[i].size != 0)) { files.push(e.dataTransfer.files[i]); } }
+            var files = getDroppedFiles(e);
             if (files.length == 0) return;
 
             // Check if these files are duplicates of existing files.
@@ -19391,18 +19677,18 @@
             }
             if (filetreex.f != null) {
                 for (var i in filetreex.f) { allfiles.push(i); }
-                for (var i = 0; i < e.dataTransfer.files.length; i++) {
-                    if (allfiles.indexOf(e.dataTransfer.files[i].name) >= 0) { overWriteCount++; } // TODO: If the server is Windows, we need to lowercase both names.
+                for (var i = 0; i < files.length; i++) {
+                    if (allfiles.indexOf(files[i].name) >= 0) { overWriteCount++; } // TODO: If the server is Windows, we need to lowercase both names.
                 }
             }
 
             if (overWriteCount == 0) {
                 // If no overwrite, go ahead with upload
-                p5PerformUpload(1, e.dataTransfer.files);
+                p5PerformUpload(1, files);
             } else {
                 // Otherwise, prompt for confirmation
                 setModalContent('xxAddAgent', "Upload File", format((overWriteCount == 1) ? "Upload will overwrite 1 file. Continue?" : "Upload will overwrite {0} files. Continue?", overWriteCount));
-                showModal('xxAddAgentModal', 'idx_dlgOkButton', () => p5PerformUpload(3, e.dataTransfer.files));
+                showModal('xxAddAgentModal', 'idx_dlgOkButton', () => p5PerformUpload(3, files));
             }
         }
 
@@ -20676,11 +20962,8 @@
                 var x = "Confirm delete selected user group(s)?" + '<br /><br />';
                 x += '<label><input id=d3check type=checkbox class="form-check-input me-2" onchange=p50usersGroupActionFunctionDelCheck() />' + "Confirm" + '</label>';
                 setModalContent('xxAddAgent', "Delete User Groups", x);
-                // Set action manually
-                document.getElementById('idx_dlgOkButton').onclick = function () {
-                    p50groupActionFunctionDelExec(3);
-                };
-                // Keep the modal open; the rewired OK button must handle closing once the user confirms.
+                showModal('xxAddAgentModal', 'idx_dlgOkButton', p50groupActionFunctionDelExec);
+                QE('idx_dlgOkButton', false);
                 return false;
             }
         }
@@ -21154,7 +21437,7 @@
             }
 
             if ((features & 0x02000000) || (user.phone != null)) { // If SMS is enabled on the server or user has a phone number
-                x += addDeviceAttribute("Phone Number", '<span role=button onclick=p30editPhone()>' + (user.phone ? user.phone : ('<i>' + "None" + '</i>')) + ' <i class="fa-solid fa-pencil fa-xs"></i></span>');
+                x += addDeviceAttribute("Phone Number", '<span role=button onclick=p30editPhone()>' + (user.phone ? EscapeHtml(user.phone) : ('<i>' + "None" + '</i>')) + ' <i class="fa-solid fa-pencil fa-xs"></i></span>');
             }
 
             if ((features2 & 0x02000000) || (user.msghandle != null)) { // If user messaging is enabled on the server or user has a messaging handle
@@ -21301,7 +21584,7 @@
             if (xxdialogMode) return;
             var x = '<table style=width:100%><tr><td style=width:56px><img src="images/phone80.png" style=padding:8px>';
             x += '<td style=width:100%;text-align:center>' + "SMS capable phone number for this user." + '<br />' + "Leave blank for none.";
-            x += '<br /><br /><div style=width:100%;text-align:center>' + "Phone number:" + ' <input type=tel pattern="[0-9]" autocomplete="tel" value="' + (currentUser.phone ? currentUser.phone : '') + '" inputmode="tel" maxlength=18 id=d2phoneinput onKeyUp=p30editPhoneValidate() onkeypress="if (event.key==\'Enter\') p30editPhoneValidate(1)"></div></table>';
+            x += '<br /><br /><div style=width:100%;text-align:center>' + "Phone number:" + ' <input type=tel pattern="[0-9]" autocomplete="tel" value="' + (currentUser.phone ? EscapeHtml(currentUser.phone) : '') + '" inputmode="tel" maxlength=18 id=d2phoneinput onKeyUp=p30editPhoneValidate() onkeypress="if (event.key==\'Enter\') p30editPhoneValidate(1)"></div></table>';
             xxdialogButtons = 3; xxdialogTag = 'verifyPhone';
             setModalContent('xxAddAgent', "Phone Notifications", x);
             showModal('xxAddAgentModal', 'idx_dlgOkButton', p30editPhoneEx);
@@ -21510,6 +21793,7 @@
         // Display the previous logins of this user
         function p30viewPreviousLogins() {
             if (xxdialogMode) return;
+            xxdialogTag = 'previousLogins:' + currentUser._id;
             setModalContent('xxAddAgent', "Previous Logins", 'Loading...');
             meshserver.send({ action: 'previousLogins', userid: currentUser._id });
         }
@@ -22636,7 +22920,7 @@
                         var node = getNodeFromId(n.nodeid);
                         if (node != null) {
                             icon = node.icon;
-                            if (notifySettings & 16) { t = '<b>' + EscapeHtml(meshes[node.meshid].name) + ' / ' + EscapeHtml(node.name) + '</b>: '; } else { t = '<b>' + EscapeHtml(node.name) + '</b>: '; } // Display with or without group name
+                            if ((notifySettings & 16) && meshes[node.meshid]) { t = '<b>' + EscapeHtml(meshes[node.meshid].name) + ' / ' + EscapeHtml(node.name) + '</b>: '; } else { t = '<b>' + EscapeHtml(node.name) + '</b>: '; } // Display with or without group name
                         }
                     }
 
@@ -22772,7 +23056,7 @@
                 if (n.nodeid) {
                     var node = getNodeFromId(n.nodeid);
                     if (node) {
-                        if (notifySettings & 16) { // Notify with group name
+                        if ((notifySettings & 16) && meshes[node.meshid]) { // Notify with group name
                             notification = new Notification(decodeURIComponent('{{{extitle}}}') + ' - ' + meshes[node.meshid].name + ' - ' + node.name, { tag: n.tag, body: text, icon: '/images/notify/icons128-' + node.icon + '.png' });
                         } else {
                             notification = new Notification(decodeURIComponent('{{{extitle}}}') + ' - ' + node.name, { tag: n.tag, body: text, icon: '/images/notify/icons128-' + node.icon + '.png' });
@@ -22839,6 +23123,7 @@
             var serverStatsStrings = {
                 ServerState: "Server State",
                 AgentErrorCounters: "Agent Error Counters",
+                AgentsOnHold: "Agents On Hold",
                 UnknownGroup: "Unknown Group",
                 InvalidPKCSsignature: "Invalid PKCS signature",
                 InvalidRSAsignature: "Invalid RSA signature",
@@ -23341,7 +23626,12 @@
             else if (xxcurrentView == 10) { mainUpdate(256); }
             else if (xxcurrentView == 1) { mainUpdate(4); }
         }
-        function messagebox(t, m) { setSessionActivity(); QH('id_dialogMessage', m); setDialogMode(1, t, 1); }
+        function messagebox(t, m) {
+            setSessionActivity();
+            var show = function () { xxdialogTag = ''; setModalContent('xxAddAgent', t, m); showModal('xxAddAgentModal', 'idx_dlgOkButton'); };
+            // Bootstrap ignores show() mid-transition, and a dialog still fading in or out would get this text
+            if ((xxModal != null) && (xxModalHidePending || xxModal._isTransitioning)) { xxModalPendingOpen = show; } else { show(); }
+        }
         function statusbox(t, m) { setSessionActivity(); QH('id_dialogMessage', m); setDialogMode(1, t); }
 
         var backStack = [];
@@ -23363,11 +23653,7 @@
             if (idtype == 'account') { go(2); }
             if (idtype == 'events') { go(3); }
             if (idtype == 'users') { go(4); }
-            if (idtype == 'files') {
-                // Remind the user to add two factor authentication
-                if ((features & 0x00040000) && !((userinfo.otpsecret == 1) || (userinfo.otphkeys > 0) || (userinfo.otpkeys > 0) || ((features & 0x00800000) && (userinfo.otpekey == 1)))) { setDialogMode(2, "Account Security", 1, null, "Unable to access this feature until two-factor authentication is enabled. This is required for extra security. Go to the \"My Account\" and look at the \"Account Security\" section."); return; }
-                go(5);
-            }
+            if (idtype == 'files') { go(5); }
             if (idtype == 'server') { go(6); }
         }
 
@@ -23380,7 +23666,7 @@
             // Remind the user to add two factor authentication
             if ((features & 0x00040000) && (count2factoraAuths() == 0) && (x > 2)) {
                 x = 2;
-                setModalContent('xxAddAgent', "Account Security", 'Unable to access this feature until two - factor authentication is enabled.This is required for extra security.Go to the \"My Account\" tab and look at the \"Account Security\" section.');
+                setModalContent('xxAddAgent', "Account Security", "Unable to access this feature until two-factor authentication is enabled. This is required for extra security. Go to the \"My Account\" tab and look at the \"Account Security\" section.");
                 showModal('xxAddAgentModal', 'idx_dlgOkButton');
             }
 
@@ -23615,7 +23901,7 @@
                 installedPluginList.forEach(function (p) {
                     var cant_action = [];
                     if (p.hasAdminPanel == true && p.status) {
-                        p.nameHtml = '<a onclick="return goPlugin(\'' + p.shortName + '\', \'' + p.name.replace(/'/g, "\\'") + '\');">' + EscapeHtml(p.name) + '</a>';
+                        p.nameHtml = '<a onclick="return goPlugin(\'' + EscapeHtml(p.shortName) + '\', \'' + EscapeHtml(p.name.replace(/\\/g, '\\\\').replace(/'/g, "\\'")) + '\');">' + EscapeHtml(p.name) + '</a>';
                     } else {
                         p.nameHtml = EscapeHtml(p.name);
                     }
@@ -23628,11 +23914,11 @@
                     if (installedPluginList['version_info'] != null && installedPluginList['version_info'][p._id] != null) {
                         var vin = installedPluginList['version_info'][p._id];
                         if (vin.hasUpdate) {
-                            p.upgradeAvail = '<a title="' + "View Changelog" + '" rel="noreferrer noopener" target="_blank" href="' + vin.changelogUrl + '">' + vin.version + '</a>';
+                            p.upgradeAvail = '<a title="' + "View Changelog" + '" rel="noreferrer noopener" target="_blank" href="' + EscapeHtml(vin.changelogUrl) + '">' + EscapeHtml(vin.version) + '</a>';
                         } else {
                             cant_action.push('upgrade');
                             if (p.status) p.upgradeAvail = "Up to date";
-                            else p.upgradeAvail = '<a title="' + "View Changelog" + '" rel="noreferrer noopener" target="_blank" href="' + vin.changelogUrl + '">' + vin.version + '</a>';
+                            else p.upgradeAvail = '<a title="' + "View Changelog" + '" rel="noreferrer noopener" target="_blank" href="' + EscapeHtml(vin.changelogUrl) + '">' + EscapeHtml(vin.version) + '</a>';
                         }
                         if (!vin.meshCentralCompat) {
                             p.upgradeAvail += vers_not_compat;
@@ -23734,7 +24020,7 @@
 
         function goPlugin(pname, title) {
             if (pluginHandler == null) return;
-            if (pname == null) { Q('p43iframe').src = ''; } else { QH('p43title', title); Q('p43iframe').src = '/pluginadmin.ashx?pin=' + pname; go(43); }
+            if (pname == null) { Q('p43iframe').src = ''; } else { QH('p43title', EscapeHtml(title)); Q('p43iframe').src = '/pluginadmin.ashx?pin=' + pname; go(43); }
         }
 
         // Plugin Permissions Dialog - Custom Modal Implementation
@@ -24642,7 +24928,7 @@
                         var k = localStorage.key(i);
                         if (k[0] != '_') {
                             s[k] = localStorage.getItem(k);
-                            if ((k != 'desktopsettings') && (k != 'stars') && (k != 'deskKeyShortcuts') && (k != 'deskStrings') && (k != 'cmdopt') && (typeof s[k] == 'string') && (s[k].length > 64)) { delete s[k]; }
+                            if ((k != 'desktopsettings') && (k != 'stars') && (k != 'deskKeyShortcuts') && (k != 'deskKeyShortcutsMac') && (k != 'deskStrings') && (k != 'cmdopt') && (typeof s[k] == 'string') && (s[k].length > 64)) { delete s[k]; }
                         }
                     }
                 } catch (ex) { }
@@ -24699,6 +24985,25 @@
         //function addHtmlValue(t, v) { return '<div style=height:20px><div style=float:right;width:220px><b>' + v + '</b></div><div>' + t + '</div></div>'; }
         function addHtmlValue(t, v, classNames = []) { return `<div class="row mb-1"><div class="${classNames[0] || 'col col-md-2 col-lg-2'}"><b>${t}</b></div><div class="${classNames[1] || 'col col-md-10 col-lg-10'}">${v}</div></div>`; }
         function addHtmlFormFloating(t, v, classNames = []) { return `<div class="row mb-1"><div class="form-floating mb-3 ${classNames[0] || 'col-md-12'}">${v}<label class="${classNames[1] || 'ms-2'}">${t}</label></div></div>`; }
+        // Mesh agent installation types, keyed by the agent "installflags" value (0 = background & interactive, 1 = interactive only, 2 = background only).
+        // Listed in display order, with plain-language names and explanations so non-technical users can pick the right one.
+        var agentInstallTypes = [
+            { flags: 0, name: "Let the user choose (install or connect once)", help: "When the file is run, the person at the computer chooses: install it permanently, or just connect for this one session without installing anything." },
+            { flags: 2, name: "Install permanently (background access)", help: "Installs the agent as a background service. The computer can be reached after a restart and when nobody is signed in. Best for computers you manage." },
+            { flags: 1, name: "Connect once, no install (temporary help)", help: "Nothing is installed. The computer is only reachable while the person keeps the program open. Best for one-time remote help." }
+        ];
+        function agentInstallTypeInfo(flags) { return getAgentInstallType(agentInstallTypes, flags); }
+        function agentInstallTypeName(flags) { return agentInstallTypeInfo(flags).name; }
+
+        // Build the "Installation Type" select box with an explanation line underneath. "onchange" is optional extra code to run when the selection changes.
+        function addAgentInstallTypeSelect(id, onchange) {
+            var x = addHtmlFormFloating("Installation Type", '<select id="' + id + '" class="form-select" onchange="updateAgentInstallTypeHelp(\'' + id + '\');' + (onchange ? onchange : '') + '">' + agentInstallTypeOptions(agentInstallTypes) + '</select>');
+            return x + '<div id="' + id + 'Help" class="form-text mb-3" style="margin-top:-0.75rem">' + EscapeHtml(agentInstallTypes[0].help) + '</div>';
+        }
+
+        // Update the explanation line under an installation type select box, call this after changing the select value from code.
+        function updateAgentInstallTypeHelp(id) { setAgentInstallTypeHelp(agentInstallTypes, id); }
+
 
 
         function addHtmlValue2(t, v) { return '<div><div style=display:inline-block;float:right>' + v + '</div><div style=display:inline-block>' + t + '</div></div>'; }
@@ -24730,15 +25035,17 @@
         function nobreak(x) { return x.split(' ').join('&nbsp;'); }
         function pad2(num) { var s = '00' + num; return s.substr(s.length - 2); }
         function encodeURIComponentEx(txt) { return encodeURIComponent(txt).replace(/'/g, '%27'); };
-        function getUserName(userid) {
+        function getUserName(userid, node) {
             var useridsplit = userid.split('/'), userid2 = useridsplit[0] + '/' + useridsplit[1] + '/' + useridsplit[2], guestname = '';
             if ((useridsplit.length == 4) && (useridsplit[3].startsWith('guest:'))) { guestname = ' - ' + EscapeHtml(decode_utf8(atob(useridsplit[3].substring(6)))); }
             if (users && users[userid2] != null) { if (users[userid2].realname != null) return (EscapeHtml(users[userid2].realname) + guestname); else return (EscapeHtml(users[userid2].name) + guestname); }
+            if (node && node.sessionNames && (typeof node.sessionNames[userid2] == 'string')) { return (EscapeHtml(node.sessionNames[userid2]) + guestname); }
+            if (currentNode && currentNode.sessionNames && (typeof currentNode.sessionNames[userid2] == 'string')) { return (EscapeHtml(currentNode.sessionNames[userid2]) + guestname); }
             if (currentNode && currentNode.links && currentNode.links[userid] && currentNode.links[userid].name != null) { return (EscapeHtml(currentNode.links[userid].name) + guestname); }
-            if (userid == userinfo._id) { return (EscapeHtml(userinfo.name) + guestname); }
-            if (nodes) { for (var a in nodes) { if (nodes[a].links) { for (var b in nodes[a].links) { if (nodes[a].links[b].name && b == userid) return (EscapeHtml(nodes[a].links[b].name) + guestname); } } } }
+            if (userinfo && (userid2 == userinfo._id)) { return (EscapeHtml(userinfo.realname ? userinfo.realname : userinfo.name) + guestname); }
+            if (nodes) { for (var a in nodes) { if (nodes[a].sessionNames && (typeof nodes[a].sessionNames[userid2] == 'string')) return (EscapeHtml(nodes[a].sessionNames[userid2]) + guestname); if (nodes[a].links) { for (var b in nodes[a].links) { if (nodes[a].links[b].name && b == userid) return (EscapeHtml(nodes[a].links[b].name) + guestname); } } } }
             if (meshes) { for (var a in meshes) { if (meshes[a].links) { for (var b in meshes[a].links) { if (meshes[a].links[b].name && b == userid) return (EscapeHtml(meshes[a].links[b].name) + guestname); } } } }
-            return (EscapeHtml(useridsplit[2]) + guestname);
+            return (EscapeHtml((useridsplit.length >= 3) ? useridsplit[2] : userid) + guestname);
         }
         function round(value, precision) { var multiplier = Math.pow(10, precision || 0); return Math.round(value * multiplier) / multiplier; }
         function safeNewWindow(url, target) { var newWindow = window.open(url, target, 'noopener,noreferrer'); if (newWindow) { newWindow.opener = null; } }
