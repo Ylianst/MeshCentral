@@ -118,6 +118,28 @@ function toTime(v) {
 
 function pad2(n) { return ((n < 10) ? '0' : '') + n; }
 
+// A date without a time ("20261112", "11 12 2026", "2026-11-12") as local midnight, or null for anything else
+function dateOnly(v) {
+    if (typeof v != 'string') return null;
+    const s = v.trim();
+    var m = /^(\d{4})(\d{2})(\d{2})$/.exec(s);
+    if (m) return new Date(parseInt(m[1]), parseInt(m[2]) - 1, parseInt(m[3]));
+    m = /^(\d{1,2})[\s\/\-.]+(\d{1,2})[\s\/\-.]+(\d{4})$/.exec(s);
+    if (m) return new Date(parseInt(m[3]), parseInt(m[1]) - 1, parseInt(m[2]));
+    m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s);
+    if (m) return new Date(parseInt(m[1]), parseInt(m[2]) - 1, parseInt(m[3]));
+    return null;
+}
+
+// How many days ago a value was. A plain date counts calendar days (today 0, yesterday 1), so "olderThanDays": 1 means
+// "not today or yesterday" whatever the time of day; a timestamp counts elapsed time.
+function ageInDays(v) {
+    const d = dateOnly(v);
+    if (d != null) { const today = new Date(); today.setHours(0, 0, 0, 0); return Math.round((today.getTime() - d.getTime()) / 86400000); }
+    const t = toTime(v);
+    return isNaN(t) ? NaN : ((Date.now() - t) / 86400000);
+}
+
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -184,7 +206,7 @@ const FILTERS = {
     count: function (v) { return Array.isArray(v) ? v.length : ((v && (typeof v == 'object')) ? Object.keys(v).length : (isEmpty(v) ? 0 : 1)); },
     join: function (v, arg) { return Array.isArray(v) ? v.map(toText).filter(function (x) { return x != null; }).join(arg || ' ') : v; },
     date: function (v, arg) { const t = toTime(v); return isNaN(t) ? null : formatDate(t, arg || 'YYYY-MM-DD'); },
-    days: function (v) { const t = toTime(v); return isNaN(t) ? null : Math.floor((Date.now() - t) / 86400000); },
+    days: function (v) { const a = ageInDays(v); return isNaN(a) ? null : Math.floor(a); },
     version: function (v, arg) { const p = parseVersion(v), n = parseInt(arg); if (p == null) return null; return (isNaN(n) || (n < 1)) ? p.join('.') : p.slice(0, n).join('.'); } // version:2 -> "19.1"
 };
 
@@ -240,7 +262,7 @@ function renderTemplate(parts, ctx) {
 
 // --- Conditions ----------------------------------------------------------
 
-const CONDITION_OPS = ['equals', 'notequals', 'in', 'notin', 'contains', 'matches', 'exists', 'gt', 'gte', 'lt', 'lte', 'olderthandays', 'newerthandays', 'versionlt', 'versionlte', 'versiongt', 'versiongte', 'versioneq'];
+const CONDITION_OPS = ['equals', 'notequals', 'in', 'notin', 'contains', 'matches', 'exists', 'gt', 'gte', 'lt', 'lte', 'olderthandays', 'newerthandays', 'olderthanhours', 'newerthanhours', 'versionlt', 'versionlte', 'versiongt', 'versiongte', 'versioneq'];
 
 function compileCondition(c, paths) {
     if (c == null) return null;
@@ -291,10 +313,16 @@ function testOp(o, v) {
             const d = compareVersions(p, o.version);
             return (o.op == 'versionlt') ? (d < 0) : (o.op == 'versionlte') ? (d <= 0) : (o.op == 'versiongt') ? (d > 0) : (o.op == 'versiongte') ? (d >= 0) : (d == 0);
         }
+        case 'olderthanhours': case 'newerthanhours': {
+            // Elapsed hours; a plain date counts from its local midnight
+            const d = dateOnly(v), t = (d != null) ? d.getTime() : toTime(v), hours = Number(o.value);
+            if (isNaN(t) || isNaN(hours)) return false;
+            const age = (Date.now() - t) / 3600000;
+            return (o.op == 'olderthanhours') ? (age > hours) : (age < hours);
+        }
         case 'olderthandays': case 'newerthandays': {
-            const t = toTime(v), days = Number(o.value);
-            if (isNaN(t) || isNaN(days)) return false;
-            const age = (Date.now() - t) / 86400000;
+            const age = ageInDays(v), days = Number(o.value);
+            if (isNaN(age) || isNaN(days)) return false;
             return (o.op == 'olderthandays') ? (age > days) : (age < days);
         }
     }
@@ -765,9 +793,9 @@ function conditionDetails(c, ctx, out) {
     if (c.any) { c.any.forEach(function (x) { conditionDetails(x, ctx, out); }); return out; }
     if (c.not) { conditionDetails(c.not, ctx, out); return out; }
     const v = resolve(ctx, c.segs);
-    const dated = c.ops.some(function (o) { return (o.op == 'olderthandays') || (o.op == 'newerthandays'); });
-    const t = dated ? toTime(v) : NaN;
-    out.push(c.segs.join('.') + ' = ' + (isNaN(t) ? describeValue(v) : (Math.floor((Date.now() - t) / 86400000) + ' day(s) ago')));
+    const dated = c.ops.some(function (o) { return /^(older|newer)than(days|hours)$/.test(o.op); });
+    const a = dated ? ageInDays(v) : NaN;
+    out.push(c.segs.join('.') + ' = ' + (isNaN(a) ? describeValue(v) : ((dateOnly(v) != null) ? (describeValue(v) + ', ' + ((a == 0) ? 'today' : ((a == 1) ? 'yesterday' : (a + ' days ago')))) : (Math.floor(a) + ' day(s) ago'))));
     return out;
 }
 

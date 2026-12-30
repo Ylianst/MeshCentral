@@ -2223,7 +2223,7 @@
                         "object",
                         "array"
                       ],
-                      "description": "Condition: { \"field\": path, test: value } with tests equals, notEquals, in, notIn, contains, matches (regex), exists, gt, gte, lt, lte, olderThanDays, newerThanDays, versionLt, versionLte, versionGt, versionGte, versionEq (versions compared part by part, so 19.10 > 19.9; separators such as . or _ do not matter); combine with { \"all\": [...] }, { \"any\": [...] }, { \"not\": {...} }. An array means all."
+                      "description": "Condition: { \"field\": path, test: value } with tests equals, notEquals, in, notIn, contains, matches (regex), exists, gt, gte, lt, lte, olderThanDays, newerThanDays (calendar days for plain dates: olderThanDays 1 is anything but today or yesterday), olderThanHours, newerThanHours, versionLt, versionLte, versionGt, versionGte, versionEq (versions compared part by part, so 19.10 > 19.9; separators such as . or _ do not matter); combine with { \"all\": [...] }, { \"any\": [...] }, { \"not\": {...} }. An array means all."
                     },
                     "forEach": {
                       "type": "string",
@@ -2321,7 +2321,7 @@
                         "string",
                         "array"
                       ],
-                      "description": "File or folder, or a list of them tried in order until one gives a value."
+                      "description": "File or folder, or a list of them tried in order until one gives a value. Can use the agent's environment variables (system variables on Windows): %NAME% such as %IBERDIR% or %ProgramFiles(x86)%, or ${NAME}. A path whose variable is not set is skipped."
                     },
                     "section": {
                       "type": "string"

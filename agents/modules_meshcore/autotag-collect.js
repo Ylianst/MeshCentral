@@ -26,7 +26,9 @@ limitations under the License.
 //              "property" is "file" (File version, the default) or "product" (Product version)
 //   registry - Windows registry value "key" under "path", such as HKLM\SOFTWARE\Vendor\App
 //   env      - environment variable "name"
-// "path" can also be a list, tried in order until one gives a value. Each collector runs every "interval" minutes.
+// "path" can also be a list, tried in order until one gives a value. Paths can use environment variables of the agent's
+// process (system variables on Windows, since the agent runs as a service): %NAME% (%IBERDIR%, %ProgramFiles(x86)%), and
+// ${NAME} on any platform. A path whose variable isn't set is skipped. Each collector runs every "interval" minutes.
 
 var MAX_FILE_SIZE = 4 * 1024 * 1024;
 var MAX_VALUE = 1024;
@@ -174,6 +176,17 @@ function readRegistry(c) {
     return String(v);
 }
 
+// Replace %NAME% and ${NAME} in a path with the agent's environment variables, names ignoring case as on Windows.
+function expandEnv(path) {
+    var lookup = function (name) {
+        if (process.env[name] != null) return process.env[name];
+        var lower = name.toLowerCase(), keys = Object.keys(process.env);
+        for (var i = 0; i < keys.length; i++) { if (keys[i].toLowerCase() == lower) return process.env[keys[i]]; }
+        throw ('environment variable "' + name + '" is not set on this device');
+    };
+    return String(path).replace(/%([A-Za-z0-9_()\-]+)%/g, function (m, name) { return lookup(name); }).replace(/\$\{([A-Za-z0-9_]+)\}/g, function (m, name) { return lookup(name); });
+}
+
 // "path" can be a list of places to look: the first one that gives a value wins. When none does, the last error is reported,
 // or no value when the files were read but held nothing that matched.
 function runOne(c) {
@@ -190,6 +203,7 @@ function runOne(c) {
 }
 
 function runPath(c) {
+    if (c.path != null) { var x = {}; for (var k in c) { x[k] = c[k]; } x.path = expandEnv(c.path); c = x; }
     switch (c.type) {
         case 'ini': return readIni(c);
         case 'regex': return readRegex(c);

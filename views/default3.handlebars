@@ -11147,7 +11147,7 @@
             // Where the value comes from
             x += autoTagsRow("Collected value", '<select id=atwexisting class="form-select form-select-sm" onchange=autoTagsWizardUpdate()></select>', 'atwrowexisting');
             x += autoTagsRow("Device information", '<select id=atwfield class="form-select form-select-sm" onchange="autoTagsWizardFieldChanged()">' + d + '</select>', 'atwrowfield');
-            x += autoTagsRow("File or folder path", '<textarea id=atwpaths class="form-control form-control-sm" rows=2 style="width:100%;font-family:monospace;font-size:12px" placeholder="C:\\Program Files (x86)\\Vendor\\App\\app.exe" onkeyup=autoTagsWizardUpdate() onchange=autoTagsWizardUpdate()></textarea><div style=font-size:11px;opacity:0.75>' + "One path per line; the first one found on the device is used (for example a C: and a D: path)." + '</div>', 'atwrowpaths');
+            x += autoTagsRow("File or folder path", '<textarea id=atwpaths class="form-control form-control-sm" rows=2 style="width:100%;font-family:monospace;font-size:12px" placeholder="C:\\Program Files (x86)\\Vendor\\App\\app.exe" onkeyup=autoTagsWizardUpdate() onchange=autoTagsWizardUpdate()></textarea><div style=font-size:11px;opacity:0.75>' + "One path per line; the first one found on the device is used (for example a C: and a D: path). Environment variables work: %IBERDIR%\\Data\\Aloha.ini, %ProgramFiles(x86)%\\..." + '</div>', 'atwrowpaths');
             x += autoTagsRow("Registry key", autoTagsInput('atwregpath', 'HKLM\\SOFTWARE\\Vendor\\App'), 'atwrowregpath');
             x += autoTagsRow("Registry value name", autoTagsInput('atwregkey', 'Version'), 'atwrowregkey');
             x += autoTagsRow("Section (optional)", autoTagsInput('atwsection', 'Store'), 'atwrowsection');
@@ -11163,7 +11163,7 @@
             x += autoTagsRow("Days", autoTagsInput('atwdays', '7', '80px'), 'atwrowdays');
             x += autoTagsRow("Version shown", '<select id=atwvparts class="form-select form-select-sm" onchange=autoTagsWizardUpdate()><option value=0>' + "as the file has it (19.10.11.457)" + '</option><option value=3>' + "first 3 parts (19.10.11)" + '</option><option value=2>' + "first 2 parts (19.10)" + '</option></select>', 'atwrowvparts');
             x += autoTagsRow("The value is a date", '<input type=checkbox id=atwisdate onchange=autoTagsWizardUpdate() /> <select id=atwdatefmt class="form-select form-select-sm" style="display:inline-block;width:auto" onchange=autoTagsWizardUpdate()><option value="ddd MMM D">Thu Nov 12</option><option value="MM/DD/YYYY">11/12/2026</option><option value="YYYY-MM-DD">2026-11-12</option><option value="MMM D YYYY">Nov 12 2026</option></select>', 'atwrowdate');
-            x += autoTagsRow("Also warn when older than", autoTagsInput('atwstale', "days, empty for no warning", '200px'), 'atwrowstale');
+            x += autoTagsRow("When older than", autoTagsInput('atwstale', "days, empty for none", '150px') + ' <select id=atwstalemode class="form-select form-select-sm" style="display:inline-block;width:auto" onchange=autoTagsWizardUpdate()><option value=color>' + "color this tag red" + '</option><option value=tag>' + "add a -Stale tag" + '</option></select><div style=font-size:11px;opacity:0.75>' + "Days count calendar days: 1 means anything but today or yesterday." + '</div>', 'atwrowstale');
             // How it looks
             x += autoTagsRow("Label", autoTagsInput('atwlabel', 'RAL', '160px') + ' <select id=atwsep class="form-select form-select-sm" style="display:inline-block;width:auto" onchange=autoTagsWizardUpdate()><option value=" ">' + "Label value" + '</option><option value=":">' + "Label:value" + '</option><option value=" - ">' + "Label - value" + '</option></select>', 'atwrowlabel');
             x += autoTagsRow("Color", '<select id=atwcolormode class="form-select form-select-sm" style="display:inline-block;width:auto" onchange=autoTagsWizardUpdate()><option value=single>' + "one color" + '</option><option value=version>' + "by version" + '</option></select> <span id=atwsinglecolor>' + autoTagsColorSelect('atwcolor', 'gray') + '</span>');
@@ -11367,8 +11367,15 @@
             if (isDate && (stale != '')) {
                 var sd = Number(stale);
                 if (!(sd >= 0)) return { error: "The warning needs a number of days." };
-                rules.push(finish({ tag: (label || name) + '-Stale', color: 'red', 'if': { field: 'collected.' + name, olderThanDays: sd } }));
-                samples.push([(label || name) + '-Stale', 'red']);
+                if ((Q('atwstalemode').value == 'color') && (rule.color != null)) {
+                    // The date tag itself turns red when the date is too old
+                    rule.colorWhen = [{ 'if': { field: 'collected.' + name, olderThanDays: sd }, color: 'red' }, { color: rule.color }];
+                    delete rule.color;
+                    samples.push([tagText("(older)"), 'red']);
+                } else {
+                    rules.push(finish({ tag: (label || name) + '-Stale', color: 'red', 'if': { field: 'collected.' + name, olderThanDays: sd } }));
+                    samples.push([(label || name) + '-Stale', 'red']);
+                }
             }
             return { name: name, collector: isExisting ? null : collector, rules: rules, sample: samples };
         }
