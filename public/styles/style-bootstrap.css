@@ -269,7 +269,6 @@ body {
 @media (max-width: 1300px) {
     #masthead .title {
         font-size: 34px;
-        white-space: normal;
         line-height: 1.1;
     }
 
@@ -3158,6 +3157,49 @@ input[type="checkbox"] {
     margin-top: 0;
 }
 
+/* The name stays next to the icons when it takes more than one line */
+:is(#p3users, #p50groups) .baricon ~ div:not(.baricon) {
+    display: flow-root;
+}
+
+/* Long names without a space: break them, so they don't push the picture, the other columns or the page aside */
+.modal-title,
+#column_l [id$="title"] > .fs-4,
+#column_l .row > .col + .col,
+#column_l .DevSt > span,
+#column_l .tagSpan,
+#p10html4 td:first-child,
+#p20info td:first-child,
+#p30html2 td:first-child,
+#p51group td:first-child,
+#p3users td:first-child,
+#p50groups td:first-child,
+#p52recordings td:first-child {
+    overflow-wrap: anywhere;
+}
+
+#p10html4 td:first-child:not([colspan]),
+#p20info td:first-child:not([colspan]),
+#p30html2 td:first-child:not([colspan]),
+#p51group td:first-child:not([colspan]),
+#p52recordings td:first-child:not([colspan]) {
+    min-width: 13rem;
+}
+
+:is(#p3users, #p50groups) td:first-child:not([colspan]) {
+    min-width: 17rem;
+}
+
+.modal-body {
+    overflow-wrap: break-word;
+}
+
+/* Buttons at the end of a title keep their size and some space to a long title */
+#column_l [id$="title"] > .fs-4 ~ div {
+    flex-shrink: 0;
+    padding-left: .5rem;
+}
+
 /* Small icons in front of a name */
 td > [class^="j"][style*="float:left"],
 td > .m99,
@@ -3281,7 +3323,6 @@ td > div > [class^="m"][style*="float:left"],
     -webkit-box-shadow: 2px 2px 4px #888;
     -moz-box-shadow: 2px 2px 4px #888;
     box-shadow: 2px 2px 4px #888;
-    max-height: 200px;
     color: var(--bs-body-color);
 }
 
@@ -4279,6 +4320,7 @@ body.is-mobile .pTable > tbody > tr {
 #p52recordings .bar {
     font-size: inherit;
     margin-bottom: 0;
+    background-color: transparent;
 }
 
 #p52recordings td {
@@ -4388,6 +4430,7 @@ body.is-mobile #xdevices>div {
            My Server(6) | Stats(40) | Trace(41) | Plugins(42) |
            User Groups(50) | Recordings(52) | My Reports(60) */
 body.is-mobile #p1title,
+body.is-mobile #p2title,
 body.is-mobile #p3title,
 body.is-mobile #p4title,
 body.is-mobile #p5title,
@@ -4409,6 +4452,7 @@ body.is-mobile #p60title {
 }
 
 body.night.is-mobile #p1title,
+body.night.is-mobile #p2title,
 body.night.is-mobile #p3title,
 body.night.is-mobile #p4title,
 body.night.is-mobile #p5title,
@@ -4460,6 +4504,7 @@ body.is-mobile #MainMeshImage {
 /* Title bar text: consistent 1rem across ALL panel titles
    One rule covers both device sub-panels (p10–p19) and main-nav panels
    (p3–p6) so font size, colour and line-height are identical everywhere. */
+body.is-mobile #p2title .fs-4,
 body.is-mobile #p3title .fs-4,
 body.is-mobile #p4title .fs-4,
 body.is-mobile #p5title .fs-4,
@@ -4506,6 +4551,7 @@ body.is-mobile #p60 {
 }
 
 body.is-mobile #p1title,
+body.is-mobile #p2title,
 body.is-mobile #p3title,
 body.is-mobile #p4title,
 body.is-mobile #p5title,
@@ -4575,6 +4621,96 @@ body.is-mobile #serverMainStats {
     min-height: 0 !important;
     height: auto !important;
     max-height: none !important;
+}
+
+/* The picture is small on phones, so the box around it is too and the text gets the rest */
+body.is-mobile #MainUserImage {
+    width: auto !important;
+    height: auto !important;
+    float: none !important;
+}
+
+body.is-mobile #p51info > .row > .col-auto:last-child,
+body.is-mobile #p30info > .d-flex > .col-auto {
+    width: auto !important;
+    max-width: 6rem;
+    padding-left: .5rem;
+    text-align: center;
+}
+
+/* Plugins: scroll to the last columns */
+body.is-mobile #p42tbl {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+}
+
+body.is-mobile #p52recordings th {
+    width: auto !important;
+}
+
+/* Files: the name takes the whole line on phones, size and date are below it */
+body.is-mobile .filelist:has(> .fsize) {
+    display: flex;
+    flex-wrap: wrap;
+}
+
+body.is-mobile .filelist:has(> .fsize) > span {
+    order: 1;
+    min-width: 0;
+    margin-left: 3rem;
+    color: var(--bs-secondary-color);
+    font-size: .875em;
+}
+
+body.is-mobile .filelist > .fsize + span {
+    margin-right: auto;
+}
+
+body.is-mobile .filelist > .fsize ~ span:last-child {
+    order: 0;
+    flex: 0 0 calc(100% - 3rem);
+    margin-left: 0;
+    overflow: hidden;
+    color: inherit;
+    font-size: inherit;
+    text-overflow: ellipsis;
+}
+
+body.is-mobile .filelist:has(> .fsize) > span > div:first-child {
+    margin-right: 6px;
+}
+
+body.is-mobile .filelist > .fsize {
+    order: 2;
+    margin-left: .5rem;
+}
+
+body.is-mobile #p10info > table > tbody > tr > td:first-child {
+    width: calc(100% - 104px) !important;
+}
+
+body.is-mobile #p10info > table > tbody > tr > td:nth-child(4) {
+    width: 104px !important;
+    text-align: center;
+}
+
+body.is-mobile #p10info #MainComputerImage {
+    width: 80px;
+    height: 80px;
+}
+
+/* The marks on the device picture follow its size */
+body.is-mobile .deviceBatteryLarge {
+    top: 30px;
+    left: 8px;
+    transform: scale(.6);
+    transform-origin: 0 0;
+}
+
+body.is-mobile .deviceNotifyLargeDot {
+    top: 54px;
+    right: 8px;
 }
 
 /* User profile image: <picture> wraps a <img width="200" height="200">.
@@ -4942,8 +5078,7 @@ body.is-mobile #p51title .fs-4 {
     font-size: 1rem !important;
     color: #212529 !important;
     line-height: 1.25;
-    display: flex;
-    align-items: center;
+    align-self: center;
     flex: 1 1 0 !important;
     min-width: 0 !important;
     overflow: hidden !important;
@@ -5698,6 +5833,7 @@ body:not(.login):not(.is-mobile):not(.fulldesk) :is(#p15agentConsole, #p15agentC
         font-size: 12px;
         padding-top: 2px;
         padding-bottom: 10px;
+        white-space: nowrap;
     }
 
     .masthead-left {
@@ -5709,6 +5845,11 @@ body:not(.login):not(.is-mobile):not(.fulldesk) :is(#p15agentConsole, #p15agentC
         flex-direction: column;
         align-items: flex-start;
         gap: 0;
+    }
+
+    #masthead .title,
+    #masthead .title2 {
+        max-width: 100%;
     }
 
     #masthead {

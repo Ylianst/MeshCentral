@@ -561,6 +561,11 @@ body:has(.pageTitle) {
     cursor: default;
 }
 
+/* No account menu here, so the titles get the whole width */
+.masthead-container .masthead-left {
+    max-width: 100%;
+}
+
 #LeftSideToolBar {
     box-sizing: border-box;
     top: var(--guest-head) !important;
@@ -1086,6 +1091,7 @@ input[type="button"][style*="100%/5"] { width: auto !important; min-width: calc(
 }
 
 .remoteBubble, .localBubble {
+    overflow-wrap: anywhere;
     padding: .375rem .75rem;
     border-radius: var(--bs-border-radius-lg);
     box-shadow: none;
