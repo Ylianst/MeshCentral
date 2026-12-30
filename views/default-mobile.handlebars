@@ -4285,6 +4285,7 @@
             var y = '<select id=d2deviceop style=float:right;width:170px onchange=deviceActionFunctionValidate()>';
             var z = '';
             if ((currentNode.agent != null) && ((currentNode.agent.id == 14 || currentNode.agent.id == 46))) {
+                if (((currentNode.conn & 1) == 0) && ((rights & 64) != 0) && (currentNode.pmt == 1) && ((features2 & 2) != 0)) { count++; y += '<option value=100>' + "Wake-up" + '</option>'; } // Wake-up using a push message
                 if (((currentNode.conn & 1) != 0) && ((rights & 8) != 0)) {
                     count++;
                     y += '<option value=400>' + "Flash" + '</option>';
