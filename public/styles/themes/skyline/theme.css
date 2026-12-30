@@ -1222,15 +1222,6 @@ tr[name="xxdevice2"] > td {
     border-bottom: 1px solid var(--mc-border);
 }
 
-/* With many columns the list scrolls sideways, instead of leaving no room for the device names. */
-body:not(.is-mobile) #xdevices:has(th:nth-child(7)) { overflow-x: auto; }
-body:not(.is-mobile) #xdevices table:has(th:nth-child(7)) { min-width: 1050px; }
-body:not(.is-mobile) #xdevices table:has(th:nth-child(9)) { min-width: 1300px; }
-body:not(.is-mobile) #xdevices table:has(th:nth-child(11)) { min-width: 1550px; }
-body:not(.is-mobile) #xdevices table:has(th:nth-child(13)) { min-width: 1800px; }
-body:not(.is-mobile) #xdevices table:has(th:nth-child(15)) { min-width: 2050px; }
-body:not(.is-mobile) #xdevices table:has(th:nth-child(17)) { min-width: 2300px; }
-
 /* Links are not underlined: keep them apart, or "HTTP Wiki SSH" reads as one. */
 :is(.p10html3left, .p10html3right, #xdevices > div, #xdevices .border-top, tr[name="xxdevice2"] > td) > a + a {
     margin-left: 0.5rem;
@@ -1789,7 +1780,7 @@ textarea::placeholder {
 }
 
 :is(input, select, textarea, button):disabled,
-.form-control:disabled,
+[data-bs-theme] .form-control:disabled,
 .form-select:disabled,
 .form-control[readonly] {
     color: var(--mc-muted-fg);
@@ -2465,15 +2456,15 @@ span.flatpickr-weekday,
     background: transparent;
 }
 
-.ol-control button {
+[data-bs-theme] .ol-control button {
     color: var(--mc-fg);
     background-color: var(--mc-popover);
     border: 1px solid var(--mc-border);
     border-radius: var(--mc-radius-sm);
 }
 
-.ol-control button:hover,
-.ol-control button:focus {
+[data-bs-theme] .ol-control button:hover,
+[data-bs-theme] .ol-control button:focus {
     background-color: var(--mc-accent);
 }
 
@@ -5132,8 +5123,8 @@ div:has(> .fa-square-caret-left):hover::before {
     padding: 0.375rem var(--mc-control-pad);
 }
 
-.modal-body :is(#dbackup_password, #drestore_password) {
-    margin-left: 0.5rem;
+.modal-body .select2-container--bootstrap-5 .select2-selection {
+    border-color: var(--mc-input);
 }
 
 /* Boxes and lines with a border of their own */

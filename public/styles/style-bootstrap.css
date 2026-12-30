@@ -819,12 +819,6 @@ body {
     margin: 3px;
 }
 
-#d3uploadMode,
-#d3localFile {
-    float: right;
-    width: 260px;
-}
-
 #d3serveraction,
 #d2serveraction {
     width: 100%;
@@ -841,13 +835,6 @@ body {
     padding: 2px;
     border: 1px solid var(--bs-border-color);
     overflow-y: scroll;
-}
-
-#d3upload,
-#d3localmode {
-    margin: 3px 0 3px 0;
-    display: flex;
-    justify-content: space-between;
 }
 
 #dialog7 h4 {
@@ -1441,6 +1428,11 @@ body:not(.is-mobile) :is(.areaHead, .areaHead2, .areaFoot, #p5filehead) > .d-fle
     overflow-y: auto;
     overflow-x: hidden;
     -webkit-overflow-scrolling: touch;
+}
+
+/* With many columns the list view is wider than the window */
+#xdevices:has(th) {
+    overflow-x: auto;
 }
 
 /* Keep the sticky column header above device rows, so a row that is hovered or given its own stacking (as some themes do) cannot slide over it */
@@ -2555,7 +2547,8 @@ nav .lbbuttonsel2 {
 .fsize {
     float: right;
     text-align: right;
-    width: 180px;
+    min-width: 180px;
+    margin-left: .5rem;
 }
 
 .g1t {
@@ -2887,11 +2880,22 @@ input[type="checkbox"] {
     padding-left: 0;
 }
 
+/* Long paths and names continue on the next line */
+.modal-body {
+    overflow-wrap: break-word;
+}
+
+@media (max-width: 575.98px) {
+    .modal-body pre {
+        white-space: pre-wrap;
+    }
+}
+
 /* "Name: value" rows: the names in one column that they fit in */
 .modal-body .row > .col.col-md-2 {
     flex: none;
     width: auto;
-    min-width: 8.25rem;
+    min-width: var(--dialog-names, 10rem); /* Wider in dialogs with longer names */
     max-width: 45%;
 }
 
@@ -2909,6 +2913,14 @@ input[type="checkbox"] {
 
 .d-flex.align-items-center > label {
     margin-bottom: 0;
+}
+
+/* The last field of a dialog has no gap below it, the dialog has its own */
+#dialog2 > .form-floating:last-child,
+#dialog2 > .row:last-child > .form-floating,
+#dialog2 > :is(div, form):last-child > .form-floating:last-child,
+#dialog2 > form:last-child > div:last-child > .form-floating:last-child {
+    margin-bottom: 0 !important;
 }
 
 .modal-body .row:has(> .col.col-md-2) {
@@ -3209,6 +3221,10 @@ td > div > [class^="m"][style*="float:left"],
     z-index: 500;
 }
 
+.contextMenu hr {
+    margin: 4px 0;
+}
+
 .cmtext {
     color: var(--bs-body-color);
     display: inline-block;
@@ -3217,7 +3233,7 @@ td > div > [class^="m"][style*="float:left"],
     padding-top: 5px;
     padding-bottom: 5px;
     text-decoration: none;
-    width: 85%;
+    width: 100%;
     cursor: default;
     overflow: hidden;
     position: relative;
@@ -5868,18 +5884,32 @@ body:not(.login):not(.is-mobile):not(.fulldesk) :is(#p15agentConsole, #p15agentC
     }
 }
 
-/* css fixes for select2 */
-/* .select2-container--bootstrap-5 .select2-selection--multiple .select2-selection__rendered {
-    display: inline;
+/* The buttons on the map */
+[data-bs-theme] .ol-control button {
+    background-color: var(--bs-primary);
+    color: #fff;
 }
 
-.select2-container--bootstrap-5 .select2-selection--multiple .select2-selection__rendered .select2-selection__choice {
-    display: inline-flex;
+[data-bs-theme] .ol-control button:hover,
+[data-bs-theme] .ol-control button:focus {
+    background-color: var(--bs-primary-text-emphasis);
+    color: var(--bs-body-bg);
 }
 
+/* select2: the box to type in takes the rest of the line and has no frame of its own */
 .select2-container--bootstrap-5 .select2-selection--multiple .select2-search {
-    display: inline !important;
-} */
+    flex: 1 1 6rem;
+    width: auto;
+}
+
+[data-bs-theme] .select2-container--bootstrap-5 .select2-selection--multiple .select2-search .select2-search__field {
+    width: 100% !important;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    box-shadow: none !important;
+    background-color: transparent;
+}
 /* User Dropdown Menu Styles */
 #userDropdown {
     display: flex;
