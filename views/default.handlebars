@@ -1454,7 +1454,7 @@
         </div>
         <div id=dialog class="noselect" style="display:none">
             <div id=dialogHeader>
-                <div tabindex=0 id=id_dialogclose onclick=setDialogMode() onkeypress="if (event.key == 'Enter') setDialogMode()">&#x2716;</div>
+                <div tabindex=0 id=id_dialogclose onclick=dialoghide() onkeypress="if (event.key == 'Enter') dialoghide()">&#x2716;</div>
                 <div id=id_dialogtitle></div>
             </div>
             <div id=dialogBody>
@@ -20851,6 +20851,9 @@
             setDialogMode();
             if (((b & 8) || x) && f) f(x, t);
         }
+
+        // The X hides a dialog and a file transfer goes on without it, but a hidden SSH login would leave its connection waiting
+        function dialoghide() { if (xxdialogTag == 'ssh') { dialogclose(0); } else { setDialogMode(); } }
 
         function center() {
             setSessionActivity();
