@@ -66,6 +66,28 @@
             width:300px;
         }
 
+        /* Phones held sideways: only what is between the title and the buttons scrolls */
+        @media (max-height:500px) {
+            #dialog {
+                display:flex;
+                flex-direction:column;
+                top:5px;
+                max-height:calc(100% - 10px);
+            }
+
+            #dialogBody {
+                overflow-y:auto;
+            }
+
+            #idx_dlgButtonBar {
+                margin-bottom:0 !important;
+            }
+
+            #p10dialog {
+                top:5px !important;
+            }
+        }
+
         .night #dialog {
             color: black;
             background-color:#AAA;
@@ -1217,9 +1239,8 @@
         <div style="width:100%;background-color:#003366;color:#FFF;border-radius:5px 5px 0 0">
             <div id=id_dialogclose style=float:right;padding:5px;cursor:pointer onclick=setDialogMode()><b>X</b></div>
             <div id=id_dialogtitle style=padding:5px></div>
-            <div style=width:100%;margin:6px></div>
         </div>
-        <div style="margin-right:16px;margin-left:8px">
+        <div id=dialogBody style="margin-top:6px;padding-right:16px;padding-left:8px">
             <div id=dialog1 style="margin:auto;text-align:center;margin:3px">
                 <div id=id_dialogMessage style="padding:10px"></div>
             </div>
@@ -5105,7 +5126,8 @@
         // Customize keyboard shortcuts
         function deskCustomizeKeys() {
             if (xxdialogMode) return;
-            var x = '<div id=d2shortcuts style="width:100%;height:180px;padding:4px;overflow-y:auto;border:1px solid gray"></div><div style=width:100%;padding:5px>';
+            // The rest of the window takes 185px, its buttons have to stay in view on phones held sideways
+            var x = '<div id=d2shortcuts style="width:100%;height:180px;max-height:calc(100dvh - 185px);padding:4px;overflow-y:auto;border:1px solid gray"></div><div style=width:100%;padding:5px>';
             x += '<label><input id=d1kshift type=checkbox /> ' + "Shift" + '</label><label> <input id=d1kalt type=checkbox /> ' + ((deskShortcutMode == 'mac') ? "Option" : "Alt") + '</label><label> <input id=d1kctrl type=checkbox /> ' + "Ctrl" + '</label> <input id=d1kwin type=checkbox /> ' + ((deskShortcutMode == 'mac') ? "Cmd" : "Win") + '</label>';
             x += ' <select id=d2keySelect>';
             for (var i in keyStrings) { x += '<option value=' + i + '>' + keyStrings[i] + '</option>'; }
@@ -8335,6 +8357,7 @@
             if (y) QH('id_dialogtitle', y);
             for (var i = 1; i < 24; i++) { QV('dialog' + i, i == x); } // Edit this line when more dialogs are added
             QV('dialog', x);
+            Q('dialogBody').scrollTop = 0; // Browsers keep the position of the last dialog
             if (c) { if (x == 2) { QH('id_dialogOptions', c); } else { QH('id_dialogMessage', c); } }
         }
 

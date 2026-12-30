@@ -577,6 +577,13 @@ body {
     color: black;
 }
 
+/* Low windows: the dialogs move up */
+@media (max-height: 680px) {
+    #dialog {
+        top: max(5px, 100% - 500px);
+    }
+}
+
 #dialogHeader {
     width: 100%;
     background-color: #003366;
@@ -774,8 +781,8 @@ body.night .icon-customization-modal .btn-close:hover,
 }
 
 #dialogBody {
-    margin-right: 16px;
-    margin-left: 8px;
+    padding-right: 16px;
+    padding-left: 8px;
 }
 
 .dialogText {
@@ -893,6 +900,28 @@ body.night .icon-customization-modal .btn-close:hover,
     float: left;
     min-width: 80px;
     margin-left: 5px;
+}
+
+/* Phones held sideways and zoomed pages: only what is between the title and the buttons scrolls */
+@media (max-height: 500px) {
+    #dialog {
+        display: flex;
+        flex-direction: column;
+        max-height: calc(100% - 10px);
+    }
+
+    #dialogBody {
+        overflow-y: auto;
+    }
+
+    #idx_dlgButtonBar {
+        flex-shrink: 0;
+    }
+
+    /* The editor is a few pixels too high for its dialog */
+    #d4editorarea {
+        height: calc(100vh - 300px) !important;
+    }
 }
 
 #ua_fileaccessquota {
