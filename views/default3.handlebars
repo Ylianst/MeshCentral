@@ -7079,6 +7079,7 @@
         function deskDialogReleaseKeys() { if (!xxdialogMode && (xxcurrentView == 11) && desktop && desktop.m && desktop.m.handleReleaseKeys && Q('DeskControl') && Q('DeskControl').checked) { desktop.m.handleReleaseKeys(); } }
 
         function setModalContent(modalId, title, bodyContent, size = null) {
+            window.xxdialogNew = true;
             deskDialogReleaseKeys();
             // Check if the modal elements exist
             var modalConfigurableElement = document.getElementById('xxAddAgentModalConf');

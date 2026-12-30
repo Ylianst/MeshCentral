@@ -2348,6 +2348,7 @@
         function setDialogMode(x, y, b, f, c, tag) {
             if (x) { deskDialogReleaseKeys(); }
             xxdialogMode = x;
+            if (x) { window.xxdialogNew = true; }
             xxdialogFunc = f;
             xxdialogButtons = b;
             xxdialogTag = tag;

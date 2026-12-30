@@ -2474,6 +2474,7 @@
         function setDialogMode(x, y, b, f, c, tag) {
             setSessionActivity();
             xxdialogMode = x;
+            if (x) { window.xxdialogNew = true; }
             xxdialogFunc = f;
             xxdialogButtons = b;
             xxdialogTag = tag;
