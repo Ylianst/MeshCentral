@@ -9671,8 +9671,10 @@
                 }
 
                 // Reset the desktop tools
-                QV('DeskTools', false);
-                showDeskToolsProcesses();
+                if (deviceSwitch) {
+                    QV('DeskTools', false);
+                    showDeskToolsProcesses();
+                }
 
                 // Ask for device events
                 refreshDeviceEvents();
@@ -11221,7 +11223,7 @@
             }
             QS('DeskControlSpan').color = Q('DeskControl').checked ? null : 'red';
 
-            if (online == false) QV('DeskTools', false);
+            if ((online == false) || !inputAllowed) QV('DeskTools', false);
         }
 
         // Debug
