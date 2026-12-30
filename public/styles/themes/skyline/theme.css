@@ -5354,7 +5354,7 @@ div:has(> .fa-square-caret-left):hover::before {
 }
 
 /* The server's own logo is made for a dark blue header */
-.modern-page #masthead:not(:has(font:not(:empty))) {
+.modern-page #masthead:not(.masthead-container, :has(font:not(:empty))) {
     color-scheme: dark;
     background-color: #036 !important;
 }
@@ -5365,4 +5365,45 @@ div:has(> .fa-square-caret-left):hover::before {
 
 .modern-page :is(#logoutControl, #logoutControl a) {
     color: var(--mc-fg-soft) !important;
+}
+
+/* Guest page */
+.modern-page body:has(.pageTitle) {
+    --guest-head: 60px;
+    --guest-side: 72px;
+}
+
+.modern-page #LeftSideToolBar {
+    background: var(--mc-bg) !important;
+    border-right: 1px solid var(--mc-border) !important;
+}
+
+.modern-page .slbbutton {
+    width: 44px;
+    margin: 0 auto 4px;
+    color: var(--mc-muted-fg);
+    border-radius: var(--mc-radius);
+    opacity: 1;
+}
+
+.modern-page .slbbutton:hover {
+    color: var(--mc-fg);
+    background: var(--mc-accent);
+}
+
+.modern-page .slbbuttonsel2,
+.modern-page .slbbuttonsel2:hover {
+    color: var(--mc-brand);
+    background: var(--mc-brand-soft);
+}
+
+.modern-page .slbbuttonsel2::before {
+    content: "";
+    position: absolute;
+    left: -14px;
+    top: 10px;
+    bottom: 10px;
+    width: 3px;
+    border-radius: 0 3px 3px 0;
+    background: var(--mc-brand);
 }

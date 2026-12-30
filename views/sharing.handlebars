@@ -34,6 +34,22 @@
     <title>{{{title}}}</title>
 </head>
 <body style="overflow:hidden;background-color:black">
+    <div id="masthead" class="noselect masthead-container" style="display:none">
+        <div class="masthead-left">
+            <div class="masthead-title">{{{titlehtml}}}</div>
+            <div class="masthead-titles-container">
+                <div class="title">{{{title1}}}</div>
+                <div class="title2">{{{title2}}}</div>
+            </div>
+        </div>
+        <div class="masthead-right">
+            <div id="nightModeSwitch" class="mc-mode" role="group" style="display:none">
+                <button type="button" value="2" class="mc-mode-sun" title="Light" onclick="MeshCentralTheme.selectNightMode('2')"></button>
+                <button type="button" value="0" class="mc-mode-desktop" title="Same as the system" onclick="MeshCentralTheme.selectNightMode('0')"></button>
+                <button type="button" value="1" class="mc-mode-moon" title="Dark" onclick="MeshCentralTheme.selectNightMode('1')"></button>
+            </div>
+        </div>
+    </div>
     <div id=LeftSideToolBar style="display:none;position:absolute;left:0;bottom:0;width:52px;top:0;background:#113962;background:linear-gradient(to bottom, #104893 0%,#113962 100%);color:white;border-right: 5px solid #BBB;">
         <div id=LeftMenuDesktop class="slbbutton slbbuttonsel2" title="Desktop" onclick=go(11)>
             <div class="slb1" style="position:absolute;top:6px;left:6px"></div>
@@ -46,6 +62,10 @@
         </div>
     </div>
     <div id=p11 class="noselect" style="overflow:hidden;position:absolute;left:54px;top:0;right:0;bottom:0;display:none">
+        <div class="pageTitle" style="display:none">
+            <div class="fs-4 fw-bold"><span class="pageIcon slb1"></span>Desktop<span class="pageDevice"></span></div>
+            <span class="pageIcon pageFull" role="button" tabindex=0 onclick=deskToggleFull(event) onkeypress="if (event.key == 'Enter') deskToggleFull(event)" title="Full Screen. Hold shift to browser full screen."></span>
+        </div>
         <div id=deskarea0>
             <div id=deskarea1 class="areaHead" style="line-height:24px">
                 <div class="toright2">
@@ -53,16 +73,16 @@
                     <div class='deskareaicon' title="Toggle View Mode" onclick="toggleAspectRatio(1)">&#8690;</div>
                     <div class='deskareaicon' title="Rotate Left" onclick="drotate(-1)">&olarr;</div>
                     <div class='deskareaicon' title="Rotate Right" onclick="drotate(1)">&orarr;</div>
-                    <input id="deskActionsSettings" type="button" value="Settings..." title="Edit remote desktop settings" onkeypress="return false" onkeydown="return false" onclick="showDesktopSettings()" class="mR" />
+                    <input id="deskActionsSettings" type="button" value="Settings..." title="Edit remote desktop settings" onkeypress="return false" onkeydown="return false" onclick="showDesktopSettings()" class="mR btn btn-primary btn-sm" />
                     <div id="desktopCustomUiButtons" style="float:left"></div>
                     <div id="deskRecordIcon" class='deskareaicon' title="Server is recording this session" style="display:none;background-color:red;width:12px;height:12px;border-radius:6px;margin-top:5px"></div>
                 </div>
                 <div>
                     <div id="idx_deskFullBtn2" onclick=deskToggleFull(event)>&nbsp;&#x2716;</div>
-                    <input type="button" id="autoconnectbutton1" value="AutoConnect" onclick=autoConnectDesktop(event) onkeypress="return false" onkeydown="return false" style="display:none" />
-                    <span id=connectbutton1span><input type=button id=connectbutton1 cmenu="deskConnectButton" value="Connect" onclick=connectDesktop(event,3) onkeypress="return false" onkeydown="return false" disabled="disabled" /></span>
-                    <span id=connectbutton1hspan>&nbsp;<input type=button id=connectbutton1h value="HW Connect" title="Connect using Intel AMT hardware KVM" onclick=connectDesktop(event,2) onkeypress="return false" onkeydown="return false" disabled="disabled" /></span>
-                    <span id=disconnectbutton1span>&nbsp;<input type=button id=disconnectbutton1 value="Disconnect" onclick=connectDesktop(event,0) onkeypress="return false" onkeydown="return false" /></span>
+                    <input class="btn btn-primary btn-sm" type="button" id="autoconnectbutton1" value="AutoConnect" onclick=autoConnectDesktop(event) onkeypress="return false" onkeydown="return false" style="display:none" />
+                    <span id=connectbutton1span><input class="btn btn-success btn-sm" type=button id=connectbutton1 cmenu="deskConnectButton" value="Connect" onclick=connectDesktop(event,3) onkeypress="return false" onkeydown="return false" disabled="disabled" /></span>
+                    <span id=connectbutton1hspan>&nbsp;<input class="btn btn-primary btn-sm" type=button id=connectbutton1h value="HW Connect" title="Connect using Intel AMT hardware KVM" onclick=connectDesktop(event,2) onkeypress="return false" onkeydown="return false" disabled="disabled" /></span>
+                    <span id=disconnectbutton1span>&nbsp;<input class="btn btn-danger btn-sm" type=button id=disconnectbutton1 value="Disconnect" onclick=connectDesktop(event,0) onkeypress="return false" onkeydown="return false" /></span>
                     &nbsp;<span id="deskstatus">Disconnected</span><span id="deskmetadata"></span>
                 </div>
             </div>
@@ -77,11 +97,11 @@
                 <div class="toright2">
                     <span id="DeskLatency" style="line-height:22px;width:50px"  title="Desktop Session Latency"></span>
                     <span id="DeskTimer" style="line-height:22px" title="Session time"></span>&nbsp;
-                    <select id=termdisplays style="display:none" onchange=deskSetDisplay(event) onkeypress="return false" onkeydown="return false"></select>&nbsp;
+                    <select class="form-select form-select-sm" id=termdisplays style="display:none" onchange=deskSetDisplay(event) onkeypress="return false" onkeydown="return false"></select>&nbsp;
                     <span id=DeskSaveImageButton title="Save a screenshot of the remote desktop"><img src='images/icon-camera.png' onclick=deskSaveImage() height=16 width=16 style=padding-top:2px /></span>
                 </div>
                 <div style="height:22px">
-                    <select id="deskkeys">
+                    <select class="form-select form-select-sm" id="deskkeys">
                         <option value=10>Ctrl+Alt+Del</option>
                         <option value=5>Win</option>
                         <option value=0>Win+Down</option>
@@ -96,25 +116,29 @@
                         <option value=11>Win+Left</option>
                         <option value=12>Win+Right</option>
                     </select>
-                    <input id="DeskWD" type=button value="Send" onkeypress="return false" onkeydown="return false" onclick="deskSendKeys()" />
-                    <input id="DeskClip" style="" type="button" value="Clipboard" onkeypress="return false" onkeydown="return false" onclick="showDeskClip()" />
-                    <input id="DeskType" style="" type="button" value="Type" onkeypress="return false" onkeydown="return false" onclick="showDeskType()" />
+                    <input class="btn btn-primary btn-sm" id="DeskWD" type=button value="Send" onkeypress="return false" onkeydown="return false" onclick="deskSendKeys()" />
+                    <input class="btn btn-secondary btn-sm" id="DeskClip" style="" type="button" value="Clipboard" onkeypress="return false" onkeydown="return false" onclick="showDeskClip()" />
+                    <input class="btn btn-secondary btn-sm" id="DeskType" style="" type="button" value="Type" onkeypress="return false" onkeydown="return false" onclick="showDeskType()" />
                     <label><span id="DeskControlSpan" title="Toggle mouse and keyboard input"><input id="DeskControl" type="checkbox" onkeypress="return false" onkeydown="return false" onclick="toggleKvmControl()" />Input</span></label>&nbsp;
                     <span id="DeskAndroidNavigation" style="display:none">
-                        <input type="button" value="Back" onkeypress="return false" onkeydown="return false" onclick="sendAndroidNavigationKey(27)" />
-                        <input type="button" value="Home" onkeypress="return false" onkeydown="return false" onclick="sendAndroidNavigationKey(36)" />
-                        <input type="button" value="Recents" onkeypress="return false" onkeydown="return false" onclick="sendAndroidNavigationKey(93)" />
-                        <input type="button" value="Apps" onkeypress="return false" onkeydown="return false" onclick="sendAndroidNavigationKey(200)" />
-                        <input type="button" value="Notifications" onkeypress="return false" onkeydown="return false" onclick="sendAndroidNavigationKey(201)" />
-                        <input type="button" value="Quick settings" onkeypress="return false" onkeydown="return false" onclick="sendAndroidNavigationKey(202)" />
-                        <input type="button" value="Lock screen" onkeypress="return false" onkeydown="return false" onclick="sendAndroidNavigationKey(203)" />
-                        <input type="button" value="Power menu" onkeypress="return false" onkeydown="return false" onclick="sendAndroidNavigationKey(204)" />
+                        <input class="btn btn-secondary btn-sm" type="button" value="Back" onkeypress="return false" onkeydown="return false" onclick="sendAndroidNavigationKey(27)" />
+                        <input class="btn btn-secondary btn-sm" type="button" value="Home" onkeypress="return false" onkeydown="return false" onclick="sendAndroidNavigationKey(36)" />
+                        <input class="btn btn-secondary btn-sm" type="button" value="Recents" onkeypress="return false" onkeydown="return false" onclick="sendAndroidNavigationKey(93)" />
+                        <input class="btn btn-secondary btn-sm" type="button" value="Apps" onkeypress="return false" onkeydown="return false" onclick="sendAndroidNavigationKey(200)" />
+                        <input class="btn btn-secondary btn-sm" type="button" value="Notifications" onkeypress="return false" onkeydown="return false" onclick="sendAndroidNavigationKey(201)" />
+                        <input class="btn btn-secondary btn-sm" type="button" value="Quick settings" onkeypress="return false" onkeydown="return false" onclick="sendAndroidNavigationKey(202)" />
+                        <input class="btn btn-secondary btn-sm" type="button" value="Lock screen" onkeypress="return false" onkeydown="return false" onclick="sendAndroidNavigationKey(203)" />
+                        <input class="btn btn-secondary btn-sm" type="button" value="Power menu" onkeypress="return false" onkeydown="return false" onclick="sendAndroidNavigationKey(204)" />
                     </span>
                 </div>
             </div>
         </div>
     </div>
     <div id=p12 class="noselect" style="overflow:hidden;position:absolute;left:54px;top:0;right:0;bottom:0;display:none;background-color:black">
+        <div class="pageTitle" style="display:none">
+            <div class="fs-4 fw-bold"><span class="pageIcon slb2"></span>Terminal<span class="pageDevice"></span></div>
+            <span class="pageIcon pageFull" role="button" tabindex=0 onclick=deskToggleFull(event) onkeypress="if (event.key == 'Enter') deskToggleFull(event)" title="Full Screen. Hold shift to browser full screen."></span>
+        </div>
         <div id="p12warning" onclick=showFeaturesDlg()>
             <div class="icon2"></div>
             <div class="warningbox">Intel&reg; AMT Redirection port or KVM feature is disabled<span id="p12warninga">, click here to enable it.</span></div>
@@ -129,8 +153,9 @@
                 <div id="p12power" style="margin-top:3px;margin-right:4px;float:right"></div>
             </div>
             <div>
-                <span id="connectbutton2span"><input type="button" id="connectbutton2" cmenu="termConnectButton" value="Connect" onclick=connectTerminal(event,1) onkeypress="return false" onkeydown="return false" disabled="disabled" /></span>
-                <span id="disconnectbutton2span">&nbsp;<input type="button" id="disconnectbutton2" value="Disconnect" onclick=connectTerminal(event,0) onkeypress="return false" onkeydown="return false" /></span>
+                <div id="idx_termFullBtn2" onclick=deskToggleFull(event)>&nbsp;&#x2716;</div>
+                <span id="connectbutton2span"><input class="btn btn-success btn-sm" type="button" id="connectbutton2" cmenu="termConnectButton" value="Connect" onclick=connectTerminal(event,1) onkeypress="return false" onkeydown="return false" disabled="disabled" /></span>
+                <span id="disconnectbutton2span">&nbsp;<input class="btn btn-danger btn-sm" type="button" id="disconnectbutton2" value="Disconnect" onclick=connectTerminal(event,0) onkeypress="return false" onkeydown="return false" /></span>
                 &nbsp;<span id="termstatus">Disconnected</span><span id="termtitle"></span>
             </div>
         </div>
@@ -140,30 +165,33 @@
                 <span id="TermLatency" title="Terminal Session Latency"></span>
                 <span id="TermTimer" title="Session time"></span>&nbsp;
                 <span id="terminalSettingsButtons" style="display:none">
-                    <input id="id_tcrbutton" type="button" onkeypress="return false" onkeydown="return false" class="bottombutton" value="CR+LF" title="Toggle what the return key will send" onclick="termToggleCr()" />
-                    <input id="id_tfxkeysbutton" type="button" onkeypress="return false" onkeydown="return false" class="bottombutton" value="Intel (F10 = ESC+[OM)" title="Toggle F1 to F10 keys emulation type" onclick="termToggleFx()" />
-                    <input id="id_ttypebutton" type="button" onkeypress="return false" onkeydown="return false" class="bottombutton" value="Extended Ascii" title="Toggle terminal emulation type" onclick="termToggleType()" />
+                    <input id="id_tcrbutton" type="button" onkeypress="return false" onkeydown="return false" class="bottombutton btn btn-secondary btn-sm" value="CR+LF" title="Toggle what the return key will send" onclick="termToggleCr()" />
+                    <input id="id_tfxkeysbutton" type="button" onkeypress="return false" onkeydown="return false" class="bottombutton btn btn-secondary btn-sm" value="Intel (F10 = ESC+[OM)" title="Toggle F1 to F10 keys emulation type" onclick="termToggleFx()" />
+                    <input id="id_ttypebutton" type="button" onkeypress="return false" onkeydown="return false" class="bottombutton btn btn-secondary btn-sm" value="Extended Ascii" title="Toggle terminal emulation type" onclick="termToggleType()" />
                 </span>
                 <span id="terminalSizeDropDown" style="display:none">
-                    <select id="termSizeList" onkeypress="return false"><option value="1">80x25</option><option value="2">100x30</option></select>
+                    <select class="form-select form-select-sm" id="termSizeList" onkeypress="return false"><option value="1">80x25</option><option value="2">100x30</option></select>
                 </span>
                 <span id="specialKeyDropDown">
-                    <select id="specialkeylist" onkeypress="return false"></select>
-                    <input id="specialkeylistinput" type="button" onkeypress="return false" class="bottombutton" value="Send" title="Send the selected special key" onclick="sendSpecialKey()" />
+                    <select class="form-select form-select-sm" id="specialkeylist" onkeypress="return false"></select>
+                    <input id="specialkeylistinput" type="button" onkeypress="return false" class="bottombutton btn btn-primary btn-sm" value="Send" title="Send the selected special key" onclick="sendSpecialKey()" />
                 </span>
             </div>
             <div>
                 &nbsp;
-                <input type=button onkeypress="return false" onkeydown="return false" class="bottombutton" id="ctrlcbutton" value="Ctl-C" onclick="termSendKey(3,'ctrlcbutton')" />
-                <input type=button onkeypress="return false" onkeydown="return false" class="bottombutton" id="ctrlxbutton" value="Ctl-X" onclick="termSendKey(24,'ctrlxbutton')" />
-                <input type=button onkeypress="return false" onkeydown="return false" class="bottombutton" id="escbutton" value="ESC" onclick="termSendKey(27,'escbutton')" />
-                <input type=button onkeypress="return false" onkeydown="return false" class="bottombutton" id="bsbutton" value="Backspace" onclick="termSendKey(8,'bsbutton')" style="display:none" />
-                <input type=button onkeypress="return false" onkeydown="return false" class="bottombutton" id="pastebutton" value="Paste" title="Paste text into the terminal" onclick="showTermPasteDialog()" style="display:none" />
+                <input type=button onkeypress="return false" onkeydown="return false" class="bottombutton btn btn-primary btn-sm" id="ctrlcbutton" value="Ctl-C" onclick="termSendKey(3,'ctrlcbutton')" />
+                <input type=button onkeypress="return false" onkeydown="return false" class="bottombutton btn btn-primary btn-sm" id="ctrlxbutton" value="Ctl-X" onclick="termSendKey(24,'ctrlxbutton')" />
+                <input type=button onkeypress="return false" onkeydown="return false" class="bottombutton btn btn-primary btn-sm" id="escbutton" value="ESC" onclick="termSendKey(27,'escbutton')" />
+                <input type=button onkeypress="return false" onkeydown="return false" class="bottombutton btn btn-primary btn-sm" id="bsbutton" value="Backspace" onclick="termSendKey(8,'bsbutton')" style="display:none" />
+                <input type=button onkeypress="return false" onkeydown="return false" class="bottombutton btn btn-primary btn-sm" id="pastebutton" value="Paste" title="Paste text into the terminal" onclick="showTermPasteDialog()" style="display:none" />
             </div>
         </div>
         <div id=p12TermConsoleMsg style="display:none;text-align:left;cursor:pointer;position:absolute;left:30px;top:45px;color:yellow;background-color:rgba(0,0,0,0.6);padding:10px;border-radius:5px" onclick=p12clearConsoleMsg()></div>
     </div>
     <div id=p13 class="noselect" style="overflow:hidden;position:absolute;left:54px;top:0;right:0;bottom:0;display:none;background-color:white">
+        <div class="pageTitle" style="display:none">
+            <div class="fs-4 fw-bold"><span class="pageIcon slb3"></span>Files<span class="pageDevice"></span></div>
+        </div>
         <div id="p13toolbar" style="position:absolute;left:0;top:0;right:0;bottom:28px">
             <div class="areaHead">
                 <div class="toright2">
@@ -171,31 +199,31 @@
                     <div id="p13power" style="margin-top:3px;margin-right:4px;float:right"></div>
                 </div>
                 <div>
-                    <input id=p13Connect value="Connect" onclick=connectFiles(event) type="button" />
+                    <input class="btn btn-success btn-sm" id=p13Connect value="Connect" onclick=connectFiles(event) type="button" />
                     &nbsp;<span id=p13Status>Disconnected</span>
                 </div>
             </div>
             <div id="fileArea2" class="areaHead2" valign=bottom>
                 <div id="p13rightOfButtons" class="toright2"></div>
                 <div>
-                    <input type=button id=p13FolderUp disabled="disabled" onclick="p13folderup()" value="Up" />&nbsp;
-                    <input type=button id=p13SelectAllButton disabled="disabled" onclick="p13selectallfile()" value="Select All" />&nbsp;
-                    <input type=button id=p13RenameFileButton disabled="disabled" value="Rename" onclick="p13renamefile()" />&nbsp;
-                    <input type=button id=p13DeleteFileButton disabled="disabled" value="Delete" onclick="p13deletefile()" />&nbsp;
-                    <input type=button id=p13ViewFileButton disabled="disabled" value="Edit" onclick="p13viewfile()" />&nbsp;
-                    <input type=button id=p13NewFolderButton disabled="disabled" value="New Folder" onclick="p13createfolder()" />&nbsp;
-                    <input type=button id=p13UploadButton disabled="disabled" value="Upload" onclick="p13uploadFile()" />&nbsp;
-                    <input type=button id=p13CutButton disabled="disabled" value="Cut" onclick="p13copyFile(1)" />&nbsp;
-                    <input type=button id=p13CopyButton disabled="disabled" value="Copy" onclick="p13copyFile(0)" />&nbsp;
-                    <input type=button id=p13PasteButton disabled="disabled" value="Paste" onclick="p13pasteFile()" />&nbsp;
-                    <input type=button id=p13ZipButton disabled="disabled" value="Zip" onclick="p13zipFiles()" />&nbsp;
-                    <input type=button id=p13RefreshButton disabled="disabled" value="Refresh" onclick="p13folderup(9999)" />&nbsp;
-                    <input type=button id=p13FindButton disabled="disabled" value="Find" onclick="p13findfile()" />&nbsp;
+                    <input class="btn btn-secondary btn-sm" type=button id=p13FolderUp disabled="disabled" onclick="p13folderup()" value="Up" />&nbsp;
+                    <input class="btn btn-secondary btn-sm" type=button id=p13SelectAllButton disabled="disabled" onclick="p13selectallfile()" value="Select All" />&nbsp;
+                    <input class="btn btn-primary btn-sm" type=button id=p13RenameFileButton disabled="disabled" value="Rename" onclick="p13renamefile()" />&nbsp;
+                    <input class="btn btn-primary btn-sm" type=button id=p13DeleteFileButton disabled="disabled" value="Delete" onclick="p13deletefile()" />&nbsp;
+                    <input class="btn btn-primary btn-sm" type=button id=p13ViewFileButton disabled="disabled" value="Edit" onclick="p13viewfile()" />&nbsp;
+                    <input class="btn btn-primary btn-sm" type=button id=p13NewFolderButton disabled="disabled" value="New Folder" onclick="p13createfolder()" />&nbsp;
+                    <input class="btn btn-primary btn-sm" type=button id=p13UploadButton disabled="disabled" value="Upload" onclick="p13uploadFile()" />&nbsp;
+                    <input class="btn btn-primary btn-sm" type=button id=p13CutButton disabled="disabled" value="Cut" onclick="p13copyFile(1)" />&nbsp;
+                    <input class="btn btn-primary btn-sm" type=button id=p13CopyButton disabled="disabled" value="Copy" onclick="p13copyFile(0)" />&nbsp;
+                    <input class="btn btn-primary btn-sm" type=button id=p13PasteButton disabled="disabled" value="Paste" onclick="p13pasteFile()" />&nbsp;
+                    <input class="btn btn-primary btn-sm" type=button id=p13ZipButton disabled="disabled" value="Zip" onclick="p13zipFiles()" />&nbsp;
+                    <input class="btn btn-primary btn-sm" type=button id=p13RefreshButton disabled="disabled" value="Refresh" onclick="p13folderup(9999)" />&nbsp;
+                    <input class="btn btn-primary btn-sm" type=button id=p13FindButton disabled="disabled" value="Find" onclick="p13findfile()" />&nbsp;
                 </div>
             </div>
             <div class="areaHead3" style="line-height:28px">
                 <div class="toright2">
-                    <select id=p13sortdropdown onchange=p13updateFiles()>
+                    <select class="form-select form-select-sm" id=p13sortdropdown onchange=p13updateFiles()>
                         <option value=1 selected="selected">Sort by name</option>
                         <option value=2>Sort by size</option>
                         <option value=3>Sort by date</option>
@@ -232,10 +260,10 @@
                 <div id=id_dialogOptions></div>
             </div>
             <div id=dialog4 style="">
-                <input id="d4WrapButton" type="button" value="Wrap On" onclick="d4ToggleWrap()" />
-                <input id="d4SizeButton" type="button" value="Small" onclick="d4ToggleSize()" />
-                <input id="d4EncodingButton" type="button" value="Raw" onclick="d4ToggleEncoding()" />
-                <input id="d4LineBreakButton" type="button" value="Windows" onclick="d4ToggleLineBreak()" />
+                <input class="btn btn-secondary btn-sm" id="d4WrapButton" type="button" value="Wrap On" onclick="d4ToggleWrap()" />
+                <input class="btn btn-secondary btn-sm" id="d4SizeButton" type="button" value="Small" onclick="d4ToggleSize()" />
+                <input class="btn btn-secondary btn-sm" id="d4EncodingButton" type="button" value="Raw" onclick="d4ToggleEncoding()" />
+                <input class="btn btn-secondary btn-sm" id="d4LineBreakButton" type="button" value="Windows" onclick="d4ToggleLineBreak()" />
                 <textarea id=d4editorarea autocomplete="off" style="height:calc(100vh - 286px);width:100%;overflow:scroll;resize:none;white-space:pre"></textarea>
             </div>
             <div id=dialog7 style="">
@@ -299,9 +327,9 @@
             </div>
         </div>
         <div id="idx_dlgButtonBar">
-            <input id="idx_dlgCancelButton" type="button" value="Cancel" style="" onclick="dialogclose(0)">
-            <input id="idx_dlgOkButton" type="button" value="OK" style="" onclick="dialogclose(1)">
-            <div><input id="idx_dlgDeleteButton" type="button" value="Delete" style="display:none" onclick="dialogclose(2)"></div>
+            <input class="btn btn-secondary btn-sm" id="idx_dlgCancelButton" type="button" value="Cancel" style="" onclick="dialogclose(0)">
+            <input class="btn btn-primary btn-sm" id="idx_dlgOkButton" type="button" value="OK" style="" onclick="dialogclose(1)">
+            <div><input class="btn btn-danger btn-sm" id="idx_dlgDeleteButton" type="button" value="Delete" style="display:none" onclick="dialogclose(2)"></div>
         </div>
     </div>
     <script>
@@ -389,7 +417,7 @@
             d4ToggleLineBreak(true);
 
             // Set the document title
-            if (nodeName.length > 0) { document.title += ' - ' + nodeName; }
+            if (nodeName.length > 0) { document.title += ' - ' + nodeName; document.querySelectorAll('.pageDevice').forEach(function (x) { x.textContent = ' - ' + nodeName; }); }
 
             // View only mode
             if (viewOnly == 1) {
@@ -896,50 +924,17 @@
         var fullscreen = false;
         var browserfullscreen = false;
         function deskToggleFull(e) {
-            var xtermActive = !((urlargs.xterm === 0) || ((terminal != null) && (xterm == null)));
             fullscreen = !fullscreen;
             if (fullscreen) {
-                QC('body').add('fulldesk');
-                QS('deskarea3x')['height'] = '100%';
-                QS('deskarea3x')['max-height'] = '100%';
-                if (xtermActive) {
-                    // XTerm terminal
-                    QS('termTable')['position'] = 'absolute';
-                    QS('termTable')['top'] = QS('termTable')['bottom'] = QS('termTable')['left'] = QS('termTable')['right'] = '0';
-                } else {
-                    // Legacy terminal
-                    QS('termTable')['height'] = '100%';
-                    QS('termTable')['max-height'] = '100%';
-                }
-
+                document.body.classList.add('fulldesk');
                 // If shift is pressed, enter browser full screen.
-                if (e.shiftKey == true) {
-                    enterBrowserFullscreen(Q('container'));
-                    browserfullscreen = true;
-                }
+                if (e && (e.shiftKey == true)) { enterBrowserFullscreen(document.documentElement); browserfullscreen = true; }
             } else {
-                QC('body').remove('fulldesk');
-                var hide = urlargs.hide;
-                if (footerBar == false) { hide |= 4; }
-                var xh = (((hide & 1) ? 0 : 66) + ((hide & 2) ? 0 : 24) + ((hide & 4) ? 0 : 45) + ((hide & 8) ? 0 : 60)); // 0 to 195
-                QS('deskarea3x')['height'] = 'calc(100vh - ' + (75 + xh) + 'px)';
-                QS('deskarea3x')['max-height'] = 'calc(100vh - ' + (75 + xh) + 'px)';
-                if (xtermActive) {
-                    // XTerm terminal
-                    QS('termTable')['position'] = null;
-                    QS('termTable')['top'] = QS('termTable')['bottom'] = QS('termTable')['left'] = QS('termTable')['right'] = null;
-                } else {
-                    // Legacy terminal
-                    QS('termTable')['height'] = 'calc(100vh - ' + (75 + xh) + 'px)';
-                    QS('termTable')['max-height'] = 'calc(100vh - ' + (75 + xh) + 'px)';
-                }
+                document.body.classList.remove('fulldesk');
                 if (browserfullscreen == true) { exitBrowserFullscreen(); browserfullscreen = false; }
             }
             deskAdjust();
             updateDesktopButtons();
-            adjustPanels();
-            //setTimeout(adjustPanels, 10);
-            //setTimeout(function() { xtermfit.fit(); }, 10);
             if (xterm != null) { if (xxcurrentView == 12) { xtermfit.fit(); xterm.focus(); } }
         }
 
@@ -1655,6 +1650,8 @@
 
         function onFilesStateChange(xfiles, state) {
             p13Connect.value = (state == 0) ? "Connect" : "Disconnect";
+            p13Connect.classList.toggle('btn-success', state == 0);
+            p13Connect.classList.toggle('btn-danger', state != 0);
             var str = StatusStrs[state];
             if (files.webRtcActive == true) { str += ", WebRTC"; }
             Q('p13Status').textContent = str;

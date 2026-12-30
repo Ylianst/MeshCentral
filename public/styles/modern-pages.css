@@ -56,13 +56,13 @@ input:is([type="checkbox"], [type="radio"]) {
 }
 
 /* The main action of a page or dialog */
-#idx_dlgOkButton, #ConnectButton, #connectbutton1, #connectbutton2, #OpenFileButton, .connectButton {
+#idx_dlgOkButton:not(.btn), #ConnectButton, #connectbutton1:not(.btn), #connectbutton2:not(.btn), #OpenFileButton, .connectButton {
     color: #fff;
     background-color: var(--bs-primary);
     border-color: var(--bs-primary);
 }
 
-#idx_dlgDeleteButton {
+#idx_dlgDeleteButton:not(.btn) {
     color: #fff;
     background-color: var(--bs-danger);
     border-color: var(--bs-danger);
@@ -178,18 +178,18 @@ body:has(#centralTable) {
 /* ---- Terms of use ---- */
 
 /* The titles have fixed heights and margins on the elements */
-#masthead {
+#masthead:not(.masthead-container) {
     display: flex;
     align-items: center;
 }
 
-#masthead div {
+#masthead:not(.masthead-container) div {
     float: none !important;
     height: auto !important;
     padding: 0 !important;
 }
 
-#masthead > div > div {
+#masthead:not(.masthead-container) > div > div {
     display: inline-block;
     vertical-align: middle;
 }
@@ -326,7 +326,7 @@ body:has(#deskarea0) {
     background-color: #000;
 }
 
-body:has(#deskarea0) > #p11 {
+body:not(:has(.pageTitle)):has(#deskarea0) > #p11 {
     height: 100vh;
 }
 
@@ -360,6 +360,7 @@ body:has(#deskarea0) > #p11 {
 }
 
 #p12 > #termarea3xdiv {
+    background-color: #000;
     position: relative !important;
     inset: 0 !important;
     flex: 1;
@@ -389,6 +390,7 @@ body:has(#deskarea0) > #p11 {
     flex-direction: row-reverse;
     align-items: center;
     justify-content: space-between;
+    height: auto;
     padding: .25rem .5rem;
     background: var(--bs-body-bg);
     border-bottom: 1px solid var(--bs-border-color);
@@ -428,47 +430,173 @@ body:has(#deskarea0) > #p11 {
     margin: 0;
 }
 
-/* ---- Desktop, terminal and files on the side of the guest page ---- */
+/* ---- Guest page: header, desktop, terminal and files on the side, title of the page ---- */
+
+/* The header and the titles are hidden in the classic UI */
+.masthead-container, .pageTitle {
+    display: flex !important;
+}
+
+body:has(.pageTitle) {
+    --guest-head: 66px;
+    --guest-side: 70px;
+    background-color: var(--bs-body-bg) !important;
+}
+
+.masthead-container {
+    position: absolute;
+    inset: 0 0 auto;
+    height: var(--guest-head);
+}
+
+.masthead-container :is(.title, .title2, .masthead-left) {
+    cursor: default;
+}
 
 #LeftSideToolBar {
     box-sizing: border-box;
-    width: 54px !important;
-    background: var(--bs-secondary-bg) !important;
-    border-right: 1px solid var(--bs-border-color) !important;
+    top: var(--guest-head) !important;
+    width: var(--guest-side) !important;
+    padding-top: 1.5rem;
+    background: linear-gradient(to bottom, #104893 0%, #113962 100%) !important;
+    border: 0 !important;
 }
 
 .slbbutton {
     display: grid;
     place-items: center;
-    width: 40px;
-    height: 40px;
-    margin: 8px auto 0;
-    color: var(--bs-secondary-color);
+    width: 100%;
+    height: 44px;
+    margin: 0;
+    color: #fff;
     background: none;
-    border-radius: var(--bs-border-radius);
-    opacity: 1;
-}
-
-.slbbutton:hover {
-    color: var(--bs-body-color);
-    background-color: var(--bs-tertiary-bg);
+    border-radius: 5px 0 0 5px;
+    opacity: .9;
 }
 
 .slbbuttonsel2 {
-    color: #fff !important;
-    background-color: var(--bs-primary) !important;
+    color: #113962;
+    background-color: #fff;
 }
 
-.slb1, .slb2, .slb3 {
+[data-bs-theme="dark"] .slbbuttonsel2 {
+    color: var(--bs-body-color);
+    background-color: var(--bs-body-bg);
+}
+
+.slb1 { --icon: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 576 512'%3e%3cpath d='M64 0C28.7 0 0 28.7 0 64L0 352c0 35.3 28.7 64 64 64l176 0-10.7 32L160 448c-17.7 0-32 14.3-32 32s14.3 32 32 32l256 0c17.7 0 32-14.3 32-32s-14.3-32-32-32l-69.3 0L336 416l176 0c35.3 0 64-28.7 64-64l0-288c0-35.3-28.7-64-64-64L64 0zM512 64l0 288L64 352 64 64l448 0z'/%3e%3c/svg%3e"); }
+.slb2 { --icon: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 576 512'%3e%3cpath d='M9.4 86.6C-3.1 74.1-3.1 53.9 9.4 41.4s32.8-12.5 45.3 0l192 192c12.5 12.5 12.5 32.8 0 45.3l-192 192c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L178.7 256 9.4 86.6zM256 416l288 0c17.7 0 32 14.3 32 32s-14.3 32-32 32l-288 0c-17.7 0-32-14.3-32-32s14.3-32 32-32z'/%3e%3c/svg%3e"); }
+.slb3 { --icon: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 576 512'%3e%3cpath d='M88.7 223.8L0 375.8 0 96C0 60.7 28.7 32 64 32l117.5 0c17 0 33.3 6.7 45.3 18.7l26.5 26.5c12 12 28.3 18.7 45.3 18.7L416 96c35.3 0 64 28.7 64 64l0 32-336 0c-22.8 0-43.8 12.1-55.3 31.8zm27.6 16.1C122.1 230 132.6 224 144 224l400 0c11.5 0 22 6.1 27.7 16.1s5.7 22.2-.1 32.1l-112 192C453.9 474 443.4 480 432 480L32 480c-11.5 0-22-6.1-27.7-16.1s-5.7-22.2 .1-32.1l112-192z'/%3e%3c/svg%3e"); }
+.pageFull { --icon: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3e%3cpath d='M200 32L56 32C42.7 32 32 42.7 32 56l0 144c0 9.7 5.8 18.5 14.8 22.2s19.3 1.7 26.2-5.2l40-40 79 79-79 79L73 295c-6.9-6.9-17.2-8.9-26.2-5.2S32 302.3 32 312l0 144c0 13.3 10.7 24 24 24l144 0c9.7 0 18.5-5.8 22.2-14.8s1.7-19.3-5.2-26.2l-40-40 79-79 79 79-40 40c-6.9 6.9-8.9 17.2-5.2 26.2s12.5 14.8 22.2 14.8l144 0c13.3 0 24-10.7 24-24l0-144c0-9.7-5.8-18.5-14.8-22.2s-19.3-1.7-26.2 5.2l-40 40-79-79 79-79 40 40c6.9 6.9 17.2 8.9 26.2 5.2s14.8-12.5 14.8-22.2l0-144c0-13.3-10.7-24-24-24L312 32c-9.7 0-18.5 5.8-22.2 14.8s-1.7 19.3 5.2 26.2l40 40-79 79-79-79 40-40c6.9-6.9 8.9-17.2 5.2-26.2S209.7 32 200 32z'/%3e%3c/svg%3e"); }
+.deskareaicon[onclick^="toggleAspectRatio"] { --icon: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3e%3cpath d='M344 0L488 0c13.3 0 24 10.7 24 24l0 144c0 9.7-5.8 18.5-14.8 22.2s-19.3 1.7-26.2-5.2l-39-39-87 87c-9.4 9.4-24.6 9.4-33.9 0l-32-32c-9.4-9.4-9.4-24.6 0-33.9l87-87L327 41c-6.9-6.9-8.9-17.2-5.2-26.2S334.3 0 344 0zM168 512L24 512c-13.3 0-24-10.7-24-24L0 344c0-9.7 5.8-18.5 14.8-22.2s19.3-1.7 26.2 5.2l39 39 87-87c9.4-9.4 24.6-9.4 33.9 0l32 32c9.4 9.4 9.4 24.6 0 33.9l-87 87 39 39c6.9 6.9 8.9 17.2 5.2 26.2s-12.5 14.8-22.2 14.8z'/%3e%3c/svg%3e"); }
+.deskareaicon[onclick="drotate(-1)"] { --icon: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3e%3cpath d='M48.5 224L40 224c-13.3 0-24-10.7-24-24L16 72c0-9.7 5.8-18.5 14.8-22.2s19.3-1.7 26.2 5.2L98.6 96.6c87.6-86.5 228.7-86.2 315.8 1c87.5 87.5 87.5 229.3 0 316.8s-229.3 87.5-316.8 0c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0c62.5 62.5 163.8 62.5 226.3 0s62.5-163.8 0-226.3c-62.2-62.2-162.7-62.5-225.3-1L185 183c6.9 6.9 8.9 17.2 5.2 26.2s-12.5 14.8-22.2 14.8L48.5 224z'/%3e%3c/svg%3e"); }
+.deskareaicon[onclick="drotate(1)"] { --icon: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3e%3cpath d='M463.5 224l8.5 0c13.3 0 24-10.7 24-24l0-128c0-9.7-5.8-18.5-14.8-22.2s-19.3-1.7-26.2 5.2L413.4 96.6c-87.6-86.5-228.7-86.2-315.8 1c-87.5 87.5-87.5 229.3 0 316.8s229.3 87.5 316.8 0c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0c-62.5 62.5-163.8 62.5-226.3 0s-62.5-163.8 0-226.3c62.2-62.2 162.7-62.5 225.3-1L327 183c-6.9 6.9-8.9 17.2-5.2 26.2s12.5 14.8 22.2 14.8l119.5 0z'/%3e%3c/svg%3e"); }
+#DeskSaveImageButton { --icon: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3e%3cpath d='M149.1 64.8L138.7 96 64 96C28.7 96 0 124.7 0 160L0 416c0 35.3 28.7 64 64 64l384 0c35.3 0 64-28.7 64-64l0-256c0-35.3-28.7-64-64-64l-74.7 0L362.9 64.8C356.4 45.2 338.1 32 317.4 32L194.6 32c-20.7 0-39 13.2-45.5 32.8zM256 192a96 96 0 1 1 0 192 96 96 0 1 1 0-192z'/%3e%3c/svg%3e"); }
+
+.slb1, .slb2, .slb3, .pageIcon {
     position: static !important;
-    width: 20px;
-    height: 20px;
+    width: 1.25rem;
+    height: 1.25rem;
     background: currentColor;
+    mask: var(--icon) center / contain no-repeat;
 }
 
-.slb1 { mask: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 576 512'%3e%3cpath d='M64 0C28.7 0 0 28.7 0 64L0 352c0 35.3 28.7 64 64 64l176 0-10.7 32L160 448c-17.7 0-32 14.3-32 32s14.3 32 32 32l256 0c17.7 0 32-14.3 32-32s-14.3-32-32-32l-69.3 0L336 416l176 0c35.3 0 64-28.7 64-64l0-288c0-35.3-28.7-64-64-64L64 0zM512 64l0 288L64 352 64 64l448 0z'/%3e%3c/svg%3e") center / contain no-repeat; }
-.slb2 { mask: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 576 512'%3e%3cpath d='M9.4 86.6C-3.1 74.1-3.1 53.9 9.4 41.4s32.8-12.5 45.3 0l192 192c12.5 12.5 12.5 32.8 0 45.3l-192 192c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L178.7 256 9.4 86.6zM256 416l288 0c17.7 0 32 14.3 32 32s-14.3 32-32 32l-288 0c-17.7 0-32-14.3-32-32s14.3-32 32-32z'/%3e%3c/svg%3e") center / contain no-repeat; }
-.slb3 { mask: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 576 512'%3e%3cpath d='M88.7 223.8L0 375.8 0 96C0 60.7 28.7 32 64 32l117.5 0c17 0 33.3 6.7 45.3 18.7l26.5 26.5c12 12 28.3 18.7 45.3 18.7L416 96c35.3 0 64 28.7 64 64l0 32-336 0c-22.8 0-43.8 12.1-55.3 31.8zm27.6 16.1C122.1 230 132.6 224 144 224l400 0c11.5 0 22 6.1 27.7 16.1s5.7 22.2-.1 32.1l-112 192C453.9 474 443.4 480 432 480L32 480c-11.5 0-22-6.1-27.7-16.1s-5.7-22.2 .1-32.1l112-192z'/%3e%3c/svg%3e") center / contain no-repeat; }
+body:has(.pageTitle) > :is(#p11, #p12, #p13) {
+    top: var(--guest-head) !important;
+    box-sizing: border-box;
+    height: auto;
+    padding: .5rem 1rem 1rem;
+    background-color: transparent !important;
+    border: 0 !important;
+}
+
+/* The side bar is hidden when there is only one thing to show */
+#LeftSideToolBar:not([style*="display: none"], [style*="display:none"]) ~ :is(#p11, #p12, #p13) {
+    left: var(--guest-side) !important;
+}
+
+body:has(.pageTitle) > #p11 {
+    display: flex;
+    flex-direction: column;
+}
+
+.pageTitle {
+    flex: none;
+    order: -2;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    min-height: 3rem;
+}
+
+.pageTitle > .fw-bold {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.pageTitle .fs-4 > .pageIcon:first-child {
+    display: inline-block;
+    margin-right: .5rem;
+    vertical-align: -.125em;
+    background-color: var(--bs-secondary-color);
+}
+
+.pageFull {
+    flex: none;
+    width: 1.125rem;
+    height: 1.125rem;
+    margin-right: .5rem;
+    cursor: pointer;
+}
+
+.pageTitle ~ #deskarea0 {
+    flex: 1;
+    height: auto;
+    min-height: 0;
+}
+
+/* Icons in place of the characters and the picture of the classic UI */
+#p11 .deskareaicon[onclick], #DeskSaveImageButton {
+    width: 1rem;
+    height: 1rem;
+    margin: 0 .25rem;
+    padding: 0;
+    font-size: 0;
+    color: inherit;
+    background: currentColor;
+    mask: var(--icon) center / contain no-repeat;
+    cursor: pointer;
+}
+
+#DeskSaveImageButton img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    padding: 0 !important;
+    opacity: 0;
+}
+
+:is(.areaHead, .areaFoot, .areaHead3) .form-select {
+    display: inline-block;
+    width: auto;
+}
+
+/* Full screen */
+.fulldesk :is(.masthead-container, .pageTitle, #LeftSideToolBar) {
+    display: none !important;
+}
+
+body.fulldesk:has(.pageTitle) > :is(#p11, #p12, #p13):is(#p11, #p12, #p13) {
+    inset: 0 !important;
+    padding: 0;
+}
+
+.fulldesk .pageTitle ~ #deskarea0 {
+    position: static;
+    display: flex;
+}
 
 /* ---- Dialogs ---- */
 
@@ -533,7 +661,7 @@ body:has(#deskarea0) > #p11 {
     margin-top: .5rem;
 }
 
-#dialogBody h4 {
+#dialog h4 {
     margin: 0 0 .75rem;
     font-size: 1rem;
 }
@@ -687,6 +815,10 @@ body:has(#deskarea0) > #p11 {
     flex: 1;
     min-height: 0;
     margin-bottom: 24px;
+}
+
+#p10terminal {
+    background-color: #000 !important;
 }
 
 /* The dialog of the phone version has its header without an id */

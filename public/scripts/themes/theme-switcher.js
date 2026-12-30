@@ -21,6 +21,8 @@ var MeshCentralTheme = (function () {
   // They only get the look of the modern UI if the server or this browser uses it, and stay as they are for the classic UI.
   var tag = document.currentScript, sharedPage = tag.hasAttribute("data-sitestyle");
   var modernPage = sharedPage && ((tag.getAttribute("data-sitestyle") === "3") || (localStorage.getItem("uiViewMode") === "3"));
+  // The night mode set on the server: 1 is always dark, 2 is always light
+  var fixedMode = (modernPage && /^[12]$/.test(tag.getAttribute("data-nightmode"))) ? tag.getAttribute("data-nightmode") : null;
   var basePath = sharedPage ? tag.src.replace(/scripts\/themes\/[^\/]*$/, "") : "";
 
   // Build the Bootswatch stylesheet URL for a normalized theme key.
@@ -106,8 +108,7 @@ var MeshCentralTheme = (function () {
     if (typeof setNightMode === "function") {
       setNightMode();
     } else if (modernPage || (!sharedPage && document.getElementById("theme-added"))) {
-      // 1 and 2 are also what the server uses for always dark and always light
-      var mode = (modernPage && /^[12]$/.test(tag.getAttribute("data-nightmode"))) ? tag.getAttribute("data-nightmode") : getNightMode();
+      var mode = fixedMode || getNightMode();
       var dark = (mode == "1") || ((mode != "2") && window.matchMedia("(prefers-color-scheme: dark)").matches);
       if (modernPage && isDarkBaseTheme(localStorage.getItem("theme"))) dark = true;
       document.documentElement.setAttribute("data-bs-theme", dark ? "dark" : "light");
@@ -120,7 +121,7 @@ var MeshCentralTheme = (function () {
     applyChartColors();
     var box = document.getElementById("nightModeSwitch");
     if (!box) return;
-    var fixed = (typeof features2 === "number") && ((features2 & 0x00300000) != 0);
+    var fixed = sharedPage ? fixedMode != null : (typeof features2 === "number") && ((features2 & 0x00300000) != 0);
     box.style.display = (document.getElementById("theme-added") && !fixed) ? "" : "none";
     box.querySelectorAll("button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.value === getNightMode())); });
   }
