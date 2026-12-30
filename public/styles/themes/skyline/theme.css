@@ -286,7 +286,7 @@ body.night {
     background-color: var(--mc-bg) !important;
 }
 
-#backgroundImage {
+#backgroundImage:not([style*="opacity: 1"]) { /* 1: the server's own picture, on the full screen */
     background-image: none !important;
 }
 
@@ -3105,8 +3105,8 @@ body.login #logincell {
 }
 
 body.login #loginPicture {
-    max-width: 200px;
-    height: auto;
+    max-width: min(90vw, 640px);
+    max-height: 200px;
     margin-bottom: 1.25rem;
 }
 
@@ -4926,30 +4926,53 @@ img[src$="images/login/file48.png"] {
     background-image: none;
 }
 
-/* A titlePicture set in config.json takes their place (the server then leaves the title empty).
-   These pictures are made for the dark blue header of MeshCentral, often with white text. */
-#masthead:has(.masthead-title:empty):has(.title:empty) {
+/* A titlePicture or titleHtml set in config.json takes their place (the server then leaves the title
+   empty, unless there is a title1). Both are made for the dark blue header of MeshCentral, often with
+   white text. */
+#masthead:has(.masthead-title:empty):has(.title:empty),
+#masthead:has(.masthead-title:not(:empty)) {
     color-scheme: dark;
     background-color: #036 !important;
-    background-image: url("../../../logo.png");
-    background-position: left center !important;
-    background-size: auto 100% !important;
+}
+
+/* On the left part, to stay clear of the buttons */
+#masthead:has(.masthead-title:empty):has(.title:empty) .masthead-left {
+    align-self: stretch;
+    background: url("../../../logo.png") left center / contain no-repeat;
 }
 
 #masthead .title {
-    display: flex;
-    align-items: center;
-    gap: 0.625rem;
+    padding-left: 44px;
     font-family: var(--mc-font-title);
     font-size: 1.25rem;
-    line-height: 1;
+    line-height: 34px;
+    white-space: nowrap;
+    background: url("images/mark.svg") left center / 34px no-repeat;
 }
 
-#masthead .title:not(:empty)::before {
-    content: "";
-    width: 34px;
-    height: 34px;
-    background: url("images/mark.svg") center / contain no-repeat;
+#masthead .title:empty {
+    display: none;
+}
+
+#masthead :is(.title, .title2) {
+    max-width: 100%;
+}
+
+#masthead .title2 {
+    flex-shrink: 3;
+    padding: 0;
+    line-height: 1.2;
+    white-space: nowrap;
+}
+
+#footer .row {
+    margin-inline: 0;
+}
+
+/* Colors set in a footer are made for the dark blue one */
+#footer:has(.footer1 :is([style*="color"], font[color])) {
+    color-scheme: dark;
+    background-color: #113962 !important;
 }
 
 /* Login: the brand's sky and clouds. */
@@ -4982,6 +5005,47 @@ body.login #logincell > div[style*="font-size:46px"]:not(:empty)::before {
     height: 84px;
     margin: 0 auto 0.75rem;
     background: url("images/symbol.svg") center / contain no-repeat;
+}
+
+/* The server's own picture on the full screen goes over the sky, the footer stays readable on it */
+body.login:has(#backgroundImage[style*="opacity: 1"]) {
+    isolation: isolate;
+}
+
+body.login:has(#backgroundImage[style*="opacity: 1"]) #flink {
+    padding: 0.125rem 0.5rem;
+    background-color: color-mix(in srgb, var(--mc-card) 90%, transparent);
+    border-radius: var(--mc-radius-lg);
+}
+
+body.login:has(#backgroundImage[style*="opacity: 1"]) #flink:not([style*="float"]) {
+    float: left;
+}
+
+/* Not under the server's own logo or titleHtml */
+body.login #logincell > #loginPicture[src] + div::before,
+body.login #logincell > * + #loginPicture + div::before {
+    content: none !important;
+}
+
+body.login #logincell {
+    color: #ffffff;
+}
+
+body.login #logincell > div[id$="panel"] {
+    color: var(--mc-fg);
+}
+
+body.login #welcomeTextRow {
+    text-align: center;
+}
+
+body.login #welcomeText a {
+    text-decoration: underline;
+}
+
+body.login #flink * {
+    color: inherit !important;
 }
 
 body.login #loginpanel,
