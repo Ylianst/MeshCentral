@@ -72,7 +72,10 @@ var MeshCentralTheme = (function () {
     var classic = document.querySelector('link[href$="styles/style.css"]'), theme = localStorage.getItem("theme"), added = addedThemes[normalizeTheme(theme)];
     if (classic) classic.remove();
     document.documentElement.classList.add("modern-page");
-    var write = function (href, id) { document.write('<link rel="stylesheet" href="' + href + '"' + (id ? ' id="' + id + '"' : "") + ">"); };
+    var write = function (href, id) {
+      href = href.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+      document.write('<link rel="stylesheet" href="' + href + '"' + (id ? ' id="' + id + '"' : "") + ">");
+    };
     write(basePath + "styles/style-bootstrap.css");
     write(getThemeHref(theme), "theme-stylesheet");
     write(basePath + "styles/modern-pages.css");
