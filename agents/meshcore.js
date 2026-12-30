@@ -3453,7 +3453,7 @@ function kvm_closeConnectionBar(bar) {
 
 // A user switch leaves the old session and its bar running, so move the bar once a new console session is seen twice
 function kvm_watchConnectionBar(kvm, bar, state, session, seen) {
-    setTimeout(function () {
+    bar.timer = setTimeout(function () { // Keep the reference, or the timer gets garbage collected
         if ((kvm.connectionBar !== bar) || bar.ended) { return; }
         var now = kvm_consoleSession();
         if ((now != null) && (now !== session) && (now === seen)) {
@@ -3470,7 +3470,7 @@ function kvm_watchConnectionBar(kvm, bar, state, session, seen) {
 function kvm_connectionBarClosed(kvm, bar, state, session, seen, logout, tries) {
     // The bar also ends with its session, at a logout or a login into another session.
     // The console can take several seconds to change its session after that, so look at it once a second.
-    setTimeout(function () {
+    bar.timer = setTimeout(function () { // Keep the reference, or the timer gets garbage collected
         if (kvm.connectionBar !== bar) { return; } // The last viewer left, or there is a new bar
         var now = kvm_consoleSession();
         if ((state.tsid == null) && (tries > 0) && (logout || (now !== session))) {
