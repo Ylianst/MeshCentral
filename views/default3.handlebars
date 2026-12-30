@@ -82,7 +82,8 @@
             document.body.classList.toggle('is-mobile', m);
             document.documentElement.classList.toggle('is-mobile', m);
             if (!m) { document.body.classList.remove('is-landscape', 'native-zoom'); }
-            if (typeof adjustPanels === 'function') { try { adjustPanels(); } catch (ex) { } }
+            // The fixed width layout is not used on phones, so switch to or from it
+            if (typeof userInterfaceSelectMenu === 'function') { try { userInterfaceSelectMenu(); } catch (ex) { } }
             return true;
         }
         _updateMobileClass();
@@ -3138,7 +3139,7 @@
 
         function userInterfaceSelectMenu(s) {
             if (s) { uiMode = s; putstore('uiMode', uiMode); }
-            webPageFullScreen = (uiMode < 3);
+            webPageFullScreen = (uiMode < 3) || document.body.classList.contains('is-mobile'); // Phones always use the full width
             webPageStackMenu = (uiMode > 1);
             toggleFullScreen(0);
             toggleStackMenu(0);
