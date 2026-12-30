@@ -13838,7 +13838,7 @@
             QE('p13Connect', online); QE('p13Connectdrop', online); // Files Connect button and dropdown
             QE('p13Connects', online); QE('p13Connectsdrop', online); // Files SFTP Connect button and dropdown
             QV('p13Connectspan', (files == null) && (filesNode.mtype == 2));
-            QV('p13Connectsspan', ((features2 & 0x200) != 0) && (filesNode.agent != null) && (filesNode.agent.id != 3) && (filesNode.agent.id != 4) && ((features2 & 0x800000) == 0));
+            QV('p13Connectsspan', (files == null) && ((features2 & 0x200) != 0) && (filesNode.agent != null) && (filesNode.agent.id != 3) && (filesNode.agent.id != 4) && ((features2 & 0x800000) == 0));
             QV('p13Disconnect', files != null);
             p13setActions();
         }
