@@ -3788,6 +3788,7 @@
                     if ((currentNode == null) || (message.nodeid != currentNode._id)) break; // Only show the software of the device that is open
                     try {
                         var softwareData = message.value;
+                        if ((message.type == 'uninstallapp') || (message.type == 'uninstallstoreapp')) { handleUninstallResponse(message.type, softwareData); break; }
                         if (JSON.parse(message.value).error) {
                             QH('p18Status', '<span>' + "ERROR: " + EscapeHtml(JSON.parse(message.value).error) + '</span>');
                             QH('p18html', '<div style="text-align:center;padding:50px;color:gray"><i>' + "Click Refresh to load installed software..." + '</i></div>');
@@ -3797,8 +3798,6 @@
                         }
                         if (typeof softwareData === 'string' && softwareData.trim().charAt(0) === '[' && softwareData.indexOf('"name"') >= 0) {
                             handleInstalledAppsResponse(softwareData);
-                        } else if (typeof softwareData === 'string' && (softwareData.indexOf('"success"') >= 0 || softwareData.indexOf('"status"') >= 0 || softwareData.indexOf('"error"') >= 0)) {
-                            handleUninstallResponse(softwareData);
                         } else {
                             installedAppsLoading = false;
                             installedAppsLoadingType = 0;
@@ -16353,11 +16352,13 @@
         var installedAppsLoading = false;
         var installedAppsLoadingType = 0;  // 0=idle, 1=desktop, 2=store
         var showStoreApps = false;
+        var uninstallStatus = null;  // Answer of an uninstall while the list was loading
 
         function loadInstalledApps() {
             if (currentNode == null) return;
             if (installedAppsLoading) return;
             installedAppsLoading = true;
+            uninstallStatus = null;
             installedAppsLoadingType = 1;  // Desktop Apps laden
             installedAppsData = { desktop: [], store: [] };  // Reset
             QH('p18Status', '<span>' + "Loading desktop apps..." + '</span>');
@@ -16553,7 +16554,8 @@
             if (showStoreApps) {
                 statusText += ' | ' + "Store:" + ' ' + shownStore + '/' + totalStore;
             }
-            QH('p18Status', statusText);
+            QH('p18Status', (uninstallStatus != null) ? uninstallStatus : statusText);
+            uninstallStatus = null;
         }
 
         function filterInstalledApps() {
@@ -16579,7 +16581,6 @@
                 QH('p18Status', '<span>' + "Uninstalling..." + '</span>');
                 var base64Cmd = btoa(unescape(encodeURIComponent(cmd))); //Use Base64 encoding to avoid special character problems.
                 meshserver.send({ action: 'software', nodeid: currentNode._id, type: 'uninstallapp', value: base64Cmd });
-                setTimeout(function() { QH('p18Status', "Uninstall started. Click Refresh to update"); }, 2000);
             });
         }
 
@@ -16595,18 +16596,19 @@
             showModal('xxAddAgentModal', 'idx_dlgOkButton', function() {
 				QH('p18Status', '<span>' + "Removing..." + '</span>');
 				meshserver.send({ action: 'software', nodeid: currentNode._id, type: 'uninstallstoreapp', value: '"' + cmd.replace(/"/g, '\\"') + '"' });
-				setTimeout(function() { QH('p18Status', "Remove command sent. Click Refresh to update"); }, 2000);
 			});
 		}
 
-        function handleUninstallResponse(data) {
+        function handleUninstallResponse(type, data) {
             try {
-                var result = JSON.parse(data);
+                var result = JSON.parse(data), x = (type == 'uninstallapp') ? "Uninstall started. Click Refresh to update" : "Remove command sent. Click Refresh to update";
                 if (result.success) {
-                    QH('p18Status', '<span>✓ ' + "Success" + '</span> ' + "Click Refresh to update");
+                    x = '<span>✓ ' + "Success" + '</span> ' + "Click Refresh to update";
                 } else if (result.error) {
-                    QH('p18Status', '<span>✗ ' + "ERROR: " + EscapeHtml(result.error) + '</span>');
+                    x = '<span>✗ ' + "ERROR: " + EscapeHtml(result.error) + '</span>';
                 }
+                QH('p18Status', x);
+                if (installedAppsLoading) { uninstallStatus = x; }
             } catch(e) {}
         }
 
