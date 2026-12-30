@@ -105,6 +105,14 @@
     --mc-radius-lg: 0.75rem;
     --mc-radius-xl: 1rem;
 
+    /* Sizes: the parts in "18 · Alignment" use these and nothing else */
+    --mc-gap: 0.5rem;            /* between a control and its text, and between fields */
+    --mc-gap-bar: 6px;           /* between the controls of a bar */
+    --mc-control: 2.125rem;      /* height of a field in a dialog */
+    --mc-control-bar: 30px;      /* height of a control in a bar */
+    --mc-control-pad: 0.75rem;   /* from the edge of a field to its text */
+    --mc-dialog-pad: 1.25rem;
+
     /* Elevation */
     --mc-shadow-sm: 0 1px 2px light-dark(rgb(15 31 61 / 0.06), rgb(0 0 0 / 0.35));
     --mc-shadow: 0 4px 12px -2px light-dark(rgb(15 31 61 / 0.1), rgb(0 0 0 / 0.45));
@@ -1269,12 +1277,6 @@ tr[name="xxdevice2"] .style10 > .flex-grow-1 + div {
     border-radius: 2px;
 }
 
-/* Inline zebra striping written by JS (background-color:#DDD). */
-tr[style*="background-color:#DDD"],
-tr[style*="background-color: #DDD"] {
-    background-color: color-mix(in srgb, var(--mc-fg) 2.5%, transparent) !important;
-}
-
 /* Empty state */
 #NoMeshesPanel {
     color: var(--mc-muted-fg);
@@ -1743,6 +1745,7 @@ img[src$="images/user-256.png"] { content: url("images/user.svg"); }
 .form-select-sm,
 [data-bs-theme="dark"] .form-control,
 [data-bs-theme] .form-select,
+[data-bs-theme] input:not([type]),
 [data-bs-theme] input[type="text"],
 [data-bs-theme] input[type="password"],
 [data-bs-theme] input[type="email"],
@@ -1750,6 +1753,7 @@ img[src$="images/user-256.png"] { content: url("images/user.svg"); }
 [data-bs-theme] input[type="search"],
 [data-bs-theme] input[type="tel"],
 [data-bs-theme] input[type="url"],
+[data-bs-theme] input:is([type="date"], [type="time"], [type="datetime-local"]),
 [data-bs-theme] textarea,
 [data-bs-theme] select,
 [data-bs-theme] .form-control {
@@ -1845,10 +1849,8 @@ input:is([type="button"], [type="submit"]):disabled:not(.btn) {
     border-radius: var(--mc-radius-sm);
 }
 
-/* MeshCentral gives these dialog fields a yellow background */
-:is(#agins_linux_area, #agins_linux_area_un, #d2notifyMsg, #d2devNotes, #d2devEvent, #d2runcmd, #d2devMessage, #d2smsText, #d2emailSubject, #d2emailText) {
-    color: var(--mc-fg);
-    background-color: var(--mc-input-bg) !important;
+#d2devNotes {
+    background-color: var(--mc-input-bg);
 }
 
 [data-bs-theme="dark"] select option,
@@ -2632,14 +2634,6 @@ span.flatpickr-weekday,
     background-color: color-mix(in srgb, var(--mc-danger) 8%, transparent) !important;
     border: 1px solid color-mix(in srgb, var(--mc-danger) 30%, transparent);
     border-radius: var(--mc-radius-lg);
-}
-
-#broadcastMessage,
-.night #broadcastMessage {
-    color: var(--mc-brand-light);
-    background-color: var(--mc-brand-softer);
-    border: 1px solid color-mix(in srgb, var(--mc-brand) 35%, transparent);
-    border-radius: var(--mc-radius);
 }
 
 /* Autocomplete suggestions */
@@ -3642,7 +3636,7 @@ body :is([style*="color:red" i], [style*="color: red"]):not(:is([style*="backgro
 body :is([style*="color:#ff0000" i], [style*="color: rgb(255, 0, 0)"]),
 body :is([style*="color:#cc0000" i], [style*="color: rgb(204, 0, 0)"]),
 body :is([style*="color:#8c001a" i], [style*="color: rgb(140, 0, 26)"]),
-body :is([style*="color:#7b241c" i], [style*="color: rgb(123, 36, 28)"]) {
+body [style*="color: rgb(123, 36, 28)"] {
     color: var(--mc-danger) !important;
 }
 
@@ -3669,21 +3663,16 @@ body :is([style*="color:gray" i], [style*="color: gray"]):not(:is([style*="backg
     color: var(--mc-muted-fg) !important;
 }
 
-body [style*="color:var(--bs-secondary)"] {
-    color: var(--mc-muted-fg) !important;
-}
-
 body :is([style*=";color:black" i], [style^="color:black" i], [style*="; color: black"], [style^="color: black"], [style*="; color: rgb(0, 0, 0)"], [style^="color: rgb(0, 0, 0)"]) {
     color: var(--mc-fg) !important;
 }
 
 /* Table header rows (users, permissions, server stats). */
-body tr:is([style*="background-color:#AAAAAA" i], [style*="background-color: rgb(170, 170, 170)"]) {
+body tr.bg-body-secondary {
     background: var(--mc-card) !important;
 }
 
-body tr:is([style*="background-color:#AAAAAA" i], [style*="background-color: rgb(170, 170, 170)"]) > th,
-body tr:is([style*="background-color:#AAAAAA" i], [style*="background-color: rgb(170, 170, 170)"]) > td {
+body tr.bg-body-secondary > :is(th, td) {
     color: var(--mc-muted-fg) !important;
     background: transparent !important;
     font-size: 0.75rem;
@@ -3691,13 +3680,15 @@ body tr:is([style*="background-color:#AAAAAA" i], [style*="background-color: rgb
     border-bottom: 1px solid var(--mc-border);
 }
 
-/* Zebra rows written as background-color:#DDD (tr and div variants). */
+/* Striped rows, with a class or an inline background-color:#DDD (invitation pages, plugins). */
+body tr.bg-body-tertiary,
 body :is([style*="background-color:#DDD" i], [style*="background-color: rgb(221, 221, 221)"]) {
     background-color: color-mix(in srgb, var(--mc-fg) 2.5%, transparent) !important;
 }
 
 /* Grey boxes: "Desktops" device view, AMT scan results, device placement,
    help requests, device messages, hardware keys, session picker. */
+body div.bg-body-secondary,
 body :is([style*="background-color:lightgray" i], [style*="background-color: lightgray"]),
 body :is([style*="background-color:#BBB" i], [style*="background-color: rgb(187, 187, 187)"]),
 body :is([style*="background-color:#CCC" i], [style*="background-color: rgb(204, 204, 204)"]),
@@ -3718,8 +3709,7 @@ body div:is([style*="background-color:lightgray" i], [style*="background-color: 
 /* White result panes (AMT scan, file search) and light read-only fields. */
 body div:is([style*="background-color:white" i], [style*="background-color: white"]),
 body :is([style*="background-color:#EEE" i], [style*="background-color: rgb(238, 238, 238)"]),
-body :is([style*="background:#eee" i], [style*="background: rgb(238, 238, 238)"]),
-body textarea:is([style*="background-color:#fcf3cf" i], [style*="background-color: rgb(252, 243, 207)"]) {
+body :is([style*="background:#eee" i], [style*="background: rgb(238, 238, 238)"]) {
     color: var(--mc-fg-soft) !important;
     background-color: var(--mc-input-bg) !important;
     border: 1px solid var(--mc-border) !important;
@@ -3753,7 +3743,7 @@ body :is([style*="#dee2e6" i], [style*="rgb(222, 226, 230)"]) {
     border-color: var(--mc-border) !important;
 }
 
-body :is(input, textarea):is([style*="#dee2e6" i], [style*="rgb(222, 226, 230)"], [style*="background-color:#fcf3cf" i], [style*="background-color: rgb(252, 243, 207)"]) {
+body :is(input, textarea):is([style*="#dee2e6" i], [style*="rgb(222, 226, 230)"]) {
     border-color: var(--mc-input) !important;
 }
 
@@ -5172,7 +5162,7 @@ div:has(> .fa-square-caret-left):hover::before {
     background-color: transparent;
 }
 
-#devs[style*="background-color:lightgray"] {
+#devs.bg-body-secondary {
     background-color: var(--mc-card) !important;
     border: 1px solid var(--mc-border);
     overflow: hidden;
@@ -5180,4 +5170,268 @@ div:has(> .fa-square-caret-left):hover::before {
 
 .mc-mode[hidden] {
     display: none;
+}
+
+
+/* 18 · Alignment ==========================================================
+   The page sets sizes and gaps in many inline styles, so each part gets one
+   rule here: checkbox, field, "name: value" row, bar, row with an icon, dialog.
+   Places that need their own rule are at the end. */
+
+/* Checkboxes and radios */
+.form-check:not(.form-switch) {
+    display: flex;
+    align-items: center;
+    gap: var(--mc-gap);
+    min-height: 0;
+    padding-left: 0;
+}
+
+.form-check-inline:not(.form-switch) {
+    display: inline-flex;
+}
+
+.form-check:not(.form-switch) > .form-check-input {
+    flex: none;
+    float: none;
+    margin: 0 !important;
+}
+
+.modal-content .form-check > input + label {
+    margin-left: 0;
+}
+
+/* Bars: one box on every page, and controls of one height with one gap */
+.pTable,
+#p5toolbar {
+    border-collapse: separate;
+    border-spacing: 0;
+}
+
+:is(.pTable, #p5toolbar) td {
+    padding: 0 !important;
+    background: transparent !important;
+    border: 0;
+}
+
+:is(#p40, #p41, #p18) .areaHead {
+    padding: 6px 8px !important;
+    margin-bottom: 0.75rem;
+    border-radius: var(--mc-radius-lg);
+}
+
+#p5toolbar #p5filehead,
+#p5toolbar #p5filesubhead {
+    height: auto;
+    margin: 0;
+    border-radius: 0;
+}
+
+#p5toolbar #p5filesubhead {
+    margin-top: 6px;
+}
+
+:is(#devListToolbarSpan, .pTable, #p5toolbar, .areaHead, .areaHead2, .areaFoot) :is(.btn-sm, .form-control-sm, .form-select-sm) {
+    height: var(--mc-control-bar) !important;
+    padding-top: 0;
+    padding-bottom: 0;
+    margin-top: 0 !important;
+    margin-bottom: 0 !important;
+}
+
+:is(#devListToolbarSpan, .pTable, #p5toolbar, .areaHead, .areaHead2, .areaFoot) :is(.me-1, .me-2):not(.form-check-input) {
+    margin-right: var(--mc-gap-bar) !important;
+}
+
+:is(#devListToolbarSpan, .pTable, #p5toolbar, .areaHead, .areaHead2, .areaFoot) .d-flex > :last-child:is(.me-1, .me-2) {
+    margin-right: 0 !important;
+}
+
+#KvmDesktopButtons,
+#p1selectedcountspan,
+#p1searchcountspan {
+    display: inline-flex;
+    align-items: center;
+}
+
+:is(#devListToolbarView, #devListToolbarSize, #devListToolbarSort) {
+    display: flex;
+    align-items: center;
+    margin-left: 12px;
+}
+
+#devListToolbarSpan :is(#devListToolbarView, #devListToolbarSize, #devListToolbarSort) > select {
+    margin: 0 -4px 0 var(--mc-gap-bar) !important; /* -4px: a space follows it */
+}
+
+#devListToolbarSettings {
+    margin-left: 10px;
+}
+
+#usersListToolbarSettings {
+    margin: 0 !important;
+}
+
+/* Device groups: the arrow, the name and the actions on one line */
+.DevSt > svg {
+    margin-right: 0.25rem;
+}
+
+.DevSt a[role="button"],
+.night .DevSt a[role="button"] {
+    margin-left: 0.25rem;
+    vertical-align: 1px;
+}
+
+.DevSt a[role="button"]:first-of-type {
+    margin-left: 0.5rem;
+}
+
+.DevSt > [style*="float:right"] {
+    padding-right: 0.5rem;
+}
+
+.e2t {
+    vertical-align: middle;
+}
+
+/* Small icons in front of a name */
+td > [class^="j"][style*="float:left"],
+td > .m99,
+td > div > [class^="m"][style*="float:left"],
+#devs > div > [class^="j"][style*="float:left"] {
+    margin-top: 2px;
+}
+
+:is([class^="fileIcon"]).mt-1 {
+    margin-top: 2.5px !important;
+}
+
+#devs > div > [class^="j"][style*="float:left"] {
+    margin-right: 0.25rem;
+}
+
+#p3users .baricon {
+    display: flex;
+    align-items: center;
+}
+
+#p3users .baricon + div > div > span,
+#p3users .baricon + div {
+    line-height: 24px;
+}
+
+#p21info td img {
+    margin-right: 0.25rem;
+}
+
+:is(#p13sizedropdown, #p13sortdropdown) {
+    height: var(--mc-control-bar);
+    padding-top: 0;
+    padding-bottom: 0;
+}
+
+.deskareaicon[id$="RecordIcon"] {
+    margin: 0 var(--mc-gap-bar) 0 0 !important;
+}
+
+.deskToolsTopTab {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+}
+
+/* Cards of the device groups in My Account */
+#p2meshes .card .row {
+    align-items: center;
+    padding: 0.625rem 0;
+}
+
+#p2meshes .card :is(.card-title, .card-text) {
+    margin: 0;
+}
+
+/* My Account and My Server: the same space above every heading */
+:is(#p2info, #p6info) p:has(> strong:only-child) {
+    margin: 1rem 0 0.375rem;
+}
+
+#p20title {
+    padding-bottom: 0.5rem;
+}
+
+#p20main .table {
+    margin-top: 0.5rem;
+}
+
+#serverStatsTable > div {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 0.5rem;
+}
+
+#serverStatsTable .userTableHeader {
+    grid-column: 1 / -1;
+    width: auto !important;
+    margin: 0.5rem 0 0 !important;
+    background: transparent !important;
+}
+
+#serverStatsTable .me-2 {
+    margin: 0 !important;
+}
+
+.serverStateTableCell {
+    width: 100%;
+    margin: 0;
+    border-radius: var(--mc-radius-sm);
+}
+
+.serverStateTableCell td {
+    padding: 0 0.5rem;
+}
+
+.serverStateTableCell td:empty {
+    display: none;
+}
+
+/* Dialogs: the title, the content and the buttons start and end on the same lines */
+.modal-content > :is(.modal-header, .modal-body, .modal-footer) {
+    padding-left: var(--mc-dialog-pad) !important;
+    padding-right: var(--mc-dialog-pad) !important;
+}
+
+.modal-body > [id^="dialog"] {
+    margin: 0 !important;
+}
+
+.modal-footer > * {
+    margin-left: 0;
+    margin-right: 0;
+}
+
+.modal-footer {
+    gap: var(--mc-gap);
+}
+
+/* Fields: one height, one start of the text, one gap to the next field */
+.modal-body :is(input:not([type]), input:is([type="text"], [type="password"], [type="email"], [type="number"], [type="search"], [type="tel"], [type="url"], [type="date"], [type="time"], [type="datetime-local"]), select, textarea):not(.form-control, .form-select, .form-control-sm, .form-select-sm) {
+    min-height: var(--mc-control);
+    padding: 0.375rem var(--mc-control-pad);
+}
+
+.modal-body :is(#dbackup_password, #drestore_password) {
+    margin-left: 0.5rem;
+}
+
+/* Boxes and lines with a border of their own */
+.modal-body .border {
+    border-color: var(--mc-input) !important;
+}
+
+.modal-body .border-bottom {
+    padding-bottom: 0.25rem;
+    color: var(--mc-fg);
+    font-weight: 600;
 }

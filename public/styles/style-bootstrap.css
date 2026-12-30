@@ -613,6 +613,10 @@ body {
         gap: 8px;
     }
 
+    #devListToolbarSpan>.style14 {
+        height: auto;
+    }
+
     #devListToolbarSpan>.d-flex.ms-auto {
         flex-basis: 100%;
         flex-wrap: wrap;
@@ -895,14 +899,7 @@ body {
 }
 
 #ua_fileaccessquota {
-    width: 80px;
     text-align: right;
-}
-
-#broadcastMessage {
-    width: 370px;
-    height: 100px;
-    resize: none;
 }
 
 #idx_deskFullBtn2,
@@ -2672,32 +2669,9 @@ nav .lbbuttonsel2 {
     background-image: linear-gradient(to right, var(--bs-border-color) 0%, var(--bs-body-bg) 100%);
 }
 
-#agins_linux_area,
-#agins_linux_area_un,
-#d2notifyMsg,
-#d2devNotes,
-#d2devEvent,
-#d2runcmd,
-#d2devMessage,
-#d2smsText,
-#d2emailSubject,
-#d2emailText,
-#broadcastMessage {
-    background-color: #FFF9D3;
-}
-
-.night #agins_linux_area,
-.night #agins_linux_area_un,
-.night #d2notifyMsg,
-.night #d2devNotes,
-.night #d2devEvent,
-.night #d2runcmd,
-.night #d2devMessage,
-.night #d2smsText,
-.night #d2emailSubject,
-.night #d2emailText,
-.night #broadcastMessage {
-    background-color: black;
+/* Notes look like a note */
+#d2devNotes {
+    background-color: var(--bs-warning-bg-subtle);
 }
 
 .h1pre {
@@ -2911,11 +2885,11 @@ input[type="checkbox"] {
 .modal-content input[type="radio"] {
     appearance: none !important;
     -webkit-appearance: none !important;
-    position: relative;
-    width: 1.1rem;
-    height: 1.1rem;
-    margin: 0.15rem 0 0 0;
-    vertical-align: top;
+    float: none;
+    width: 1rem;
+    height: 1rem;
+    margin: 0;
+    vertical-align: -3px;
     flex: 0 0 auto;
     background-color: var(--bs-body-bg, #fff) !important;
     background-position: center;
@@ -2953,29 +2927,77 @@ input[type="checkbox"] {
 
 .modal-content label:has(> input[type="checkbox"]),
 .modal-content label:has(> input[type="radio"]) {
-    position: relative;
     display: inline-block;
     max-width: 100%;
-    min-height: 1.5rem;
-    padding-left: 1.85rem;
+    padding: 0.125rem 0 0.125rem 1.5rem;
     line-height: 1.35;
 }
 
+/* In the line of the text, which wraps to the right of it */
 .modal-content label>input[type="checkbox"],
 .modal-content label>input[type="radio"] {
-    position: absolute;
-    top: 0.05rem;
-    left: 0;
+    margin: 0 0.5rem 0 -1.5rem !important;
 }
 
 .modal-content input[type="checkbox"]+label,
 .modal-content input[type="radio"]+label {
     display: inline-block;
     max-width: calc(100% - 2rem);
-    min-height: 1.5rem;
-    margin-left: 0.45rem;
+    margin-left: 0.5rem;
     line-height: 1.35;
-    vertical-align: top;
+}
+
+/* The title, the content and the buttons of a dialog start and end on the same lines */
+.modal-body > #dialog1 > #id_dialogMessage {
+    padding: 0;
+}
+
+.modal-body > :is(#dialog2, #dialog3, #dialog7) {
+    margin: 0;
+}
+
+.modal-content .form-check {
+    min-height: 0;
+    padding-left: 0;
+}
+
+/* "Name: value" rows: the names in one column that they fit in */
+.modal-body .row > .col.col-md-2 {
+    flex: none;
+    width: auto;
+    min-width: 8.25rem;
+    max-width: 45%;
+}
+
+.modal-body .row > .col.col-md-2 + .col {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+}
+
+/* Checkboxes sit on the middle of their text */
+.form-check-input {
+    margin-top: 0;
+    vertical-align: -3px;
+}
+
+.d-flex.align-items-center > label {
+    margin-bottom: 0;
+}
+
+.modal-body .row:has(> .col.col-md-2) {
+    align-items: baseline;
+}
+
+/* The same height as the small buttons next to them */
+.form-control-sm,
+.form-select-sm {
+    min-height: calc(1.5em + 0.5rem + calc(var(--bs-border-width) * 2));
+}
+
+/* The labels in the fields start where the text of the field starts */
+.form-floating > label.ms-2 {
+    margin-left: 0.75rem !important;
 }
 
 .modal-content input[type="checkbox"]:checked {
