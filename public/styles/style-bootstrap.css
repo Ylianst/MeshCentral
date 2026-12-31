@@ -12,6 +12,11 @@
     outline: 0;
 }
 
+/* Keyboard focus. Buttons and fields have the ring of Bootstrap instead */
+:focus-visible {
+    outline: 2px solid rgba(var(--bs-primary-rgb), .6);
+    outline-offset: 2px;
+}
 
 html,
 body {
@@ -23,11 +28,18 @@ body {
     margin: 0;
     padding: 0;
     border: 0;
-    color: black;
+    color: var(--bs-body-color);
     font-size: 13px;
     font-family: "Trebuchet MS", Arial, Helvetica, sans-serif;
-    background-color: #d3d9d6;
+    background-color: var(--bs-secondary-bg);
     /* overflow-y: hidden; */
+}
+
+/* The text of some bundled themes (Morph, Minty, Cerulean) is too pale in light mode */
+[data-bs-theme="light"] body {
+    --bs-body-color: var(--bs-emphasis-color);
+    --bs-heading-color: var(--bs-emphasis-color);
+    --bs-secondary-color: rgba(var(--bs-emphasis-color-rgb), .7);
 }
 
 .night .collapseImage {
@@ -35,7 +47,7 @@ body {
 }
 
 #container {
-    background-color: #fff;
+    background-color: var(--bs-body-bg);
     width: 960px;
     min-width: 960px;
     max-height: 100vh;
@@ -45,11 +57,6 @@ body {
     border-bottom: 0;
     border-left: 1px solid #b7b7b7;
     padding: 0;
-}
-
-.night #container {
-    color: #bbb;
-    background-color: #000;
 }
 
 .fullscreen.login #container {
@@ -97,7 +104,7 @@ body {
     grid-gap: 0px;
     grid-template-areas: "header header" "sidebar nav" "sidebar content" "sidebar footer";
     -ms-grid-columns: 90px 1fr;
-    grid-template-columns: 70px auto;
+    grid-template-columns: 70px minmax(0, 1fr);
     -ms-grid-rows: 66px 24px 1fr 45px;
     grid-template-rows: 66px 24px auto 45px;
 }
@@ -269,7 +276,6 @@ body {
 @media (max-width: 1300px) {
     #masthead .title {
         font-size: 34px;
-        white-space: normal;
         line-height: 1.1;
     }
 
@@ -351,8 +357,6 @@ body {
     /* Prevent flex item from growing or shrinking */
 }
 
-
-
 #page_leftbar {
     -ms-grid-column: 1;
     -ms-grid-row: 2;
@@ -385,7 +389,6 @@ body {
 .fulldesk #page_leftbar {
     display: none;
 }
-
 
 #topbar {
     position: relative;
@@ -464,7 +467,7 @@ body {
     position: absolute;
     top: 17px;
     right: 0;
-    background-color: #eee;
+    background-color: var(--bs-tertiary-bg);
     z-index: 10;
     border-radius: 5px;
     box-shadow: 1px 0px 10px 5px #333;
@@ -522,7 +525,7 @@ body {
     box-sizing: border-box;
     margin: 0;
     padding: 0 15px;
-    background-color: #fff;
+    background-color: var(--bs-body-bg);
     /* max-height: calc(100vh - 151px); */
     min-width: unset;
     overflow: hidden;
@@ -533,10 +536,6 @@ body {
     -moz-box-sizing: border-box;
     box-sizing: border-box;
     -webkit-box-sizing: border-box;
-}
-
-.night #column_l {
-    background-color: #000;
 }
 
 .menu_stack.fullscreen.fulldesk #column_l {
@@ -613,6 +612,10 @@ body {
         gap: 8px;
     }
 
+    #devListToolbarSpan>.style14 {
+        height: auto;
+    }
+
     #devListToolbarSpan>.d-flex.ms-auto {
         flex-basis: 100%;
         flex-wrap: wrap;
@@ -659,7 +662,7 @@ body {
     left: -10px;
     width: 100px;
     position: absolute;
-    background-color: #FFC;
+    background-color: var(--bs-warning-bg-subtle);
     border-radius: 5px;
     padding: 5px;
     box-shadow: 0px 0px 15px #666;
@@ -752,7 +755,7 @@ body {
 
 #dialog {
     z-index: 1000;
-    background-color: #EEE;
+    background-color: var(--bs-body-bg);
     box-shadow: 0px 0px 15px #666;
     font-family: Arial, Helvetica, sans-serif;
     border-radius: 5px;
@@ -760,7 +763,7 @@ body {
     top: 180px;
     left: calc((100% / 2) - 200px);
     width: 400px;
-    color: black;
+    color: var(--bs-body-color);
 }
 
 #dialogHeader {
@@ -822,16 +825,10 @@ body {
     margin: 3px;
 }
 
-#d3uploadMode,
-#d3localFile {
-    float: right;
-    width: 260px;
-}
-
 #d3serveraction,
 #d2serveraction {
     width: 100%;
-    background-color: #d3d9d6;
+    background-color: var(--bs-secondary-bg);
     text-align: left;
     padding: 3px;
 }
@@ -840,18 +837,10 @@ body {
 #d2serverfiles {
     width: 100%;
     height: 150px;
-    background-color: white;
+    background-color: var(--bs-body-bg);
     padding: 2px;
-    border: 1px solid gray;
+    border: 1px solid var(--bs-border-color);
     overflow-y: scroll;
-}
-
-
-#d3upload,
-#d3localmode {
-    margin: 3px 0 3px 0;
-    display: flex;
-    justify-content: space-between;
 }
 
 #dialog7 h4 {
@@ -862,7 +851,7 @@ body {
 #d7otherset,
 #d7otherset2,
 #d7rdpflags {
-    border: 1px solid #666;
+    border: 1px solid var(--bs-border-color);
     max-height: 180px;
     overflow-y: scroll;
 }
@@ -895,14 +884,12 @@ body {
 }
 
 #ua_fileaccessquota {
-    width: 80px;
     text-align: right;
 }
 
-#broadcastMessage {
-    width: 370px;
-    height: 100px;
-    resize: none;
+#deskstatus,
+#deskmetadata {
+    white-space: nowrap;
 }
 
 #idx_deskFullBtn2,
@@ -935,25 +922,17 @@ body {
 .deviceBarCheckbox {
     width: 22px;
     float: left;
-    background-color: white;
-}
-
-.night .deviceBarCheckbox {
     background-color: var(--bs-body-bg);
 }
 
 #devs {
-    color: black;
+    color: var(--bs-body-color);
 }
 
 .deviceBarIcon {
     float: left;
     height: 18px;
     width: 18px;
-    background-color: white
-}
-
-.night .deviceBarIcon {
     background-color: var(--bs-body-bg);
 }
 
@@ -966,6 +945,7 @@ body {
 }
 
 #devListToolbarSpan {
+    white-space: nowrap;
     width: 100%;
     background: var(--bs-secondary-bg);
     color: var(--bs-secondary-color);
@@ -980,12 +960,7 @@ body {
 
 #SearchInput.search,
 #KvmSearchInput.search {
-    background-color: #FDFFBE;
-}
-
-.night #SearchInput.search,
-.night #KvmSearchInput.search {
-    background-color: grey;
+    background-color: var(--bs-warning-bg-subtle);
 }
 
 #devListToolbarView,
@@ -995,8 +970,71 @@ body {
     float: right;
 }
 
-#refreshmap {
-    margin-left: 5px;
+/* Bars continue on a second line when their texts do not fit */
+:is(#devListToolbarSpan, #devListToolbar, #kvmListToolbar, #devMapToolbar, #devListToolbarSpan > .d-flex, #KvmDesktopButtons, #p5filehead, #p5filesubhead, #p9toolbar2 .d-flex, #p18toolbar > .d-flex),
+.pTable .d-flex,
+body:not(.is-mobile) :is(.areaHead, .areaHead2, .areaFoot, #p5filehead) > .d-flex {
+    flex-wrap: wrap;
+    row-gap: 4px;
+}
+
+#KvmDesktopButtons {
+    display: inline-flex;
+    align-items: center;
+}
+
+:is(#devListToolbarSpan, .pTable, .areaHead, .areaHead2, .areaFoot) .btn {
+    white-space: nowrap;
+}
+
+/* Lists in a bar get smaller before they go out of it, and stay next to their name */
+:is(.pTable .d-flex, .areaHead3 > .toright2) > .form-select {
+    flex: 0 1 auto;
+    min-width: 0;
+}
+
+.pTable .d-flex:has(> label + .form-select) {
+    flex-wrap: nowrap;
+    min-width: 0;
+}
+
+.areaHead3 > .toright2 {
+    display: flex;
+    max-width: 100%;
+}
+
+#p50userGroupOps {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    row-gap: 4px;
+}
+
+/* No bar without buttons, for users who may not change user groups */
+.pTable:has(#p50userGroupOps[style*="none"]) {
+    display: none;
+}
+
+/* A long choice ends with … */
+.form-select {
+    text-overflow: ellipsis;
+}
+
+/* "Name: value" rows: the names stay clear of the values */
+.row > .col.col-md-2 > b {
+    overflow-wrap: break-word;
+}
+
+@media (min-width: 768px) {
+    #column_l .row > .col.col-md-2 {
+        min-width: 13em;
+    }
+
+    #column_l .row > .col.col-md-2 + .col {
+        flex: 1 1 0;
+        width: auto;
+        min-width: 0;
+    }
 }
 
 /* Example if <table> is relplaced with <div><p> then image can be defined in css
@@ -1022,11 +1060,6 @@ body {
 #NoMeshesPanel table {
     width: 100%;
     padding: 20px;
-}
-
-NoMeshesPanel img {
-    height: 48px;
-    width: 47px;
 }
 
 .deviceNotifyDot {
@@ -1408,9 +1441,15 @@ NoMeshesPanel img {
     -webkit-overflow-scrolling: touch;
 }
 
+/* With many columns the list view is wider than the window */
+#xdevices:has(th) {
+    overflow-x: auto;
+}
+
 /* Keep the sticky column header above device rows, so a row that is hovered or given its own stacking (as some themes do) cannot slide over it */
 #xdevices th {
-    color: gray;
+    color: var(--bs-secondary-color);
+    font-size: 0.875rem;
     text-align: center;
     position: sticky;
     top: 0;
@@ -1441,7 +1480,7 @@ NoMeshesPanel img {
 [data-bs-theme="dark"] #xdevices table,
 [data-bs-theme="dark"] #xdevices tbody,
 [data-bs-theme="dark"] #xdevices tr,
-[data-bs-theme="dark"] #xdevices td,
+[data-bs-theme="dark"] #xdevices td:not(:where(.g1t, .e2t, .g2t)),
 [data-bs-theme="dark"] #xdevices th,
 [data-bs-theme="dark"] #NoMeshesPanel table,
 [data-bs-theme="dark"] #NoMeshesPanel tbody,
@@ -1531,7 +1570,7 @@ NoMeshesPanel img {
     top: 5px;
     max-width: 250px;
     z-index: 1000;
-    background-color: #EEE;
+    background-color: var(--bs-tertiary-bg);
     box-shadow: 0px 0px 15px #666;
 }
 
@@ -1557,13 +1596,13 @@ NoMeshesPanel img {
 .xmapItemSel1 {
     cursor: pointer;
     padding: 5px;
-    background-color: #F5F5F5;
+    background-color: var(--bs-secondary-bg);
 }
 
 .xmapItemSel1 {
     cursor: pointer;
     padding: 5px;
-    background-color: #EBEBEB;
+    background-color: var(--bs-secondary-bg);
 }
 
 #xmap-info-window {
@@ -1594,7 +1633,7 @@ NoMeshesPanel img {
     margin: 8px;
     /* box-shadow: 0px 0px 7px #000; */
     background: var(--sub-menu-bg);
-    border: 1px solid #cfcdcd;
+    border: 1px solid var(--bs-border-color);
 }
 
 .p2AccountActions {
@@ -1603,7 +1642,7 @@ NoMeshesPanel img {
 }
 
 .p2AccountActions span {
-    color: green;
+    color: var(--bs-success-text-emphasis);
     font-size: 10px;
 }
 
@@ -1616,6 +1655,14 @@ NoMeshesPanel img {
 
 #p2AccountActions .mL {
     margin-left: 40px;
+}
+
+/* Links of plugins that have no address */
+#p2AccountActions a:not([href]),
+#p42tbl a:not([href]) {
+    color: var(--bs-link-color);
+    text-decoration: underline;
+    cursor: pointer;
 }
 
 #p2ServerActions .mL {
@@ -1666,7 +1713,7 @@ NoMeshesPanel img {
 }
 
 .p3usersTable th {
-    color: var(--sub-menu-bg);
+    color: var(--bs-body-color);
 }
 
 #p3events,
@@ -1722,39 +1769,34 @@ NoMeshesPanel img {
     overflow: auto;
     -webkit-user-select: none;
     user-select: none;
-    background-color: lightsteelblue;
+    background-color: var(--bs-info-bg-subtle);
+    color: var(--bs-info-text-emphasis);
 }
 
 #p5PublicShare div {
     padding: 4px;
 }
 
-#bigok,
-#p11bigok,
-#p13bigok {
-    width: 256px;
-    overflow: hidden;
+/* The big check or cross shown while files are dragged over the page */
+:is(#p9filetable, #p13filetable) {
+    position: relative;
+}
+
+:is(#bigok, #p9bigok, #p11bigok, #p13bigok, #bigfail, #p9bigfail, #p11bigfail, #p13bigfail) {
     position: absolute;
-    left: 337px;
-    top: 20px;
-    text-align: center;
+    inset: 0;
+    width: fit-content;
+    height: fit-content;
+    margin: auto;
     font-size: 1600%;
-    color: #AAAAAA;
+    line-height: 1;
+    color: var(--bs-success);
+    pointer-events: none;
     z-index: 99999;
 }
 
-#bigfail,
-#p11bigfail,
-#p13bigfail {
-    width: 256px;
-    overflow: hidden;
-    position: absolute;
-    left: 337px;
-    top: 20px;
-    text-align: center;
-    font-size: 1600%;
-    color: #AAAAAA;
-    z-index: 99999;
+:is(#bigfail, #p9bigfail, #p11bigfail, #p13bigfail) {
+    color: var(--bs-danger);
 }
 
 .chartViewCanvas {
@@ -1785,9 +1827,9 @@ NoMeshesPanel img {
 }
 
 #p10html2 table {
-    color: black;
+    color: var(--bs-body-color);
     background: var(--sub-menu-bg);
-    border-color: #AAA;
+    border-color: var(--bs-border-color);
     border-width: 1px;
     border-style: solid;
     border-collapse: collapse;
@@ -1795,12 +1837,12 @@ NoMeshesPanel img {
 }
 
 #p10html2 thead {
-    background-color: #AAA;
+    background-color: var(--bs-secondary-bg);
     font-weight: bold;
 }
 
 #p10html2 thead tr {
-    background-color: #AAA;
+    background-color: var(--bs-secondary-bg);
     font-weight: bold;
 }
 
@@ -1811,7 +1853,7 @@ NoMeshesPanel img {
 }
 
 #p10html2 .altBack {
-    background-color: #DDD;
+    background-color: var(--bs-tertiary-bg);
 }
 
 .mobileFileActionDropdown,
@@ -1932,23 +1974,18 @@ NoMeshesPanel img {
     background: var(--sub-menu-bg);
     top: 0;
     right: 0;
-    border-left: 2px solid lightgray;
+    border-left: 2px solid var(--bs-border-color);
 }
 
 #DeskToolsRefreshButton {
     float: right;
-    padding: 3px;
+    padding: 3px 8px;
     cursor: pointer;
 }
 
 a {
-    color: #036;
     text-decoration: underline;
     cursor: pointer;
-}
-
-.night a {
-    color: #69B;
 }
 
 .i1 {
@@ -2360,7 +2397,6 @@ nav .lbbuttonsel2 {
     font-weight: bold;
 }
 
-
 .style4 {
     color: white;
     text-decoration: none;
@@ -2374,12 +2410,8 @@ nav .lbbuttonsel2 {
 
 .style6 {
     text-align: left;
-    background: var(--sub-menu-bg);
+    background: var(--bs-secondary-bg);
     padding: 3px;
-}
-
-.night .style6 {
-    background-color: #333;
 }
 
 .style7 {
@@ -2393,44 +2425,28 @@ nav .lbbuttonsel2 {
 }
 
 .style10 {
-    background-color: #C9C9C9;
-    color: #000;
-}
-
-.night .style10 {
     background-color: var(--bs-secondary-bg);
-    color: #CCC;
+    color: var(--bs-body-color);
 }
 
 .style10s {
-    background-color: #b9b9b9;
-}
-
-.night .style10s {
     background-color: var(--bs-border-color);
 }
 
 .style11 {
     font-size: large;
-    background-color: #C9C9C9;
+    background-color: var(--bs-secondary-bg);
 }
 
 .style14 {
-    height: 100%;
     text-align: left;
     background: var(--bs-secondary-bg);
-}
-
-.night .style14 {
-    color: #CCC;
+    color: var(--bs-body-color);
 }
 
 .auto-style1 {
     background: var(--bs-secondary-bg);
-}
-
-.night .auto-style1 {
-    color: #CCC;
+    color: var(--bs-body-color);
 }
 
 .icon2 {
@@ -2442,7 +2458,9 @@ nav .lbbuttonsel2 {
     width: auto;
     border-radius: 8px;
     padding: 8px;
-    background-color: lightsalmon;
+    background-color: var(--bs-warning-bg-subtle);
+    color: var(--bs-warning-text-emphasis);
+    border: 1px solid var(--bs-warning-border-subtle);
 }
 
 .fileIcon1 {
@@ -2520,12 +2538,8 @@ nav .lbbuttonsel2 {
 }
 
 .filelist:hover {
-    background: #EEE;
+    background: var(--bs-tertiary-bg);
     border-radius: 3px;
-}
-
-.night .filelist:hover {
-    background: #444;
 }
 
 .noselect {
@@ -2549,7 +2563,8 @@ nav .lbbuttonsel2 {
 .fsize {
     float: right;
     text-align: right;
-    width: 180px;
+    min-width: 180px;
+    margin-left: .5rem;
 }
 
 .g1t {
@@ -2559,14 +2574,10 @@ nav .lbbuttonsel2 {
     /* fallback (Opera) */
     /* Mozilla: */
     /* Chrome, Safari:*/
-    background-image: linear-gradient(to right, #fff 0%, #c9c9c9 100%);
-    background-color: #c9c9c9;
+    background-image: linear-gradient(to right, var(--bs-body-bg) 0%, var(--bs-secondary-bg) 100%);
+    background-color: var(--bs-secondary-bg);
     background-repeat: repeat;
     background-attachment: scroll;
-}
-
-.night .g1t {
-    background-image: linear-gradient(to right, var(--bs-body-bg) 0%, var(--bs-secondary-bg) 100%);
 }
 
 .g1 {
@@ -2577,14 +2588,10 @@ nav .lbbuttonsel2 {
     /* fallback (Opera) */
     /* Mozilla: */
     /* Chrome, Safari:*/
-    background-image: linear-gradient(to right, #fff 0%, #c9c9c9 100%);
-    background-color: #c9c9c9;
+    background-image: linear-gradient(to right, var(--bs-body-bg) 0%, var(--bs-secondary-bg) 100%);
+    background-color: var(--bs-secondary-bg);
     background-repeat: repeat;
     background-attachment: scroll;
-}
-
-.night .g1 {
-    background-image: linear-gradient(to right, var(--bs-body-bg) 0%, var(--bs-secondary-bg) 100%);
 }
 
 #p3events .g1 {
@@ -2605,10 +2612,6 @@ nav .lbbuttonsel2 {
 }
 
 .g1s {
-    background-image: linear-gradient(to right, #fff 0%, #b9b9b9 100%);
-}
-
-.night .g1s {
     background-image: linear-gradient(to right, var(--bs-body-bg) 0%, var(--bs-border-color) 100%);
 }
 
@@ -2619,14 +2622,10 @@ nav .lbbuttonsel2 {
     /* fallback (Opera) */
     /* Mozilla: */
     /* Chrome, Safari:*/
-    background-image: linear-gradient(to right, #c9c9c9 0%, #fff 100%);
-    background-color: #c9c9c9;
+    background-image: linear-gradient(to right, var(--bs-secondary-bg) 0%, var(--bs-body-bg) 100%);
+    background-color: var(--bs-secondary-bg);
     background-repeat: repeat;
     background-attachment: scroll;
-}
-
-.night .g2t {
-    background-image: linear-gradient(to right, var(--bs-secondary-bg) 0%, var(--bs-body-bg) 100%);
 }
 
 .g2 {
@@ -2637,14 +2636,10 @@ nav .lbbuttonsel2 {
     /* fallback (Opera) */
     /* Mozilla: */
     /* Chrome, Safari:*/
-    background-image: linear-gradient(to right, #c9c9c9 0%, #fff 100%);
-    background-color: #c9c9c9;
+    background-image: linear-gradient(to right, var(--bs-secondary-bg) 0%, var(--bs-body-bg) 100%);
+    background-color: var(--bs-secondary-bg);
     background-repeat: repeat;
     background-attachment: scroll;
-}
-
-.night .g2 {
-    background-image: linear-gradient(to right, var(--bs-secondary-bg) 0%, var(--bs-body-bg) 100%);
 }
 
 #p3events .g2 {
@@ -2665,39 +2660,12 @@ nav .lbbuttonsel2 {
 }
 
 .g2s {
-    background-image: linear-gradient(to right, #b9b9b9 0%, #fff 100%);
-}
-
-.night .g2s {
     background-image: linear-gradient(to right, var(--bs-border-color) 0%, var(--bs-body-bg) 100%);
 }
 
-#agins_linux_area,
-#agins_linux_area_un,
-#d2notifyMsg,
-#d2devNotes,
-#d2devEvent,
-#d2runcmd,
-#d2devMessage,
-#d2smsText,
-#d2emailSubject,
-#d2emailText,
-#broadcastMessage {
-    background-color: #FFF9D3;
-}
-
-.night #agins_linux_area,
-.night #agins_linux_area_un,
-.night #d2notifyMsg,
-.night #d2devNotes,
-.night #d2devEvent,
-.night #d2runcmd,
-.night #d2devMessage,
-.night #d2smsText,
-.night #d2emailSubject,
-.night #d2emailText,
-.night #broadcastMessage {
-    background-color: black;
+/* Notes look like a note */
+#d2devNotes {
+    background-color: var(--bs-warning-bg-subtle);
 }
 
 .h1pre {
@@ -2705,7 +2673,7 @@ nav .lbbuttonsel2 {
     height: 100%;
     float: left;
     font-size: large;
-    background-color: #FFFFFF;
+    background-color: var(--bs-body-bg);
 }
 
 .h1 {
@@ -2715,108 +2683,61 @@ nav .lbbuttonsel2 {
     /* fallback (Opera) */
     /* Mozilla: */
     /* Chrome, Safari:*/
-    background-image: linear-gradient(to right, #fff 0%, #d3d9d6 100%);
-    background-color: #d3d9d6;
+    background-image: linear-gradient(to right, var(--bs-body-bg) 0%, var(--bs-secondary-bg) 100%);
+    background-color: var(--bs-secondary-bg);
     background-repeat: repeat;
     background-attachment: scroll;
-    color: var(--title-color, #212529);
+    color: var(--title-color, var(--bs-body-color));
     /* fallback: dark gray */
 }
 
 /* Keep Bootstrap and Bootswatch surfaces readable when MeshCentral switches theme mode. */
-[data-bs-theme="light"] body,
-body[data-bs-theme="light"] {
-    color: #212529;
-    background-color: #ffffff;
+[data-bs-theme] body,
+body[data-bs-theme] {
+    color: var(--bs-body-color);
+    background-color: var(--bs-body-bg);
 }
 
-[data-bs-theme="dark"] .h1,
-[data-bs-theme="dark"] h1,
-.night .h1 {
-    background-image: linear-gradient(to right, #000 0%, #333 100%);
-    color: var(--bs-heading-color, #f8f9fa);
+[data-bs-theme] .modal-body h1,
+[data-bs-theme] .modal-body h2,
+[data-bs-theme] .modal-body h3,
+[data-bs-theme] .modal-body h4,
+[data-bs-theme] .modal-body h5,
+[data-bs-theme] .modal-body h6,
+[data-bs-theme] .card-body h1,
+[data-bs-theme] .card-body h2,
+[data-bs-theme] .card-body h3,
+[data-bs-theme] .card-body h4,
+[data-bs-theme] .card-body h5,
+[data-bs-theme] .card-body h6,
+[data-bs-theme] .fs-4,
+[data-bs-theme] .content-heading,
+[data-bs-theme] .panel-title {
+    color: var(--bs-heading-color);
 }
 
-[data-bs-theme="light"] .modal-body h1,
-[data-bs-theme="light"] .modal-body h2,
-[data-bs-theme="light"] .modal-body h3,
-[data-bs-theme="light"] .modal-body h4,
-[data-bs-theme="light"] .modal-body h5,
-[data-bs-theme="light"] .modal-body h6,
-[data-bs-theme="light"] .card-body h1,
-[data-bs-theme="light"] .card-body h2,
-[data-bs-theme="light"] .card-body h3,
-[data-bs-theme="light"] .card-body h4,
-[data-bs-theme="light"] .card-body h5,
-[data-bs-theme="light"] .card-body h6,
-[data-bs-theme="light"] .fs-4,
-[data-bs-theme="light"] .content-heading,
-[data-bs-theme="light"] .panel-title {
-    color: #212529;
+[data-bs-theme] .content-area,
+[data-bs-theme] .panel-content,
+[data-bs-theme] .modal-content,
+[data-bs-theme] .table,
+[data-bs-theme] .list-group-item {
+    color: var(--bs-body-color);
+    background-color: var(--bs-body-bg);
 }
 
-[data-bs-theme="dark"] .modal-body h1,
-[data-bs-theme="dark"] .modal-body h2,
-[data-bs-theme="dark"] .modal-body h3,
-[data-bs-theme="dark"] .modal-body h4,
-[data-bs-theme="dark"] .modal-body h5,
-[data-bs-theme="dark"] .modal-body h6,
-[data-bs-theme="dark"] .card-body h1,
-[data-bs-theme="dark"] .card-body h2,
-[data-bs-theme="dark"] .card-body h3,
-[data-bs-theme="dark"] .card-body h4,
-[data-bs-theme="dark"] .card-body h5,
-[data-bs-theme="dark"] .card-body h6,
-[data-bs-theme="dark"] .fs-4,
-[data-bs-theme="dark"] .content-heading,
-[data-bs-theme="dark"] .panel-title,
-.night h1,
-.night .fs-4,
-.night .content-heading,
-.night .panel-title {
-    color: var(--bs-heading-color, #f8f9fa);
+[data-bs-theme] .card,
+[data-bs-theme] .modal-body,
+[data-bs-theme] .modal-footer {
+    color: var(--bs-body-color);
+    background-color: var(--bs-body-bg);
 }
 
-[data-bs-theme="light"] .content-area,
-[data-bs-theme="light"] .panel-content,
-[data-bs-theme="light"] .card-body,
-[data-bs-theme="light"] .modal-content,
-[data-bs-theme="light"] .table,
-[data-bs-theme="light"] .list-group-item {
-    color: #212529;
-    background-color: #ffffff;
-}
-
-[data-bs-theme="light"] .card,
-[data-bs-theme="light"] .modal-body,
-[data-bs-theme="light"] .modal-footer {
-    color: #212529;
-    background-color: #ffffff;
-}
-
-[data-bs-theme="light"] .card-title,
-[data-bs-theme="light"] .card-text {
-    color: #212529;
-}
-
-[data-bs-theme="dark"] .content-area,
-[data-bs-theme="dark"] .panel-content,
-[data-bs-theme="dark"] .card-body,
-[data-bs-theme="dark"] .modal-content,
-[data-bs-theme="dark"] .table,
-[data-bs-theme="dark"] .list-group-item {
-    color: var(--bs-body-color, #f8f9fa);
-    background-color: var(--bs-body-bg, #212529);
+[data-bs-theme] .card-title,
+[data-bs-theme] .card-text {
+    color: var(--bs-body-color);
 }
 
 /* Form elements */
-[data-bs-theme="light"] .form-control,
-[data-bs-theme="light"] .form-select,
-[data-bs-theme="light"] .form-label,
-[data-bs-theme="light"] .form-text,
-[data-bs-theme="light"] .ms-2 {
-    color: #212529;
-}
 
 [data-bs-theme="light"] .form-control,
 [data-bs-theme="light"] .form-control-sm,
@@ -2828,20 +2749,15 @@ body[data-bs-theme="light"] {
 [data-bs-theme="light"] input[type="password"],
 [data-bs-theme="light"] input[type="email"],
 [data-bs-theme="light"] input[type="number"] {
-    color: #212529;
-    background-color: #ffffff;
-    border-color: #ced4da;
+    color: var(--bs-body-color);
+    background-color: var(--bs-body-bg);
+    border-color: var(--bs-border-color);
 }
 
-[data-bs-theme="light"] .form-control::placeholder {
-    color: #6c757d;
+[data-bs-theme] .form-control::placeholder,
+[data-bs-theme] .form-select::placeholder {
+    color: var(--bs-secondary-color);
     opacity: 1;
-}
-
-[data-bs-theme="dark"] .form-label,
-[data-bs-theme="dark"] .form-text,
-[data-bs-theme="dark"] .ms-2 {
-    color: var(--bs-body-color, #f8f9fa);
 }
 
 [data-bs-theme="dark"] .form-control,
@@ -2861,8 +2777,6 @@ body[data-bs-theme="light"] {
 [data-bs-theme="dark"] .modal-content input[type="number"]:focus {
     color: var(--bs-body-color, #f8f9fa) !important;
     background-color: var(--bs-tertiary-bg, #2b3035) !important;
-    border-color: #86b7fe !important;
-    box-shadow: 0 0 0 0.25rem rgba(13, 110, 253, 0.25);
 }
 
 [data-bs-theme="dark"] input[type="text"],
@@ -2887,8 +2801,8 @@ body[data-bs-theme="light"] {
 }
 
 [data-bs-theme="light"] input[type="checkbox"]:checked {
-    background-color: #0d6efd !important;
-    border-color: #0d6efd !important;
+    background-color: var(--bs-primary) !important;
+    border-color: var(--bs-primary) !important;
 }
 
 [data-bs-theme="dark"] input[type="checkbox"] {
@@ -2911,11 +2825,11 @@ input[type="checkbox"] {
 .modal-content input[type="radio"] {
     appearance: none !important;
     -webkit-appearance: none !important;
-    position: relative;
-    width: 1.1rem;
-    height: 1.1rem;
-    margin: 0.15rem 0 0 0;
-    vertical-align: top;
+    float: none;
+    width: 1rem;
+    height: 1rem;
+    margin: 0;
+    vertical-align: -3px;
     flex: 0 0 auto;
     background-color: var(--bs-body-bg, #fff) !important;
     background-position: center;
@@ -2923,6 +2837,10 @@ input[type="checkbox"] {
     background-size: contain;
     border: var(--bs-border-width, 1px) solid var(--bs-border-color, #6c757d) !important;
     box-shadow: none;
+}
+
+.modal-content input:is([type="checkbox"], [type="radio"]):focus-visible {
+    box-shadow: 0 0 0 .25rem rgba(var(--bs-primary-rgb), .25);
 }
 
 .modal-content input[type="checkbox"]::before,
@@ -2941,52 +2859,124 @@ input[type="checkbox"] {
     border-radius: 50%;
 }
 
-[data-bs-theme="light"] .modal-content input[type="checkbox"],
-[data-bs-theme="light"] .modal-content input[type="radio"] {
-    border-color: rgba(33, 37, 41, 0.45) !important;
-}
-
-[data-bs-theme="dark"] .modal-content input[type="checkbox"],
-[data-bs-theme="dark"] .modal-content input[type="radio"] {
-    border-color: rgba(248, 249, 250, 0.5) !important;
+[data-bs-theme] .modal-content input[type="checkbox"],
+[data-bs-theme] .modal-content input[type="radio"] {
+    border-color: rgba(var(--bs-body-color-rgb), .55) !important;
 }
 
 .modal-content label:has(> input[type="checkbox"]),
 .modal-content label:has(> input[type="radio"]) {
-    position: relative;
     display: inline-block;
     max-width: 100%;
-    min-height: 1.5rem;
-    padding-left: 1.85rem;
+    padding: 0.125rem 0 0.125rem 1.5rem;
     line-height: 1.35;
 }
 
+/* In the line of the text, which wraps to the right of it */
 .modal-content label>input[type="checkbox"],
 .modal-content label>input[type="radio"] {
-    position: absolute;
-    top: 0.05rem;
-    left: 0;
+    margin: 0 0.5rem 0 -1.5rem !important;
 }
 
 .modal-content input[type="checkbox"]+label,
 .modal-content input[type="radio"]+label {
     display: inline-block;
     max-width: calc(100% - 2rem);
-    min-height: 1.5rem;
-    margin-left: 0.45rem;
+    margin-left: 0.5rem;
     line-height: 1.35;
-    vertical-align: top;
+}
+
+/* In a row of options the width comes from the label itself */
+.modal-content .d-flex>.form-check>label {
+    max-width: none;
+}
+
+/* The title, the content and the buttons of a dialog start and end on the same lines */
+.modal-body > #dialog1 > #id_dialogMessage {
+    padding: 0;
+}
+
+.modal-body > :is(#dialog2, #dialog3, #dialog7) {
+    margin: 0;
+}
+
+.modal-content .form-check {
+    min-height: 0;
+    padding-left: 0;
+}
+
+/* Long paths and names continue on the next line */
+.modal-body {
+    overflow-wrap: break-word;
+}
+
+@media (max-width: 575.98px) {
+    .modal-body pre {
+        white-space: pre-wrap;
+    }
+}
+
+/* "Name: value" rows: the names in one column that they fit in */
+.modal-body .row > .col.col-md-2 {
+    flex: none;
+    width: auto;
+    min-width: var(--dialog-names, 10rem); /* Wider in dialogs with longer names */
+    max-width: 45%;
+}
+
+.modal-body .row > .col.col-md-2 + .col {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+}
+
+/* The toolbars of the other device views can't be reached with the Tab key */
+:is(#devListToolbar, #kvmListToolbar, #devMapToolbar).visually-hidden {
+    visibility: hidden;
+}
+
+/* Checkboxes sit on the middle of their text */
+.form-check-input {
+    margin-top: 0;
+    vertical-align: -3px;
+}
+
+.d-flex.align-items-center > label {
+    margin-bottom: 0;
+}
+
+/* The last field of a dialog has no gap below it, the dialog has its own */
+#dialog2 > .form-floating:last-child,
+#dialog2 > .row:last-child > .form-floating,
+#dialog2 > :is(div, form):last-child > .form-floating:last-child,
+#dialog2 > form:last-child > div:last-child > .form-floating:last-child {
+    margin-bottom: 0 !important;
+}
+
+.modal-body .row:has(> .col.col-md-2) {
+    align-items: baseline;
+}
+
+/* The same height as the small buttons next to them */
+.form-control-sm,
+.form-select-sm {
+    min-height: calc(1.5em + 0.5rem + calc(var(--bs-border-width) * 2));
+}
+
+/* The labels in the fields start where the text of the field starts */
+.form-floating > label.ms-2 {
+    margin-left: 0.75rem !important;
 }
 
 .modal-content input[type="checkbox"]:checked {
-    background-color: #0d6efd !important;
-    border-color: #0d6efd !important;
+    background-color: var(--bs-primary) !important;
+    border-color: var(--bs-primary) !important;
     background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3e%3cpath fill='none' stroke='%23fff' stroke-linecap='round' stroke-linejoin='round' stroke-width='3' d='m6 10 3 3 6-6'/%3e%3c/svg%3e") !important;
 }
 
 .modal-content input[type="radio"]:checked {
-    background-color: #0d6efd !important;
-    border-color: #0d6efd !important;
+    background-color: var(--bs-primary) !important;
+    border-color: var(--bs-primary) !important;
     background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='2' fill='%23fff'/%3e%3c/svg%3e") !important;
 }
 
@@ -2996,36 +2986,19 @@ input[type="checkbox"] {
     content: none !important;
 }
 
-[data-bs-theme="light"] .modal-content a:not(.btn),
-[data-bs-theme="light"] .modal-content .link-primary {
-    color: #0d6efd !important;
+[data-bs-theme] .modal-content a:not(.btn),
+[data-bs-theme] .modal-content .link-primary {
+    color: var(--bs-link-color) !important;
 }
 
-[data-bs-theme="light"] .modal-content a:not(.btn):hover,
-[data-bs-theme="light"] .modal-content .link-primary:hover {
-    color: #0a58ca !important;
-}
-
-[data-bs-theme="dark"] .modal-content a:not(.btn),
-[data-bs-theme="dark"] .modal-content .link-primary {
-    color: #8ec5ff !important;
-}
-
-[data-bs-theme="dark"] .modal-content a:not(.btn):hover,
-[data-bs-theme="dark"] .modal-content .link-primary:hover {
-    color: #b6dcff !important;
+[data-bs-theme] .modal-content a:not(.btn):hover,
+[data-bs-theme] .modal-content .link-primary:hover {
+    color: var(--bs-link-hover-color) !important;
 }
 
 [data-bs-theme="dark"] select:focus {
     color: var(--bs-body-color, #f8f9fa);
     background-color: var(--bs-tertiary-bg, #2b3035);
-    border-color: #86b7fe;
-    box-shadow: 0 0 0 0.25rem rgba(13, 110, 253, 0.25);
-}
-
-[data-bs-theme="dark"] .form-control::placeholder {
-    color: var(--bs-secondary-color, #adb5bd);
-    opacity: 1;
 }
 
 /* Preserve Bootstrap floating-label behavior in dark themes. */
@@ -3059,47 +3032,21 @@ input[type="checkbox"] {
 }
 
 /* Buttons */
-[data-bs-theme="light"] .btn-secondary,
 [data-bs-theme="light"] .btn-light {
     color: var(--bs-body-color, #212529) !important;
 }
 
 [data-bs-theme="dark"] .btn-outline-secondary {
-    color: #adb5bd;
+    color: var(--bs-secondary-color);
 }
 
 /* Context menus */
-[data-bs-theme="light"] .contextMenu {
-    background-color: #ffffff;
-    border: 1px solid #dee2e6;
-    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
-}
-
-[data-bs-theme="dark"] .contextMenu {
-    background-color: #343a40;
-    border: 1px solid #495057;
-    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
-}
-
-[data-bs-theme="light"] .cmtext {
-    color: #212529;
-}
-
-[data-bs-theme="dark"] .cmtext {
-    color: #f8f9fa;
-}
 
 /* Navigation and headers */
-[data-bs-theme="light"] .topbar_td,
-[data-bs-theme="light"] .masthead {
-    background-color: #f8f9fa;
-    color: #212529;
-}
-
-[data-bs-theme="dark"] .topbar_td,
-[data-bs-theme="dark"] .masthead {
-    background-color: #343a40;
-    color: #f8f9fa;
+[data-bs-theme] .topbar_td,
+[data-bs-theme] .masthead {
+    background-color: var(--bs-tertiary-bg);
+    color: var(--bs-body-color);
 }
 
 /* Keep the legacy tab active/hover effect above theme base colors. */
@@ -3120,46 +3067,28 @@ input[type="checkbox"] {
 }
 
 /* Tables */
-[data-bs-theme="light"] .table,
-[data-bs-theme="light"] .table td,
-[data-bs-theme="light"] .table th,
-[data-bs-theme="light"] .table tr {
-    --bs-table-bg: #ffffff;
-    --bs-table-striped-bg: #f8f9fa;
-    --bs-table-hover-bg: #e9ecef;
-    color: #212529 !important;
+[data-bs-theme] .table {
+    --bs-table-bg: var(--bs-body-bg);
+    --bs-table-striped-bg: var(--bs-tertiary-bg);
+    --bs-table-hover-bg: var(--bs-secondary-bg);
+    color: var(--bs-body-color);
 }
 
 /* Power state indicators in tables */
 [data-bs-theme="light"] .table .pwState {
-    border: 1px solid #dee2e6;
+    border: 1px solid var(--bs-border-color);
     min-width: 2px;
 }
 
-[data-bs-theme="light"] .table .pwsBlack {
-    background-color: #212529 !important;
-}
-
 [data-bs-theme="light"] .table .pwsTransparent {
-    background-color: #f8f9fa !important;
+    background-color: var(--bs-tertiary-bg) !important;
     border-left: none;
     border-right: none;
 }
 
-[data-bs-theme="dark"] .table {
-    --bs-table-bg: #212529;
-    --bs-table-striped-bg: #2c3034;
-    --bs-table-hover-bg: #32383e;
-    color: #f8f9fa;
-}
-
 /* Tabs */
-[data-bs-theme="light"] .nav-tabs .nav-link {
-    color: #495057;
-}
-
-[data-bs-theme="dark"] .nav-tabs .nav-link {
-    color: #f8f9fa;
+[data-bs-theme] .nav-tabs .nav-link {
+    color: var(--bs-body-color);
 }
 
 /* Custom scrollbars */
@@ -3175,7 +3104,7 @@ input[type="checkbox"] {
     height: 100%;
     width: 20px;
     float: right;
-    background-color: #ffffff;
+    background-color: var(--bs-body-bg);
 }
 
 .h2 {
@@ -3185,14 +3114,10 @@ input[type="checkbox"] {
     /* fallback (Opera) */
     /* Mozilla: */
     /* Chrome, Safari:*/
-    background-image: linear-gradient(to right, #d3d9d6 0%, #fff 100%);
-    background-color: #d3d9d6;
+    background-image: linear-gradient(to right, var(--bs-secondary-bg) 0%, var(--bs-body-bg) 100%);
+    background-color: var(--bs-secondary-bg);
     background-repeat: repeat;
     background-attachment: scroll;
-}
-
-.night .h2 {
-    background-image: linear-gradient(to right, #333 0%, #000 100%);
 }
 
 .e1t {
@@ -3217,51 +3142,28 @@ input[type="checkbox"] {
 .e2 {
     float: left;
     height: 100%;
-    background-color: #c9c9c9;
-}
-
-.night .e2 {
-    color: #CCC;
-    background-color: #333;
+    background-color: var(--bs-secondary-bg);
 }
 
 .e2t {
     height: 100%;
-    background-color: #c9c9c9;
-}
-
-.night .e2t {
-    color: #CCC;
     background-color: var(--bs-secondary-bg);
 }
 
 .e2s {
-    background-color: #b9b9b9;
-}
-
-.night .e2s {
     background-color: var(--bs-border-color);
 }
 
 .bar {
     font-size: large;
-    background-color: #C9C9C9;
+    background-color: var(--bs-secondary-bg);
     height: 24px;
     float: left;
     margin-bottom: 2px;
 }
 
-.night .bar {
-    color: #CCC;
-    background-color: #333;
-}
-
 .sbar {
-    background-color: #b9b9b9;
-}
-
-.night .sbar {
-    background-color: #444;
+    background-color: var(--bs-border-color);
 }
 
 #p3users .bar {
@@ -3276,8 +3178,70 @@ input[type="checkbox"] {
     background: transparent
 }
 
-.night .baricon {
-    background: transparent
+/* User and user group lists: checkbox, icon and name on one line */
+:is(#p3users, #p50groups) .baricon {
+    display: flex;
+    align-items: center;
+}
+
+:is(#p3users, #p50groups) .baricon .form-check-input {
+    margin-top: 0;
+}
+
+/* The name stays next to the icons when it takes more than one line */
+:is(#p3users, #p50groups) .baricon ~ div:not(.baricon) {
+    display: flow-root;
+}
+
+/* Long names without a space: break them, so they don't push the picture, the other columns or the page aside */
+.modal-title,
+#column_l [id$="title"] > .fs-4,
+#column_l .row > .col + .col,
+#column_l .DevSt > span,
+#column_l .tagSpan,
+#p10html4 td:first-child,
+#p20info td:first-child,
+#p30html2 td:first-child,
+#p51group td:first-child,
+#p3users td:first-child,
+#p50groups td:first-child,
+#p52recordings td:first-child {
+    overflow-wrap: anywhere;
+}
+
+#p10html4 td:first-child:not([colspan]),
+#p20info td:first-child:not([colspan]),
+#p30html2 td:first-child:not([colspan]),
+#p51group td:first-child:not([colspan]),
+#p52recordings td:first-child:not([colspan]) {
+    min-width: 13rem;
+}
+
+:is(#p3users, #p50groups) td:first-child:not([colspan]) {
+    min-width: 17rem;
+}
+
+/* Languages without spaces between words would break after every letter */
+:is(#p3users, #p50groups, #p52recordings) th {
+    min-width: 5rem;
+}
+
+#column_l .DevSt a {
+    white-space: nowrap;
+}
+
+/* Buttons at the end of a title keep their size and some space to a long title */
+#column_l [id$="title"] > .fs-4 ~ div {
+    flex-shrink: 0;
+    padding-left: .5rem;
+}
+
+/* Small icons in front of a name */
+td > [class^="j"][style*="float:left"],
+td > .m99,
+td > div > [class^="m"][style*="float:left"],
+#devs > div > [class^="j"][style*="float:left"] {
+    margin-top: 2px;
 }
 
 .baricon div {
@@ -3296,16 +3260,11 @@ input[type="checkbox"] {
 
 .bar18 {
     font-size: large;
-    background-color: #C9C9C9;
+    background-color: var(--bs-secondary-bg);
     height: 18px;
     float: left;
     margin-bottom: 2px;
-    color: black;
-}
-
-.night .bar18 {
-    background-color: var(--bs-secondary-bg);
-    color: #CCC;
+    color: var(--bs-body-color);
 }
 
 .bar182 {
@@ -3316,23 +3275,19 @@ input[type="checkbox"] {
 }
 
 .devHeaderx {
-    color: lightgray;
+    color: var(--bs-secondary-color);
 }
 
 .DevSt {
     border-bottom-style: solid;
     border-bottom-width: 1px;
-    border-bottom-color: #DDDDDD;
-}
-
-.night .DevSt {
-    color: white;
+    border-bottom-color: var(--bs-border-color);
 }
 
 .contextMenu {
-    background: #F9F9F9;
+    background: var(--bs-body-bg);
     box-shadow: 0 0 12px rgba(0, 0, 0, .3);
-    border: 1px solid #ccc;
+    border: 1px solid var(--bs-border-color);
     /*border-radius: 4px;*/
     display: none;
     position: absolute;
@@ -3344,23 +3299,27 @@ input[type="checkbox"] {
     z-index: 500;
 }
 
+.contextMenu hr {
+    margin: 4px 0;
+}
+
 .cmtext {
-    color: #444;
+    color: var(--bs-body-color);
     display: inline-block;
     padding-left: 8px;
     padding-right: 8px;
     padding-top: 5px;
     padding-bottom: 5px;
     text-decoration: none;
-    width: 85%;
+    width: 100%;
     cursor: default;
     overflow: hidden;
     position: relative;
 }
 
 .cmtext:hover {
-    color: #f9f9f9;
-    background: #444;
+    color: var(--bs-body-color);
+    background: var(--bs-secondary-bg);
 }
 
 .gray {
@@ -3392,24 +3351,20 @@ input[type="checkbox"] {
     right: 8.3rem;
     width: 300px;
     text-align: left;
-    background-color: #F0ECCD;
-    border: 4px solid #666;
+    background-color: var(--bs-warning-bg-subtle);
+    border: 4px solid var(--bs-warning-border-subtle);
     -webkit-border-radius: 10px;
     -moz-border-radius: 10px;
     border-radius: 10px;
     -webkit-box-shadow: 2px 2px 4px #888;
     -moz-box-shadow: 2px 2px 4px #888;
     box-shadow: 2px 2px 4px #888;
-    max-height: 200px;
+    color: var(--bs-body-color);
 }
 
 body:not(.fullscreen) .notifiyBox {
     position: absolute;
     right: calc(50vw - 512px + 10rem);
-}
-
-.night .notifiyBox {
-    color: black;
 }
 
 .notifiyBox:before {
@@ -3420,7 +3375,7 @@ body:not(.fullscreen) .notifiyBox {
     right: 5px;
     top: -30px;
     border: 15px solid;
-    border-color: transparent #666 #666 transparent;
+    border-color: transparent var(--bs-warning-border-subtle) var(--bs-warning-border-subtle) transparent;
 }
 
 .notifiyBox:after {
@@ -3431,7 +3386,7 @@ body:not(.fullscreen) .notifiyBox {
     right: 7px;
     top: -24px;
     border: 12px solid;
-    border-color: transparent #F0ECCD #F0ECCD transparent;
+    border-color: transparent var(--bs-warning-bg-subtle) var(--bs-warning-bg-subtle) transparent;
 }
 
 .notification {
@@ -3440,7 +3395,7 @@ body:not(.fullscreen) .notifiyBox {
 }
 
 .notification:hover {
-    background-color: #EFE8B6;
+    background-color: rgba(var(--bs-body-color-rgb), .08);
 }
 
 #notificationBadge {
@@ -3455,10 +3410,6 @@ body:not(.fullscreen) .notifiyBox {
     background-color: rgba(255, 255, 255, 0.1);
 }
 
-.night #notificationCount {
-    color: black;
-}
-
 .deskareaicon {
     cursor: pointer;
     border: none;
@@ -3471,40 +3422,33 @@ body:not(.fullscreen) .notifiyBox {
     padding-left: 4px;
     padding-top: 2px;
     padding-bottom: 2px;
-    background: var(--sub-menu-bg);
+    background: var(--bs-secondary-bg);
+    color: var(--bs-body-color);
 }
 
 #consoleTable .areaHead {
-    border: 1px solid #C0C0C0;
-}
-
-.night .areaHead {
-    color: #CCC;
-    background: #333;
+    border: 1px solid var(--bs-border-color);
 }
 
 .areaProgress {
-    background-color: gray;
+    background-color: var(--bs-border-color);
 }
 
 .areaProgress div {
     height: 2px;
     width: 0%;
-    background-color: red;
+    background-color: var(--bs-danger);
 }
 
 .areaFoot {
     padding-top: 2px;
     padding-bottom: 2px;
-    background: var(--sub-menu-bg);
-}
-
-.night .areaFoot {
-    color: #CCC;
-    background: #333;
+    background: var(--bs-secondary-bg);
+    color: var(--bs-body-color);
 }
 
 .toright2 {
+    white-space: nowrap;
     float: right;
     text-align: right;
     padding-right: 4px;
@@ -3514,10 +3458,6 @@ body:not(.fullscreen) .notifiyBox {
     width: 100%;
     padding: 0px;
     margin-top: 0px;
-}
-
-.night #deskarea0 {
-    color: black;
 }
 
 .fulldesk #deskarea0 {
@@ -3547,10 +3487,9 @@ body:not(.fullscreen) .notifiyBox {
     min-height: 20px;
 }
 
-
 #deskarea2 {
     grid-area: deskarea2;
-    background-color: gray;
+    background-color: var(--bs-border-color);
     -ms-grid-column: 1;
     -ms-grid-row: 2;
 }
@@ -3558,7 +3497,7 @@ body:not(.fullscreen) .notifiyBox {
 #progressbar {
     height: 2px;
     width: 0%;
-    background-color: red;
+    background-color: var(--bs-danger);
 }
 
 #deskarea3x {
@@ -3618,7 +3557,7 @@ body:not(.fullscreen) .notifiyBox {
 
 .deskToolsTopTab {
     position: absolute;
-    background-color: lightgray;
+    background-color: var(--bs-secondary-bg);
     padding: 2px;
     top: 2px;
     left: 0px;
@@ -3627,6 +3566,7 @@ body:not(.fullscreen) .notifiyBox {
     border-top-left-radius: 4px;
     border-top-right-radius: 4px;
     cursor: pointer;
+    color: var(--bs-body-color);
 }
 
 #deskToolsAreaTop {
@@ -3643,11 +3583,7 @@ body:not(.fullscreen) .notifiyBox {
     left: 4px;
     right: 4px;
     height: 26px;
-    background-color: gray;
-}
-
-.night #deskToolsAreaTop {
-    background-color: #222;
+    background-color: var(--bs-body-bg);
 }
 
 #deskToolsArea {
@@ -3656,16 +3592,12 @@ body:not(.fullscreen) .notifiyBox {
     left: 4px;
     right: 4px;
     bottom: 4px;
-    background-color: lightgray;
+    background-color: var(--bs-tertiary-bg);
     text-align: left;
 }
 
-.night #deskToolsArea {
-    background-color: #222;
-}
-
 #deskToolsHeader {
-    border-bottom: 1px solid darkgray;
+    border-bottom: 1px solid var(--bs-border-color);
     padding: 3px;
 }
 
@@ -3676,7 +3608,7 @@ body:not(.fullscreen) .notifiyBox {
 }
 
 #deskToolsServiceHeader {
-    border-bottom: 1px solid darkgray;
+    border-bottom: 1px solid var(--bs-border-color);
     padding: 3px;
 }
 
@@ -3692,7 +3624,7 @@ body:not(.fullscreen) .notifiyBox {
     top: 24px;
     bottom: 0px;
     width: 100%;
-    color: black;
+    color: var(--bs-body-color);
 }
 
 #DeskToolsServices {
@@ -3701,7 +3633,7 @@ body:not(.fullscreen) .notifiyBox {
     top: 24px;
     bottom: 0px;
     width: 100%;
-    color: black;
+    color: var(--bs-body-color);
 }
 
 .deskToolsBar {
@@ -3709,15 +3641,7 @@ body:not(.fullscreen) .notifiyBox {
 }
 
 .deskToolsBar:hover {
-    background-color: #EFE8B6;
-}
-
-.night .deskToolsBar {
-    color: #ddd;
-}
-
-.night .deskToolsBar:hover {
-    background-color: #444;
+    background-color: var(--bs-secondary-bg);
 }
 
 #deskarea4 {
@@ -3737,7 +3661,7 @@ body:not(.fullscreen) .notifiyBox {
 }
 
 .userTableHeader {
-    border-bottom: 1pt solid lightgray;
+    border-bottom: 1pt solid var(--bs-border-color);
     padding-top: 4px;
     padding-bottom: 4px;
 }
@@ -3780,7 +3704,7 @@ body:not(.fullscreen) .notifiyBox {
 
 #p13toolbar .areaHead,
 #p9toolbar .areaHead {
-    border-bottom: 2px solid black;
+    border-bottom: 1px solid var(--bs-border-color);
 }
 
 #p13toolbar .areaHead2,
@@ -3790,13 +3714,16 @@ body:not(.fullscreen) .notifiyBox {
     padding: 4px 0px;
 }
 
-
 #p13toolbar .areaHead3,
 #p9toolbar .areaHead3 {
     background: var(--bs-secondary-bg);
     height: 28px;
 }
 
+/* On the middle of the lists next to it */
+#p13pathrow {
+    line-height: 30px;
+}
 
 #p13filetable,
 #p9filetable {
@@ -3845,10 +3772,6 @@ body:not(.fullscreen) .notifiyBox {
     padding: 0px;
     padding: 0px;
     margin-top: 0px;
-}
-
-.night #consoleTable {
-    color: black;
 }
 
 #p15agentConsole {
@@ -3900,11 +3823,6 @@ body:not(.fullscreen) .notifiyBox {
 }
 */
 
-.night #p16events,
-#p31events {
-    color: #222;
-}
-
 #p40 {
     height: calc(100vh - 191px);
 }
@@ -3912,26 +3830,26 @@ body:not(.fullscreen) .notifiyBox {
 .viewSelector {
     width: 32px;
     height: 32px;
-    background-color: #DDD;
+    background-color: var(--bs-secondary-bg);
     border-radius: 3px;
     float: left;
     margin-left: 5px;
     cursor: pointer;
-    opacity: 0.3;
+    opacity: .7;
+    color: var(--bs-body-color);
 }
 
 .viewSelectorSel {
-    background-color: #BBB;
-    opacity: 0.8;
-    color: black;
+    background-color: var(--bs-border-color);
+    opacity: 1;
+    color: var(--bs-body-color);
 }
 
 .viewSelector:hover {
-    opacity: 0.5;
-    background-color: #AAA;
-    color: black;
+    opacity: 1;
+    background-color: var(--bs-border-color);
+    color: var(--bs-body-color);
 }
-
 
 .viewSelector1 {
     margin-left: 2px;
@@ -4026,28 +3944,30 @@ body:not(.fullscreen) .notifiyBox {
     background: url(../images/views.png) -252px 0px;
 }
 
+/* The same arrow as the back button of the other pages, in the color of the text */
 .backButtonEx {
-    margin-left: 2px;
-    margin-top: 2px;
-    background: url(../images/views.png) -140px 0px;
-    height: 28px;
-    width: 28px;
+    height: 100%;
+    width: 100%;
+    background-color: currentColor;
+    mask: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill-rule='evenodd' d='M3 1h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V3a2 2 0 0 1 2-2zm7 3.5L5.5 8l4.5 3.5z'/%3e%3c/svg%3e") center / contain no-repeat;
 }
 
 .uiSelector {
     width: 32px;
     height: 32px;
-    background-color: #BBB;
+    background-color: var(--bs-secondary-bg);
     border-radius: 3px;
     float: left;
     margin: 3px;
     cursor: pointer;
-    opacity: 0.3;
+    opacity: .7;
+    color: var(--bs-body-color);
 }
 
 .uiSelector:hover {
-    opacity: 0.5;
-    background-color: #AAA;
+    opacity: 1;
+    background-color: var(--bs-border-color);
+    color: var(--bs-body-color);
 }
 
 .uiSelector_end {
@@ -4058,8 +3978,9 @@ body:not(.fullscreen) .notifiyBox {
 }
 
 .uiSelectorSel {
-    background-color: #BBB;
-    opacity: 0.8;
+    background-color: var(--bs-border-color);
+    opacity: 1;
+    color: var(--bs-body-color);
 }
 
 .uiSelector1 {
@@ -4107,23 +4028,36 @@ body:not(.fullscreen) .notifiyBox {
 .backButton {
     width: 32px;
     height: 32px;
-    background-color: #DDD;
-    border-radius: 3px;
     float: left;
     margin-right: 5px;
     cursor: pointer;
-    opacity: 0.3;
 }
 
 .backButton:hover {
-    opacity: 0.5;
-    background-color: #AAA;
+    opacity: .8;
+}
+
+/* Plugins set fixed widths in their dialogs */
+#id_dialogOptions * {
+    max-width: 100%;
+}
+
+/* Pages of plugins have the title of the other pages in a plain h1 */
+#column_l > div > h1 {
+    margin-bottom: .5rem;
+    font-size: calc(1.275rem + .3vw);
+    font-weight: 700;
+    line-height: 32px;
+}
+
+@media (min-width: 1200px) {
+    #column_l > div > h1 {
+        font-size: 1.5rem;
+    }
 }
 
 .hoverButton {
-    opacity: 0.5;
-    width: 10px;
-    height: 10px;
+    opacity: 0.8;
 }
 
 .hoverButton:hover {
@@ -4131,25 +4065,24 @@ body:not(.fullscreen) .notifiyBox {
 }
 
 .tagSpan {
-    background-color: lightgray;
+    background-color: var(--bs-secondary-bg);
     padding: 3px;
     border-radius: 5px;
-}
-
-.night .tagSpan {
-    color: black;
+    color: var(--bs-body-color);
 }
 
 .suggestionBox {
     position: absolute;
-    background-color: #6CC;
+    background-color: var(--bs-tertiary-bg);
     border-radius: 4px;
     padding: 6px;
     box-shadow: 0px 0px 15px #666;
+    color: var(--bs-body-color);
+    border: 1px solid var(--bs-border-color);
 }
 
 .suggestionBoxItem {
-    background-color: #5BB;
+    background-color: var(--bs-secondary-bg);
     padding: 4px;
     cursor: pointer;
     margin-top: 2px;
@@ -4158,13 +4091,13 @@ body:not(.fullscreen) .notifiyBox {
 }
 
 .suggestionBoxItem:hover {
-    background-color: #4AA;
+    background-color: var(--bs-border-color);
 }
 
 .suggestionBoxSubItem {
     font-size: 11px;
     margin-left: 4px;
-    color: #555;
+    color: var(--bs-secondary-color);
 }
 
 .traceEvent {
@@ -4174,16 +4107,12 @@ body:not(.fullscreen) .notifiyBox {
     margin: 3px 3px 3px 0;
     padding: 3px;
     border-radius: 3px;
-    background-color: #DDD;
+    background-color: var(--bs-tertiary-bg);
     cursor: pointer;
 }
 
 .traceEvent:hover {
-    background-color: #BBB;
-}
-
-.night .traceEvent {
-    background-color: #222;
+    background-color: var(--bs-secondary-bg);
 }
 
 .p42tblRow {
@@ -4201,6 +4130,24 @@ body:not(.fullscreen) .notifiyBox {
 #p7tbl td {
     text-align: left;
     padding: 4px;
+}
+
+body.is-mobile #p42 {
+    overflow-x: auto !important;
+}
+
+/* No room for the names of the lists, their choices are clear without them */
+body.is-mobile .pTable label:has(+ .form-select) {
+    position: absolute;
+    clip-path: inset(50%);
+}
+
+/* The bars are as wide as the phone, not as wide as their content */
+body.is-mobile .pTable,
+body.is-mobile .pTable > tbody,
+body.is-mobile .pTable > tbody > tr {
+    display: block;
+    width: 100%;
 }
 
 #p42tbl .chName {
@@ -4267,11 +4214,11 @@ body:not(.fullscreen) .notifiyBox {
     padding-right: 7px;
     padding-bottom: 10px;
     font-weight: bold;
-    border-bottom: 1px dotted blue;
+    border-bottom: 1px solid var(--bs-border-color);
 }
 
 #p19headers>span:nth-child(n+2) {
-    border-left: 1px solid black;
+    border-left: 1px solid var(--bs-border-color);
 }
 
 #p19headers>span {
@@ -4288,14 +4235,11 @@ body:not(.fullscreen) .notifiyBox {
 .thermalSensor {
     float: left;
     padding: 5px;
-    background-color: gold;
+    background-color: var(--bs-warning-bg-subtle);
     margin-right: 6px;
     border-radius: 4px;
     margin-bottom: 5px;
-}
-
-.night .thermalSensor {
-    color: #000;
+    color: var(--bs-body-color);
 }
 
 /* .desktopButtons {
@@ -4307,10 +4251,9 @@ body:not(.fullscreen) .notifiyBox {
         -webkit-filter: invert(60%);
     } */
 
-
 .dtab {
     overflow: hidden;
-    border-bottom: 1px solid #ccc;
+    border-bottom: 1px solid var(--bs-border-color);
 }
 
 .dtab button {
@@ -4321,27 +4264,28 @@ body:not(.fullscreen) .notifiyBox {
     cursor: pointer;
     padding: 4px 6px;
     transition: 0.3s;
+    color: inherit;
 }
 
 .dtab button:hover {
-    background-color: #ddd;
+    background-color: var(--bs-tertiary-bg);
 }
 
 .dtab button.active {
-    background-color: #ccc;
+    background-color: var(--bs-secondary-bg);
 }
 
 .dtabcontent {
     display: none;
     padding: 6px 12px;
-    border: 1px solid #ccc;
+    border: 1px solid var(--bs-border-color);
     border-top: none;
 }
 
 #notesPanel table {
-    color: black;
-    background-color: #EEE;
-    border-color: #AAA;
+    color: var(--bs-body-color);
+    background-color: var(--bs-tertiary-bg);
+    border-color: var(--bs-border-color);
     border-width: 1px;
     border-style: solid;
     border-collapse: collapse;
@@ -4349,12 +4293,12 @@ body:not(.fullscreen) .notifiyBox {
 }
 
 #notesPanel thead {
-    background-color: #AAA;
+    background-color: var(--bs-secondary-bg);
     font-weight: bold;
 }
 
 #notesPanel thead tr {
-    background-color: #AAA;
+    background-color: var(--bs-secondary-bg);
     font-weight: bold;
 }
 
@@ -4374,27 +4318,82 @@ body:not(.fullscreen) .notifiyBox {
 .card:hover,
 #p2AccountImage:hover,
 #p2canvas:hover {
-    background: #f3f5f7 !important;
+    background: var(--bs-secondary-bg) !important;
 }
 
 .form-control,
 .form-control-sm,
 .form-select,
 .form-select-sm {
-    border: 1px solid #adb5bd !important;
+    border: 1px solid rgba(var(--bs-body-color-rgb), .55) !important;
+}
+
+/* The plain status colors are too dark for text on a dark background */
+[data-bs-theme="dark"] .text-danger { color: var(--bs-danger-text-emphasis) !important; }
+[data-bs-theme="dark"] .text-success { color: var(--bs-success-text-emphasis) !important; }
+[data-bs-theme="dark"] .text-primary { color: var(--bs-primary-text-emphasis) !important; }
+
+.form-check-input:not(:checked) {
+    border-color: rgba(var(--bs-body-color-rgb), .55);
+}
+
+.form-control:focus,
+.form-select:focus {
+    border-color: var(--bs-primary) !important;
+    box-shadow: 0 0 0 .25rem rgba(var(--bs-primary-rgb), .25);
+}
+
+/* Links on the gray bars and boxes need the stronger link color */
+:is(.areaHead, .areaHead3, .style14, #p5filehead, #p5filesubhead, #p13currentpath, #deskToolsArea, #deskToolsAreaTop, .bar) a:not(.btn, .dropdown-item) {
+    color: var(--bs-link-hover-color);
+}
+
+.modal-content .bg-body-secondary a:not(.btn) {
+    color: var(--bs-link-hover-color) !important;
+}
+
+/* Recordings: the session in the size of the other columns, all in the middle of the row */
+#p52recordings .bar {
+    font-size: inherit;
+    margin-bottom: 0;
+    background-color: transparent;
+}
+
+#p52recordings td {
+    vertical-align: middle;
+}
+
+/* A long session name makes the row higher, instead of running over the next one */
+#p52recordings .bar {
+    height: auto;
+    min-height: 24px;
+}
+
+/* Fields in the bars of the pages are as wide as their content, in line with the text around them */
+:where(#column_l) .form-control.form-control-sm,
+:where(#column_l) .form-select.form-select-sm {
+    display: inline-block;
+    width: auto;
+    vertical-align: middle;
 }
 
 .card {
-    background: #f8f9fa !important;
+    background: var(--bs-tertiary-bg) !important;
 }
 
-.night .card {
-    background-color: black !important;
+/* The browser draws a white track, also in dark mode */
+progress {
+    appearance: none;
+    height: 0.5rem;
+    border: 0;
+    border-radius: var(--bs-border-radius-pill);
+    background-color: var(--bs-border-color);
+    overflow: hidden;
 }
 
-.night .modal-content .backgroundContainer {
-    color: #000;
-}
+progress::-webkit-progress-bar { background-color: var(--bs-border-color); }
+progress::-webkit-progress-value { background-color: var(--bs-primary); }
+progress::-moz-progress-bar { background-color: var(--bs-primary); }
 
 /* Keep Bootstrap close buttons visible across light and dark themes. */
 .btn-close {
@@ -4412,14 +4411,9 @@ body:not(.fullscreen) .notifiyBox {
 }
 
 /*  Text directly displayed in div light/dark mode visibility */
-[data-bs-theme="light"] .col-md-10:not(.text-muted),
-[data-bs-theme="light"] .col-lg-10:not(.text-muted) {
-    color: #212529 !important;
-}
-
-[data-bs-theme="dark"] .col-md-10:not(.text-muted),
-[data-bs-theme="dark"] .col-lg-10:not(.text-muted) {
-    color: #f8f9fa !important;
+[data-bs-theme] .col-md-10:not(.text-muted),
+[data-bs-theme] .col-lg-10:not(.text-muted) {
+    color: var(--bs-body-color) !important;
 }
 
 .btn-close:hover {
@@ -4472,6 +4466,7 @@ body.is-mobile #xdevices>div {
            My Server(6) | Stats(40) | Trace(41) | Plugins(42) |
            User Groups(50) | Recordings(52) | My Reports(60) */
 body.is-mobile #p1title,
+body.is-mobile #p2title,
 body.is-mobile #p3title,
 body.is-mobile #p4title,
 body.is-mobile #p5title,
@@ -4493,6 +4488,7 @@ body.is-mobile #p60title {
 }
 
 body.night.is-mobile #p1title,
+body.night.is-mobile #p2title,
 body.night.is-mobile #p3title,
 body.night.is-mobile #p4title,
 body.night.is-mobile #p5title,
@@ -4531,7 +4527,7 @@ body.is-mobile #MainMeshImage {
 .mobileFileActionDropdown .dropdown-item {
     padding: 10px 16px !important;
     font-size: 15px !important;
-    border-bottom: 1px solid rgba(0, 0, 0, 0.08) !important;
+    border-bottom: 1px solid var(--bs-border-color) !important;
 }
 
 .mobileActionDropdown .dropdown-item:last-child,
@@ -4540,30 +4536,11 @@ body.is-mobile #MainMeshImage {
 }
 
 /* Dark mode */
-.night .mobileActionDropdown .dropdown-menu,
-.night .mobileFileActionDropdown .dropdown-menu {
-    background: #1c1c1e !important;
-    border-color: #3a3a3c !important;
-}
-
-.night .mobileActionDropdown .dropdown-item,
-.night .mobileFileActionDropdown .dropdown-item {
-    color: #e5e5e7 !important;
-    border-bottom-color: rgba(255, 255, 255, 0.1) !important;
-    background: transparent !important;
-}
-
-.night .mobileActionDropdown .dropdown-item:hover,
-.night .mobileActionDropdown .dropdown-item:focus,
-.night .mobileFileActionDropdown .dropdown-item:hover,
-.night .mobileFileActionDropdown .dropdown-item:focus {
-    background: rgba(255, 255, 255, 0.08) !important;
-    color: #fff !important;
-}
 
 /* Title bar text: consistent 1rem across ALL panel titles
    One rule covers both device sub-panels (p10–p19) and main-nav panels
    (p3–p6) so font size, colour and line-height are identical everywhere. */
+body.is-mobile #p2title .fs-4,
 body.is-mobile #p3title .fs-4,
 body.is-mobile #p4title .fs-4,
 body.is-mobile #p5title .fs-4,
@@ -4610,6 +4587,7 @@ body.is-mobile #p60 {
 }
 
 body.is-mobile #p1title,
+body.is-mobile #p2title,
 body.is-mobile #p3title,
 body.is-mobile #p4title,
 body.is-mobile #p5title,
@@ -4679,6 +4657,96 @@ body.is-mobile #serverMainStats {
     min-height: 0 !important;
     height: auto !important;
     max-height: none !important;
+}
+
+/* The picture is small on phones, so the box around it is too and the text gets the rest */
+body.is-mobile #MainUserImage {
+    width: auto !important;
+    height: auto !important;
+    float: none !important;
+}
+
+body.is-mobile #p51info > .row > .col-auto:last-child,
+body.is-mobile #p30info > .d-flex > .col-auto {
+    width: auto !important;
+    max-width: 6rem;
+    padding-left: .5rem;
+    text-align: center;
+}
+
+/* Plugins: scroll to the last columns */
+body.is-mobile #p42tbl {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+}
+
+body.is-mobile #p52recordings th {
+    width: auto !important;
+}
+
+/* Files: the name takes the whole line on phones, size and date are below it */
+body.is-mobile .filelist:has(> .fsize) {
+    display: flex;
+    flex-wrap: wrap;
+}
+
+body.is-mobile .filelist:has(> .fsize) > span {
+    order: 1;
+    min-width: 0;
+    margin-left: 3rem;
+    color: var(--bs-secondary-color);
+    font-size: .875em;
+}
+
+body.is-mobile .filelist > .fsize + span {
+    margin-right: auto;
+}
+
+body.is-mobile .filelist > .fsize ~ span:last-child {
+    order: 0;
+    flex: 0 0 calc(100% - 3rem);
+    margin-left: 0;
+    overflow: hidden;
+    color: inherit;
+    font-size: inherit;
+    text-overflow: ellipsis;
+}
+
+body.is-mobile .filelist:has(> .fsize) > span > div:first-child {
+    margin-right: 6px;
+}
+
+body.is-mobile .filelist > .fsize {
+    order: 2;
+    margin-left: .5rem;
+}
+
+body.is-mobile #p10info > table > tbody > tr > td:first-child {
+    width: calc(100% - 104px) !important;
+}
+
+body.is-mobile #p10info > table > tbody > tr > td:nth-child(4) {
+    width: 104px !important;
+    text-align: center;
+}
+
+body.is-mobile #p10info #MainComputerImage {
+    width: 80px;
+    height: 80px;
+}
+
+/* The marks on the device picture follow its size */
+body.is-mobile .deviceBatteryLarge {
+    top: 30px;
+    left: 8px;
+    transform: scale(.6);
+    transform-origin: 0 0;
+}
+
+body.is-mobile .deviceNotifyLargeDot {
+    top: 54px;
+    right: 8px;
 }
 
 /* User profile image: <picture> wraps a <img width="200" height="200">.
@@ -5046,8 +5114,7 @@ body.is-mobile #p51title .fs-4 {
     font-size: 1rem !important;
     color: #212529 !important;
     line-height: 1.25;
-    display: flex;
-    align-items: center;
+    align-self: center;
     flex: 1 1 0 !important;
     min-width: 0 !important;
     overflow: hidden !important;
@@ -5116,13 +5183,15 @@ body.is-mobile #p5filetable {
    CSS !important beats inline styles, so display:flex !important would
    make panels impossible to hide and break tab navigation. Without
    !important, inline style.display='none' correctly overrides the CSS. */
+body.is-mobile #p9,
 body.is-mobile #p10,
 body.is-mobile #p11,
 body.is-mobile #p12,
 body.is-mobile #p13,
 body.is-mobile #p15,
 body.is-mobile #p16,
-body.is-mobile #p17 {
+body.is-mobile #p17,
+body.is-mobile #p18 {
     display: flex;
     flex-direction: column;
     height: 100% !important;
@@ -5181,31 +5250,12 @@ body.is-mobile .room4submenu #deskarea3x {
     overflow: hidden !important;
 }
 
-/* p12 Terminal: termTable (div) fills remaining space; inner <table> is
-   absolutely positioned to span 100% so CSS table sizing distributes rows:
-   areaHead row -> min-height; termarea3x row -> fills remainder; areaFoot -> min-height */
+/* p12 Terminal: termTable (div) fills the remaining space */
 body.is-mobile #termTable {
     flex: 1 1 0 !important;
     min-height: 0 !important;
     position: relative !important;
     overflow: hidden !important;
-}
-
-body.is-mobile #termTable>table {
-    position: absolute !important;
-    inset: 0 !important;
-    height: 100% !important;
-    width: 100% !important;
-}
-
-body.is-mobile #termarea3x {
-    height: 100% !important;
-    max-height: none !important;
-    overflow: hidden !important;
-}
-
-body.is-mobile #termarea3xdiv {
-    height: 100% !important;
 }
 
 /* p15 Console: override CSS table display to flex-column so row heights
@@ -5450,8 +5500,6 @@ body.is-mobile #DeskClip {
     display: none !important;
 }
 
-
-
 /* fulldesk = remote-desktop fullscreen mode (body class added by deskToggleFull()).
    NOT 'fullscreen' - that class is always on body in the Modern UI (it is the
    normal grid layout mode) and would apply these rules to every mobile page view,
@@ -5467,6 +5515,7 @@ body.is-mobile.fulldesk #container {
 body.is-mobile.fulldesk #column_l {
     flex: 1 1 0 !important;
     min-height: 0 !important;
+    padding: 0 !important;
     overflow-y: auto !important;
 }
 
@@ -5501,18 +5550,6 @@ body.is-mobile.native-zoom #Desk {
 
 /* Mobile terminal */
 
-/* deskAdjust() sets termarea3x height via inline style based on desktop layout.
-   On mobile the offsets are different: 66px masthead + ~50px p12title +
-   ~44px areaHead + ~44px areaFoot + 44px bottom-tab-bar = 248px.
-   !important beats the inline style set by JS. */
-body.is-mobile #termarea3x {
-    height: calc(100vh - 252px) !important;
-}
-
-body.is-mobile #termarea3xdiv {
-    height: calc(100vh - 252px) !important;
-}
-
 /* Terminal toolbar and footer: scroll horizontally instead of wrapping rows */
 body.is-mobile #termTable .areaHead,
 body.is-mobile #termTable .areaFoot {
@@ -5520,6 +5557,8 @@ body.is-mobile #termTable .areaFoot {
     overflow-x: auto !important;
     -webkit-overflow-scrolling: touch;
     align-items: center !important;
+    column-gap: 4px;
+    white-space: nowrap;
 }
 
 /* Files panel toolbar: same no-wrap treatment as Terminal (both rows) */
@@ -5557,7 +5596,7 @@ body.is-mobile #tabbutton {
 /* p13filetable: flex:1 fills all remaining space in the p13 flex column,
    replacing the fragile fixed-height calc. adjustPanels() inline style is
    cancelled by height:auto !important. */
-body.is-mobile #p13filetable {
+body.is-mobile :is(#p9filetable, #p13filetable, #p18info) {
     flex: 1 1 0 !important;
     min-height: 0 !important;
     height: auto !important;
@@ -5570,6 +5609,192 @@ body.is-mobile #p13filetable {
    matching both light and dark themes. */
 #p13toolbarBottom .style6 {
     background: transparent !important;
+}
+
+/* The header, the tabs and the footer take the height they need, and nothing
+   when they are hidden. The page gets the rest, so it always ends above the
+   footer. The fixed width layout has no grid. */
+body:not(.fullscreen):not(.login):not(.is-mobile):not(.fulldesk) #container {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+}
+
+body:not(.fullscreen):not(.login):not(.is-mobile):not(.fulldesk) #column_l {
+    flex: 1 1 0;
+}
+
+/* !important, because adjustPanels() writes fixed heights here. */
+body.fullscreen:not(.login):not(.is-mobile):not(.fulldesk) #container {
+    grid-template-rows: auto auto minmax(0, 1fr) auto !important;
+}
+
+body:not(.login):not(.is-mobile):not(.fulldesk) #footer {
+    position: static;
+    grid-area: 4 / 1 / auto / -1;
+}
+
+#topbar {
+    min-width: 0;
+    min-height: 24px;
+}
+
+#column_l {
+    min-width: 0;
+}
+
+/* A window too narrow for all the tabs scrolls them. */
+body:not(.is-mobile) #topbar {
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+/* The lists take the height that is left under the title and the bars. The heights
+   set by adjustPanels() expect bars of one line, and cut off the end of the list
+   when the texts are longer (other languages, larger fonts, narrow windows). */
+body:not(.login):not(.is-mobile):not(.fulldesk) #column_l {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+
+body:not(.login):not(.is-mobile):not(.fulldesk) #column_l > div:has(> :is(
+    #xdevices, #xdevicesmap, #p2info, #p3events, #p3users, #p50groups,
+    #p5filetable, #p6info, #p9filetable, #p10info, #p13filetable, #p16events,
+    #p17info, #p18info, #p20main, #p21main, #p30info, #p31events, #p41events,
+    #p51info, #p52recordings, #p60report, #serverMainStats, #consoleTable)) {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+body:not(.login):not(.is-mobile):not(.fulldesk) #column_l > div > :is(
+    #xdevices, #xdevicesmap, #p2info, #p3events, #p3users, #p50groups,
+    #p5filetable, #p6info, #p9filetable, #p10info, #p13filetable, #p16events,
+    #p17info, #p18info, #p20main, #p21main, #p30info, #p31events, #p41events,
+    #p51info, #p52recordings, #p60report, #serverMainStats) {
+    flex: 1 1 0;
+    min-height: 0;
+    height: auto !important;
+    max-height: none !important;
+    box-sizing: border-box;
+}
+
+body:not(.login):not(.is-mobile):not(.fulldesk) #column_l > div > :is(
+    #xdevices, #p2info, #p3events, #p3users, #p50groups, #p5filetable,
+    #p6info, #p9filetable, #p10info, #p13filetable, #p16events, #p17info,
+    #p18info, #p20main, #p21main, #p30info, #p31events, #p41events, #p51info,
+    #p52recordings, #p60report) {
+    overflow-y: auto;
+}
+
+/* Plugin page: the back button in front of the title, the frame takes the rest */
+body:not(.login):not(.is-mobile):not(.fulldesk) #column_l > #p43 {
+    display: grid;
+    grid-template: auto minmax(0, 1fr) / auto minmax(0, 1fr);
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+body:not(.login):not(.is-mobile):not(.fulldesk) #p43 > * {
+    grid-column-end: -1;
+}
+
+body:not(.login):not(.is-mobile):not(.fulldesk) #p43 > #p43BackButton {
+    grid-column: 1;
+}
+
+body:not(.login):not(.is-mobile):not(.fulldesk) #p43 > #p43iframe {
+    grid-column: 1 / -1;
+    height: 100% !important;
+    max-height: none !important;
+}
+
+body:not(.login):not(.is-mobile):not(.fulldesk) #column_l_bottomgap {
+    display: none;
+}
+
+/* Remote desktop (p11) and terminal (p12): fill the remaining height.
+   The heights set by the script expect bars of one line. Both views size themselves from their container (DeskParent / xterm fit addon),
+   so a flex column is safe. Full-screen desktop (.fulldesk) is untouched. */
+body:not(.login):not(.is-mobile):not(.fulldesk) #column_l > #p11,
+body:not(.login):not(.is-mobile):not(.fulldesk) #column_l > #p12 {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+body:not(.login):not(.is-mobile):not(.fulldesk) #p11 > #deskarea0 {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+}
+body:not(.login):not(.is-mobile):not(.fulldesk) #deskarea0 > #deskarea1,
+body:not(.login):not(.is-mobile):not(.fulldesk) #deskarea0 > #deskarea4 {
+    flex: none;
+}
+body:not(.login):not(.is-mobile):not(.fulldesk) #deskarea0 > #deskarea3x {
+    flex: 1 1 0;
+    min-height: 0;
+    height: auto !important;
+    max-height: none !important;
+}
+
+body:not(.login) #p12 > #termTable,
+body:not(.login) #termTable > table,
+body:not(.login) #termTable > table > tbody {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+}
+body:not(.login) #termTable > table > tbody > tr {
+    display: flex;
+    flex: none;
+}
+body:not(.login) #termTable > table > tbody > tr > td {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+body:not(.login) #termTable > table > tbody > tr:has(> #termarea3x) {
+    flex: 1 1 0;
+    min-height: 0;
+}
+body:not(.login) #termarea3x {
+    display: block;
+    height: auto !important;
+    max-width: none !important;
+}
+body:not(.login) #termarea3xdiv {
+    height: 100% !important;
+}
+
+/* Console (p15), of a device and of the server */
+body:not(.login):not(.is-mobile):not(.fulldesk) :is(#consoleTable, #consoleTable > tbody) {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+}
+body:not(.login):not(.is-mobile):not(.fulldesk) #consoleTable > tbody > tr {
+    display: flex;
+    flex: none;
+}
+body:not(.login):not(.is-mobile):not(.fulldesk) #consoleTable > tbody > tr > td {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+body:not(.login):not(.is-mobile):not(.fulldesk) #consoleTable > tbody > tr:has(> #p15agentConsole) {
+    flex: 1 1 0;
+    min-height: 0;
+}
+body:not(.login):not(.is-mobile):not(.fulldesk) :is(#p15agentConsole, #p15agentConsoleText) {
+    width: 100%;
+    height: 100% !important;
+    max-height: none !important;
 }
 
 /* These apply on any narrow viewport (desktop narrow window, tablet, phone). */
@@ -5610,6 +5835,7 @@ body.is-mobile #p13filetable {
         font-size: 12px;
         padding-top: 2px;
         padding-bottom: 10px;
+        white-space: nowrap;
     }
 
     .masthead-left {
@@ -5621,6 +5847,11 @@ body.is-mobile #p13filetable {
         flex-direction: column;
         align-items: flex-start;
         gap: 0;
+    }
+
+    #masthead .title,
+    #masthead .title2 {
+        max-width: 100%;
     }
 
     #masthead {
@@ -5660,7 +5891,8 @@ body.is-mobile #p13filetable {
     #p13toolbar tbody,
     #p13toolbar tr,
     #p13toolbar .areaHead,
-    #p13toolbar .areaHead2 {
+    #p13toolbar .areaHead2,
+    #p13toolbar .areaHead3 {
         display: block;
         width: 100%;
         max-width: 100%;
@@ -5795,18 +6027,32 @@ body.is-mobile #p13filetable {
     }
 }
 
-/* css fixes for select2 */
-/* .select2-container--bootstrap-5 .select2-selection--multiple .select2-selection__rendered {
-    display: inline;
+/* The buttons on the map */
+[data-bs-theme] .ol-control button {
+    background-color: var(--bs-primary);
+    color: #fff;
 }
 
-.select2-container--bootstrap-5 .select2-selection--multiple .select2-selection__rendered .select2-selection__choice {
-    display: inline-flex;
+[data-bs-theme] .ol-control button:hover,
+[data-bs-theme] .ol-control button:focus {
+    background-color: var(--bs-primary-text-emphasis);
+    color: var(--bs-body-bg);
 }
 
+/* select2: the box to type in takes the rest of the line and has no frame of its own */
 .select2-container--bootstrap-5 .select2-selection--multiple .select2-search {
-    display: inline !important;
-} */
+    flex: 1 1 6rem;
+    width: auto;
+}
+
+[data-bs-theme] .select2-container--bootstrap-5 .select2-selection--multiple .select2-search .select2-search__field {
+    width: 100% !important;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    box-shadow: none !important;
+    background-color: transparent;
+}
 /* User Dropdown Menu Styles */
 #userDropdown {
     display: flex;
@@ -5856,7 +6102,7 @@ body.is-mobile #p13filetable {
     position: absolute;
     top: 100%;
     right: 0;
-    background-color: #f3f3f3;
+    background-color: var(--bs-tertiary-bg);
     box-shadow: 0 0 12px #0000004d;
     border-radius: 10px;
     z-index: 10000;
@@ -5866,8 +6112,6 @@ body.is-mobile #p13filetable {
     font-family: sans-serif;
     font-size: small;
 }
-
-
 
 #userDropdownMenuContainer {
     padding: 6px 0;
@@ -5922,7 +6166,7 @@ body.is-mobile #p13filetable {
     position: absolute;
     right: 96%;
     top: 0;
-    background-color: #f3f3f3;
+    background-color: var(--bs-tertiary-bg);
     box-shadow: 0 0 12px #0000004d;
     border-radius: 10px;
     margin-right: 4px;
@@ -5961,11 +6205,6 @@ body.is-mobile #p13filetable {
     width: 14px;
     height: 14px;
     opacity: 0.7;
-}
-
-.night #userDropdownMenu,
-.night .userDropdownSubmenu {
-    background-color: #292c2c;
 }
 
 .userDropdownUISettings .fa-chevron-right {

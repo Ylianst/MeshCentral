@@ -8,6 +8,7 @@
     <meta name="format-detection" content="telephone=no" />
     <meta name="robots" content="noindex,nofollow" />
     <link type="text/css" href="styles/style.css" media="screen" rel="stylesheet" title="CSS" />
+    <script keeplink=1 type="text/javascript" src="scripts/themes/theme-switcher.js" data-sitestyle="{{{sitestyle}}}" data-nightmode="{{{nightmode}}}"></script>
     {{{customCSSTags}}}
     <link rel="apple-touch-icon" href="/favicon-303x303.png" />
     <script type="text/javascript" src="scripts/common-0.0.1{{min}}.js"></script>
@@ -48,6 +49,11 @@
     </style>
 </head>
 <body id="body" onload="if (typeof(startup) !== 'undefined') startup();" style="display:none;overflow:hidden">
+    <div id="nightModeSwitch" class="mc-mode" role="group" style="display:none">
+        <button type="button" value="2" class="mc-mode-sun" title="Light mode" onclick="MeshCentralTheme.selectNightMode('2')"></button>
+        <button type="button" value="0" class="mc-mode-desktop" title="Browser default" onclick="MeshCentralTheme.selectNightMode('0')"></button>
+        <button type="button" value="1" class="mc-mode-moon" title="Dark mode" onclick="MeshCentralTheme.selectNightMode('1')"></button>
+    </div>
     <div id="container">
         <!-- Begin Masthead -->
         <div id="masthead" class="noselect AgentInviteMasthead">

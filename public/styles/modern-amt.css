@@ -1,0 +1,443 @@
+/* Intel AMT tab of the modern UI.
+   The tab is MeshCommander, a page of its own in a frame. theme-switcher.js adds this file to it,
+   and gives it the colors and fonts of the page around it (--bs-*) and of its buttons (--btn-*). */
+
+@font-face {
+    font-family: "Inter";
+    font-weight: 100 900;
+    font-display: swap;
+    src: url("themes/skyline/fonts/inter-latin-ext.woff2") format("woff2");
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+    font-family: "Inter";
+    font-weight: 100 900;
+    font-display: swap;
+    src: url("themes/skyline/fonts/inter-latin.woff2") format("woff2");
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root {
+    --amt-head: 44px;
+    --amt-menu: 210px;
+}
+
+/* Text */
+body {
+    color: var(--bs-body-color);
+    background: var(--bs-body-bg);
+    font: 14px/1.5 var(--bs-body-font-family);
+}
+
+td, th {
+    font-size: 14px;
+}
+
+th:hover {
+    background: var(--bs-secondary-bg);
+}
+
+h1 {
+    margin: 4px 0 12px;
+    font-size: 20px;
+    font-weight: 600;
+    color: inherit;
+}
+
+h2 {
+    margin: 12px 0 8px;
+    font-size: 16px;
+    font-weight: 600;
+    color: inherit;
+}
+
+p {
+    margin: 0;
+}
+
+a:is(:link, :visited, [onclick]) {
+    color: var(--bs-link-color) !important;
+}
+
+/* Bar at the top, menu on the side, page */
+.header {
+    height: var(--amt-head);
+    background: var(--bs-tertiary-bg);
+}
+
+.header table {
+    height: var(--amt-head);
+}
+
+.header td {
+    padding-left: 6px;
+}
+
+.progressbar {
+    top: var(--amt-head);
+    height: 1px;
+    background: var(--bs-border-color);
+}
+
+.progressbar > div {
+    background-color: var(--bs-primary) !important;
+}
+
+.fullcell, .maincell, .navbar {
+    top: calc(var(--amt-head) + 1px);
+}
+
+.fullcell {
+    color: var(--bs-secondary-color);
+}
+
+.navbar {
+    box-sizing: border-box;
+    width: var(--amt-menu);
+    padding: 8px;
+    overflow-y: auto;
+    background: var(--bs-tertiary-bg);
+    border-right: 1px solid var(--bs-border-color);
+}
+
+.navbar br {
+    display: none;
+}
+
+/* The page sets this to 156px when it leaves the full screen mode */
+.navbar:not([style*="none"]) + .maincell {
+    left: var(--amt-menu) !important;
+}
+
+.nav1 {
+    padding: 6px 12px;
+    margin-bottom: 2px;
+    font-weight: 500;
+    color: inherit;
+    white-space: normal;
+    border-radius: var(--bs-border-radius);
+}
+
+.nav1 a {
+    color: inherit !important;
+}
+
+.nav1:hover {
+    background-color: var(--bs-secondary-bg);
+}
+
+.nav1[style*="gray"] {
+    color: var(--btn-primary-color);
+    background-color: var(--btn-primary-bg) !important;
+}
+
+/* Tables and lists */
+.log, .log1 {
+    background: var(--bs-body-bg);
+    border: 1px solid var(--bs-border-color);
+    border-spacing: 0;
+}
+
+.log tbody tr:nth-child(odd) {
+    background: var(--bs-tertiary-bg);
+}
+
+.log td {
+    padding: 4px 8px;
+}
+
+.log1 td {
+    padding: 6px 12px;
+}
+
+/* The first row of a table without a title is empty */
+.log1 tr:first-child > td:not(.r1):has(> p:empty), .log1 tr:first-child > td:has(> p:empty) ~ td:empty {
+    padding-block: 0;
+}
+
+.r0, .spread {
+    background: var(--bs-body-bg);
+}
+
+.r1, .r3 {
+    border-bottom: 1px solid var(--bs-border-color);
+}
+
+.r3:hover {
+    background-color: var(--bs-secondary-bg);
+}
+
+.itemBar {
+    display: flow-root;
+    padding: 8px 12px;
+    margin: 4px 0;
+    line-height: 30px;
+    background-color: var(--bs-body-bg);
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius);
+}
+
+.itemBar > div {
+    padding-top: 0 !important;
+}
+
+.computeritem, .filelist {
+    background-color: transparent;
+}
+
+:is(.itemBar, .computeritem, .filelist):hover {
+    background-color: var(--bs-secondary-bg);
+}
+
+hr {
+    background-color: var(--bs-border-color) !important;
+}
+
+/* Fields and buttons. The terminal has a field that can't be seen, for the keyboard */
+input:not([type=checkbox], [type=radio], [type=file], [style*="opacity"]), select, textarea {
+    box-sizing: border-box;
+    min-height: 30px;
+    padding: 4px 10px;
+    font: inherit;
+    line-height: 20px;
+    color: inherit;
+    background-color: var(--bs-body-bg);
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius-sm);
+}
+
+:is(input, select, textarea):focus-visible {
+    outline: 2px solid var(--bs-primary);
+    outline-offset: 0;
+}
+
+input[type=button] {
+    font-weight: 500;
+    cursor: pointer;
+}
+
+input[type=button]:hover:enabled {
+    background-color: var(--bs-secondary-bg);
+}
+
+:is(input, select):disabled {
+    opacity: .5;
+    cursor: default;
+}
+
+input:is([type=checkbox], [type=radio]) {
+    margin: 0 .375rem 0 0;
+    accent-color: var(--bs-primary);
+    vertical-align: -.125em;
+}
+
+/* OK, Connect and Disconnect */
+#dialog input[onclick="dialogclose(1)"] {
+    color: var(--btn-primary-color) !important;
+    background-color: var(--btn-primary-bg) !important;
+    border-color: var(--btn-primary-border) !important;
+}
+
+:is(#xconnectbutton1, #c4, #c10)[type=button] {
+    color: var(--btn-success-color) !important;
+    background-color: var(--btn-success-bg) !important;
+    border-color: var(--btn-success-border) !important;
+}
+
+.header:has(~ .fullcell[style*="none"]) #xconnectbutton1,
+#p13:has(#TermWD:enabled) #c4[type=button],
+#p14:has(#DeskWD:enabled) #c10[type=button] {
+    color: var(--btn-danger-color) !important;
+    background-color: var(--btn-danger-bg) !important;
+    border-color: var(--btn-danger-border) !important;
+}
+
+/* Colors written in the page: bars, warnings, notices, boxes with choices */
+td:is([style*="#ccc" i], [style*="204, 204, 204"], [style*="#d3d9d6" i], [style*="#e4e9e7" i]) {
+    padding: 5px 8px !important;
+    background: var(--bs-tertiary-bg) !important;
+}
+
+[style*="lightsalmon"] {
+    color: var(--bs-warning-text-emphasis);
+    background-color: var(--bs-warning-bg-subtle) !important;
+}
+
+.maincell > div:is([style*="#8fac8d" i], [style*="143, 172, 141"]) {
+    color: var(--bs-warning-text-emphasis);
+    background: var(--bs-warning-bg-subtle) !important;
+}
+
+#iderHeatmap {
+    color: var(--bs-body-color);
+    background-color: var(--bs-body-bg) !important;
+    border-color: var(--bs-border-color) !important;
+}
+
+#dialog [style*="background-color:white"], #dialog [style*="background-color: white"] {
+    background-color: var(--bs-body-bg) !important;
+    border-color: var(--bs-border-color) !important;
+    border-radius: var(--bs-border-radius-sm);
+}
+
+:is(span, div)[style*="color:red"]:not([style*="background-color:red"]), .warn {
+    color: var(--bs-danger-text-emphasis) !important;
+}
+
+/* Desktop and terminal: the page counts on 126px for the title and the two bars */
+#p13 > br, #p14 br {
+    display: none;
+}
+
+#p14 h1 {
+    margin: 0 0 4px;
+    line-height: 28px;
+}
+
+#p14 > table > tbody > tr > td:not([style*="black"]) {
+    padding-block: 3px !important;
+}
+
+/* and on 53px for the bars in the full screen mode */
+.navbar[style*="none"] + .maincell #p14 > table > tbody > tr > td:not([style*="black"]) {
+    padding-block: 1px !important;
+    line-height: 24px;
+}
+
+.navbar[style*="none"] + .maincell #p14 > table :is(input[type=button], select) {
+    min-height: 24px;
+    padding-block: 1px;
+}
+
+.navbar[style*="none"] + .maincell .rb {
+    line-height: 24px;
+}
+
+#Desk {
+    vertical-align: top;
+}
+
+.rb {
+    padding: 0 4px;
+    line-height: 30px;
+}
+
+/* Files: the list starts 92px from the top */
+#p24 > br {
+    display: none;
+}
+
+#p24toolbar {
+    top: 38px !important;
+}
+
+#p24toolbar tr:first-child > td {
+    border-bottom: 1px solid var(--bs-border-color);
+}
+
+#p24filetable {
+    top: 122px !important;
+    bottom: 48px !important;
+}
+
+/* Dialogs */
+#dialog {
+    box-sizing: border-box;
+    left: 50% !important;
+    width: min(400px, 100vw - 16px) !important;
+    transform: translateX(-50%);
+    max-height: calc(100vh - 90px) !important;
+    overflow-y: auto !important;
+    font: inherit !important;
+    color: var(--bs-body-color);
+    background-color: var(--bs-body-bg) !important;
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius-lg) !important;
+    box-shadow: 0 8px 32px #0006 !important;
+}
+
+#dialog > div:first-child {
+    padding: 6px;
+    margin-bottom: 8px;
+    font-weight: 600;
+    color: inherit !important;
+    background: none !important;
+    border-bottom: 1px solid var(--bs-border-color);
+}
+
+#dialog > div:first-child > div:first-child {
+    padding: 5px !important;
+}
+
+#dialog > div:first-child > div:last-child {
+    display: none;
+}
+
+#dialog > div:first-child ~ div {
+    margin-inline: 12px !important;
+}
+
+#dialog div > br:first-child {
+    display: none;
+}
+
+/* A field and its name. The row grows with a name that needs two lines. */
+#dialog div:is([style*="height:26px"], [style*="height: 26px"]) {
+    display: flow-root;
+    height: auto !important;
+    min-height: 30px;
+    padding-bottom: 6px;
+    line-height: 20px;
+}
+
+#dialog div:is([style*="height:26px"], [style*="height: 26px"]) > div:not([style*="float"]) {
+    padding-block: 5px !important;
+}
+
+#dialog select {
+    direction: ltr;
+}
+
+#dialog div:has(> [style*="height:20px"], > [style*="height: 20px"]) {
+    display: flow-root;
+    margin-block: 6px !important;
+}
+
+#dialog :is([style*="height:20px"], [style*="height: 20px"]) {
+    height: 30px !important;
+    line-height: 30px;
+}
+
+#dialog div:has(> input[onclick="dialogclose(1)"]) {
+    clear: both;
+}
+
+/* Phones: the menu is a row that scrolls, above the page */
+@media (max-width: 640px) {
+    .navbar {
+        right: 0;
+        bottom: auto;
+        display: flex;
+        width: auto;
+        padding: 5px;
+        overflow: auto hidden;
+        border-right: 0;
+        border-bottom: 1px solid var(--bs-border-color);
+    }
+
+    .nav1 {
+        flex: none;
+        margin: 0;
+        white-space: nowrap;
+    }
+
+    .navbar:not([style*="none"]) + .maincell {
+        top: calc(var(--amt-head) + 45px);
+        left: 0 !important;
+    }
+
+    #p13, #p14 {
+        min-width: 0 !important;
+    }
+}

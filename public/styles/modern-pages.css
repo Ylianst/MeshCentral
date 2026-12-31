@@ -1,0 +1,1178 @@
+/* Pages that the classic and the modern UI share: guest sharing, messages, downloads, terms, invitations, web SSH, RDP and terminal, recording player, chat.
+   Loaded by themes/theme-switcher.js after Bootstrap, only when the modern UI is used. Colors come from the theme. */
+
+body {
+    background-color: var(--bs-body-bg);
+    color: var(--bs-body-color) !important;
+    font-family: var(--bs-body-font-family) !important;
+    font-size: .875rem;
+}
+
+a:not(.btn) {
+    color: var(--bs-link-color);
+}
+
+/* ---- Fields and buttons, these pages have them without classes ---- */
+
+:where(input:not([type="checkbox"], [type="radio"], [type="button"], [type="submit"], [type="range"]), select, textarea) {
+    box-sizing: border-box;
+    max-width: 100%;
+    padding: .25rem .5rem;
+    font: inherit;
+    color: var(--bs-body-color);
+    background-color: var(--bs-body-bg);
+    border: 1px solid rgba(var(--bs-body-color-rgb), .55);
+    border-radius: var(--bs-border-radius-sm);
+}
+
+:where(input[type="button"], input[type="submit"], button) {
+    padding: .25rem .625rem;
+    font: inherit;
+    color: var(--bs-body-color);
+    background-color: var(--bs-tertiary-bg);
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius-sm);
+    cursor: pointer;
+}
+
+:where(input[type="button"], input[type="submit"], button):hover:enabled {
+    border-color: rgba(var(--bs-body-color-rgb), .55);
+}
+
+:where(input, select, textarea, button, a, [tabindex]):focus-visible {
+    outline: 2px solid var(--bs-primary);
+    outline-offset: 1px;
+}
+
+:where(input, select, textarea, button):disabled {
+    opacity: .5;
+    cursor: default;
+}
+
+input:is([type="checkbox"], [type="radio"]) {
+    margin: 0 .375rem 0 0;
+    accent-color: var(--bs-primary);
+    vertical-align: -.125em;
+}
+
+/* The main action of a page or dialog */
+#idx_dlgOkButton:not(.btn), #ConnectButton, #connectbutton1:not(.btn), #connectbutton2:not(.btn), #OpenFileButton, .connectButton, #sendButton {
+    color: #fff;
+    background-color: var(--bs-primary);
+    border-color: var(--bs-primary);
+}
+
+#idx_dlgDeleteButton:not(.btn) {
+    color: #fff;
+    background-color: var(--bs-danger);
+    border-color: var(--bs-danger);
+}
+
+/* Bootstrap makes these square */
+button:not([class]) {
+    border-radius: var(--bs-border-radius-sm);
+}
+
+/* ---- Messages, 404 and downloads ---- */
+
+.container {
+    max-width: none;
+    padding: 0;
+}
+
+#backImage, img[src$="login/back.png"] {
+    display: none;
+}
+
+body:has(#centralTable) {
+    height: 100%;
+    background: var(--bs-secondary-bg);
+}
+
+.pageBox {
+    box-sizing: border-box;
+    display: inline-block;
+    max-width: min(36rem, calc(100vw - 2rem));
+    padding: 2rem 2.5rem;
+    color: var(--bs-body-color);
+    background-color: var(--bs-body-bg);
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius-lg);
+    font-size: 1rem;
+}
+
+.pageBox h1 {
+    margin: 0 0 .75rem;
+    font-size: 1.5rem;
+}
+
+.pageBox p {
+    margin: 0;
+}
+
+.pageBox b[style] {
+    color: inherit !important;
+}
+
+.pageBox a:is(:link, :visited, :hover, :active) {
+    color: var(--bs-link-color);
+}
+
+.pageBox :is(#text1, #text2, #text3, #message, #filetable) {
+    padding: 0;
+    color: inherit !important;
+    font-family: inherit;
+    font-size: 1rem !important;
+}
+
+.pageBox #text1 {
+    font-size: 4rem !important;
+    line-height: 1.1;
+}
+
+.pageBox #text3 {
+    padding-top: 1rem;
+}
+
+.pageBox #filetable td {
+    width: auto;
+    padding: .25rem;
+    white-space: nowrap;
+}
+
+/* Long file names may still use a second line */
+.pageBox #flink {
+    width: max-content;
+    max-width: min(26rem, 100vw - 12rem);
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+.pageBox #fileimage {
+    margin: 0 .75rem 0 0 !important;
+    box-shadow: none !important;
+}
+
+.pageBox #filesize {
+    color: var(--bs-secondary-color);
+    font-size: .875rem !important;
+}
+
+.pageBox #filetable #filelink {
+    color: var(--bs-link-color);
+    font-size: 1.25rem;
+}
+
+#centralTable tr:first-child > td {
+    width: 100%;
+    text-align: center;
+}
+
+#centralTable tr:last-child > td > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: .5rem 1rem;
+    color: var(--bs-secondary-color);
+}
+
+#centralTable tr:last-child a {
+    color: inherit;
+}
+
+/* ---- Terms of use and invitations, pages with the frame of the classic UI ---- */
+
+/* The titles have fixed heights and margins on the elements */
+#masthead:not(.masthead-container) {
+    display: flex;
+    align-items: center;
+}
+
+#masthead:not(.masthead-container) div {
+    float: none !important;
+    height: auto !important;
+    padding: 0 !important;
+}
+
+#masthead:not(.masthead-container) > div > div {
+    display: inline-block;
+    vertical-align: middle;
+}
+
+body:has(#page_leftbar) {
+    max-height: 100vh;
+}
+
+body:has(#page_leftbar) #container {
+    display: flex !important;
+    flex-direction: column;
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+    height: 100vh;
+    border: 0;
+}
+
+body:has(#page_leftbar) :is(#topbar, #page_leftbar) {
+    display: none;
+}
+
+body:has(#page_leftbar) #masthead {
+    flex: none;
+    justify-content: flex-start;
+    gap: .5rem;
+}
+
+:where(body:has(#page_leftbar)) #masthead font {
+    font-family: inherit !important;
+    font-size: .875rem !important;
+}
+
+:where(body:has(#page_leftbar)) #masthead > div:nth-child(2) font {
+    font-size: 1.75rem !important;
+}
+
+body:has(#page_leftbar) #logoutControl {
+    margin: 0 0 0 auto !important;
+    font-size: .875rem !important;
+}
+
+body:has(#page_leftbar) #column_l {
+    flex: 1;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 0;
+    max-height: none !important;
+    margin: 0;
+    padding: 1.5rem max(1rem, (100% - 60rem) / 2);
+}
+
+body:has(#page_leftbar) #column_l h1 {
+    font-size: 1.75rem;
+}
+
+body:has(#page_leftbar) #column_l span {
+    font-family: inherit !important;
+    font-size: inherit !important;
+}
+
+/* Some themes give all table cells a background */
+#footer :is(table, td):not([style*="#487099"]), #centralTable, #centralTable td {
+    background-color: transparent;
+}
+
+body:has(#page_leftbar) #footer {
+    position: static;
+    flex: none;
+}
+
+/* Invitation code */
+#column_l td:has(> form) {
+    color: var(--bs-body-color);
+    background-color: var(--bs-tertiary-bg) !important;
+}
+
+/* It is between two empty cells of a third each, a phone has no room for them */
+#column_l table:has(td > form) {
+    table-layout: fixed;
+}
+
+@media (max-width: 600px) {
+    #column_l tr:has(> td > form) > td:empty {
+        display: none;
+    }
+}
+
+#column_l td > #message b {
+    color: var(--bs-danger-text-emphasis) !important;
+}
+
+/* The agents to install, a tab for each system */
+.tab {
+    display: flex;
+    flex-wrap: wrap;
+    background-color: var(--bs-tertiary-bg) !important;
+    border-color: var(--bs-border-color) !important;
+}
+
+.tab button {
+    float: none !important;
+    padding: .625rem .875rem !important;
+    color: inherit;
+    border-radius: 0;
+}
+
+.tab button:hover {
+    background-color: var(--bs-secondary-bg) !important;
+}
+
+.tab button.active {
+    background-color: var(--bs-body-bg) !important;
+    box-shadow: inset 0 -2px var(--bs-primary);
+}
+
+.tabcontent {
+    padding: 1rem !important;
+    color: inherit !important;
+    background-color: transparent !important;
+    border-color: var(--bs-border-color) !important;
+}
+
+.tabcontent h3 {
+    font-size: 1.25rem;
+}
+
+.tabcontent img {
+    max-width: 100%;
+}
+
+.tabcontent table {
+    table-layout: fixed;
+    width: 100%;
+}
+
+.tabcontent select {
+    min-width: 0 !important;
+}
+
+.tabcontent #aginsTypeHelp {
+    color: var(--bs-secondary-color) !important;
+}
+
+/* No room for text next to the QR code */
+@media (max-width: 600px) {
+    .tabcontent #agins_qrcode, .tabcontent #android_qrimage {
+        float: none !important;
+        margin-left: 0 !important;
+    }
+
+    .tabcontent #agins_qrcode {
+        margin-bottom: 1rem;
+    }
+}
+
+.tabcontent [style*="courier"] {
+    margin-left: 0 !important;
+    padding: .5rem .75rem;
+    font-size: .8125rem;
+    background-color: var(--bs-tertiary-bg);
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius);
+    overflow-wrap: anywhere;
+}
+
+.tabcontent > :is(label, input[type="button"]) {
+    margin: .5rem 0 0 !important;
+}
+
+.tabcontent > input[type="button"] + p {
+    margin-top: 1.25rem;
+}
+
+/* ---- Bars above and below the picture, terminal or files ---- */
+
+:is(.areaHead, .areaFoot) {
+    flex: none;
+    display: flex;
+    flex-flow: row-reverse wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .25rem .5rem;
+    box-sizing: border-box;
+    min-height: 2.75rem;
+    padding: .375rem .5rem;
+    background: var(--bs-secondary-bg);
+}
+
+.areaHead {
+    border-bottom: 1px solid var(--bs-border-color);
+}
+
+.areaFoot, #deskarea4 {
+    border-top: 1px solid var(--bs-border-color);
+    border-bottom: 0;
+}
+
+:is(.areaHead, .areaFoot) > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .25rem;
+    float: none;
+    height: auto !important;
+    max-height: none !important;
+    padding: 0;
+}
+
+/* An empty bar below the web terminals */
+#deskarea4.areaHead {
+    display: none;
+}
+
+.deskareaicon {
+    float: none;
+    margin: 0 .125rem;
+    padding: 0 .25rem;
+    font-size: 1.25rem;
+    line-height: 1.5;
+}
+
+.areaProgress {
+    flex: none;
+}
+
+#deskarea2 {
+    flex: none;
+}
+
+#progressbar {
+    background-color: var(--bs-primary);
+}
+
+/* The bars take the height they need and the content the rest */
+body:has(#deskarea0) {
+    background-color: #000;
+}
+
+body:not(:has(.pageTitle)):has(#deskarea0) > #p11 {
+    height: 100vh;
+}
+
+#deskarea0 {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+}
+
+#deskarea3x {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    height: auto !important;
+    max-height: none !important;
+}
+
+#deskarea3x > :is(#terminal, #XTermParent, #FileParent) {
+    height: 100% !important;
+    max-height: none !important;
+}
+
+#p12, #p13, #p13 > #p13toolbar {
+    display: flex;
+    flex-direction: column;
+}
+
+:is(#p12, #p13) > :is(.areaHead, .areaFoot, #p13toolbar) {
+    position: static !important;
+    height: auto !important;
+}
+
+#p12 > #termarea3xdiv {
+    background-color: #000;
+    position: relative !important;
+    inset: 0 !important;
+    flex: 1;
+    min-height: 0;
+}
+
+#p12 > .areaHead { order: -1; }
+
+#p13 {
+    background-color: var(--bs-body-bg) !important;
+}
+
+#p13 > #p13toolbar, #fileArea4 {
+    flex: 1;
+    min-height: 0;
+    height: auto !important;
+}
+
+#p13 .areaHead2 {
+    padding: .375rem .5rem;
+    background: var(--bs-tertiary-bg);
+    border-bottom: 1px solid var(--bs-border-color);
+}
+
+#p13 .areaHead3 {
+    display: flex;
+    flex-direction: row-reverse;
+    align-items: center;
+    justify-content: space-between;
+    height: auto;
+    padding: .25rem .5rem;
+    background: var(--bs-body-bg);
+    border-bottom: 1px solid var(--bs-border-color);
+}
+
+#p13filetable {
+    overflow: auto;
+}
+
+:is(#fileArea4, #p10files) .filelist, :is(#fileArea4, #p10files) .filelist > span:last-child {
+    display: flex;
+    align-items: center;
+    gap: .375rem;
+}
+
+:is(#fileArea4, #p10files) .filelist {
+    padding: .125rem .5rem;
+}
+
+/* The name comes last in the page, but first after the check box */
+:is(#fileArea4, #p10files) .filelist > span {
+    order: 2;
+}
+
+:is(#fileArea4, #p10files) .filelist > .fsize {
+    order: 3;
+}
+
+:is(#fileArea4, #p10files) .filelist > span:last-child {
+    order: 1;
+    flex: 1;
+    min-width: 0;
+}
+
+:is(#fileArea4, #p10files) .filelist :is(input, [class^="fileIcon"]) {
+    flex: none;
+    margin: 0;
+}
+
+/* ---- Guest page: header, desktop, terminal and files on the side, title of the page ---- */
+
+/* The header and the titles are hidden in the classic UI */
+.masthead-container, .pageTitle {
+    display: flex !important;
+}
+
+body:has(.pageTitle) {
+    --guest-head: 66px;
+    --guest-side: 70px;
+    background-color: var(--bs-body-bg) !important;
+}
+
+.masthead-container {
+    position: absolute;
+    inset: 0 0 auto;
+    height: var(--guest-head);
+}
+
+.masthead-container :is(.title, .title2, .masthead-left) {
+    cursor: default;
+}
+
+/* No account menu here, so the titles get the whole width */
+.masthead-container .masthead-left {
+    max-width: 100%;
+}
+
+#LeftSideToolBar {
+    box-sizing: border-box;
+    top: var(--guest-head) !important;
+    width: var(--guest-side) !important;
+    padding-top: 1.5rem;
+    background: linear-gradient(to bottom, #104893 0%, #113962 100%) !important;
+    border: 0 !important;
+}
+
+.slbbutton {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 44px;
+    margin: 0;
+    color: #fff;
+    background: none;
+    border-radius: 5px 0 0 5px;
+    opacity: .9;
+}
+
+.slbbuttonsel2 {
+    color: #113962;
+    background-color: #fff;
+}
+
+[data-bs-theme="dark"] .slbbuttonsel2 {
+    color: var(--bs-body-color);
+    background-color: var(--bs-body-bg);
+}
+
+.slb1 { --icon: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 576 512'%3e%3cpath d='M64 0C28.7 0 0 28.7 0 64L0 352c0 35.3 28.7 64 64 64l176 0-10.7 32L160 448c-17.7 0-32 14.3-32 32s14.3 32 32 32l256 0c17.7 0 32-14.3 32-32s-14.3-32-32-32l-69.3 0L336 416l176 0c35.3 0 64-28.7 64-64l0-288c0-35.3-28.7-64-64-64L64 0zM512 64l0 288L64 352 64 64l448 0z'/%3e%3c/svg%3e"); }
+.slb2 { --icon: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 576 512'%3e%3cpath d='M9.4 86.6C-3.1 74.1-3.1 53.9 9.4 41.4s32.8-12.5 45.3 0l192 192c12.5 12.5 12.5 32.8 0 45.3l-192 192c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L178.7 256 9.4 86.6zM256 416l288 0c17.7 0 32 14.3 32 32s-14.3 32-32 32l-288 0c-17.7 0-32-14.3-32-32s14.3-32 32-32z'/%3e%3c/svg%3e"); }
+.slb3 { --icon: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 576 512'%3e%3cpath d='M88.7 223.8L0 375.8 0 96C0 60.7 28.7 32 64 32l117.5 0c17 0 33.3 6.7 45.3 18.7l26.5 26.5c12 12 28.3 18.7 45.3 18.7L416 96c35.3 0 64 28.7 64 64l0 32-336 0c-22.8 0-43.8 12.1-55.3 31.8zm27.6 16.1C122.1 230 132.6 224 144 224l400 0c11.5 0 22 6.1 27.7 16.1s5.7 22.2-.1 32.1l-112 192C453.9 474 443.4 480 432 480L32 480c-11.5 0-22-6.1-27.7-16.1s-5.7-22.2 .1-32.1l112-192z'/%3e%3c/svg%3e"); }
+.pageFull { --icon: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3e%3cpath d='M200 32L56 32C42.7 32 32 42.7 32 56l0 144c0 9.7 5.8 18.5 14.8 22.2s19.3 1.7 26.2-5.2l40-40 79 79-79 79L73 295c-6.9-6.9-17.2-8.9-26.2-5.2S32 302.3 32 312l0 144c0 13.3 10.7 24 24 24l144 0c9.7 0 18.5-5.8 22.2-14.8s1.7-19.3-5.2-26.2l-40-40 79-79 79 79-40 40c-6.9 6.9-8.9 17.2-5.2 26.2s12.5 14.8 22.2 14.8l144 0c13.3 0 24-10.7 24-24l0-144c0-9.7-5.8-18.5-14.8-22.2s-19.3-1.7-26.2 5.2l-40 40-79-79 79-79 40 40c6.9 6.9 17.2 8.9 26.2 5.2s14.8-12.5 14.8-22.2l0-144c0-13.3-10.7-24-24-24L312 32c-9.7 0-18.5 5.8-22.2 14.8s-1.7 19.3 5.2 26.2l40 40-79 79-79-79 40-40c6.9-6.9 8.9-17.2 5.2-26.2S209.7 32 200 32z'/%3e%3c/svg%3e"); }
+.deskareaicon[onclick^="toggleAspectRatio"] { --icon: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3e%3cpath d='M344 0L488 0c13.3 0 24 10.7 24 24l0 144c0 9.7-5.8 18.5-14.8 22.2s-19.3 1.7-26.2-5.2l-39-39-87 87c-9.4 9.4-24.6 9.4-33.9 0l-32-32c-9.4-9.4-9.4-24.6 0-33.9l87-87L327 41c-6.9-6.9-8.9-17.2-5.2-26.2S334.3 0 344 0zM168 512L24 512c-13.3 0-24-10.7-24-24L0 344c0-9.7 5.8-18.5 14.8-22.2s19.3-1.7 26.2 5.2l39 39 87-87c9.4-9.4 24.6-9.4 33.9 0l32 32c9.4 9.4 9.4 24.6 0 33.9l-87 87 39 39c6.9 6.9 8.9 17.2 5.2 26.2s-12.5 14.8-22.2 14.8z'/%3e%3c/svg%3e"); }
+.deskareaicon[onclick="drotate(-1)"] { --icon: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3e%3cpath d='M48.5 224L40 224c-13.3 0-24-10.7-24-24L16 72c0-9.7 5.8-18.5 14.8-22.2s19.3-1.7 26.2 5.2L98.6 96.6c87.6-86.5 228.7-86.2 315.8 1c87.5 87.5 87.5 229.3 0 316.8s-229.3 87.5-316.8 0c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0c62.5 62.5 163.8 62.5 226.3 0s62.5-163.8 0-226.3c-62.2-62.2-162.7-62.5-225.3-1L185 183c6.9 6.9 8.9 17.2 5.2 26.2s-12.5 14.8-22.2 14.8L48.5 224z'/%3e%3c/svg%3e"); }
+.deskareaicon[onclick="drotate(1)"] { --icon: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3e%3cpath d='M463.5 224l8.5 0c13.3 0 24-10.7 24-24l0-128c0-9.7-5.8-18.5-14.8-22.2s-19.3-1.7-26.2 5.2L413.4 96.6c-87.6-86.5-228.7-86.2-315.8 1c-87.5 87.5-87.5 229.3 0 316.8s229.3 87.5 316.8 0c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0c-62.5 62.5-163.8 62.5-226.3 0s-62.5-163.8 0-226.3c62.2-62.2 162.7-62.5 225.3-1L327 183c-6.9 6.9-8.9 17.2-5.2 26.2s12.5 14.8 22.2 14.8l119.5 0z'/%3e%3c/svg%3e"); }
+#DeskSaveImageButton { --icon: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3e%3cpath d='M149.1 64.8L138.7 96 64 96C28.7 96 0 124.7 0 160L0 416c0 35.3 28.7 64 64 64l384 0c35.3 0 64-28.7 64-64l0-256c0-35.3-28.7-64-64-64l-74.7 0L362.9 64.8C356.4 45.2 338.1 32 317.4 32L194.6 32c-20.7 0-39 13.2-45.5 32.8zM256 192a96 96 0 1 1 0 192 96 96 0 1 1 0-192z'/%3e%3c/svg%3e"); }
+
+.slb1, .slb2, .slb3, .pageIcon {
+    position: static !important;
+    width: 1.25rem;
+    height: 1.25rem;
+    background: currentColor;
+    mask: var(--icon) center / contain no-repeat;
+}
+
+body:has(.pageTitle) > :is(#p11, #p12, #p13) {
+    top: var(--guest-head) !important;
+    box-sizing: border-box;
+    height: auto;
+    padding: .5rem 1rem 1rem;
+    background-color: transparent !important;
+    border: 0 !important;
+}
+
+/* The side bar is hidden when there is only one thing to show */
+#LeftSideToolBar:not([style*="display: none"], [style*="display:none"]) ~ :is(#p11, #p12, #p13) {
+    left: var(--guest-side) !important;
+}
+
+body:has(.pageTitle) > #p11 {
+    display: flex;
+    flex-direction: column;
+}
+
+.pageTitle {
+    flex: none;
+    order: -2;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    min-height: 3rem;
+}
+
+.pageTitle > .fw-bold {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.pageTitle .fs-4 > .pageIcon:first-child {
+    display: inline-block;
+    margin-right: .5rem;
+    vertical-align: -.125em;
+    background-color: var(--bs-secondary-color);
+}
+
+.pageFull {
+    flex: none;
+    width: 1.125rem;
+    height: 1.125rem;
+    margin-right: .5rem;
+    cursor: pointer;
+}
+
+.pageTitle ~ #deskarea0 {
+    flex: 1;
+    height: auto;
+    min-height: 0;
+}
+
+/* Icons in place of the characters and the picture of the classic UI */
+#p11 .deskareaicon[onclick], #DeskSaveImageButton {
+    width: 1rem;
+    height: 1rem;
+    margin: 0 .25rem;
+    padding: 0;
+    font-size: 0;
+    color: inherit;
+    background: currentColor;
+    mask: var(--icon) center / contain no-repeat;
+    cursor: pointer;
+}
+
+#DeskSaveImageButton img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    padding: 0 !important;
+    opacity: 0;
+}
+
+:is(.areaHead, .areaFoot, .areaHead3) .form-select {
+    display: inline-block;
+    width: auto;
+}
+
+/* Full screen */
+.fulldesk :is(.masthead-container, .pageTitle, #LeftSideToolBar) {
+    display: none !important;
+}
+
+body.fulldesk:has(.pageTitle) > :is(#p11, #p12, #p13):is(#p11, #p12, #p13) {
+    inset: 0 !important;
+    padding: 0;
+}
+
+.fulldesk .pageTitle ~ #deskarea0 {
+    position: static;
+    display: flex;
+}
+
+/* ---- Dialogs ---- */
+
+.modern-page #dialog {
+    top: 12vh;
+    left: calc(50% - min(14rem, 50vw - 1rem));
+    width: min(28rem, 100vw - 2rem);
+    color: var(--bs-body-color);
+    background-color: var(--bs-body-bg);
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius-lg);
+    box-shadow: 0 .5rem 1.5rem rgba(0, 0, 0, .4);
+    font-family: inherit;
+}
+
+#dialogHeader {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: row-reverse;
+    align-items: center;
+    justify-content: space-between;
+    margin: 0;
+    padding: .75rem 1rem;
+    font-size: 1rem;
+    color: inherit;
+    background: none;
+    border-bottom: 1px solid var(--bs-border-color);
+}
+
+#dialogHeader > div {
+    padding: 0;
+}
+
+/* Keeps the title on the left in dialogs without the close button */
+#id_dialogtitle {
+    margin-right: auto;
+}
+
+#id_dialogclose {
+    float: none;
+    margin: 0;
+    line-height: 1;
+    color: inherit;
+    background: none;
+}
+
+#dialogBody {
+    margin: 0;
+    padding: 1rem;
+}
+
+#dialogBody table {
+    width: 100%;
+    margin-bottom: .5rem;
+}
+
+#dialogBody td > b {
+    font-weight: 400;
+}
+
+#dialogBody :is(td > b > input:not([type="checkbox"]), td > b > select, #dialog7 select) {
+    width: 100% !important;
+}
+
+/* The file editor sets its size on the dialog itself, where it would stay for the dialogs after it */
+.modern-page #dialog:has(#dialogHeader):has(#dialog4[style*="none"]) {
+    top: 12vh !important;
+    right: auto !important;
+    bottom: auto !important;
+    left: calc(50% - min(14rem, 50vw - 1rem)) !important;
+    width: min(28rem, 100vw - 2rem) !important;
+}
+
+#dialog7 select {
+    direction: ltr;
+}
+
+#dialogBody #d4editorarea {
+    height: calc(100vh - 22rem) !important;
+    margin-top: .5rem;
+}
+
+#dialog h4 {
+    margin: 0 0 .75rem;
+    font-size: 1rem;
+}
+
+#dialog7 h4 {
+    padding-bottom: .375rem;
+    border-bottom: 1px solid var(--bs-border-color);
+}
+
+#dialog7 :is(#d7otherset, #d7otherset2) {
+    border: 0;
+    max-height: none;
+    overflow: visible;
+}
+
+:is(#dialogBody, .areaHead3) select {
+    border-color: rgba(var(--bs-body-color-rgb), .55);
+}
+
+#dialog7 > div > div {
+    display: grid;
+    grid-template-columns: 8rem 1fr;
+    align-items: center;
+    float: none;
+    margin: 0 0 .5rem;
+}
+
+#d2findResults {
+    box-sizing: border-box;
+    color: var(--bs-body-color);
+    background-color: var(--bs-tertiary-bg) !important;
+    border-color: var(--bs-border-color) !important;
+    border-radius: var(--bs-border-radius-sm);
+}
+
+#dialog progress {
+    accent-color: var(--bs-primary);
+}
+
+#idx_dlgButtonBar {
+    display: flex;
+    flex-direction: row-reverse;
+    justify-content: flex-start;
+    gap: .5rem;
+    margin: 0;
+    padding: .75rem 1rem;
+    border-top: 1px solid var(--bs-border-color);
+}
+
+#idx_dlgButtonBar input {
+    float: none;
+    min-width: 5rem;
+    margin: 0;
+    padding: .375rem .75rem;
+}
+
+#idx_dlgOkButton { order: -1; }
+
+/* Buttons grow with their text. The browser adds a space to the inline style when a script changes it. */
+input:is([type="button"], [type="submit"]):is([style*="width:80px"], [style*="width: 80px"]) { width: auto !important; min-width: 80px; }
+input[type="button"][style*="100%/5"] { width: auto !important; min-width: calc(20% - 5px); padding-inline: .375rem; }
+
+/* ---- Web RDP sign in ---- */
+
+#main.container {
+    background: var(--bs-secondary-bg);
+}
+
+#main .middleContainer {
+    box-sizing: border-box;
+    width: min(26rem, 100vw - 2rem);
+    padding: 1.5rem;
+    color: var(--bs-body-color);
+    background-color: var(--bs-body-bg);
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius-lg);
+}
+
+.middleContainer .signinform {
+    width: 100%;
+}
+
+.middleContainer hr {
+    margin: 1rem 0;
+    border: 0 !important;
+    border-top: 1px solid var(--bs-border-color) !important;
+    opacity: 1;
+}
+
+.middleContainer td {
+    padding: .25rem 0;
+}
+
+.middleContainer :is(.formControl, .formDropdown, .connectButton) {
+    width: 100%;
+    margin: 0 !important;
+    padding: .375rem .75rem;
+    font-size: 1rem;
+    border-radius: var(--bs-border-radius);
+}
+
+/* ---- Phone versions, they have their colors on the elements ---- */
+
+:is([style*="#C0C0C0"], [style*="#d3d9d6" i], [style*="#E4E9E7"], #termarea1 .areaHead, #termarea4 .areaFoot) {
+    background: var(--bs-secondary-bg) !important;
+    border-color: var(--bs-border-color) !important;
+}
+
+#p10 :is(#deskstatus, #p13currentpath, #p13bottomstatus, .textOverGray, #p13currentpath a) {
+    color: inherit !important;
+}
+
+#p10 :is(.areaHead, .areaFoot) {
+    min-height: 32px;
+    height: 32px;
+    padding: 2px 0;
+    border: 0;
+}
+
+#p10 input[type="button"] {
+    padding-block: 0;
+    min-height: 26px;
+}
+
+/* The toolbar is a table that narrow screens turn into blocks, the cells have to follow */
+#p10 table#p13toolbar {
+    height: auto !important;
+}
+
+#p10 table#p13toolbar > tbody > tr > td {
+    display: block;
+    box-sizing: border-box;
+    width: 100% !important;
+    height: auto !important;
+}
+
+#p10 #p13toolbar table tr {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+#p13toolbar td > div[style*="center"] > input[type="button"] {
+    margin: 1px 0;
+    padding-inline: 0;
+    font-size: .75rem;
+}
+
+#p10 div:has(> #p13toolbar) {
+    display: flex;
+    flex-direction: column;
+}
+
+#p10 #p13filetable {
+    flex: 1;
+    min-height: 0;
+    margin-bottom: 24px;
+}
+
+#p10terminal {
+    background-color: #000 !important;
+}
+
+/* The dialog of the phone version: fields as wide as the dialog, and no empty space below the buttons */
+#dialog:not(:has(#dialogHeader)) table {
+    width: 100%;
+    margin-bottom: .5rem;
+}
+
+#dialog:not(:has(#dialogHeader)) td > b {
+    font-weight: 400;
+}
+
+#dialog:not(:has(#dialogHeader)) td > b > :is(input:not([type="checkbox"]), select) {
+    width: 100% !important;
+}
+
+#dialog:not(:has(#dialogHeader)) #idx_dlgButtonBar {
+    margin-bottom: 0 !important;
+}
+
+/* The dialog of the phone version has its header without an id */
+.modern-page #dialog:not(:has(#dialogHeader)) {
+    left: 1rem !important;
+    right: 1rem;
+    width: auto;
+}
+
+#dialog:not(:has(#dialogHeader)) > div:first-child, #p10dialog > div:first-child {
+    margin-bottom: .75rem;
+    padding: .25rem;
+    color: inherit !important;
+    background: none !important;
+    border-bottom: 1px solid var(--bs-border-color);
+    border-radius: 0 !important;
+}
+
+#p10dialog {
+    color: var(--bs-body-color);
+    background-color: var(--bs-body-bg) !important;
+    border: 1px solid var(--bs-border-color);
+}
+
+#footerMenu td {
+    padding: 0 .5rem;
+    text-align: center;
+}
+
+#footerMenu td[style*="#487099"] {
+    color: #fff !important;
+    background-color: var(--bs-primary) !important;
+}
+
+/* ---- Chat ---- */
+
+#xtop {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    height: 3rem !important;
+    padding: 0 .75rem;
+    box-shadow: none !important;
+}
+
+#xtop > div[style*="padding-top"] {
+    flex: 1;
+    order: 1;
+    min-width: 0;
+    padding: 0 !important;
+    font-size: 1rem !important;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#xtop > div[style*="position"] {
+    position: static !important;
+    display: flex;
+    flex-direction: row-reverse;
+    align-items: center;
+    gap: .25rem;
+    order: 2;
+    height: auto !important;
+    background: none !important;
+}
+
+#xtop > div :is(.topButton, .topRedButton) {
+    float: none;
+    width: 2rem;
+    height: 2rem;
+    margin: 0 !important;
+    background: none;
+    border-radius: var(--bs-border-radius-sm);
+}
+
+#xtop > div .topButton:hover {
+    background-color: rgba(var(--bs-secondary-rgb), .5);
+}
+
+#xtop > div .topRedButton {
+    color: #fff;
+    background-color: var(--bs-danger);
+}
+
+:is(.topButton, .topRedButton)::before {
+    content: "";
+    display: block;
+    width: 1rem;
+    height: 1rem;
+    margin: .5rem;
+    background: currentColor;
+    mask: var(--icon) center / contain no-repeat;
+}
+
+#xtop #recordIcon {
+    float: none !important;
+    width: .75rem !important;
+    height: .75rem !important;
+    margin: 0 .5rem !important;
+    background-color: var(--bs-danger) !important;
+}
+
+#xmiddle {
+    top: 3rem !important;
+    bottom: 3rem !important;
+    font-size: 1rem !important;
+}
+
+#xmsg {
+    padding: .5rem .75rem !important;
+}
+
+#xmsg [style*="color:gray"] {
+    color: var(--bs-secondary-color) !important;
+    font-size: .8125rem;
+}
+
+.remoteBubble, .localBubble {
+    overflow-wrap: anywhere;
+    padding: .375rem .75rem;
+    border-radius: var(--bs-border-radius-lg);
+    box-shadow: none;
+    font-size: .875rem !important;
+}
+
+.remoteBubble {
+    color: var(--bs-body-color);
+    background-color: var(--bs-tertiary-bg);
+    border: 1px solid var(--bs-border-color);
+}
+
+.localBubble {
+    color: #fff;
+    background-color: var(--bs-primary);
+}
+
+/* A file that is sent or received: its state and progress */
+[id^="FILEUP-"]:is(.remoteBubble, .localBubble) {
+    box-sizing: content-box;
+}
+
+:is(.fileicon, .fileicontransfer, .fileicondone, .fileiconx) {
+    width: 1.25rem !important;
+    height: 1.25rem !important;
+    margin: .5rem .25rem;
+    background: currentColor;
+    mask: var(--icon) center / contain no-repeat;
+}
+
+#xmsg [style*="background-color:lightgray"], #xmsg [style*="background-color: lightgray"] {
+    background-color: rgba(127, 127, 127, .4) !important;
+}
+
+.localBubble [id^="FILEUP-PROGRESS"]:not([style*="gray"]) {
+    background-color: #fff !important;
+}
+
+.remoteBubble [id^="FILEUP-PROGRESS"]:not([style*="gray"]) {
+    background-color: var(--bs-primary) !important;
+}
+
+#xbottom {
+    display: flex;
+    align-items: center;
+    height: 3rem !important;
+    background-color: var(--bs-tertiary-bg) !important;
+    border-top: 1px solid var(--bs-border-color);
+}
+
+#xbottom table {
+    margin: 0 .5rem;
+}
+
+#xbottom td {
+    padding: 0 .25rem;
+}
+
+#xbottom input {
+    height: 2rem;
+    font-size: .875rem !important;
+}
+
+#localVideoCanvas {
+    width: 100%;
+}
+
+:is(#remoteVideo, #localVideo, #remoteImage) {
+    color: var(--bs-body-color);
+    background-color: var(--bs-tertiary-bg) !important;
+    border: 1px solid var(--bs-border-color);
+    box-shadow: 0 .5rem 1.5rem rgba(0, 0, 0, .4) !important;
+}
+
+#saveButton { --icon: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 448 512'%3e%3cpath d='M256 32c0-17.7-14.3-32-32-32s-32 14.3-32 32l0 210.7-41.4-41.4c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3l96 96c12.5 12.5 32.8 12.5 45.3 0l96-96c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0L256 242.7 256 32zM64 320c-35.3 0-64 28.7-64 64l0 32c0 35.3 28.7 64 64 64l320 0c35.3 0 64-28.7 64-64l0-32c0-35.3-28.7-64-64-64l-46.9 0-56.6 56.6c-31.2 31.2-81.9 31.2-113.1 0L110.9 320 64 320zm304 56a24 24 0 1 1 0 48 24 24 0 1 1 0-48z'/%3e%3c/svg%3e"); }
+#notifyButton { --icon: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 448 512'%3e%3cpath d='M224 0c-17.7 0-32 14.3-32 32l0 3.2C119 50 64 114.6 64 192l0 21.7c0 48.1-16.4 94.8-46.4 132.4L7.8 358.3C2.7 364.6 0 372.4 0 380.5 0 400.1 15.9 416 35.5 416l376.9 0c19.6 0 35.5-15.9 35.5-35.5 0-8.1-2.7-15.9-7.8-22.2l-9.8-12.2C400.4 308.5 384 261.8 384 213.7l0-21.7c0-77.4-55-142-128-156.8l0-3.2c0-17.7-14.3-32-32-32zM162 464c7.1 27.6 32.2 48 62 48s54.9-20.4 62-48l-124 0z'/%3e%3c/svg%3e"); }
+#fileButton { --icon: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3e%3cpath d='M224.6 12.8c56.2-56.2 147.4-56.2 203.6 0s56.2 147.4 0 203.6l-164 164c-34.4 34.4-90.1 34.4-124.5 0s-34.4-90.1 0-124.5L292.5 103.3c12.5-12.5 32.8-12.5 45.3 0s12.5 32.8 0 45.3L185 301.3c-9.4 9.4-9.4 24.6 0 33.9s24.6 9.4 33.9 0l164-164c31.2-31.2 31.2-81.9 0-113.1s-81.9-31.2-113.1 0l-164 164c-53.1 53.1-53.1 139.2 0 192.3s139.2 53.1 192.3 0L428.3 284.3c12.5-12.5 32.8-12.5 45.3 0s12.5 32.8 0 45.3L343.4 459.6c-78.1 78.1-204.7 78.1-282.8 0s-78.1-204.7 0-282.8l164-164z'/%3e%3c/svg%3e"); }
+#camButton { --icon: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 576 512'%3e%3cpath d='M96 64c-35.3 0-64 28.7-64 64l0 256c0 35.3 28.7 64 64 64l256 0c35.3 0 64-28.7 64-64l0-256c0-35.3-28.7-64-64-64L96 64zM464 336l73.5 58.8c4.2 3.4 9.4 5.2 14.8 5.2 13.1 0 23.7-10.6 23.7-23.7l0-240.6c0-13.1-10.6-23.7-23.7-23.7-5.4 0-10.6 1.8-14.8 5.2L464 176 464 336z'/%3e%3c/svg%3e"); }
+#micButton { --icon: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 384 512'%3e%3cpath d='M192 0C139 0 96 43 96 96l0 128c0 53 43 96 96 96s96-43 96-96l0-128c0-53-43-96-96-96zM48 184c0-13.3-10.7-24-24-24S0 170.7 0 184l0 40c0 97.9 73.3 178.7 168 190.5l0 49.5-48 0c-13.3 0-24 10.7-24 24s10.7 24 24 24l144 0c13.3 0 24-10.7 24-24s-10.7-24-24-24l-48 0 0-49.5c94.7-11.8 168-92.6 168-190.5l0-40c0-13.3-10.7-24-24-24s-24 10.7-24 24l0 40c0 79.5-64.5 144-144 144S48 303.5 48 224l0-40z'/%3e%3c/svg%3e"); }
+#hangupButton { --icon: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 576 512'%3e%3cpath d='M535-24.9c9.4-9.4 24.6-9.4 33.9 0s9.4 24.6 0 33.9L41 537.1c-9.4 9.4-24.6 9.4-33.9 0s-9.4-24.6 0-33.9L141.5 368.6C89.2 310.5 51.6 238.8 34.8 159.4 18.7 83.1 73.9 20.6 138.5 2.9l5.5-1.5c19.7-5.4 40.3 4.7 48.1 23.5l40.5 97.3c6.9 16.5 2.1 35.6-11.8 47l-44.1 36.1c12.9 28.5 29.6 54.8 49.5 78.5L535-24.9zm-150.4 534c-63-13.4-121.3-39.8-171.7-76.3L297.8 348c12.2 8.2 25 15.6 38.3 22.2L374.7 323c11.3-13.9 30.4-18.6 47-11.8L519 351.8c18.8 7.8 28.9 28.4 23.5 48.1l-1.5 5.5c-17.6 64.6-80.2 119.8-156.4 103.7z'/%3e%3c/svg%3e"); }
+.fileicon { --icon: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 384 512'%3e%3cpath d='M64 0C28.7 0 0 28.7 0 64L0 448c0 35.3 28.7 64 64 64l256 0c35.3 0 64-28.7 64-64l0-277.5c0-17-6.7-33.3-18.7-45.3L258.7 18.7C246.7 6.7 230.5 0 213.5 0L64 0zM325.5 176L232 176c-13.3 0-24-10.7-24-24L208 58.5 325.5 176z'/%3e%3c/svg%3e"); }
+.fileicontransfer { --icon: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3e%3cpath d='M502.6 150.6l-96 96c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L402.7 160 32 160c-17.7 0-32-14.3-32-32S14.3 96 32 96l370.7 0-41.4-41.4c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l96 96c12.5 12.5 12.5 32.8 0 45.3zm-397.3 352l-96-96c-12.5-12.5-12.5-32.8 0-45.3l96-96c12.5-12.5 32.8-12.5 45.3 0s12.5 32.8 0 45.3L109.3 352 480 352c17.7 0 32 14.3 32 32s-14.3 32-32 32l-370.7 0 41.4 41.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0z'/%3e%3c/svg%3e"); }
+.fileicondone { --icon: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 448 512'%3e%3cpath d='M434.8 70.1c14.3 10.4 17.5 30.4 7.1 44.7l-256 352c-5.5 7.6-14 12.3-23.4 13.1s-18.5-2.7-25.1-9.3l-128-128c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l101.5 101.5 234-321.7c10.4-14.3 30.4-17.5 44.7-7.1z'/%3e%3c/svg%3e"); }
+.fileiconx { --icon: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 384 512'%3e%3cpath d='M55.1 73.4c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3L147.2 256 9.9 393.4c-12.5 12.5-12.5 32.8 0 45.3s32.8 12.5 45.3 0L192.5 301.3 329.9 438.6c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L237.8 256 375.1 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0L192.5 210.7 55.1 73.4z'/%3e%3c/svg%3e"); }
