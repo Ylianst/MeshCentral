@@ -1716,10 +1716,12 @@ module.exports.CreateDB = function (parent, func) {
                 args.push(type); q += '(type = $' + args.length + ') AND ';
                 args.push(domain); q += '(domain = $' + args.length + ') AND ';
                 q += (extrasids == null) ? ('(extra IN (' + dbMergeSqlArray(meshes) + '))') : ('((extra IN (' + dbMergeSqlArray(meshes) + ')) OR (id IN (' + dbMergeSqlArray(extrasids) + ')))');
-                if (nameFilter != null) {
-                    const like = dbNameFilterLike(nameFilter);
-                    if (dbMatchRealName(domain)) { args.push(like, like); q += ' AND (LOWER(json_extract(doc, \'$.name\')) LIKE $' + (args.length - 1) + ' ESCAPE \'\\\' OR LOWER(json_extract(doc, \'$.rname\')) LIKE $' + args.length + ' ESCAPE \'\\\')'; }
-                    else { args.push(like); q += ' AND (LOWER(json_extract(doc, \'$.name\')) LIKE $' + args.length + ' ESCAPE \'\\\')'; }
+                if (nameFilter != null) { // Every word must be in the name, or (if real names are searched) every word in the real name
+                    // Placeholders are numbered in the order they appear in the query: all the name words first, then the real name words
+                    const matchRealName = dbMatchRealName(domain), words = dbNameFilterWords(nameFilter), nameParts = [], realParts = [];
+                    for (const w of words) { args.push(dbNameFilterLike(w)); nameParts.push('LOWER(json_extract(doc, \'$.name\')) LIKE $' + args.length + ' ESCAPE \'\\\''); }
+                    if (matchRealName) { for (const w of words) { args.push(dbNameFilterLike(w)); realParts.push('LOWER(json_extract(doc, \'$.rname\')) LIKE $' + args.length + ' ESCAPE \'\\\''); } }
+                    q += ' AND ((' + nameParts.join(' AND ') + ')' + (matchRealName ? (' OR (' + realParts.join(' AND ') + ')') : '') + ')';
                 }
                 args.push(limit); q += ' ORDER BY LOWER(json_extract(doc, \'$.name\')) LIMIT $' + args.length;
                 args.push(skip); q += ' OFFSET $' + args.length;
@@ -1736,10 +1738,12 @@ module.exports.CreateDB = function (parent, func) {
                 args.push(type); q += '(type = $' + args.length + ') AND ';
                 args.push(domain); q += '(domain = $' + args.length + ') AND ';
                 q += (extrasids == null) ? ('(extra IN (' + dbMergeSqlArray(meshes) + '))') : ('((extra IN (' + dbMergeSqlArray(meshes) + ')) OR (id IN (' + dbMergeSqlArray(extrasids) + ')))');
-                if (nameFilter != null) {
-                    const like = dbNameFilterLike(nameFilter);
-                    if (dbMatchRealName(domain)) { args.push(like, like); q += ' AND (LOWER(json_extract(doc, \'$.name\')) LIKE $' + (args.length - 1) + ' ESCAPE \'\\\' OR LOWER(json_extract(doc, \'$.rname\')) LIKE $' + args.length + ' ESCAPE \'\\\')'; }
-                    else { args.push(like); q += ' AND (LOWER(json_extract(doc, \'$.name\')) LIKE $' + args.length + ' ESCAPE \'\\\')'; }
+                if (nameFilter != null) { // Every word must be in the name, or (if real names are searched) every word in the real name
+                    // Placeholders are numbered in the order they appear in the query: all the name words first, then the real name words
+                    const matchRealName = dbMatchRealName(domain), words = dbNameFilterWords(nameFilter), nameParts = [], realParts = [];
+                    for (const w of words) { args.push(dbNameFilterLike(w)); nameParts.push('LOWER(json_extract(doc, \'$.name\')) LIKE $' + args.length + ' ESCAPE \'\\\''); }
+                    if (matchRealName) { for (const w of words) { args.push(dbNameFilterLike(w)); realParts.push('LOWER(json_extract(doc, \'$.rname\')) LIKE $' + args.length + ' ESCAPE \'\\\''); } }
+                    q += ' AND ((' + nameParts.join(' AND ') + ')' + (matchRealName ? (' OR (' + realParts.join(' AND ') + ')') : '') + ')';
                 }
                 sqlDbQuery(q, args, function (err, docs) { func(err, (err == null) ? docs[0]['COUNT(doc)'] : null); });
             };
@@ -2027,7 +2031,7 @@ module.exports.CreateDB = function (parent, func) {
                 if (id) { query = query.filter('_id', '==', id); }
                 if ((extrasids == null) && ((nameFilter == null) || !matchRealName)) {
                     query = query.skip(skip).take(limit).filter('meshid', 'in', meshes);
-                    if (nameFilter != null) { query = query.filter('name', 'like', '*' + nameFilter + '*'); }
+                    if (nameFilter != null) { for (const w of dbNameFilterWords(nameFilter)) { query = query.filter('name', 'like', '*' + w + '*'); } }
                     query.get(function (snapshots) { const docs = []; for (var i in snapshots) { docs.push(snapshots[i].val()); } func(null, performTypedRecordDecrypt(docs)); });
                 } else {
                     if (extrasids == null) { query = query.filter('meshid', 'in', meshes); }
@@ -2040,7 +2044,8 @@ module.exports.CreateDB = function (parent, func) {
                             if (nameFilter != null) {
                                 const n = (typeof x.name == 'string') ? x.name.toLowerCase() : '';
                                 const rn = (matchRealName && (typeof x.rname == 'string')) ? x.rname.toLowerCase() : '';
-                                if ((n.indexOf(nameFilter) < 0) && (!matchRealName || (rn.indexOf(nameFilter) < 0))) { continue; }
+                                const words = dbNameFilterWords(nameFilter);
+                                if (!dbNameMatchesWords(n, words) && (!matchRealName || !dbNameMatchesWords(rn, words))) { continue; }
                             }
                             docs.push(x);
                         }
@@ -2336,7 +2341,14 @@ module.exports.CreateDB = function (parent, func) {
                 args.push(domain); q += '(domain = $' + args.length + ') AND ';
                 args.push(meshes); q += '((extra = ANY ($' + args.length + '))';
                 if ((extrasids != null) || (id && (id != ''))) { args.push((extrasids == null) ? [] : extrasids); q += ' OR (id = ANY ($' + args.length + ')))'; } else { q += ')'; }
-                if (nameFilter != null) { args.push(dbNameFilterLike(nameFilter)); q += dbMatchRealName(domain) ? (' AND (LOWER(doc->>\'name\') LIKE $' + args.length + ' OR LOWER(doc->>\'rname\') LIKE $' + args.length + ')') : (' AND (LOWER(doc->>\'name\') LIKE $' + args.length + ')'); }
+                if (nameFilter != null) { // Every word must be in the name, or (if real names are searched) every word in the real name
+                    const matchRealName = dbMatchRealName(domain), nameParts = [], realParts = [];
+                    for (const w of dbNameFilterWords(nameFilter)) {
+                        args.push(dbNameFilterLike(w)); nameParts.push('LOWER(doc->>\'name\') LIKE $' + args.length);
+                        if (matchRealName) { realParts.push('LOWER(doc->>\'rname\') LIKE $' + args.length); }
+                    }
+                    q += ' AND ((' + nameParts.join(' AND ') + ')' + (matchRealName ? (' OR (' + realParts.join(' AND ') + ')') : '') + ')';
+                }
                 args.push(limit); q += ' ORDER BY LOWER(doc->>\'name\') LIMIT $' + args.length;
                 args.push(skip); q += ' OFFSET $' + args.length;
                 sqlDbQuery(q, args, function (err, docs) { if (err == null) { for (var i in docs) { delete docs[i].type } } func(err, performTypedRecordDecrypt(docs)); });
@@ -2350,7 +2362,14 @@ module.exports.CreateDB = function (parent, func) {
                 args.push(domain); q += '(domain = $' + args.length + ') AND ';
                 args.push(meshes); q += '((extra = ANY ($' + args.length + '))';
                 if ((extrasids != null) || (id && (id != ''))) { args.push((extrasids == null) ? [] : extrasids); q += ' OR (id = ANY ($' + args.length + ')))'; } else { q += ')'; }
-                if (nameFilter != null) { args.push(dbNameFilterLike(nameFilter)); q += dbMatchRealName(domain) ? (' AND (LOWER(doc->>\'name\') LIKE $' + args.length + ' OR LOWER(doc->>\'rname\') LIKE $' + args.length + ')') : (' AND (LOWER(doc->>\'name\') LIKE $' + args.length + ')'); }
+                if (nameFilter != null) { // Every word must be in the name, or (if real names are searched) every word in the real name
+                    const matchRealName = dbMatchRealName(domain), nameParts = [], realParts = [];
+                    for (const w of dbNameFilterWords(nameFilter)) {
+                        args.push(dbNameFilterLike(w)); nameParts.push('LOWER(doc->>\'name\') LIKE $' + args.length);
+                        if (matchRealName) { realParts.push('LOWER(doc->>\'rname\') LIKE $' + args.length); }
+                    }
+                    q += ' AND ((' + nameParts.join(' AND ') + ')' + (matchRealName ? (' OR (' + realParts.join(' AND ') + ')') : '') + ')';
+                }
                 sqlDbQuery(q, args, function (err, docs) { func(err, docs); });
             };
             obj.GetAllTypeNodeFiltered = function (nodes, domain, type, id, func) {
@@ -2598,10 +2617,15 @@ module.exports.CreateDB = function (parent, func) {
                 var q = 'SELECT doc FROM main WHERE ';
                 if (id && (id != '')) { args.push(id); q += 'id = ? AND '; }
                 args.push(type, domain, meshes, extrasids); q += 'type = ? AND domain = ? AND (extra IN (?) OR id IN (?))';
-                if (nameFilter != null) {
-                    const like = dbNameFilterLike(nameFilter);
-                    if (dbMatchRealName(domain)) { args.push(like, like); q += ' AND (LOWER(JSON_UNQUOTE(JSON_EXTRACT(doc, \'$.name\'))) LIKE ? OR LOWER(JSON_UNQUOTE(JSON_EXTRACT(doc, \'$.rname\'))) LIKE ?)'; }
-                    else { args.push(like); q += ' AND LOWER(JSON_UNQUOTE(JSON_EXTRACT(doc, \'$.name\'))) LIKE ?'; }
+                if (nameFilter != null) { // Every word must be in the name, or (if real names are searched) every word in the real name
+                    const matchRealName = dbMatchRealName(domain), nameParts = [], realParts = [], realArgs = [];
+                    for (const w of dbNameFilterWords(nameFilter)) {
+                        const like = dbNameFilterLike(w);
+                        args.push(like); nameParts.push('LOWER(JSON_UNQUOTE(JSON_EXTRACT(doc, \'$.name\'))) LIKE ?');
+                        if (matchRealName) { realArgs.push(like); realParts.push('LOWER(JSON_UNQUOTE(JSON_EXTRACT(doc, \'$.rname\'))) LIKE ?'); }
+                    }
+                    for (const a of realArgs) { args.push(a); } // The ? placeholders are filled in order: the name words, then the real name words
+                    q += ' AND ((' + nameParts.join(' AND ') + ')' + (matchRealName ? (' OR (' + realParts.join(' AND ') + ')') : '') + ')';
                 }
                 args.push(limit, skip); q += ' ORDER BY LOWER(JSON_UNQUOTE(JSON_EXTRACT(doc, \'$.name\'))) LIMIT ? OFFSET ?';
                 sqlDbQuery(q, args, function (err, docs) { if (err == null) { for (var i in docs) { delete docs[i].type } } func(err, performTypedRecordDecrypt(docs)); });
@@ -2614,10 +2638,15 @@ module.exports.CreateDB = function (parent, func) {
                 var q = 'SELECT COUNT(doc) FROM main WHERE ';
                 if (id && (id != '')) { args.push(id); q += 'id = ? AND '; }
                 args.push(type, domain, meshes, extrasids); q += 'type = ? AND domain = ? AND (extra IN (?) OR id IN (?))';
-                if (nameFilter != null) {
-                    const like = dbNameFilterLike(nameFilter);
-                    if (dbMatchRealName(domain)) { args.push(like, like); q += ' AND (LOWER(JSON_UNQUOTE(JSON_EXTRACT(doc, \'$.name\'))) LIKE ? OR LOWER(JSON_UNQUOTE(JSON_EXTRACT(doc, \'$.rname\'))) LIKE ?)'; }
-                    else { args.push(like); q += ' AND LOWER(JSON_UNQUOTE(JSON_EXTRACT(doc, \'$.name\'))) LIKE ?'; }
+                if (nameFilter != null) { // Every word must be in the name, or (if real names are searched) every word in the real name
+                    const matchRealName = dbMatchRealName(domain), nameParts = [], realParts = [], realArgs = [];
+                    for (const w of dbNameFilterWords(nameFilter)) {
+                        const like = dbNameFilterLike(w);
+                        args.push(like); nameParts.push('LOWER(JSON_UNQUOTE(JSON_EXTRACT(doc, \'$.name\'))) LIKE ?');
+                        if (matchRealName) { realArgs.push(like); realParts.push('LOWER(JSON_UNQUOTE(JSON_EXTRACT(doc, \'$.rname\'))) LIKE ?'); }
+                    }
+                    for (const a of realArgs) { args.push(a); } // The ? placeholders are filled in order: the name words, then the real name words
+                    q += ' AND ((' + nameParts.join(' AND ') + ')' + (matchRealName ? (' OR (' + realParts.join(' AND ') + ')') : '') + ')';
                 }
                 sqlDbQuery(q, args, function (err, docs) { func(err, docs); });
             };
@@ -4573,7 +4602,9 @@ module.exports.CreateDB = function (parent, func) {
     // Device name filter used by the device list when paging is enabled (maxDeviceView). Case-insensitive "contains" match.
     function dbNameFilter(filter) { return ((typeof filter == 'string') && (filter.trim() != '')) ? filter.trim().toLowerCase() : null; }
     function dbNameFilterLike(filter) { return '%' + filter.replace(/[\\%_]/g, function (c) { return '\\' + c; }) + '%'; }
-    function dbNameFilterRegExp(filter) { return new RegExp(filter.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'); }
+    // Device name filters are split into words on spaces and symbols, a name matches when it contains all the words in any order.
+    function dbNameFilterWords(filter) { const words = filter.split(/[\s!-\/:-@\[-`{-~¡-¿×÷‐-‧‰-⁞　-〿！-／：-＠]+/).filter(function (w) { return w != ''; }); return (words.length == 0) ? [filter] : words; }
+    function dbNameFilterRegExp(filter) { return new RegExp('^' + dbNameFilterWords(filter).map(function (w) { return '(?=.*' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')'; }).join(''), 'is'); }
     function dbMatchRealName(domain) {
         return !((parent.config != null) && (parent.config.domains != null) && (parent.config.domains[domain] != null) && (parent.config.domains[domain].devicesearchbarserverandclientname === false));
     }
@@ -4584,6 +4615,8 @@ module.exports.CreateDB = function (parent, func) {
         const nameOr = [{ name: { $regex: rx } }, { rname: { $regex: rx } }];
         if (x.$or) { x.$and = [{ $or: x.$or }, { $or: nameOr }]; delete x.$or; } else { x.$or = nameOr; }
     }
+    // True when the lowercase string contains every word
+    function dbNameMatchesWords(s, words) { for (const w of words) { if (s.indexOf(w) < 0) return false; } return true; }
 
     return obj;
 };
