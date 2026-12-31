@@ -31,6 +31,9 @@ module.exports.CreateMpsServer = function (parent, db, args, certificates) {
     const tls = require('tls');
     const MAX_IDLE = 90000;         // 90 seconds max idle time, higher than the typical KEEP-ALIVE periode of 60 seconds
     const KEEPALIVE_INTERVAL = 30;  // 30 seconds is typical keepalive interval for AMT CIRA connection
+    const MAX_ACCUMULATOR = 2097152; // 2 MB limit on the per-connection APF receive buffer
+    const MAX_APF_ADDR_LEN = 2048;   // Cap for addrLen / oaddrLen fields in APF GLOBAL_REQUEST subcommands (addresses are short).
+    const MAX_APF_DATA_LEN = 1048576; // Cap for UDP-send-to datalen (1 MB, matches JSON_CONTROL cap).
 
     // This MPS server is also a tiny HTTPS server. HTTP responses are here.
     obj.httpResponses = {
@@ -309,12 +312,16 @@ module.exports.CreateMpsServer = function (parent, db, args, certificates) {
             this._socket.bytesReadEx = this._socket.bytesRead;
             this._socket.bytesWrittenEx = this._socket.bytesWritten;
 
+            if (this.tag.closed === true) return; // Connection is being closed, drop any further data.
             this.tag.accumulator += data.toString('binary'); // Append as binary string
             try {
                 // Parse all of the APF data we can
                 var l = 0;
                 do { l = ProcessCommand(this); if (l > 0) { this.tag.accumulator = this.tag.accumulator.substring(l); } } while (l > 0);
-                if (l < 0) { this.terminate(); }
+                if (l < 0) { this.tag.closed = true; this.terminate(); return; }
+                // Hard cap on the unparsed remainder. A single WebSocket message may legitimately carry many complete APF
+                // messages, so the cap is applied after parsing, to the data still waiting for a complete APF message.
+                if (this.tag.accumulator.length > MAX_ACCUMULATOR) { parent.debug('mps', 'CIRA websocket accumulator exceeded ' + MAX_ACCUMULATOR + ' bytes, closing.'); this.tag.closed = true; this.tag.accumulator = ''; this.terminate(); }
             } catch (e) {
                 console.log(e);
             }
@@ -391,7 +398,12 @@ module.exports.CreateMpsServer = function (parent, db, args, certificates) {
             this.bytesReadEx = this.bytesRead;
             this.bytesWrittenEx = this.bytesWritten;
 
+            if (socket.tag.closed === true) return; // Connection is being closed, drop any further data.
             socket.tag.accumulator += data;
+            // Limit the per-connection accumulator.
+            // TCP 'data' chunks are small (<= 64 KB) and the largest APF message is capped at 1 MB, so legitimate traffic stays far below this.
+            // Destroy (not end) the socket: end() only half-closes the connection.
+            if (socket.tag.accumulator.length > MAX_ACCUMULATOR) { parent.debug('mps', 'CIRA accumulator exceeded ' + MAX_ACCUMULATOR + ' bytes, closing.'); socket.tag.closed = true; socket.tag.accumulator = ''; try { socket.destroy(); } catch (ex) { } removeCiraConnection(socket); return; }
 
             // Detect if this is an HTTPS request, if it is, return a simple answer and disconnect. This is useful for debugging access to the MPS port.
             if (socket.tag.first == true) {
@@ -929,6 +941,7 @@ module.exports.CreateMpsServer = function (parent, db, args, certificates) {
 
                 if (request == 'tcpip-forward') {
                     var addrLen = common.ReadInt(data, 6 + requestLen);
+                    if (addrLen > MAX_APF_ADDR_LEN) return -1;
                     if (len < 14 + requestLen + addrLen) return 0;
                     var addr = data.substring(10 + requestLen, 10 + requestLen + addrLen);
                     var port = common.ReadInt(data, 10 + requestLen + addrLen);
@@ -943,6 +956,7 @@ module.exports.CreateMpsServer = function (parent, db, args, certificates) {
 
                 if (request == 'cancel-tcpip-forward') {
                     var addrLen = common.ReadInt(data, 6 + requestLen);
+                    if (addrLen > MAX_APF_ADDR_LEN) return -1;
                     if (len < 14 + requestLen + addrLen) return 0;
                     var addr = data.substring(10 + requestLen, 10 + requestLen + addrLen);
                     var port = common.ReadInt(data, 10 + requestLen + addrLen);
@@ -955,14 +969,17 @@ module.exports.CreateMpsServer = function (parent, db, args, certificates) {
 
                 if (request == 'udp-send-to@amt.intel.com') {
                     var addrLen = common.ReadInt(data, 6 + requestLen);
+                    if (addrLen > MAX_APF_ADDR_LEN) return -1;
                     if (len < 26 + requestLen + addrLen) return 0;
                     var addr = data.substring(10 + requestLen, 10 + requestLen + addrLen);
                     var port = common.ReadInt(data, 10 + requestLen + addrLen);
                     var oaddrLen = common.ReadInt(data, 14 + requestLen + addrLen);
+                    if (oaddrLen > MAX_APF_ADDR_LEN) return -1;
                     if (len < 26 + requestLen + addrLen + oaddrLen) return 0;
                     var oaddr = data.substring(18 + requestLen, 18 + requestLen + addrLen);
                     var oport = common.ReadInt(data, 18 + requestLen + addrLen + oaddrLen);
                     var datalen = common.ReadInt(data, 22 + requestLen + addrLen + oaddrLen);
+                    if (datalen > MAX_APF_DATA_LEN) return -1;
                     if (len < 26 + requestLen + addrLen + oaddrLen + datalen) return 0;
                     parent.debug('mpscmd', '--> GLOBAL_REQUEST', request, addr + ':' + port, oaddr + ':' + oport, datalen);
                     // TODO
@@ -1150,12 +1167,14 @@ module.exports.CreateMpsServer = function (parent, db, args, certificates) {
                     if (len < (5 + jsondatalen)) return 0;
                     var jsondata = null, jsondatastr = data.substring(5, 5 + jsondatalen);
                     try { jsondata = JSON.parse(jsondatastr); } catch (ex) { }
-                    if ((jsondata == null) || (typeof jsondata.action != 'string')) return;
+                    if ((jsondata == null) || (typeof jsondata.action != 'string')) return -1;
                     parent.debug('mpscmd', '--> JSON_CONTROL', jsondata.action);
                     switch (jsondata.action) {
                         case 'connType':
-                            if ((socket.tag.connType != 0) || (socket.tag.SystemId != null)) return; // Once set, the connection type can't be changed.
-                            if (typeof jsondata.value != 'number') return;
+                            // Once set, the connection type can't be changed. Ignore (but consume) the message: a bare 'return' here
+                            // returned undefined, left the message unconsumed in the accumulator and silently stalled the connection.
+                            if ((socket.tag.connType != 0) || (socket.tag.SystemId != null)) break;
+                            if (typeof jsondata.value != 'number') break;
                             socket.tag.connType = jsondata.value; // 0 = CIRA, 1 = Relay, 2 = LMS
                             //obj.SendJsonControl(socket, { action: 'mestate' }); // Request an MEI state refresh
                             break;
@@ -1184,6 +1203,7 @@ module.exports.CreateMpsServer = function (parent, db, args, certificates) {
 
     // Disconnect CIRA tunnel
     obj.close = function (socket) {
+        if (socket.tag != null) { socket.tag.closed = true; } // Stop processing any further data received on this connection.
         try { socket.end(); } catch (e) { try { socket.close(); } catch (e) { } }
         removeCiraConnection(socket);
     };
