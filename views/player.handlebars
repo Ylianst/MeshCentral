@@ -131,6 +131,8 @@
         var videoWriterLastFrame = null;
         var videoWriterCurrentFrame = null;
         var videoFrameDuration = 100;
+        var recFileVideoUnsupported = false; // H.264 recording and no WebCodecs support in this browser
+        var playToken = 0; // Incremented on pause, invalidates pending H.264 decode waits
         var browser = null;
         var domainUrl = '{{{domainurl}}}';
         var urlargs;
@@ -417,6 +419,7 @@
 
         function processFirstBlock(type, flags, time, data) {
             recFileProtocol = 0;
+            recFileVideoUnsupported = false;
             if ((type != 1) || (flags > 2)) { cleanup(); return; }
             try { recFileMetadata = JSON.parse(data) } catch (ex) { cleanup(); return; }
             if ((recFileMetadata == null) || (recFileMetadata.magic != 'MeshCentralRelaySession') || (recFileMetadata.ver != 1)) { cleanup(); return; }
@@ -445,10 +448,14 @@
                 else if (p == 5) { p = "MeshCentral Files"; }
                 x += addInfoNoEsc("Protocol", p);
             }
-            var encQualityStr = "2 byte-per-pixel";
-            if (recFileMetadata.bpp == 1) { encQualityStr = "1 byte-per-pixel" }
-            if (recFileMetadata.graymode) { if (recFileMetadata.lowcolor) { encQualityStr += ", 16 grays"; } else { encQualityStr += ", 256 grays"; } }
-            x += addInfoNoEsc("Encoding Quality", encQualityStr);
+            if (recFileMetadata.vcodec == 'h264') {
+                x += addInfoNoEsc("Encoding", 'H.264'); // H.264 video recording, no pixel encoding quality
+            } else {
+                var encQualityStr = "2 byte-per-pixel";
+                if (recFileMetadata.bpp == 1) { encQualityStr = "1 byte-per-pixel" }
+                if (recFileMetadata.graymode) { if (recFileMetadata.lowcolor) { encQualityStr += ", 16 grays"; } else { encQualityStr += ", 256 grays"; } }
+                x += addInfoNoEsc("Encoding Quality", encQualityStr);
+            }
 
             if (recFileMetadata.indexInterval) {
                 recFileIndexBasePtr = recFilePtr;
@@ -492,9 +499,19 @@
                 agentDesktop = CreateAgentRemoteDesktop('Desk');
                 agentDesktop.onScreenSizeChange = deskAdjust;
                 agentDesktop.onPreDrawImage = preCanvasDraw;
+                agentDesktop.onVideoUnsupported = videoUnsupported;
+                agentDesktop.videoBacklogDrop = false; // Decode every recorded frame, seek feeds a whole group of pictures at once
                 agentDesktop.State = 3;
                 deskAdjust();
                 QV('ConvertAsWebM', true);
+                if (recFileMetadata.vcodec == 'h264') { agentDesktop.EnableVideo(); } // H.264 recording, check for H.264 (WebCodecs) support
+                if ((recFileMetadata.vcodec == 'h264') && (agentDesktop.videoCodecs.length == 0)) {
+                    // H.264 recording, this browser can't decode it
+                    recFileVideoUnsupported = true;
+                    x += '<br /><br /><span style=color:red>' + "This recording requires a browser with H.264 (WebCodecs) support" + '</span>';
+                    QE('PlayButton', false);
+                    QV('ConvertAsWebM', false);
+                }
             }
             else if (recFileMetadata.protocol == 5) {
                 // File transfer session (MeshCentral file browser)
@@ -697,7 +714,15 @@
                 tile.error = function () { }
             }
 
-            if (playing) { readNextBlock(processBlock); }
+            if (playing) {
+                if ((videoWriter != null) && (recFileProtocol == 2) && (agentDesktop != null) && agentDesktop.videoActive) {
+                    // H.264 decoding is async, wait until the frame is drawn so the WebM frames have the correct timing
+                    var token = playToken;
+                    agentDesktop.whenVideoIdle(function () { if (playing && (token == playToken)) { readNextBlock(processBlock); } });
+                } else {
+                    readNextBlock(processBlock);
+                }
+            }
         }
 
         //
@@ -926,7 +951,7 @@
             recFilePtr = 0;
             recFileMetadata = null;
             playing = false;
-            if (agentDesktop != null) { agentDesktop.Canvas.clearRect(0, 0, agentDesktop.CanvasId.width, agentDesktop.CanvasId.height); agentDesktop = null; }
+            if (agentDesktop != null) { agentDesktop.ResetVideo(); agentDesktop.Canvas.clearRect(0, 0, agentDesktop.CanvasId.width, agentDesktop.CanvasId.height); agentDesktop = null; }
             if (amtDesktop != null) { amtDesktop.canvas.clearRect(0, 0, amtDesktop.CanvasId.width, amtDesktop.CanvasId.height); amtDesktop = null; }
             readState = 0;
             waitTimerArgs = null;
@@ -1100,7 +1125,7 @@
         function play() {
             if (xxdialogMode) return;
             Q('PlayButton').blur();
-            if ((playing == true) || (recFileProtocol == 0)) return;
+            if ((playing == true) || (recFileProtocol == 0) || recFileVideoUnsupported) return;
             playing = true;
             QV('metadatadiv', false);
             QE('PlayButton', false);
@@ -1138,6 +1163,7 @@
             Q('PauseButton').blur();
             if (playing == false) return;
             playing = false;
+            playToken++;
             QE('PlayButton', recFilePtr != recFile.size);
             QE('PauseButton', false);
             QE('RestartButton', recFilePtr != 0);
@@ -1195,10 +1221,13 @@
             }
             recFileLastTime = recFileStartTime;
             if (agentDesktop) {
+                agentDesktop.ResetVideo(); // Close the H.264 decoder, if any
                 agentDesktop.Canvas.clearRect(0, 0, agentDesktop.CanvasId.width, agentDesktop.CanvasId.height);
                 agentDesktop = CreateAgentRemoteDesktop('Desk');
                 agentDesktop.onScreenSizeChange = deskAdjust;
                 agentDesktop.onPreDrawImage = preCanvasDraw;
+                agentDesktop.onVideoUnsupported = videoUnsupported;
+                agentDesktop.videoBacklogDrop = false; // Decode every recorded frame, seek feeds a whole group of pictures at once
                 agentDesktop.State = 3;
                 deskAdjust();
             } else if (amtDesktop) {
@@ -1219,7 +1248,10 @@
             }
         }
 
-        function clearConsoleMsg() { QH('p11DeskConsoleMsg', ''); }
+        function clearConsoleMsg() { QH('p11DeskConsoleMsg', ''); QV('p11DeskConsoleMsg', false); }
+
+        // Called by the desktop viewer when the H.264 decoder can't be configured in this browser
+        function videoUnsupported() { QH('p11DeskConsoleMsg', EscapeHtml("This recording requires a browser with H.264 (WebCodecs) support")); QV('p11DeskConsoleMsg', true); }
 
         // Toggle the web page to full screen
         function toggleAspectRatio(toggle) {
@@ -1319,13 +1351,19 @@
 
             if (agentDesktop) {
                 agentDesktop.Canvas.clearRect(0, 0, agentDesktop.CanvasId.width, agentDesktop.CanvasId.height);
+                agentDesktop.ResetVideo(); // H.264: the index starts at a key frame, the decoder is configured from it
                 agentDesktop.ProcessScreenMsg(width, height);
             }
 
             QV('metadatadiv', false);
             QV('Desk', false);
 
-            seekFetchNext(function () { QV('Desk', true); if (SeekPlayState) { play(); } });
+            // For H.264 the index holds the preceding key frame and the delta frames after it, wait until they are all decoded and drawn
+            var seekDesktop = agentDesktop;
+            seekFetchNext(function () {
+                if (seekDesktop == null) { QV('Desk', true); if (SeekPlayState) { play(); } return; }
+                seekDesktop.whenVideoIdle(function () { if (agentDesktop !== seekDesktop) return; QV('Desk', true); if (SeekPlayState) { play(); } });
+            });
         }
 
         function seekFetchNext(func) {

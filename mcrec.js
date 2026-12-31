@@ -40,8 +40,13 @@ function indexFile(infile) {
 
 function createIndex(state, ptr) {
     var index = [];
-    for (var i in state.screen) { if (index.indexOf(state.screen[i]) == -1) { index.push(state.screen[i]); } }
-    index.sort(function (a, b) { return a - b });
+    if (state.gop != null) {
+        // H.264 video: the last key frame and the delta frames after it. The player decodes them in order.
+        index = state.gop.slice(0);
+    } else {
+        for (var i in state.screen) { if (index.indexOf(state.screen[i]) == -1) { index.push(state.screen[i]); } }
+        index.sort(function (a, b) { return a - b });
+    }
     index.unshift(state.height);
     index.unshift(state.width);
     index.unshift(ptr - state.basePtr);
@@ -143,14 +148,24 @@ function processBlock(state, block, err) {
                         //log("TileCopy", x, y);
                         break;
                     case 7: // Screen Size, clear the screen state and computer the tile count
-                        state.width = block.data.readUInt16BE(4);
-                        state.height = block.data.readUInt16BE(6);
+                        var newWidth = block.data.readUInt16BE(4), newHeight = block.data.readUInt16BE(6);
+                        if ((newWidth != state.width) || (newHeight != state.height)) { state.gop = null; } // Video decoding restarts at the next key frame
+                        state.width = newWidth;
+                        state.height = newHeight;
                         state.swidth = state.width / 16;
                         state.sheight = state.height / 16;
                         if (Math.floor(state.swidth) != state.swidth) { state.swidth = Math.floor(state.swidth) + 1; }
                         if (Math.floor(state.sheight) != state.sheight) { state.sheight = Math.floor(state.sheight) + 1; }
                         state.screen = {};
                         //log("ScreenSize", state.width, state.height, state.swidth, state.sheight, state.swidth * state.sheight);
+                        break;
+                    case 91: // MNG_KVM_VIDEO, H.264 access unit. Flags at offset 5: 1 = KEY, 2 = RESET
+                        if (block.data.length < 12) { break; }
+                        if ((block.data[5] & 1) != 0) {
+                            state.gop = [block.ptr - state.basePtr]; // Key frame, start a new group of pictures
+                        } else if (state.gop != null) {
+                            state.gop.push(block.ptr - state.basePtr); // Delta frame, only useful after a key frame
+                        }
                         break;
                 }
 
