@@ -26,6 +26,8 @@ limitations under the License.
 "use strict";
 
 // Construct a WSMAN stack communication object
+const amtTls = require('./amt-tls');
+
 var CreateWsmanComm = function (host, port, user, pass, tls, tlsoptions, mpsConnection) {
     //console.log('CreateWsmanComm', host, port, user, pass, tls, tlsoptions);
 
@@ -58,6 +60,7 @@ var CreateWsmanComm = function (host, port, user, pass, tls, tlsoptions, mpsConn
     obj.xtlsoptions = tlsoptions;
     obj.mpsConnection = mpsConnection; // Link to a MPS connection, this can be CIRA, Relay or LMS. If null, local sockets are used as transport.
     obj.xtlsFingerprint;
+    obj.xtlsVerify = null; // Set to { intelamt, host, roots } to verify the TLS certificate of Intel AMT
     obj.xtlsCertificate = null;
     obj.xtlsCheck = 0; // 0 = No TLS, 1 = CA Checked, 2 = Pinned, 3 = Untrusted
     obj.xtlsSkipHostCheck = 0;
@@ -247,11 +250,16 @@ var CreateWsmanComm = function (host, port, user, pass, tls, tlsoptions, mpsConn
                             if (obj.xtlsoptions.cert) { options.cert = obj.xtlsoptions.cert; }
                             if (obj.xtlsoptions.key) { options.key = obj.xtlsoptions.key; }
                         }
-                        
-                        obj.socket = obj.tls.connect(obj.port, obj.host, options, obj.xxOnSocketConnected);
+                        if (obj.xtlsVerify != null) {
+                            options.host = obj.host;
+                            options.port = obj.port;
+                            obj.socket = amtTls.connect(options, obj.xtlsVerify.intelamt, obj.xtlsVerify.host, obj.xtlsVerify.roots, obj.xxOnSocketConnected);
+                        } else {
+                            obj.socket = obj.tls.connect(obj.port, obj.host, options, obj.xxOnSocketConnected);
+                        }
                         obj.socket.setEncoding('binary');
                         obj.socket.setTimeout(60000); // Set socket idle timeout
-                        obj.socket.on('error', function (ex) { obj.xtlsMethod = 1 - obj.xtlsMethod; });
+                        obj.socket.on('error', function (ex) { if (checkVerifyError(this)) return; obj.xtlsMethod = 1 - obj.xtlsMethod; });
                         obj.socket.on('close', obj.xxOnSocketClosed);
                         obj.socket.on('timeout', obj.destroy);
 
@@ -289,16 +297,29 @@ var CreateWsmanComm = function (host, port, user, pass, tls, tlsoptions, mpsConn
                     if (obj.xtlsoptions.cert) { options.cert = obj.xtlsoptions.cert; }
                     if (obj.xtlsoptions.key) { options.key = obj.xtlsoptions.key; }
                 }
-                obj.socket = obj.tls.connect(obj.port, obj.host, options, obj.xxOnSocketConnected);
+                if (obj.xtlsVerify != null) {
+                    options.host = obj.host;
+                    options.port = obj.port;
+                    obj.socket = amtTls.connect(options, obj.xtlsVerify.intelamt, obj.xtlsVerify.host, obj.xtlsVerify.roots, obj.xxOnSocketConnected);
+                } else {
+                    obj.socket = obj.tls.connect(obj.port, obj.host, options, obj.xxOnSocketConnected);
+                }
                 obj.socket.setEncoding('binary');
                 obj.socket.setTimeout(28000); // Set socket idle timeout of 28 seconds
                 obj.socket.on('data', obj.xxOnSocketData);
                 obj.socket.on('close', obj.xxOnSocketClosed);
                 obj.socket.on('timeout', obj.destroy);
-                obj.socket.on('error', function (ex) { if (ex.message && ex.message.indexOf('sslv3 alert bad record mac') >= 0) { obj.xtlsMethod = 1 - obj.xtlsMethod; } });
+                obj.socket.on('error', function (ex) { if (checkVerifyError(this)) return; if (ex.message && ex.message.indexOf('sslv3 alert bad record mac') >= 0) { obj.xtlsMethod = 1 - obj.xtlsMethod; } });
             }
             obj.socket.setNoDelay(true); // Disable nagle. We will encode each WSMAN request as a single send block and want to send it at once. This may help Intel AMT handle pipelining?
         }
+    }
+
+    // If the socket failed because the certificate could not be verified, fail all queries with 998 = TLS Certificate check error
+    function checkVerifyError(socket) {
+        if (socket.amtCertificateRejected !== true) return false;
+        obj.FailAllError = 998;
+        return true;
     }
 
     // Get the certificate of Intel AMT
@@ -329,6 +350,9 @@ var CreateWsmanComm = function (host, port, user, pass, tls, tlsoptions, mpsConn
         if (obj.xtls == 1) {
             obj.xtlsCertificate = obj.socket.getPeerCertificate();
 
+            if (obj.xtlsVerify != null) {
+                obj.xtlsCheck = 1; // Already verified during the TLS handshake
+            } else {
             // Setup the forge certificate check
             var camatch = 0;
             if ((obj.xtlsoptions != null) && (obj.xtlsoptions.ca != null)) {
@@ -354,6 +378,7 @@ var CreateWsmanComm = function (host, port, user, pass, tls, tlsoptions, mpsConn
                 return;
             }
             if ((obj.xtlsFingerprint == 0) && (camatch == 0)) { obj.xtlsCheck = 3; } else { obj.xtlsCheck = (camatch == 0) ? 2 : 1; }
+            }
         } else { obj.xtlsCheck = 0; }
         obj.socketState = 2;
         obj.socketParseState = 0;

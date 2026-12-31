@@ -2172,6 +2172,8 @@
                                     if (message.event.node.intelamt.realm != null) { node.intelamt.realm = message.event.node.intelamt.realm; }
                                     if (message.event.node.intelamt.flags != null) { node.intelamt.flags = message.event.node.intelamt.flags; }
                                     if (message.event.node.intelamt.warn != null) { node.intelamt.warn = message.event.node.intelamt.warn; } else { delete node.intelamt.warn; }
+                                    if (message.event.node.intelamt.tlsverify != null) { node.intelamt.tlsverify = message.event.node.intelamt.tlsverify; } else { delete node.intelamt.tlsverify; }
+                                    if (message.event.node.intelamt.tlsca != null) { node.intelamt.tlsca = message.event.node.intelamt.tlsca; } else { delete node.intelamt.tlsca; }
                                 }
                                 if (message.event.node.av != null) { node.av = message.event.node.av; }
                                 if (message.event.node.lsc != null) { node.lsc = message.event.node.lsc; }
@@ -4015,6 +4017,10 @@
                     // If Intel AMT is activated, show additional options
                     if (node.intelamt.state == 2) {
                         if (node.intelamt.tls == 1) { str += ', <span title="' + "Intel&reg; AMT is setup with TLS network security" + '">' + "TLS" + '</span>'; }
+                        // Allow certificate verification to be changed at any time. A certificate warning already links to the same dialog.
+                        if ((node.intelamt.tls == 1) && ((meshrights & 4) != 0) && (((features2 & 1) == 0) || ((node.intelamt.warn & 4) == 0) || (node.intelamt.user == null) || (node.intelamt.user == ''))) {
+                            str += ' (<i style=cursor:pointer;text-decoration:underline title="' + "Intel&reg; AMT certificate verification" + '" onclick=editDeviceAmtTlsSettings("' + node._id + '")>' + ((node.intelamt.tlsverify == 1) ? "certificate check on" : "certificate check off") + '</i>)';
+                        }
 
                         var editUserCredentialsIcon = false;
                         if (node.intelamt.user == null || node.intelamt.user == '') { // If credentials are not set, allow setting them.
@@ -4028,9 +4034,14 @@
                             var warn = null;
                             if ((node.intelamt.warn & 1) != 0) { warn = "Invalid Credentials"; }
                             if ((node.intelamt.warn & 8) != 0) { warn = "Trying Credentials"; }
+                            if ((node.intelamt.warn & 4) != 0) { warn = "Invalid TLS Certificate"; }
                             if (warn != null) {
                                 if ((meshrights & 4) != 0) {
-                                    str += ', <i style=color:#FF0000;cursor:pointer title="' + "Edit Intel&reg; AMT credentials" + '" onclick=editDeviceAmtSettings("' + node._id + '")>' + warn + '</i>';
+                                    if ((node.intelamt.warn & 4) != 0) {
+                                        str += ', <i style=color:#FF0000;cursor:pointer title="' + "Intel&reg; AMT certificate verification" + '" onclick=editDeviceAmtTlsSettings("' + node._id + '")>' + warn + '</i>';
+                                    } else {
+                                        str += ', <i style=color:#FF0000;cursor:pointer title="' + "Edit Intel&reg; AMT credentials" + '" onclick=editDeviceAmtSettings("' + node._id + '")>' + warn + '</i>';
+                                    }
                                     editUserCredentialsIcon = true;
                                 } else {
                                     str += ', <i style=color:#FF0000>' + warn + '</i>';
@@ -4618,6 +4629,37 @@
                 meshserver.send(x);
                 if (tag.func) { setTimeout(tag.func, 1000); }
             }
+        }
+
+        var editAmtTlsNode = null; // Device being edited in the Intel AMT certificate verification dialog
+        function editDeviceAmtTlsSettings(nodeid) {
+            if (xxdialogMode) return;
+            var x = '', node = getNodeFromId(nodeid);
+            if ((GetNodeRights(node) & 4) == 0) return;
+            x += '<div><label><input type=checkbox id=dp10tlsverify onchange=validateDeviceAmtTlsSettings() />' + "Verify Certificates" + '</label></div>';
+            x += '<div id=dp10tlscadiv style=display:none><div>' + "Certificate Authority" + '</div><textarea id=dp10tlsca style=width:100%;height:120px;resize:none;box-sizing:border-box;font-family:monospace maxlength=65536 spellcheck=false placeholder="-----BEGIN CERTIFICATE-----" onchange=validateDeviceAmtTlsSettings() oninput=validateDeviceAmtTlsSettings()></textarea></div>';
+            editAmtTlsNode = node;
+            setDialogMode(2, "Intel&reg; AMT certificate verification", 3, editDeviceAmtTlsSettingsEx, x, node);
+            Q('dp10tlsverify').checked = (node.intelamt.tlsverify == 1);
+            Q('dp10tlsca').value = node.intelamt.tlsca || '';
+            validateDeviceAmtTlsSettings();
+        }
+
+        function getDeviceAmtTlsSettings() {
+            var verify = Q('dp10tlsverify').checked;
+            return { tlsverify: verify, tlsca: verify ? Q('dp10tlsca').value.trim() : '' };
+        }
+
+        function validateDeviceAmtTlsSettings() {
+            var s = getDeviceAmtTlsSettings();
+            QV('dp10tlscadiv', s.tlsverify);
+            var caOk = (s.tlsca == '') || /^(-----BEGIN CERTIFICATE-----[A-Za-z0-9+\/=\s]+-----END CERTIFICATE-----\s*)+$/.test(s.tlsca);
+            var changed = (s.tlsverify != (editAmtTlsNode.intelamt.tlsverify == 1)) || (s.tlsca != (editAmtTlsNode.intelamt.tlsca || '').trim());
+            QE('idx_dlgOkButton', caOk && changed);
+        }
+
+        function editDeviceAmtTlsSettingsEx(button, node) {
+            meshserver.send({ action: 'changedevice', nodeid: node._id, intelamt: getDeviceAmtTlsSettings() });
         }
 
         function p10showDeleteNodeDialog(nodeid) {

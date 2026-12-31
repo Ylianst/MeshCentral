@@ -150,6 +150,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
     // Server side Intel AMT stack
     const WsmanComm = require('./amt/amt-wsman-comm.js');
     const Wsman = require('./amt/amt-wsman.js');
+    const amtTls = require('./amt/amt-tls.js');
     const Amt = require('./amt/amt.js');
 
     // If this session has an expire time, setup a timer now.
@@ -2863,6 +2864,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                 }
             case 'addamtdevice':
                 {
+                    var amttlsverify = false, amttlsca = null;
                     if (args.wanonly == true) return; // This is a WAN-only server, local Intel AMT computers can't be added
                     var err = null;
                     // Perform input validation
@@ -2884,6 +2886,14 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                             else if ((parent.GetMeshRights(user, mesh) & MESHRIGHT_MANAGECOMPUTERS) == 0) { err = "Permission denied"; }
                             else if ((command.meshid.split('/').length != 3) || (command.meshid.split('/')[1] != domain.id)) { err = "Invalid domain"; } // Invalid domain, operation only valid for current domain
                         }
+
+                        // Check the optional TLS certificate verification settings
+                        amttlsca = null;
+                        amttlsverify = (command.amttls == 1) && (command.amttlsverify === true);
+                        if ((err == null) && amttlsverify && (command.amttlsca != null) && (command.amttlsca !== '')) {
+                            if (common.validateString(command.amttlsca, 1, 65536)) { amttlsca = amtTls.parseCertificates(command.amttlsca); }
+                            if (amttlsca == null) { err = "Invalid certificate authority"; }
+                        }
                     } catch (ex) { console.log(ex); err = "Validation exception: " + ex; }
 
                     // Handle any errors
@@ -2902,6 +2912,8 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         var device = { type: 'node', _id: nodeid, meshid: command.meshid, mtype: 1, icon: 1, name: command.devicename, host: command.hostname, domain: domain.id, intelamt: { user: command.amtusername, pass: command.amtpassword, tls: command.amttls } };
 
                         // Add optional feilds
+                        if (amttlsverify) { device.intelamt.tlsverify = 1; }
+                        if (amttlsca != null) { device.intelamt.tlsca = amttlsca; }
                         if (common.validateInt(command.state, 0, 3)) { device.intelamt.state = command.state; }
                         if (common.validateString(command.ver, 1, 16)) { device.intelamt.ver = command.ver; }
                         if (common.validateString(command.hash, 1, 256)) { device.intelamt.hash = command.hash; }
@@ -3623,6 +3635,12 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                             else if ((command.userloc) && ((common.validateArray(command.userloc) == false) || ((command.userloc.length != 2) && (command.userloc.length != 0)))) { err = "Invalid user location"; }
                             else if ((command.tags != null) && (common.validateString(command.tags, 0, 4096) == false) && (common.validateStrArray(command.tags) == false)) { err = "Invalid tags"; }
                         }
+
+                        // Check the optional Intel AMT TLS certificate verification settings
+                        if ((err == null) && (command.intelamt != null) && (command.intelamt.tlsverify === true) && (command.intelamt.tlsca != null) && (command.intelamt.tlsca !== '')) {
+                            command.intelamt.tlsca = common.validateString(command.intelamt.tlsca, 1, 65536) ? amtTls.parseCertificates(command.intelamt.tlsca) : null;
+                            if (command.intelamt.tlsca == null) { err = "Invalid certificate authority"; }
+                        }
                     } catch (ex) { console.log(ex); err = "Validation exception: " + ex; }
 
                     // Handle any errors
@@ -3724,7 +3742,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         }
                         if (command.desc != null && (command.desc != node.desc)) { change = 1; node.desc = command.desc; changes.push('description'); }
                         if ((command.intelamt != null) && (node.intelamt != null)) {
-                            if ((parent.parent.amtManager == null) || (node.intelamt.pass == null) || (node.intelamt.pass == '') || ((node.intelamt.warn != null) && (((node.intelamt.warn) & 9) != 0))) { // Only allow changes to Intel AMT credentials if AMT manager is not running, or manager warned of unknown/trying credentials.
+                            if ((parent.parent.amtManager == null) || (node.intelamt.pass == null) || (node.intelamt.pass == '') || ((node.intelamt.warn != null) && (((node.intelamt.warn) & 13) != 0))) { // Only allow changes to Intel AMT credentials if AMT manager is not running, or manager warned of unknown/trying credentials.
                                 if ((command.intelamt.user != null) && (command.intelamt.pass != null) && ((command.intelamt.user != node.intelamt.user) || (command.intelamt.pass != node.intelamt.pass))) {
                                     change = 1;
                                     node.intelamt.user = command.intelamt.user;
@@ -3735,7 +3753,21 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                                 }
                             }
                             // Only allow the user to set Intel AMT TLS state if AMT Manager is not active. AMT manager will auto-detect TLS state.
-                            if ((parent.parent.amtManager != null) && (command.intelamt.tls != null) && (command.intelamt.tls != node.intelamt.tls)) { change = 1; node.intelamt.tls = command.intelamt.tls; changes.push('Intel AMT TLS'); }
+                            if ((parent.parent.amtManager != null) && (command.intelamt.tls != null) && (command.intelamt.tls != node.intelamt.tls)) { change = 1; node.intelamt.tls = command.intelamt.tls; changes.push('Intel AMT TLS'); if (command.intelamt.tls == 0) { delete node.intelamt.tlsverify; delete node.intelamt.tlsca; } }
+
+                            // Change the TLS certificate verification settings
+                            if (typeof command.intelamt.tlsverify == 'boolean') {
+                                const tlsverify = command.intelamt.tlsverify ? 1 : undefined;
+                                const tlsca = (command.intelamt.tlsverify && command.intelamt.tlsca) ? command.intelamt.tlsca : undefined;
+                                if ((tlsverify != node.intelamt.tlsverify) || (tlsca != node.intelamt.tlsca)) {
+                                    change = 1;
+                                    amtchange = 1;
+                                    if (tlsverify) { node.intelamt.tlsverify = tlsverify; node.intelamt.tls = 1; } else { delete node.intelamt.tlsverify; }
+                                    if (tlsca) { node.intelamt.tlsca = tlsca; } else { delete node.intelamt.tlsca; }
+                                    if (node.intelamt.warn != null) { node.intelamt.warn &= ~4; if (node.intelamt.warn == 0) { delete node.intelamt.warn; } } // Clear the TLS certificate warning, it will be checked again
+                                    changes.push('Intel AMT certificate verification');
+                                }
+                            }
                         }
                         if (command.tags) { // Node grouping tag, this is a array of strings that can't be empty and can't contain a comma
                             var ok = true, group2 = [];

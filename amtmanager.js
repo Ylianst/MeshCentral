@@ -27,6 +27,7 @@ module.exports.CreateAmtManager = function (parent) {
 
     // WSMAN stack
     const CreateWsmanComm = require('./amt/amt-wsman-comm');
+    const amtTls = require('./amt/amt-tls');
     const WsmanStackCreateService = require('./amt/amt-wsman');
     const AmtStackCreateService = require('./amt/amt');
     const ConnectionTypeStrings = { 0: "CIRA", 1: "Relay", 2: "LMS", 3: "Local" };
@@ -362,11 +363,19 @@ module.exports.CreateAmtManager = function (parent) {
             case 'changenode': { // React to changes in a device
                 var devices = obj.amtDevices[event.nodeid], rescan = false;
                 if (devices != null) {
-                    for (var i in devices) {
-                        var dev = devices[i];
+                    for (var dev of devices.slice()) { // Copy the list, devices may be removed from it
                         dev.name = event.node.name;
                         dev.icon = event.node.icon;
                         dev.rname = event.node.rname;
+                        dev.nodehost = event.node.host;
+
+                        // If the certificate verification settings changed, restart management so that no existing connection is kept
+                        if ((event.node.intelamt != null) && (dev.intelamt != null) && (dev.connType != 2) && ((event.node.intelamt.tlsverify != dev.intelamt.tlsverify) || (event.node.intelamt.tlsca != dev.intelamt.tlsca))) {
+                            if ((dev.connType == 3) && (obj.activeLocalConnections[dev.host] === dev)) { delete obj.activeLocalConnections[dev.host]; }
+                            removeAmtDevice(dev, 30);
+                            obj.startAmtManagement(dev.nodeid, dev.connType, (dev.connType == 3) ? event.node.host : dev.mpsConnection);
+                            continue;
+                        }
 
                         // If there are any changes, apply them.
                         if (event.node.intelamt != null) {
@@ -489,6 +498,7 @@ module.exports.CreateAmtManager = function (parent) {
             dev.icon = node.icon;
             dev.meshid = node.meshid;
             dev.intelamt = node.intelamt;
+            dev.nodehost = node.host;
 
             // Check if the status of Intel AMT sent by the agents matched what we have in the database
             if ((dev.connType == 2) && (dev.mpsConnection != null) && (dev.mpsConnection.tag != null) && (dev.mpsConnection.tag.meiState != null)) {
@@ -599,6 +609,7 @@ module.exports.CreateAmtManager = function (parent) {
 
         if ((dev.acctry == null) || (dev.acctry.length == 0)) { removeAmtDevice(dev, 9); return; } // No Intel AMT credentials to try
         var user = dev.acctry[0][0], pass = dev.acctry[0][1]; // Try the first user/pass in the list
+        const verifyTls = amtTls.isVerifyRequired(dev.intelamt); // If true, never talk to this device without verified TLS
 
         switch (dev.connType) {
             case 0: // CIRA
@@ -613,6 +624,7 @@ module.exports.CreateAmtManager = function (parent) {
                 var dotls = -1;
                 if (ciraconn.tag.boundPorts.indexOf('16992')) { dotls = 0; }
                 else if (ciraconn.tag.boundPorts.indexOf('16993')) { dotls = 1; }
+                if (verifyTls) { dotls = 1; }
                 if (dotls == -1) { removeAmtDevice(dev, 10); return; } // The Intel AMT ports are not open, not a device we can deal with.
 
                 // Connect now
@@ -621,6 +633,7 @@ module.exports.CreateAmtManager = function (parent) {
                 if (dotls == 1) {
                     comm = CreateWsmanComm(dev.nodeid, 16993, user, pass, 1, null, ciraconn); // Perform TLS
                     comm.xtlsFingerprint = 0; // Perform no certificate checking
+                    if (verifyTls) { comm.xtlsVerify = { intelamt: dev.intelamt, host: dev.nodehost, roots: amtTls.getServerRoots(parent, dev.domainid) }; }
                 } else {
                     comm = CreateWsmanComm(dev.nodeid, 16992, user, pass, 0, null, ciraconn); // No TLS
                 }
@@ -638,10 +651,11 @@ module.exports.CreateAmtManager = function (parent) {
 
                 // Connect now
                 var comm;
-                if ((dev.tlsfail !== true) && (parent.config.domains[dev.domainid].amtmanager.tlsconnections !== false) && (dev.intelamt.tls == 1)) {
+                if (verifyTls || ((dev.tlsfail !== true) && (parent.config.domains[dev.domainid].amtmanager.tlsconnections !== false) && (dev.intelamt.tls == 1))) {
                     parent.debug('amt', dev.name, (dev.connType == 1) ? 'Relay-Connect' : 'LMS-Connect', "TLS", user);
                     comm = CreateWsmanComm(dev.nodeid, 16993, user, pass, 1, null, ciraconn); // Perform TLS
                     comm.xtlsFingerprint = 0; // Perform no certificate checking
+                    if (verifyTls) { comm.xtlsVerify = { intelamt: dev.intelamt, host: dev.nodehost, roots: amtTls.getServerRoots(parent, dev.domainid) }; }
                 } else {
                     parent.debug('amt', dev.name, (dev.connType == 1) ? 'Relay-Connect' : 'LMS-Connect', "NoTLS", user);
                     comm = CreateWsmanComm(dev.nodeid, 16992, user, pass, 0, null, ciraconn); // No TLS
@@ -670,10 +684,11 @@ module.exports.CreateAmtManager = function (parent) {
 
                     // Connect now
                     var comm;
-                    if ((dev.tlsfail !== true) && (parent.config.domains[dev.domainid].amtmanager.tlsconnections !== false) && (dev.intelamt.tls == 1)) {
+                    if (verifyTls || ((dev.tlsfail !== true) && (parent.config.domains[dev.domainid].amtmanager.tlsconnections !== false) && (dev.intelamt.tls == 1))) {
                         parent.debug('amt', dev.name, 'Direct-Connect', "TLS", dev.host, user);
                         comm = CreateWsmanComm(dev.host, 16993, user, pass, 1); // Always try with TLS first
                         comm.xtlsFingerprint = 0; // Perform no certificate checking
+                        if (verifyTls) { comm.xtlsVerify = { intelamt: dev.intelamt, host: dev.host, roots: amtTls.getServerRoots(parent, dev.domainid) }; }
                     } else {
                         parent.debug('amt', dev.name, 'Direct-Connect', "NoTLS", dev.host, user);
                         comm = CreateWsmanComm(dev.host, 16992, user, pass, 0); // Try without TLS
@@ -775,10 +790,16 @@ module.exports.CreateAmtManager = function (parent) {
             });
         } else {
             // We got a bad response
-            if ((dev.connType != 0) && (dev.tlsfail !== false) && (status == 408)) { // If not using CIRA and we get a 408 error while using non-TLS, try TLS.
+            const verifyTls = amtTls.isVerifyRequired(dev.intelamt); // If true, never fall back to non-TLS
+            if (status == 998) {
+                dev.consoleMsg("Unable to verify the Intel AMT TLS certificate.");
+                if (dev.aquired == null) { dev.aquired = {}; }
+                dev.aquired.warn = 4; // Intel AMT Warning Flags: 4 = TLS Cert Mismatch
+                UpdateDevice(dev);
+            } else if (!verifyTls && (dev.connType != 0) && (dev.tlsfail !== false) && (status == 408)) { // If not using CIRA and we get a 408 error while using non-TLS, try TLS.
                 // non-TLS error on a local connection, try again with TLS
                 dev.tlsfail = false; dev.intelamt.tls = 1; attemptInitialContact(dev); return;
-            } else if ((dev.connType != 0) && (dev.tlsfail !== true) && (status == 408)) { // If not using CIRA and we get a 408 error while using TLS, try non-TLS.
+            } else if (!verifyTls && (dev.connType != 0) && (dev.tlsfail !== true) && (status == 408)) { // If not using CIRA and we get a 408 error while using TLS, try non-TLS.
                 // TLS error on a local connection, try again without TLS
                 dev.tlsfail = true; dev.intelamt.tls = 0; attemptInitialContact(dev); return;
             } else if (status == 401) {
