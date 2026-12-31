@@ -1236,7 +1236,7 @@
     </div>
     <div id=dialog style="display:none">
         <div style="width:100%;background-color:#003366;color:#FFF;border-radius:5px 5px 0 0">
-            <div id=id_dialogclose style=float:right;padding:5px;cursor:pointer onclick=setDialogMode()><b>X</b></div>
+            <div id=id_dialogclose style=float:right;padding:5px;cursor:pointer onclick=dialoghide()><b>X</b></div>
             <div id=id_dialogtitle style=padding:5px></div>
             <div style=width:100%;margin:6px></div>
         </div>
@@ -1523,8 +1523,8 @@
             //attemptWebRTC = false; // For now, default WebRTC off unless we set it in the URL.
             if (args.webrtc != null) { attemptWebRTC = (args.webrtc == 1); }
 
-            // Session Refresh Timer
-            if (sessionTime >= 10) { sessionRefreshTimer = setTimeout(refreshCookieSession, Math.round((sessionTime * 60000) * 0.8)); }
+            // Session Refresh Timer, a timer can't be larger than 0x7FFFFFFF
+            if (sessionTime >= 10) { sessionRefreshTimer = setTimeout(refreshCookieSession, Math.min(Math.round((sessionTime * 60000) * 0.8), 0x7FFFFFFF)); }
 
             // Hide night mode button if needed
             QV('setDarkModeLink', (features2 & 0x00300000) == 0);
@@ -1540,7 +1540,7 @@
             if (!xdr) xdr = new XMLHttpRequest();
             xdr.open('GET', window.location.origin + domainUrl + 'refresh.ashx');
             xdr.timeout = 15000;
-            xdr.onload = function () { sessionRefreshTimer = setTimeout(refreshCookieSession, Math.round((sessionTime * 60000) * 0.8)); };
+            xdr.onload = function () { sessionRefreshTimer = setTimeout(refreshCookieSession, Math.min(Math.round((sessionTime * 60000) * 0.8), 0x7FFFFFFF)); };
             xdr.onerror = xdr.ontimeout = function () { sessionRefreshTimer = null; };
             xdr.send();
         }
@@ -8389,6 +8389,9 @@
             setDialogMode();
             if (((b & 8) || x) && f) f(x, t);
         }
+
+        // The X hides a dialog and a file transfer goes on without it, but a hidden SSH login would leave its connection waiting
+        function dialoghide() { if (xxdialogTag == 'ssh') { dialogclose(0); } else { setDialogMode(); } }
 
         //
         // Access Control Functions

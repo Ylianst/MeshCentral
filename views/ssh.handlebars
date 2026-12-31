@@ -50,7 +50,7 @@
         </div>
         <div id=dialog class="noselect" style="display:none">
             <div id=dialogHeader>
-                <div tabindex=0 id=id_dialogclose onclick=setDialogMode() onkeypress="if (event.key == 'Enter') setDialogMode()">&#x2716;</div>
+                <div tabindex=0 id=id_dialogclose onclick=dialogclose(0) onkeypress="if (event.key == 'Enter') dialogclose(0)">&#x2716;</div>
                 <div id=id_dialogtitle></div>
             </div>
             <div id=dialogBody>
