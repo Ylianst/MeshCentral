@@ -662,7 +662,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                     if (hash == loginToken.hash) {
                         // Login username and password are valid.
                         var user = obj.users[loginToken.userid];
-                        if (!user) { fn(new Error('cannot find user')); return; }
+                        if (!user || (user._id.split('/')[1] != domain.id)) { fn(new Error('cannot find user')); return; } // A login token works in the domain of its account
                         if ((user.siteadmin) && (user.siteadmin != 0xFFFFFFFF) && (user.siteadmin & 32) != 0) { fn('locked'); return; }
 
                         // Successful login token authentication
