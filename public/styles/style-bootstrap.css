@@ -12,6 +12,12 @@
     outline: 0;
 }
 
+/* Keyboard focus. Buttons and fields have the ring of Bootstrap instead */
+:focus-visible {
+    outline: 2px solid rgba(var(--bs-primary-rgb), .6);
+    outline-offset: 2px;
+}
+
 html,
 body {
     width: 100%;
@@ -33,6 +39,7 @@ body {
 [data-bs-theme="light"] body {
     --bs-body-color: var(--bs-emphasis-color);
     --bs-heading-color: var(--bs-emphasis-color);
+    --bs-secondary-color: rgba(var(--bs-emphasis-color-rgb), .7);
 }
 
 .night .collapseImage {
@@ -878,6 +885,11 @@ body {
 
 #ua_fileaccessquota {
     text-align: right;
+}
+
+#deskstatus,
+#deskmetadata {
+    white-space: nowrap;
 }
 
 #idx_deskFullBtn2,
@@ -1766,15 +1778,20 @@ body:not(.is-mobile) :is(.areaHead, .areaHead2, .areaFoot, #p5filehead) > .d-fle
 }
 
 /* The big check or cross shown while files are dragged over the page */
+:is(#p9filetable, #p13filetable) {
+    position: relative;
+}
+
 :is(#bigok, #p9bigok, #p11bigok, #p13bigok, #bigfail, #p9bigfail, #p11bigfail, #p13bigfail) {
-    width: 256px;
-    overflow: hidden;
     position: absolute;
-    left: 337px;
-    top: 20px;
-    text-align: center;
+    inset: 0;
+    width: fit-content;
+    height: fit-content;
+    margin: auto;
     font-size: 1600%;
+    line-height: 1;
     color: var(--bs-success);
+    pointer-events: none;
     z-index: 99999;
 }
 
@@ -2822,6 +2839,10 @@ input[type="checkbox"] {
     box-shadow: none;
 }
 
+.modal-content input:is([type="checkbox"], [type="radio"]):focus-visible {
+    box-shadow: 0 0 0 .25rem rgba(var(--bs-primary-rgb), .25);
+}
+
 .modal-content input[type="checkbox"]::before,
 .modal-content input[type="checkbox"]::after,
 .modal-content input[type="radio"]::before,
@@ -2865,6 +2886,11 @@ input[type="checkbox"] {
     line-height: 1.35;
 }
 
+/* In a row of options the width comes from the label itself */
+.modal-content .d-flex>.form-check>label {
+    max-width: none;
+}
+
 /* The title, the content and the buttons of a dialog start and end on the same lines */
 .modal-body > #dialog1 > #id_dialogMessage {
     padding: 0;
@@ -2902,6 +2928,11 @@ input[type="checkbox"] {
     flex: 1 1 0;
     width: auto;
     min-width: 0;
+}
+
+/* The toolbars of the other device views can't be reached with the Tab key */
+:is(#devListToolbar, #kvmListToolbar, #devMapToolbar).visually-hidden {
+    visibility: hidden;
 }
 
 /* Checkboxes sit on the middle of their text */
@@ -3190,8 +3221,13 @@ input[type="checkbox"] {
     min-width: 17rem;
 }
 
-.modal-body {
-    overflow-wrap: break-word;
+/* Languages without spaces between words would break after every letter */
+:is(#p3users, #p50groups, #p52recordings) th {
+    min-width: 5rem;
+}
+
+#column_l .DevSt a {
+    white-space: nowrap;
 }
 
 /* Buttons at the end of a title keep their size and some space to a long title */
@@ -5214,31 +5250,12 @@ body.is-mobile .room4submenu #deskarea3x {
     overflow: hidden !important;
 }
 
-/* p12 Terminal: termTable (div) fills remaining space; inner <table> is
-   absolutely positioned to span 100% so CSS table sizing distributes rows:
-   areaHead row -> min-height; termarea3x row -> fills remainder; areaFoot -> min-height */
+/* p12 Terminal: termTable (div) fills the remaining space */
 body.is-mobile #termTable {
     flex: 1 1 0 !important;
     min-height: 0 !important;
     position: relative !important;
     overflow: hidden !important;
-}
-
-body.is-mobile #termTable>table {
-    position: absolute !important;
-    inset: 0 !important;
-    height: 100% !important;
-    width: 100% !important;
-}
-
-body.is-mobile #termarea3x {
-    height: 100% !important;
-    max-height: none !important;
-    overflow: hidden !important;
-}
-
-body.is-mobile #termarea3xdiv {
-    height: 100% !important;
 }
 
 /* p15 Console: override CSS table display to flex-column so row heights
@@ -5498,6 +5515,7 @@ body.is-mobile.fulldesk #container {
 body.is-mobile.fulldesk #column_l {
     flex: 1 1 0 !important;
     min-height: 0 !important;
+    padding: 0 !important;
     overflow-y: auto !important;
 }
 
@@ -5532,18 +5550,6 @@ body.is-mobile.native-zoom #Desk {
 
 /* Mobile terminal */
 
-/* deskAdjust() sets termarea3x height via inline style based on desktop layout.
-   On mobile the offsets are different: 66px masthead + ~50px p12title +
-   ~44px areaHead + ~44px areaFoot + 44px bottom-tab-bar = 248px.
-   !important beats the inline style set by JS. */
-body.is-mobile #termarea3x {
-    height: calc(100vh - 252px) !important;
-}
-
-body.is-mobile #termarea3xdiv {
-    height: calc(100vh - 252px) !important;
-}
-
 /* Terminal toolbar and footer: scroll horizontally instead of wrapping rows */
 body.is-mobile #termTable .areaHead,
 body.is-mobile #termTable .areaFoot {
@@ -5553,10 +5559,6 @@ body.is-mobile #termTable .areaFoot {
     align-items: center !important;
     column-gap: 4px;
     white-space: nowrap;
-}
-
-body.is-mobile #termTable > table {
-    table-layout: fixed;
 }
 
 /* Files panel toolbar: same no-wrap treatment as Terminal (both rows) */
@@ -5741,32 +5743,32 @@ body:not(.login):not(.is-mobile):not(.fulldesk) #deskarea0 > #deskarea3x {
     max-height: none !important;
 }
 
-body:not(.login):not(.is-mobile):not(.fulldesk) #p12 > #termTable,
-body:not(.login):not(.is-mobile):not(.fulldesk) #termTable > table,
-body:not(.login):not(.is-mobile):not(.fulldesk) #termTable > table > tbody {
+body:not(.login) #p12 > #termTable,
+body:not(.login) #termTable > table,
+body:not(.login) #termTable > table > tbody {
     display: flex;
     flex-direction: column;
     flex: 1 1 auto;
     min-height: 0;
 }
-body:not(.login):not(.is-mobile):not(.fulldesk) #termTable > table > tbody > tr {
+body:not(.login) #termTable > table > tbody > tr {
     display: flex;
     flex: none;
 }
-body:not(.login):not(.is-mobile):not(.fulldesk) #termTable > table > tbody > tr > td {
+body:not(.login) #termTable > table > tbody > tr > td {
     flex: 1 1 auto;
     min-width: 0;
 }
-body:not(.login):not(.is-mobile):not(.fulldesk) #termTable > table > tbody > tr:has(> #termarea3x) {
+body:not(.login) #termTable > table > tbody > tr:has(> #termarea3x) {
     flex: 1 1 0;
     min-height: 0;
 }
-body:not(.login):not(.is-mobile):not(.fulldesk) #termarea3x {
+body:not(.login) #termarea3x {
     display: block;
     height: auto !important;
     max-width: none !important;
 }
-body:not(.login):not(.is-mobile):not(.fulldesk) #termarea3xdiv {
+body:not(.login) #termarea3xdiv {
     height: 100% !important;
 }
 
