@@ -1778,6 +1778,28 @@
               ]
             }
           },
+          "leftBarLinks": {
+            "type": "object",
+            "description": "Custom links shown in the left bar of the web site. Clicking a link opens the site in a frame of the web page, and the frame stays loaded when another view is selected. Full server administrators can also add links for all users from the + button of the left bar, these are kept in the database. Each user can drag the links in their left bar to reorder them; administrator links stay first unless an administrator lets users reorder them (a setting in the same dialog).",
+            "properties": {
+              "links": {
+                "type": "array",
+                "description": "Links shown to all users of this domain.",
+                "items": {
+                  "type": "object",
+                  "required": [ "name", "url" ],
+                  "properties": {
+                    "name": { "type": "string", "description": "Name shown under the icon and as the tooltip." },
+                    "url": { "type": "string", "description": "Web site to open, an http(s) URL or a path on this server. The site must allow being framed." },
+                    "icon": { "type": "string", "description": "Optional icon, an https URL, a path on this server or a data URL. By default the site favicon is used." },
+                    "newTab": { "type": "boolean", "default": false, "description": "When true, clicking the link opens the site in a new browser tab instead of a frame. Use it for sites that do not work in a frame." }
+                  }
+                }
+              },
+              "userLinks": { "type": "boolean", "default": false, "description": "When true, each user can add, order and remove their own links from the + button of the left bar. Links are saved in the user's web state. This allows any https site in the frame-src and img-src of the Content-Security-Policy." },
+              "frameSrc": { "type": [ "string", "array" ], "items": { "type": "string" }, "description": "Extra https origins to allow in the frame-src of the Content-Security-Policy, for sites the links redirect to." }
+            }
+          },
           "deviceMeshRouterLinks": {
             "type": "object",
             "properties": {
