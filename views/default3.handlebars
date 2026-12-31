@@ -427,7 +427,7 @@
                                         <td tabindex=0 id=MainDevInfo class="topbar_td style3x" onmouseup=go(17,event)
                                             onkeypress="if (event.key == 'Enter') go(17)">Details</td>
                                         <td tabindex=0 id=MainDevAmt class="topbar_td style3x" onmouseup=go(14,event)
-                                            onkeypress="if (event.key == 'Enter') go(14)">Intel&reg;AMT</td>
+                                            onkeypress="if (event.key == 'Enter') go(14)">Intel&reg; AMT</td>
                                         <td tabindex=0 id=MainDevConsole class="topbar_td style3x" onmouseup=go(15,event)
                                             onkeypress="if (event.key == 'Enter') go(15)">Console</td>
                                         <td tabindex=0 id=MainDevPlugins class="topbar_td style3x" onmouseup=go(19,event)
@@ -579,7 +579,7 @@
                             <span id="p1selectedcount" class="badge rounded-pill text-bg-info me-1">0 selected</span>
                         </span>
                         <input type=button class="btn btn-secondary me-1 btn-sm" id=ScrollToTopButton onclick="onDevicesScroll(true);" value="Scroll To Top" />
-                        <input type="text" id=SearchInput class="form-control-sm me-1 btn-sm" placeholder="Filter" onchange=onDeviceSearchChanged(event) onclick=onDeviceSearchChanged(event) onkeyup=onDeviceSearchChanged(event) onfocus=onSearchFocus(1) onblur=onSearchFocus(0) title="Filter devices by name or prefix: user: (u:) ip: group: (g:) tag: (t:) atag: (a:) os: amt: desc: wsc:ok/noav/noupdate/nofirewall/any connectivity: (c:) - Prefix with ! to negate, e.g. !tag:abc - Separate terms with `,`, `or`, or `and`: `device1,device2` or `device1 or device2` = OR; `device1 and device2` = AND; prefix with `!` to exclude, e.g. `u:user1 and !g:group1`.">
+                        <input type="text" id=SearchInput class="form-control-sm me-1 btn-sm" placeholder="Filter" onchange=onDeviceSearchChanged(event) onclick=onDeviceSearchChanged(event) onkeyup=onDeviceSearchChanged(event) onfocus=onSearchFocus(1) onblur=onSearchFocus(0) title="Filter devices by name or prefix: user: (u:) ip: group: (g:) tag: (t:) atag: (a:) os: amt: desc: wsc:ok/noav/noupdate/nofirewall/any connectivity: (c:) - Prefix with ! to negate, e.g. !tag:abc - Separate terms with ',', 'or', or 'and': 'device1,device2' or 'device1 or device2' = OR; 'device1 and device2' = AND; prefix with '!' to exclude, e.g. 'u:user1 and !g:group1'.">
                         <span id=SearchInputClearButton style="display:none;position:relative">
                             <span class="fa-layers fa-fw" role="button" onclick="clearDeviceSearch()" style="position:absolute;left:-25px;top:-15px">
                                 <i class="fa-solid fa-circle" style="color:var(--bs-secondary-bg)"></i>
@@ -623,7 +623,7 @@
                         </span>
                         <input type="button" class="btn btn-secondary me-1 btn-sm" onclick="onDevicesScroll(true);" value="Scroll To Top" />
                         <input type="button" class="btn btn-primary me-1 btn-sm" onclick="showMultiDesktopSettings()" value="Settings" />
-                        <input type="text" id=KvmSearchInput class="form-control-sm me-1" placeholder="Filter" onchange=onDeviceSearchChanged(event) onclick=onDeviceSearchChanged(event) onkeyup=onDeviceSearchChanged(event) onfocus=onSearchFocus(1) onblur=onSearchFocus(0) title="Filter devices by name or prefix: user: (u:) ip: group: (g:) tag: (t:) atag: (a:) os: amt: desc: wsc:ok/noav/noupdate/nofirewall/any connectivity: (c:) - Prefix with ! to negate, e.g. !tag:abc - Separate terms with `,`, `or`, or `and`: `device1,device2` or `device1 or device2` = OR; `device1 and device2` = AND; prefix with `!` to exclude, e.g. `u:user1 and !g:group1`.">
+                        <input type="text" id=KvmSearchInput class="form-control-sm me-1" placeholder="Filter" onchange=onDeviceSearchChanged(event) onclick=onDeviceSearchChanged(event) onkeyup=onDeviceSearchChanged(event) onfocus=onSearchFocus(1) onblur=onSearchFocus(0) title="Filter devices by name or prefix: user: (u:) ip: group: (g:) tag: (t:) atag: (a:) os: amt: desc: wsc:ok/noav/noupdate/nofirewall/any connectivity: (c:) - Prefix with ! to negate, e.g. !tag:abc - Separate terms with ',', 'or', or 'and': 'device1,device2' or 'device1 or device2' = OR; 'device1 and device2' = AND; prefix with '!' to exclude, e.g. 'u:user1 and !g:group1'.">
                         <span id=KvmSearchInputClearButton style="display:none;position:relative">
                             <span class="fa-layers fa-fw" role="button" onclick="clearDeviceSearch()" style="position:absolute;left:-25px;top:-15px">
                                 <i class="fa-solid fa-circle" style="color:var(--bs-secondary-bg)"></i>
@@ -2070,6 +2070,19 @@
                         <td class="style14 d-flex align-items-center flex-wrap p-1">
                             <div class="d-flex align-items-center">
                                 <input type=button class="btn btn-primary btn-sm" onclick=refreshRecodings() value="Refresh" />
+                                <input id=p52SearchInput type=input class="form-control form-control-sm ms-2" autocomplete=off placeholder=Filter onchange=updateRecordings() onclick=updateRecordings() onkeyup=updateRecordings() title="Filter recordings by name or prefix: user: (u:) group: (g:) device: (d:) file: (f:) protocol: (p:) - Prefix with ! to negate, e.g. !u:admin - Separate terms with ',', 'or', or 'and': 'rec1,rec2' = OR; 'rec1 and rec2' = AND." style="width:200px;" />
+                                <select id=p52ProtocolFilter class="form-select form-select-sm ms-2" onchange=updateRecordings() title="Protocol Filter" style="width:auto;">
+                                    <option value=0>All Protocols</option>
+                                    <option value=1>Terminal</option>
+                                    <option value=2>Desktop</option>
+                                    <option value=5>Files</option>
+                                    <option value=6>Admin PowerShell</option>
+                                    <option value=8>User Shell</option>
+                                    <option value=9>User PowerShell</option>
+                                    <option value=100>Intel&reg; AMT WSMAN</option>
+                                    <option value=101>Intel&reg; AMT Redirection</option>
+                                    <option value=200>Messenger</option>
+                                </select>
                             </div>
                             <div class="d-flex align-items-center ms-auto">
                                 <input type=button class="btn btn-primary btn-sm" onclick=openRecodringPlayer() value="Open Player..." />
@@ -2757,8 +2770,8 @@
                 }
             }
 
-            // Session Refresh Timer
-            if (sessionTime >= 10) { sessionRefreshTimer = setTimeout(refreshCookieSession, Math.round((sessionTime * 60000) * 0.8)); }
+            // Session Refresh Timer, a timer can't be larger than 0x7FFFFFFF
+            if (sessionTime >= 10) { sessionRefreshTimer = setTimeout(refreshCookieSession, Math.min(Math.round((sessionTime * 60000) * 0.8), 0x7FFFFFFF)); }
 
             // Set the user's desktop shortcut keys
             loadDeskShortcutKeys(null);
@@ -2789,7 +2802,7 @@
             if (!xdr) xdr = new XMLHttpRequest();
             xdr.open('GET', window.location.origin + domainUrl + 'refresh.ashx');
             xdr.timeout = 15000;
-            xdr.onload = function () { sessionRefreshTimer = setTimeout(refreshCookieSession, Math.round((sessionTime * 60000) * 0.8)); };
+            xdr.onload = function () { sessionRefreshTimer = setTimeout(refreshCookieSession, Math.min(Math.round((sessionTime * 60000) * 0.8), 0x7FFFFFFF)); };
             xdr.onerror = xdr.ontimeout = function () { sessionRefreshTimer = null; };
             xdr.send();
         }
@@ -5194,6 +5207,7 @@
                 case 'previousLogins': {
                     var tag = 'previousLogins';
                     if (message.userid != null) { tag += ':' + message.userid; }
+                    if (xxdialogTag != tag) break;
                     var x = '', c = 'BBB', xx = '';
                     if (message.events.length == 0) {
                         x += 'No previous login.';
@@ -7136,7 +7150,8 @@
         var xxModalPendingOpen = null;
 
         function showModal(modalId, okButtonId, okCallback, b = null, tag = null) {
-            if (xxModal != null && (xxModalHidePending || xxModal._isTransitioning)) {
+            // Wait only while a dialog closes. One that is still fading in already has the new content and needs its buttons now.
+            if (xxModal != null && (xxModalHidePending || (xxModalShown && !xxModal._isShown))) {
                 xxModalPendingOpen = function () { showModal(modalId, okButtonId, okCallback, b, tag); };
                 return;
             }
@@ -7145,13 +7160,16 @@
                 xxModalShown = false; xxModalHidePending = false;
                 var shownModal = function (event) {
                     xxModalShown = true;
-                    if (xxModalHidePending) { xxModalHidePending = false; if (xxModal) xxModal.hide(); }
+                    if (xxModalHidePending) { if (xxModal) xxModal.hide(); xxModalHidePending = false; }
                 };
                 document.getElementById(modalId).addEventListener('shown.bs.modal', shownModal);
+                // Events and late answers find their dialog by its tag. A closed one must not come back or replace the next one.
+                // After a pending hide the tag may already be the one of the dialog that waits.
+                var hideStart = function (event) { if (!xxModalHidePending) { xxdialogTag = ''; } };
+                document.getElementById(modalId).addEventListener('hide.bs.modal', hideStart);
                 var hiddenModal = function (event) {
                     xxModalShown = false; xxModalHidePending = false;
-                    if (xxdialogMode != 0) { xxdialogMode = 0; }
-                    if (xxModalPendingOpen) { var fn = xxModalPendingOpen; xxModalPendingOpen = null; fn(); }
+                    if (xxModalPendingOpen) { var fn = xxModalPendingOpen; xxModalPendingOpen = null; fn(); } else { xxdialogMode = 0; }
                 };
                 document.getElementById(modalId).addEventListener('hidden.bs.modal', hiddenModal);
             }
@@ -7167,9 +7185,11 @@
                     xxdialogMode = 0; // reset xxdialogMode back to 0 because we might be opening up another dialog and it checks if one is already open
                     var callbackResult = okCallback(b, tag);
                     // Close the modal by default unless `false` is explicitly returned or okCallback opened another modal
-                    if (callbackResult !== false && xxModal && xxModal._showCount === showCount && !xxModalPendingOpen) { xxModal.hide(); }
+                    if (callbackResult !== false && xxModal && xxModal._showCount === showCount) { hideModal(); }
+                    // A button that gets disabled loses the focus, and Escape only works with the focus in the modal
+                    else if (this.disabled && (document.activeElement === this)) { Q(modalId).focus(); }
                 } else {
-                    if (xxModal) { xxModal.hide(); }
+                    hideModal();
                 }
             };
         }
@@ -7179,7 +7199,8 @@
         // nothing to hide, and a pending hide would hold back every later showModal().
         function hideModal() {
             if (xxModal == null) return;
-            if (xxModalShown) { xxModal.hide(); } else if (xxModal._isShown) { xxModalHidePending = true; }
+            Q('idx_dlgOkButton').onclick = null; // It takes clicks until the modal is gone, a second one must not run the action again
+            if (xxModalShown) { xxModal.hide(); } else if (xxModal._isShown) { xxModalHidePending = true; xxdialogTag = ''; }
         }
 
         function copyAgentIdValue(id) {
@@ -9637,10 +9658,10 @@
 
                 // Set the Intel AMT / Intel SM tab name
                 if ((node.intelamt != null) && (typeof node.intelamt.sku == 'number') && ((node.intelamt.sku & 16) != 0)) {
-                    QH('MainDevAmt', "Intel&reg;SM");
+                    QH('MainDevAmt', "Intel&reg; SM");
                     QH('p14deviceNamePrefix', "Intel&reg; SM");
                 } else {
-                    QH('MainDevAmt', "Intel&reg;AMT");
+                    QH('MainDevAmt', "Intel&reg; AMT");
                     QH('p14deviceNamePrefix', "Intel&reg; AMT");
                 }
 
@@ -10392,6 +10413,7 @@
             } else {
                 meshserver.send({ action: 'createDeviceShareLink', nodeid: currentNode._id, guestname: Q('d2inviteName').value.trim(), p: q, start: Math.floor(tag.start.selectedDates[0].getTime() / 1000), expire: parseInt(Q('d2inviteDuration').value), recurring: Q('d2timeRange').value - 1, consent: consent, viewOnly: viewOnly });
             }
+            QE('idx_dlgOkButton', false); // One link per dialog, it stays open until the server answers
             return false;
         }
 
@@ -10402,6 +10424,7 @@
             var y = '<select id=d2deviceop onchange=deviceActionFunctionValidate() class=form-select>';
             var z = '';
             if ((currentNode.agent != null) && ((currentNode.agent.id == 14 || currentNode.agent.id == 46))) {
+                if (((currentNode.conn & 1) == 0) && ((rights & 64) != 0) && (currentNode.pmt == 1) && ((features2 & 2) != 0)) { count++; y += '<option value=100>' + "Wake-up" + '</option>'; } // Wake-up using a push message
                 if (((currentNode.conn & 1) != 0) && ((rights & 8) != 0)) {
                     count++;
                     y += '<option value=400>' + "Flash" + '</option>';
@@ -13503,7 +13526,7 @@
             setModalContent('xxAddAgent', "Authentication", x);
             var closeFunc = function(event,a) {
                 document.getElementById('xxAddAgentModal').removeEventListener('hide.bs.modal', closeFunc);
-                connectTerminal();
+                func(0, 'ssh');
             }
             document.getElementById('xxAddAgentModal').addEventListener('hide.bs.modal', closeFunc);
             showModal('xxAddAgentModal', 'idx_dlgOkButton', () => {
@@ -13829,7 +13852,7 @@
             QE('p13Connect', online); QE('p13Connectdrop', online); // Files Connect button and dropdown
             QE('p13Connects', online); QE('p13Connectsdrop', online); // Files SFTP Connect button and dropdown
             QV('p13Connectspan', (files == null) && (filesNode.mtype == 2));
-            QV('p13Connectsspan', ((features2 & 0x200) != 0) && (filesNode.agent != null) && (filesNode.agent.id != 3) && (filesNode.agent.id != 4) && ((features2 & 0x800000) == 0));
+            QV('p13Connectsspan', (files == null) && ((features2 & 0x200) != 0) && (filesNode.agent != null) && (filesNode.agent.id != 3) && (filesNode.agent.id != 4) && ((features2 & 0x800000) == 0));
             QV('p13Disconnect', files != null);
             p13setActions();
         }
@@ -16927,7 +16950,7 @@
         function account_manageImageEx2(b, userid) {
             // Send updated image, or 0 if we pressed the delete button
             meshserver.send({ action: 'updateUserImage', userid: userid, image: (b == 2) ? 0 : Q('p2canvas').toDataURL(Q('p2file').files[0].type) });
-            if (b == 2) { xxModal.hide(); } // Close dialog on delete
+            if (b == 2) { hideModal(); } // Close dialog on delete
             //meshserver.send({ action: 'updateUserImage', image: (b == 2)?0:Q('p2canvas').toDataURL('image/png', 0.8) });
         }
 
@@ -17016,7 +17039,7 @@
             else { Q('d2handleinput')['placeholder'] = "Username"; }
             var ok = (Q('d2handleinput').value.length > 0); QE('idx_dlgOkButton', ok); if ((x == 1) && ok) { dialogclose(1); }
         }
-        function account_manageMessagingAdd() { if (Q('d2handleinput').value.length == 0) return; QE('d2handleinput', false); meshserver.send({ action: 'verifyMessaging', service: Q('d2serviceselect').value, handle: Q('d2handleinput').value }); return false; }
+        function account_manageMessagingAdd() { if (Q('d2handleinput').value.length == 0) return; QE('d2handleinput', false); QE('idx_dlgOkButton', false); meshserver.send({ action: 'verifyMessaging', service: Q('d2serviceselect').value, handle: Q('d2handleinput').value }); return false; }
         function account_manageMessagingConfirm(b, tag) { meshserver.send({ action: 'confirmMessaging', code: Q('d2phoneCodeInput').value, cookie: tag }); }
         function account_manageMessagingRemove() { if (Q('d2delPhone').checked) { meshserver.send({ action: 'removeMessaging' }); } }
 
@@ -17158,6 +17181,7 @@
                 showModal('xxAddAgentModal', 'idx_dlgOkButton');
             } else if (type == 3) {
                 meshserver.send({ action: 'webauthn-startregister', name: name });
+                QE('idx_dlgOkButton', false);
                 return false;
             }
         }
@@ -17261,6 +17285,7 @@
             if (Q('d2tokenCustomExpire').checked) { expire = parseInt(Q('d2tokenCustomMinutes').value); }
             else { expire = parseInt(Q('d2tokenExpire').value); }
             meshserver.send({ action: 'createLoginToken', name: Q('d2tokenName').value, expire: expire });
+            QE('idx_dlgOkButton', false);
             return false;
         }
 
@@ -20955,11 +20980,8 @@
                 var x = "Confirm delete selected user group(s)?" + '<br /><br />';
                 x += '<label><input id=d3check type=checkbox class="form-check-input me-2" onchange=p50usersGroupActionFunctionDelCheck() />' + "Confirm" + '</label>';
                 setModalContent('xxAddAgent', "Delete User Groups", x);
-                // Set action manually
-                document.getElementById('idx_dlgOkButton').onclick = function () {
-                    p50groupActionFunctionDelExec(3);
-                };
-                // Keep the modal open; the rewired OK button must handle closing once the user confirms.
+                showModal('xxAddAgentModal', 'idx_dlgOkButton', p50groupActionFunctionDelExec);
+                QE('idx_dlgOkButton', false);
                 return false;
             }
         }
@@ -21789,6 +21811,7 @@
         // Display the previous logins of this user
         function p30viewPreviousLogins() {
             if (xxdialogMode) return;
+            xxdialogTag = 'previousLogins:' + currentUser._id;
             setModalContent('xxAddAgent', "Previous Logins", 'Loading...');
             meshserver.send({ action: 'previousLogins', userid: currentUser._id });
         }
@@ -22263,10 +22286,125 @@
         //
 
         var p52recordings = null;
+
+        // Parse recording search with prefix support (u:, g:, d:, f:, p:) and and/or/, operators
+        function parseRecordingSearchOrInput(x) {
+            if (x == '') return null; // null = no filter, show all
+            var parts = x.split(','), r = null;
+            for (var p in parts) {
+                var s = parts[p].split(' ' + "or" + ' ');
+                for (var i in s) {
+                    var trimmed = s[i].trim();
+                    if (trimmed == '') continue;
+                    var r2 = parseRecordingSearchAndInput(trimmed);
+                    if (r == null) { r = r2; } else { for (var j in r2) { if (r.indexOf(r2[j]) < 0) { r.push(r2[j]); } } }
+                }
+            }
+            if (r == null) r = [];
+            return r;
+        }
+
+        function parseRecordingSearchAndInput(x) {
+            var s = x.split(' ' + "and" + ' '), r = null;
+            for (var i in s) {
+                var r2 = getRecordingsThatMatchFilter(s[i].trim());
+                if (r == null) { r = r2; } else { var r3 = []; for (var j in r2) { if (r.indexOf(r2[j]) >= 0) { r3.push(r2[j]); } } r = r3; }
+            }
+            return r;
+        }
+
+        function getRecordingsThatMatchFilter(x) {
+            var negate = x.startsWith('!');
+            if (negate) x = x.substring(1);
+            var r = [];
+            var userSearch = null, groupSearch = null, deviceSearch = null, fileSearch = null, protocolSearch = null;
+            var xl = x.toLowerCase();
+            if (xl.startsWith('user:')) { userSearch = x.substring(5); }
+            else if (xl.startsWith('u:')) { userSearch = x.substring(2); }
+            else if (xl.startsWith('group:')) { groupSearch = x.substring(6); }
+            else if (xl.startsWith('g:')) { groupSearch = x.substring(2); }
+            else if (xl.startsWith('device:')) { deviceSearch = x.substring(7); }
+            else if (xl.startsWith('d:')) { deviceSearch = x.substring(2); }
+            else if (xl.startsWith('file:')) { fileSearch = x.substring(5); }
+            else if (xl.startsWith('f:')) { fileSearch = x.substring(2); }
+            else if (xl.startsWith('protocol:')) { protocolSearch = x.substring(9); }
+            else if (xl.startsWith('p:')) { protocolSearch = x.substring(2); }
+
+            var protocolFilter = Q('p52ProtocolFilter') ? parseInt(Q('p52ProtocolFilter').value) : 0;
+
+            for (var i in p52recordings) {
+                var rec = p52recordings[i];
+                var match = false;
+
+                // Apply protocol dropdown filter first
+                if (protocolFilter != 0 && rec.protocol != protocolFilter) continue;
+
+                if (x == '') {
+                    match = true;
+                } else if (userSearch != null) {
+                    if (Array.isArray(rec.userids)) {
+                        for (var j in rec.userids) {
+                            var uid = rec.userids[j];
+                            if (uid.toLowerCase().indexOf(userSearch.toLowerCase()) >= 0) { match = true; break; }
+                            if (typeof users !== 'undefined' && users && users[uid] && users[uid].name && users[uid].name.toLowerCase().indexOf(userSearch.toLowerCase()) >= 0) { match = true; break; }
+                        }
+                    }
+                } else if (groupSearch != null) {
+                    if (rec.meshname && rec.meshname.toLowerCase().indexOf(groupSearch.toLowerCase()) >= 0) { match = true; }
+                } else if (deviceSearch != null) {
+                    if (rec.name && rec.name.toLowerCase().indexOf(deviceSearch.toLowerCase()) >= 0) { match = true; }
+                } else if (fileSearch != null) {
+                    if (rec.filename && rec.filename.toLowerCase().indexOf(fileSearch.toLowerCase()) >= 0) { match = true; }
+                } else if (protocolSearch != null) {
+                    var protoName = getProtocolName(rec.protocol);
+                    if (protoName && protoName.toLowerCase().indexOf(protocolSearch.toLowerCase()) >= 0) { match = true; }
+                } else {
+                    // General search across all fields
+                    var searchLower = x.toLowerCase();
+                    if (rec.name && rec.name.toLowerCase().indexOf(searchLower) >= 0) { match = true; }
+                    else if (rec.meshname && rec.meshname.toLowerCase().indexOf(searchLower) >= 0) { match = true; }
+                    else if (rec.filename && rec.filename.toLowerCase().indexOf(searchLower) >= 0) { match = true; }
+                    else if (getProtocolName(rec.protocol) && getProtocolName(rec.protocol).toLowerCase().indexOf(searchLower) >= 0) { match = true; }
+                    else if (Array.isArray(rec.userids)) {
+                        for (var j in rec.userids) {
+                            var uid = rec.userids[j];
+                            if (uid.toLowerCase().indexOf(searchLower) >= 0) { match = true; break; }
+                            if (typeof users !== 'undefined' && users && users[uid] && users[uid].name && users[uid].name.toLowerCase().indexOf(searchLower) >= 0) { match = true; break; }
+                        }
+                    }
+                }
+
+                if (negate) match = !match;
+                if (match) r.push(i);
+            }
+            return r;
+        }
+
+        function getProtocolName(protocol) {
+            if (protocol == 1) return "Terminal";
+            if (protocol == 2) return "Desktop";
+            if (protocol == 5) return "Files";
+            if (protocol == 6) return "Admin PowerShell";
+            if (protocol == 8) return "User Shell";
+            if (protocol == 9) return "User PowerShell";
+            if (protocol == 100) return "Intel&reg; AMT WSMAN";
+            if (protocol == 101) return "Intel&reg; AMT Redirection";
+            if (protocol == 200) return "Messenger";
+            return "";
+        }
+
         function updateRecordings() {
             // Save the list of currently checked recordings
             var checkedRecordings = [], elements = document.getElementsByClassName('RecordingCheckbox'), x = '', addHeader = true;
             for (var i = 0; i < elements.length; i++) { if (elements[i].checked) { checkedRecordings.push(elements[i].value); } }
+
+            // Get search filter
+            var searchInput = Q('p52SearchInput');
+            var searchStr = searchInput ? searchInput.value.trim() : '';
+            var filteredIndices = parseRecordingSearchOrInput(searchStr);
+            var protocolFilter = Q('p52ProtocolFilter') ? parseInt(Q('p52ProtocolFilter').value) : 0;
+            var hasFilter = (searchStr != '') || (protocolFilter != 0);
+            var found = 0;
 
             if (p52recordings == null) {
                 x += '<div style=width:100%;text-align:center;margin-top:20px><i>' + "Loading..." + '</i></div>';
@@ -22283,13 +22421,24 @@
                 if (p52recordings != null) {
                     var recdate = null;
                     for (var i in p52recordings) {
-                        var rec = p52recordings[i], rect = new Date(rec.startTime), day = printDate(rect);
+                        // Apply filters
+                        if (filteredIndices != null && filteredIndices.indexOf(i) < 0) continue;
+                        var rec = p52recordings[i];
+                        if (protocolFilter != 0 && rec.protocol != protocolFilter) continue;
+                        found++;
+                        var rect = new Date(rec.startTime), day = printDate(rect);
                         if (day != recdate) { recdate = day; x += '<tr><td class=userTableHeader colspan=4>' + day; }
                         x += addRecordingHtml(i, rec);
                     }
                 }
                 x += '</tbody></table>';
             }
+
+            // Show message when filter yields no results
+            if (hasFilter && Array.isArray(p52recordings) && p52recordings.length > 0 && found === 0) {
+                x = '<div style="text-align:center;padding:20px"><i>' + "No matching recordings." + '</i></div>';
+            }
+
             QH('p52recordings', x);
 
             // Re-check recordings
@@ -23623,7 +23772,7 @@
         }
         function messagebox(t, m) {
             setSessionActivity();
-            var show = function () { setModalContent('xxAddAgent', t, m); showModal('xxAddAgentModal', 'idx_dlgOkButton'); };
+            var show = function () { xxdialogTag = ''; setModalContent('xxAddAgent', t, m); showModal('xxAddAgentModal', 'idx_dlgOkButton'); };
             // Bootstrap ignores show() mid-transition, and a dialog still fading in or out would get this text
             if ((xxModal != null) && (xxModalHidePending || xxModal._isTransitioning)) { xxModalPendingOpen = show; } else { show(); }
         }

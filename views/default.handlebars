@@ -239,7 +239,7 @@
                                 <td tabindex=0 id=MainDevApps class="topbar_td style3x" onmouseup=go(18,event) onkeypress="if (event.key == 'Enter') go(18)">Software</td>
                                 <td tabindex=0 id=MainDevEvents class="topbar_td style3x" onmouseup=go(16,event) onkeypress="if (event.key == 'Enter') go(16)">Events</td>
                                 <td tabindex=0 id=MainDevInfo class="topbar_td style3x" onmouseup=go(17,event) onkeypress="if (event.key == 'Enter') go(17)">Details</td>
-                                <td tabindex=0 id=MainDevAmt class="topbar_td style3x" onmouseup=go(14,event) onkeypress="if (event.key == 'Enter') go(14)">Intel&reg;AMT</td>
+                                <td tabindex=0 id=MainDevAmt class="topbar_td style3x" onmouseup=go(14,event) onkeypress="if (event.key == 'Enter') go(14)">Intel&reg; AMT</td>
                                 <td tabindex=0 id=MainDevConsole class="topbar_td style3x" onmouseup=go(15,event) onkeypress="if (event.key == 'Enter') go(15)">Console</td>
                                 <td tabindex=0 id=MainDevPlugins class="topbar_td style3x" onmouseup=go(19,event) onkeypress="if (event.key == 'Enter') go(19)">Plugins</td>
                                 <td class="topbar_td_end style3">&nbsp;</td>
@@ -334,7 +334,7 @@
                                 <span id="p1selectedcount" style="font-size:12px;">0 selected</span>
                             </span>
                             <input type=button id=ScrollToTopButton onclick="onDevicesScroll(true);" style="display:none;margin-right:4px" value="Scroll To Top" />
-                            <input id=SearchInput type=input autocomplete=off placeholder=Filter onchange=onDeviceSearchChanged(event) onclick=onDeviceSearchChanged(event) onkeyup=onDeviceSearchChanged(event) onfocus=onSearchFocus(1) onblur=onSearchFocus(0) title="Filter devices by name or prefix: user: (u:) ip: group: (g:) tag: (t:) atag: (a:) os: amt: desc: wsc:ok/noav/noupdate/nofirewall/any connectivity: (c:) - Prefix with ! to negate, e.g. !tag:abc - Separate terms with `,`, `or`, or `and`: `device1,device2` or `device1 or device2` = OR; `device1 and device2` = AND; prefix with `!` to exclude, e.g. `u:user1 and !g:group1`."/>&nbsp;
+                            <input id=SearchInput type=input autocomplete=off placeholder=Filter onchange=onDeviceSearchChanged(event) onclick=onDeviceSearchChanged(event) onkeyup=onDeviceSearchChanged(event) onfocus=onSearchFocus(1) onblur=onSearchFocus(0) title="Filter devices by name or prefix: user: (u:) ip: group: (g:) tag: (t:) atag: (a:) os: amt: desc: wsc:ok/noav/noupdate/nofirewall/any connectivity: (c:) - Prefix with ! to negate, e.g. !tag:abc - Separate terms with ',', 'or', or 'and': 'device1,device2' or 'device1 or device2' = OR; 'device1 and device2' = AND; prefix with '!' to exclude, e.g. 'u:user1 and !g:group1'."/>&nbsp;
                             <span id=SearchInputClearButton style="display:none;position:relative"><img src="images/x16.png" type="button" onclick="clearDeviceSearch()" style="position:absolute;cursor:pointer;left:-18px;top:-8px" srcset="images/x32.png 2x"/></span>
                             <select id=DevFilterSelect onchange=onOnlineCheckBox(event) title="Device Filter">
                                 <option value=0>All</option>
@@ -364,7 +364,7 @@
                             </span>
                             <input type="button" onclick="onDevicesScroll(true);" value="Scroll To Top" />&nbsp;
                             <input type="button" onclick="showMultiDesktopSettings()" value="Settings" />&nbsp;
-                            <input id=KvmSearchInput type=search placeholder=Filter onchange=onDeviceSearchChanged(event) onclick=onDeviceSearchChanged(event) onkeyup=onDeviceSearchChanged(event) autocomplete=off onfocus=onSearchFocus(1) onblur=onSearchFocus(0) title="Filter devices by name or prefix: user: (u:) ip: group: (g:) tag: (t:) atag: (a:) os: amt: desc: wsc:ok/noav/noupdate/nofirewall/any connectivity: (c:) - Prefix with ! to negate, e.g. !tag:abc - Separate terms with `,`, `or`, or `and`: `device1,device2` or `device1 or device2` = OR; `device1 and device2` = AND; prefix with `!` to exclude, e.g. `u:user1 and !g:group1`." />&nbsp;
+                            <input id=KvmSearchInput type=search placeholder=Filter onchange=onDeviceSearchChanged(event) onclick=onDeviceSearchChanged(event) onkeyup=onDeviceSearchChanged(event) autocomplete=off onfocus=onSearchFocus(1) onblur=onSearchFocus(0) title="Filter devices by name or prefix: user: (u:) ip: group: (g:) tag: (t:) atag: (a:) os: amt: desc: wsc:ok/noav/noupdate/nofirewall/any connectivity: (c:) - Prefix with ! to negate, e.g. !tag:abc - Separate terms with ',', 'or', or 'and': 'device1,device2' or 'device1 or device2' = OR; 'device1 and device2' = AND; prefix with '!' to exclude, e.g. 'u:user1 and !g:group1'." />&nbsp;
                             <span id=KvmSearchInputClearButton style="display:none;position:relative"><img src="images/x16.png" type="button" onclick="clearDeviceSearch()" style="position:absolute;cursor:pointer;left:-18px;top:-8px" srcset="images/x32.png 2x" /></span>
                         </td>
                         <td id=devMapToolbar class=style14 style="display:none">
@@ -1416,6 +1416,19 @@
                             </div>
                             <div>
                                 <input type=button onclick=refreshRecodings() value="Refresh" />
+                                <input id=p52SearchInput type=input autocomplete=off placeholder=Filter onchange=updateRecordings() onclick=updateRecordings() onkeyup=updateRecordings() title="Filter recordings by name or prefix: user: (u:) group: (g:) device: (d:) file: (f:) protocol: (p:) - Prefix with ! to negate, e.g. !u:admin - Separate terms with ',', 'or', or 'and': 'rec1,rec2' = OR; 'rec1 and rec2' = AND." style="margin-left:8px;width:200px;" />
+                                <select id=p52ProtocolFilter onchange=updateRecordings() title="Protocol Filter" style="margin-left:4px;">
+                                    <option value=0>All Protocols</option>
+                                    <option value=1>Terminal</option>
+                                    <option value=2>Desktop</option>
+                                    <option value=5>Files</option>
+                                    <option value=6>Admin PowerShell</option>
+                                    <option value=8>User Shell</option>
+                                    <option value=9>User PowerShell</option>
+                                    <option value=100>Intel&reg; AMT WSMAN</option>
+                                    <option value=101>Intel&reg; AMT Redirection</option>
+                                    <option value=200>Messenger</option>
+                                </select>
                             </div>
                         </td>
                         <td class="h2"></td>
@@ -1454,7 +1467,7 @@
         </div>
         <div id=dialog class="noselect" style="display:none">
             <div id=dialogHeader>
-                <div tabindex=0 id=id_dialogclose onclick=setDialogMode() onkeypress="if (event.key == 'Enter') setDialogMode()">&#x2716;</div>
+                <div tabindex=0 id=id_dialogclose onclick=dialoghide() onkeypress="if (event.key == 'Enter') dialoghide()">&#x2716;</div>
                 <div id=id_dialogtitle></div>
             </div>
             <div id=dialogBody>
@@ -2012,8 +2025,8 @@
                 }
             }
 
-            // Session Refresh Timer
-            if (sessionTime >= 10) { sessionRefreshTimer = setTimeout(refreshCookieSession, Math.round((sessionTime * 60000) * 0.8)); }
+            // Session Refresh Timer, a timer can't be larger than 0x7FFFFFFF
+            if (sessionTime >= 10) { sessionRefreshTimer = setTimeout(refreshCookieSession, Math.min(Math.round((sessionTime * 60000) * 0.8), 0x7FFFFFFF)); }
 
             // Set the user's desktop shortcut keys
             loadDeskShortcutKeys(null);
@@ -2044,7 +2057,7 @@
             if (!xdr) xdr = new XMLHttpRequest();
             xdr.open('GET', window.location.origin + domainUrl + 'refresh.ashx');
             xdr.timeout = 15000;
-            xdr.onload = function () { sessionRefreshTimer = setTimeout(refreshCookieSession, Math.round((sessionTime * 60000) * 0.8)); };
+            xdr.onload = function () { sessionRefreshTimer = setTimeout(refreshCookieSession, Math.min(Math.round((sessionTime * 60000) * 0.8), 0x7FFFFFFF)); };
             xdr.onerror = xdr.ontimeout = function () { sessionRefreshTimer = null; };
             xdr.send();
         }
@@ -8486,10 +8499,10 @@
 
                 // Set the Intel AMT / Intel SM tab name
                 if ((node.intelamt != null) && (typeof node.intelamt.sku == 'number') && ((node.intelamt.sku & 16) != 0)) {
-                    QH('MainDevAmt', "Intel&reg;SM");
+                    QH('MainDevAmt', "Intel&reg; SM");
                     QH('p14deviceNamePrefix', "Intel&reg; SM");
                 } else {
-                    QH('MainDevAmt', "Intel&reg;AMT");
+                    QH('MainDevAmt', "Intel&reg; AMT");
                     QH('p14deviceNamePrefix', "Intel&reg; AMT");
                 }
 
@@ -9090,6 +9103,7 @@
             var y = '<select id=d2deviceop style=float:right;width:250px onchange=deviceActionFunctionValidate()>';
             var z = '';
             if ((currentNode.agent != null) && ((currentNode.agent.id == 14 || currentNode.agent.id == 46))) {
+                if (((currentNode.conn & 1) == 0) && ((rights & 64) != 0) && (currentNode.pmt == 1) && ((features2 & 2) != 0)) { count++; y += '<option value=100>' + "Wake-up" + '</option>'; } // Wake-up using a push message
                 if (((currentNode.conn & 1) != 0) && ((rights & 8) != 0)) {
                     count++;
                     y += '<option value=400>' + "Flash" + '</option>';
@@ -11910,7 +11924,7 @@
             QE('p13Connect', online);
             QE('p13Connects', online);
             QV('p13Connect', (files == null) && (filesNode.mtype == 2));
-            QV('p13Connects', ((features2 & 0x200) != 0) && (filesNode.agent != null) && (filesNode.agent.id != 3) && (filesNode.agent.id != 4) && ((features2 & 0x800000) == 0));
+            QV('p13Connects', (files == null) && ((features2 & 0x200) != 0) && (filesNode.agent != null) && (filesNode.agent.id != 3) && (filesNode.agent.id != 4) && ((features2 & 0x800000) == 0));
             QV('p13Disconnect', files != null);
             p13setActions();
         }
@@ -19530,10 +19544,125 @@
         //
 
         var p52recordings = null;
+
+        // Parse recording search with prefix support (u:, g:, d:, f:, p:) and and/or/, operators
+        function parseRecordingSearchOrInput(x) {
+            if (x == '') return null; // null = no filter, show all
+            var parts = x.split(','), r = null;
+            for (var p in parts) {
+                var s = parts[p].split(' ' + "or" + ' ');
+                for (var i in s) {
+                    var trimmed = s[i].trim();
+                    if (trimmed == '') continue;
+                    var r2 = parseRecordingSearchAndInput(trimmed);
+                    if (r == null) { r = r2; } else { for (var j in r2) { if (r.indexOf(r2[j]) < 0) { r.push(r2[j]); } } }
+                }
+            }
+            if (r == null) r = [];
+            return r;
+        }
+
+        function parseRecordingSearchAndInput(x) {
+            var s = x.split(' ' + "and" + ' '), r = null;
+            for (var i in s) {
+                var r2 = getRecordingsThatMatchFilter(s[i].trim());
+                if (r == null) { r = r2; } else { var r3 = []; for (var j in r2) { if (r.indexOf(r2[j]) >= 0) { r3.push(r2[j]); } } r = r3; }
+            }
+            return r;
+        }
+
+        function getRecordingsThatMatchFilter(x) {
+            var negate = x.startsWith('!');
+            if (negate) x = x.substring(1);
+            var r = [];
+            var userSearch = null, groupSearch = null, deviceSearch = null, fileSearch = null, protocolSearch = null;
+            var xl = x.toLowerCase();
+            if (xl.startsWith('user:')) { userSearch = x.substring(5); }
+            else if (xl.startsWith('u:')) { userSearch = x.substring(2); }
+            else if (xl.startsWith('group:')) { groupSearch = x.substring(6); }
+            else if (xl.startsWith('g:')) { groupSearch = x.substring(2); }
+            else if (xl.startsWith('device:')) { deviceSearch = x.substring(7); }
+            else if (xl.startsWith('d:')) { deviceSearch = x.substring(2); }
+            else if (xl.startsWith('file:')) { fileSearch = x.substring(5); }
+            else if (xl.startsWith('f:')) { fileSearch = x.substring(2); }
+            else if (xl.startsWith('protocol:')) { protocolSearch = x.substring(9); }
+            else if (xl.startsWith('p:')) { protocolSearch = x.substring(2); }
+
+            var protocolFilter = Q('p52ProtocolFilter') ? parseInt(Q('p52ProtocolFilter').value) : 0;
+
+            for (var i in p52recordings) {
+                var rec = p52recordings[i];
+                var match = false;
+
+                // Apply protocol dropdown filter first
+                if (protocolFilter != 0 && rec.protocol != protocolFilter) continue;
+
+                if (x == '') {
+                    match = true;
+                } else if (userSearch != null) {
+                    if (Array.isArray(rec.userids)) {
+                        for (var j in rec.userids) {
+                            var uid = rec.userids[j];
+                            if (uid.toLowerCase().indexOf(userSearch.toLowerCase()) >= 0) { match = true; break; }
+                            if (typeof users !== 'undefined' && users && users[uid] && users[uid].name && users[uid].name.toLowerCase().indexOf(userSearch.toLowerCase()) >= 0) { match = true; break; }
+                        }
+                    }
+                } else if (groupSearch != null) {
+                    if (rec.meshname && rec.meshname.toLowerCase().indexOf(groupSearch.toLowerCase()) >= 0) { match = true; }
+                } else if (deviceSearch != null) {
+                    if (rec.name && rec.name.toLowerCase().indexOf(deviceSearch.toLowerCase()) >= 0) { match = true; }
+                } else if (fileSearch != null) {
+                    if (rec.filename && rec.filename.toLowerCase().indexOf(fileSearch.toLowerCase()) >= 0) { match = true; }
+                } else if (protocolSearch != null) {
+                    var protoName = getProtocolName(rec.protocol);
+                    if (protoName && protoName.toLowerCase().indexOf(protocolSearch.toLowerCase()) >= 0) { match = true; }
+                } else {
+                    // General search across all fields
+                    var searchLower = x.toLowerCase();
+                    if (rec.name && rec.name.toLowerCase().indexOf(searchLower) >= 0) { match = true; }
+                    else if (rec.meshname && rec.meshname.toLowerCase().indexOf(searchLower) >= 0) { match = true; }
+                    else if (rec.filename && rec.filename.toLowerCase().indexOf(searchLower) >= 0) { match = true; }
+                    else if (getProtocolName(rec.protocol) && getProtocolName(rec.protocol).toLowerCase().indexOf(searchLower) >= 0) { match = true; }
+                    else if (Array.isArray(rec.userids)) {
+                        for (var j in rec.userids) {
+                            var uid = rec.userids[j];
+                            if (uid.toLowerCase().indexOf(searchLower) >= 0) { match = true; break; }
+                            if (typeof users !== 'undefined' && users && users[uid] && users[uid].name && users[uid].name.toLowerCase().indexOf(searchLower) >= 0) { match = true; break; }
+                        }
+                    }
+                }
+
+                if (negate) match = !match;
+                if (match) r.push(i);
+            }
+            return r;
+        }
+
+        function getProtocolName(protocol) {
+            if (protocol == 1) return "Terminal";
+            if (protocol == 2) return "Desktop";
+            if (protocol == 5) return "Files";
+            if (protocol == 6) return "Admin PowerShell";
+            if (protocol == 8) return "User Shell";
+            if (protocol == 9) return "User PowerShell";
+            if (protocol == 100) return "Intel&reg; AMT WSMAN";
+            if (protocol == 101) return "Intel&reg; AMT Redirection";
+            if (protocol == 200) return "Messenger";
+            return "";
+        }
+
         function updateRecordings() {
             // Save the list of currently checked recordings
             var checkedRecordings = [], elements = document.getElementsByClassName('RecordingCheckbox'), x = '', addHeader = true;
             for (var i=0;i<elements.length;i++) { if (elements[i].checked) { checkedRecordings.push(elements[i].value); } }
+
+            // Get search filter
+            var searchInput = Q('p52SearchInput');
+            var searchStr = searchInput ? searchInput.value.trim() : '';
+            var filteredIndices = parseRecordingSearchOrInput(searchStr);
+            var protocolFilter = Q('p52ProtocolFilter') ? parseInt(Q('p52ProtocolFilter').value) : 0;
+            var hasFilter = (searchStr != '') || (protocolFilter != 0);
+            var found = 0;
 
             if (p52recordings == null) {
                 x += '<div style=width:100%;text-align:center;margin-top:20px><i>' + "Loading..." + '</i></div>';
@@ -19550,13 +19679,24 @@
                 if (p52recordings != null) {
                     var recdate = null;
                     for (var i in p52recordings) {
-                        var rec = p52recordings[i], rect = new Date(rec.startTime), day = printDate(rect);
+                        // Apply filters
+                        if (filteredIndices != null && filteredIndices.indexOf(i) < 0) continue;
+                        var rec = p52recordings[i];
+                        if (protocolFilter != 0 && rec.protocol != protocolFilter) continue;
+                        found++;
+                        var rect = new Date(rec.startTime), day = printDate(rect);
                         if (day != recdate) { recdate = day; x += '<tr><td class=userTableHeader colspan=4>' + day; }
                         x += addRecordingHtml(i, rec);
                     }
                 }
                 x += '</table>';
             }
+
+            // Show message when filter yields no results
+            if (hasFilter && Array.isArray(p52recordings) && p52recordings.length > 0 && found === 0) {
+                x = '<div style="text-align:center;padding:20px"><i>' + "No matching recordings." + '</i></div>';
+            }
+
             QH('p52recordings', x);
 
             // Re-check recordings
@@ -20851,6 +20991,9 @@
             setDialogMode();
             if (((b & 8) || x) && f) f(x, t);
         }
+
+        // The X hides a dialog and a file transfer goes on without it, but a hidden SSH login would leave its connection waiting
+        function dialoghide() { if (xxdialogTag == 'ssh') { dialogclose(0); } else { setDialogMode(); } }
 
         function center() {
             setSessionActivity();

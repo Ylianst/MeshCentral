@@ -925,6 +925,7 @@ try {
 } catch (ex) { }
 
 var meshServerConnectionState = 0;
+var connectionEvent = 0; // Time of the last server connect, consumed by the next getSystemInformation() to report power events
 var tunnels = {};
 var lastNetworkInfo = null;
 var lastPublicLocationInfo = null;
@@ -2454,49 +2455,59 @@ function getSystemInformation(func) {
                 }
                 if (results.hardware.windows.partitions) { for (var i in results.hardware.windows.partitions) { delete results.hardware.windows.partitions[i].Node; } }
             } catch (ex) { }
-            if (x.LastBootUpTime) { // detect windows uptime
-                var thedate = {
-                    year: parseInt(x.LastBootUpTime.substring(0, 4)),
-                    month: parseInt(x.LastBootUpTime.substring(4, 6)) - 1, // Months are 0-based in JavaScript (0 - January, 11 - December)
-                    day: parseInt(x.LastBootUpTime.substring(6, 8)),
-                    hours: parseInt(x.LastBootUpTime.substring(8, 10)),
-                    minutes: parseInt(x.LastBootUpTime.substring(10, 12)),
-                    seconds: parseInt(x.LastBootUpTime.substring(12, 14)),
-                };
-                var thelastbootuptime = new Date(thedate.year, thedate.month, thedate.day, thedate.hours, thedate.minutes, thedate.seconds);
-                meshCoreObj.lastbootuptime = thelastbootuptime.getTime(); // store the last boot up time in coreinfo for columns
-                meshCoreObjChanged();
-                var nowtime = new Date();
-                var differenceInMilliseconds = Math.abs(thelastbootuptime - nowtime);
-                if (differenceInMilliseconds < 300000) { // computer uptime less than 5 minutes
-                    MeshServerLogEx(159, [thelastbootuptime.toString()], "Device Powered On", null);
+        }
+
+        // Detect the last boot time and report "Device Powered On" (once per agent process).
+        // Windows uses the CIM datetime format "yyyymmddHHMMSS.mmmmmm+UUU" where UUU is the UTC offset in minutes.
+        // The time portion is either local time with its offset, or UTC with a zero offset, both resolve to the same instant.
+        // Linux is either an ISO 8601 string (UTC) or "YYYY-MM-DD HH:MM:SS" (local time). macOS is a seconds epoch.
+        var bootTime = null;
+        if (results.hardware != null) {
+            try {
+                if (results.hardware.windows && results.hardware.windows.osinfo && (typeof results.hardware.windows.osinfo.LastBootUpTime == 'string')) {
+                    var m = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})(?:\.\d+)?(?:([+-])(\d{3}))?/.exec(results.hardware.windows.osinfo.LastBootUpTime);
+                    if (m != null) {
+                        var year = parseInt(m[1], 10), month = parseInt(m[2], 10) - 1, day = parseInt(m[3], 10);
+                        var hours = parseInt(m[4], 10), minutes = parseInt(m[5], 10), seconds = parseInt(m[6], 10);
+                        if (m[7] != null) {
+                            var offset = parseInt(m[8], 10) * ((m[7] == '-') ? -1 : 1);
+                            bootTime = Date.UTC(year, month, day, hours, minutes, seconds) - offset * 60000;
+                        } else {
+                            bootTime = new Date(year, month, day, hours, minutes, seconds).getTime();
+                        }
+                    }
+                }
+                if (results.hardware.linux && (typeof results.hardware.linux.LastBootUpTime == 'string')) {
+                    var m = /^(\d{4})-(\d{2})-(\d{2})([T ])(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(Z)?/.exec(results.hardware.linux.LastBootUpTime);
+                    if (m != null) {
+                        var year = parseInt(m[1], 10), month = parseInt(m[2], 10) - 1, day = parseInt(m[3], 10);
+                        var hours = parseInt(m[5], 10), minutes = parseInt(m[6], 10), seconds = parseInt(m[7], 10);
+                        if ((m[4] == 'T') || (m[8] == 'Z')) { bootTime = Date.UTC(year, month, day, hours, minutes, seconds); }
+                        else { bootTime = new Date(year, month, day, hours, minutes, seconds).getTime(); }
+                    }
+                }
+                if (results.hardware.darwin && (typeof results.hardware.darwin.LastBootUpTime == 'number')) {
+                    bootTime = results.hardware.darwin.LastBootUpTime * 1000;
+                }
+            } catch (ex) { }
+            // Normalize to whole seconds so the value stays stable between runs, this is used to detect new boots
+            if (bootTime != null) { bootTime = Math.floor(bootTime / 1000) * 1000; }
+        }
+        if (bootTime != null) {
+            var newBoot = (meshCoreObj.lastbootuptime != bootTime); // True when this agent process has not seen this boot yet
+            if (newBoot) { meshCoreObj.lastbootuptime = bootTime; meshCoreObjChanged(); } // Store the last boot up time in coreinfo for columns
+            if (connectionEvent != 0) {
+                // Report the power on only for connect-triggered updates, manual refreshes and console commands never generate events
+                var eventTime = connectionEvent;
+                connectionEvent = 0;
+                if (newBoot && (Date.now() - eventTime <= 120000)) { // Ignore stale connects where the system information update never arrived
+                    var uptime = Date.now() - bootTime;
+                    if ((uptime >= 0) && (uptime < 300000)) { // Booted less than 5 minutes ago
+                        MeshServerLogEx(159, [new Date(bootTime).toString()], "Device Powered On", null);
+                    }
                 }
             }
         }
-        if(results.hardware && results.hardware.linux) {
-            if(results.hardware.linux.LastBootUpTime) {
-                var thelastbootuptime = new Date(results.hardware.linux.LastBootUpTime);
-                meshCoreObj.lastbootuptime = thelastbootuptime.getTime(); // store the last boot up time in coreinfo for columns
-                meshCoreObjChanged();
-                var nowtime = new Date();
-                var differenceInMilliseconds = Math.abs(thelastbootuptime - nowtime);
-                if (differenceInMilliseconds < 300000) { // computer uptime less than 5 minutes
-                    MeshServerLogEx(159, [thelastbootuptime.toString()], "Device Powered On", null);
-                }
-            }
-        }
-        if(results.hardware && results.hardware.darwin){
-            if(results.hardware.darwin.LastBootUpTime) {
-                var thelastbootuptime = new Date(results.hardware.darwin.LastBootUpTime * 1000); // must times by 1000 even tho timestamp is correct?
-                meshCoreObj.lastbootuptime = thelastbootuptime.getTime(); // store the last boot up time in coreinfo for columns
-                meshCoreObjChanged();
-                var nowtime = new Date();
-                var differenceInMilliseconds = Math.abs(thelastbootuptime - nowtime);
-                if (differenceInMilliseconds < 300000) { // computer uptime less than 5 minutes
-                    MeshServerLogEx(159, [thelastbootuptime.toString()], "Device Powered On", null);
-                }
-            }
-        }    
         results.hardware.agentvers = process.versions;
         results.hardware.network = { dns: require('os').dns() }; 
         replaceSpacesWithUnderscoresRec(results);
@@ -2990,12 +3001,14 @@ function terminal_promise_connection_resolved(term)
     }
     this.ws = null;
 }
+// True if the local user declined the message-box prompt, and not if it timed out. Windows returns IDNO (7), the other platforms 'denied'.
+function isConsentDeclined(e) { return ((e.toString() == '7') || (e.toString() == 'denied')); }
 function terminal_promise_consent_rejected(e)
 {
     // DO NOT start terminal
     if (this.that) {
         if(this.that.httprequest){ // User Consent Denied
-            if ((this.that.httprequest.oldStyle === true) && (this.that.httprequest.consentAutoAccept === true) && (e.toString() != "7")) {
+            if ((this.that.httprequest.oldStyle === true) && (this.that.httprequest.consentAutoAccept === true) && !isConsentDeclined(e)) {
                 terminal_promise_consent_resolved.call(this); // oldStyle prompt timed out and User Consent is not required so connect anyway
                 return;
             }
@@ -3560,7 +3573,7 @@ function kvm_consentpromise_rejected(e)
 {
     if (this.ws) {
         if(this.ws.httprequest){ // User Consent Denied
-            if ((this.ws.httprequest.oldStyle === true) && (this.ws.httprequest.consentAutoAccept === true) && (e.toString() != "7")) {
+            if ((this.ws.httprequest.oldStyle === true) && (this.ws.httprequest.consentAutoAccept === true) && !isConsentDeclined(e)) {
                 kvm_consentpromise_resolved.call(this); // oldStyle prompt timed out and User Consent is not required so connect anyway
                 return;
             }
@@ -3703,7 +3716,7 @@ function files_consentpromise_rejected(e)
 {
     if (this.ws) {
         if(this.ws.httprequest){ // User Consent Denied
-            if ((this.ws.httprequest.oldStyle === true) && (this.ws.httprequest.consentAutoAccept === true) && (e.toString() != "7")) {
+            if ((this.ws.httprequest.oldStyle === true) && (this.ws.httprequest.consentAutoAccept === true) && !isConsentDeclined(e)) {
                 files_consentpromise_resolved.call(this); // oldStyle prompt timed out and User Consent is not required so connect anyway
                 return;
             }
@@ -3797,7 +3810,7 @@ function registry_consentpromise_rejected(e)
 {
     if (this.ws) {
         if (this.ws.httprequest) {
-            if ((this.ws.httprequest.oldStyle === true) && (this.ws.httprequest.consentAutoAccept === true) && (e.toString() != "7")) {
+            if ((this.ws.httprequest.oldStyle === true) && (this.ws.httprequest.consentAutoAccept === true) && !isConsentDeclined(e)) {
                 registry_consentpromise_resolved.call(this);
                 return;
             }
@@ -7580,10 +7593,12 @@ function handleServerConnection(state) {
     meshServerConnectionState = state;
     if (meshServerConnectionState == 0) {
         // Server disconnected
+        connectionEvent = 0;
         if (selfInfoUpdateTimer != null) { clearInterval(selfInfoUpdateTimer); selfInfoUpdateTimer = null; }
         lastSelfInfo = null;
     } else {
         // Server connected, send mesh core information
+        connectionEvent = Date.now();
         if (require('MeshAgent').ServerInfo == null || require('MeshAgent').ServerInfo.ControlChannelCertificate == null) {
             // Outdated Agent, will have insecure tunnels
             sendAgentMessage("This agent has an outdated certificate validation mechanism, consider updating.", 3, 118);

@@ -154,9 +154,18 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
 
     // If this session has an expire time, setup a timer now.
     if ((req.session != null) && (typeof req.session.expire == 'number')) {
-        var delta = (req.session.expire - Date.now());
-        if (delta <= 0) { req.session = {}; try { ws.close(); } catch (ex) { } return; } // Session is already expired, close now.
-        obj.expireTimer = setTimeout(function () { for (var i in req.session) { delete req.session[i]; } obj.close(); }, delta);
+        if (req.session.expire <= Date.now()) { req.session = {}; try { ws.close(); } catch (ex) { } return; } // Session is already expired, close now.
+        setExpireTimer(req.session.expire);
+    }
+
+    // Set the session expire timer
+    function setExpireTimer(expire) {
+        const timeToExpire = (expire - Date.now());
+        if (timeToExpire >= 0x7FFFFFFF) {
+            obj.expireTimer = setTimeout(setExpireTimer, 0x7FFFFFFF, expire); // Since expire timer can't be larger than 0x7FFFFFFF, reset timer after that time.
+        } else {
+            obj.expireTimer = setTimeout(function () { for (var i in req.session) { delete req.session[i]; } obj.close(); }, timeToExpire);
+        }
     }
 
     // Send data through the websocket
@@ -426,6 +435,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
             if (((typeof domain.limits.maxusersessions == 'number') && (domainUserSessionCount >= domain.limits.maxusersessions)) || ((typeof domain.limits.maxsingleusersessions == 'number') && (selfUserSessionCount >= domain.limits.maxsingleusersessions))) {
                 try { ws.send(JSON.stringify({ action: 'stopped', msg: 'Session count exceed' })); } catch (ex) { }
                 try { ws.close(); } catch (e) { }
+                clearTimeout(obj.expireTimer);
                 return;
             }
         }
@@ -874,7 +884,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                             // Remove SSH credentials if present
                             if (docs[i].ssh != null) {
                                 if ((docs[i].ssh[user._id] != null) && (docs[i].ssh[user._id].u)) {
-                                    if (docs[i].ssh.k && docs[i].ssh[user._id].kp) { docs[i].ssh = 2; } // Username, key and password
+                                    if (docs[i].ssh[user._id].k && docs[i].ssh[user._id].kp) { docs[i].ssh = 2; } // Username, key and password
                                     else if (docs[i].ssh[user._id].k) { docs[i].ssh = 3; } // Username and key. No password.
                                     else if (docs[i].ssh[user._id].p) { docs[i].ssh = 1; } // Username and password
                                     else { delete docs[i].ssh; }
@@ -3185,6 +3195,14 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                             // Check we have the rights to wake this device
                             if ((node == null) || (visible == false) || (rights & MESHRIGHT_WAKEDEVICE) == 0) {
                                 if (command.nodeids.length == 1) { try { ws.send(JSON.stringify({ action: 'wakedevices', responseid: command.responseid, result: 'Invalid nodeid' })); } catch (ex) { } }
+                                return;
+                            }
+
+                            // Phones can't use wake-on-lan, send a push message instead.
+                            if ((node.agent != null) && ((node.agent.id == 14) || (node.agent.id == 46))) {
+                                wakeMobileDevice(node, function (result) {
+                                    if (command.nodeids.length == 1) { try { ws.send(JSON.stringify({ action: 'wakedevices', responseid: command.responseid, result: result })); } catch (ex) { } }
+                                });
                                 return;
                             }
 
@@ -9146,6 +9164,37 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
             if (ids[i].startsWith('node/')) { r = false; if (obj.visibleDevices[ids[i]] != null) return true; }
         }
         return r; // If this event is not for any specific device, return true
+    }
+
+    // Ask an offline phone to connect again using a push message.
+    function wakeMobileDevice(node, func) {
+        const firebase = parent.parent.firebase;
+        if ((firebase == null) || (typeof node.pmt != 'string')) { func('Push messages are not available for this device'); return; }
+        const state = parent.parent.GetConnectivityState(node._id);
+        if ((state != null) && ((state.connectivity & 1) != 0)) { func('Device is already connected'); return; }
+
+        // Only send one message every 30 seconds to each device.
+        if (parent.mobileWakeTimes == null) { parent.mobileWakeTimes = {}; }
+        const now = Date.now();
+        if ((now - (parent.mobileWakeTimes[node._id] || 0)) < 30000) { func('A push message was just sent to this device'); return; }
+        parent.mobileWakeTimes[node._id] = now;
+
+        const payload = { data: { wake: '1', shash: parent.agentCertificateHashBase64 } };
+        // Android connects in the background if the message has no notification. iOS and the push-only relay need one.
+        if ((node.agent.id == 46) || (firebase.pushOnly == true)) {
+            payload.notification = { title: domain.title ? domain.title : 'MeshCentral', body: 'Your support team wants to connect. Tap to open the app.' };
+        }
+        const options = { priority: 'High', timeToLive: 5 * 60 }; // TTL: 5 minutes
+        firebase.sendToDevice(node, payload, options, function (id, err, errdesc) {
+            if (err == null) {
+                parent.parent.debug('email', 'Successfully sent wake push message to device ' + node.name);
+                func('Sent a push message to the device');
+            } else {
+                delete parent.mobileWakeTimes[node._id];
+                parent.parent.debug('email', 'Failed to send wake push message to device ' + node.name + ', error: ' + (errdesc || err));
+                func('Unable to send a push message to the device');
+            }
+        });
     }
 
     return obj;

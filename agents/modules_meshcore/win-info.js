@@ -128,6 +128,13 @@ function av()
         }
         return (list.map(function (p)
         {
+            // A driver does not tell the state, so ask defender itself
+            if (p.product === 'Windows Defender' && p.updated == null)
+            {
+                var d = defender();
+                if (d.RealTimeProtection != null) { p.enabled = d.RealTimeProtection; }
+                if (d.SignaturesOutOfDate != null) { p.updated = !d.SignaturesOutOfDate; }
+            }
             // The security center API does not give defender the same name on every machine
             return ({ product: p.path === 'windowsdefender://' ? 'Windows Defender' : p.product, updated: p.updated, enabled: p.enabled });
         }));
@@ -357,14 +364,18 @@ function installedStoreApps() {
 }
 
 var defenderWmiRetry = 0;
+var defenderLast = null;
 function defender(){
+	// av() and the periodic update both call this, so one answer is reused for a few seconds
+	if (defenderLast != null && (Date.now() - defenderLast.time) < 10000) { return (defenderLast.info); }
 	if (defenderWmiRetry > 0) { defenderWmiRetry -= 1; return ({}); }
     try {
-        var tokens = require('win-wmi-fixed').query('ROOT\\Microsoft\\Windows\\Defender', 'SELECT * FROM MSFT_MpComputerStatus', ['RealTimeProtectionEnabled','IsTamperProtected','AntivirusSignatureVersion','AntivirusSignatureLastUpdated']);
+        var tokens = require('win-wmi-fixed').query('ROOT\\Microsoft\\Windows\\Defender', 'SELECT * FROM MSFT_MpComputerStatus', ['RealTimeProtectionEnabled','IsTamperProtected','AntivirusSignatureVersion','AntivirusSignatureLastUpdated','DefenderSignaturesOutOfDate']);
         if (tokens[0]){
-            var info = { RealTimeProtection: tokens[0].RealTimeProtectionEnabled, TamperProtected: tokens[0].IsTamperProtected };
+            var info = { RealTimeProtection: tokens[0].RealTimeProtectionEnabled, TamperProtected: tokens[0].IsTamperProtected, SignaturesOutOfDate: tokens[0].DefenderSignaturesOutOfDate };
             if (tokens[0].AntivirusSignatureVersion) { info.AntivirusSignatureVersion = tokens[0].AntivirusSignatureVersion; }
             if (tokens[0].AntivirusSignatureLastUpdated) { info.AntivirusSignatureLastUpdated = tokens[0].AntivirusSignatureLastUpdated; }
+            defenderLast = { time: Date.now(), info: info };
             return (info);
         } else {
             return ({});

@@ -1215,7 +1215,7 @@
     </div>
     <div id=dialog style="display:none">
         <div style="width:100%;background-color:#003366;color:#FFF;border-radius:5px 5px 0 0">
-            <div id=id_dialogclose style=float:right;padding:5px;cursor:pointer onclick=setDialogMode()><b>X</b></div>
+            <div id=id_dialogclose style=float:right;padding:5px;cursor:pointer onclick=dialoghide()><b>X</b></div>
             <div id=id_dialogtitle style=padding:5px></div>
             <div style=width:100%;margin:6px></div>
         </div>
@@ -1501,8 +1501,8 @@
             //attemptWebRTC = false; // For now, default WebRTC off unless we set it in the URL.
             if (args.webrtc != null) { attemptWebRTC = (args.webrtc == 1); }
 
-            // Session Refresh Timer
-            if (sessionTime >= 10) { sessionRefreshTimer = setTimeout(refreshCookieSession, Math.round((sessionTime * 60000) * 0.8)); }
+            // Session Refresh Timer, a timer can't be larger than 0x7FFFFFFF
+            if (sessionTime >= 10) { sessionRefreshTimer = setTimeout(refreshCookieSession, Math.min(Math.round((sessionTime * 60000) * 0.8), 0x7FFFFFFF)); }
 
             // Hide night mode button if needed
             QV('setDarkModeLink', (features2 & 0x00300000) == 0);
@@ -1518,7 +1518,7 @@
             if (!xdr) xdr = new XMLHttpRequest();
             xdr.open('GET', window.location.origin + domainUrl + 'refresh.ashx');
             xdr.timeout = 15000;
-            xdr.onload = function () { sessionRefreshTimer = setTimeout(refreshCookieSession, Math.round((sessionTime * 60000) * 0.8)); };
+            xdr.onload = function () { sessionRefreshTimer = setTimeout(refreshCookieSession, Math.min(Math.round((sessionTime * 60000) * 0.8), 0x7FFFFFFF)); };
             xdr.onerror = xdr.ontimeout = function () { sessionRefreshTimer = null; };
             xdr.send();
         }
@@ -4285,6 +4285,7 @@
             var y = '<select id=d2deviceop style=float:right;width:170px onchange=deviceActionFunctionValidate()>';
             var z = '';
             if ((currentNode.agent != null) && ((currentNode.agent.id == 14 || currentNode.agent.id == 46))) {
+                if (((currentNode.conn & 1) == 0) && ((rights & 64) != 0) && (currentNode.pmt == 1) && ((features2 & 2) != 0)) { count++; y += '<option value=100>' + "Wake-up" + '</option>'; } // Wake-up using a push message
                 if (((currentNode.conn & 1) != 0) && ((rights & 8) != 0)) {
                     count++;
                     y += '<option value=400>' + "Flash" + '</option>';
@@ -5686,7 +5687,7 @@
             // Show the right buttons
             QV('disconnectbutton2span', (termState == true));
             QV('connectbutton2span', (termState == false) && (terminalNode.agent != null) && (terminalNode.agent.caps & 2) && (terminalNode.mtype != 3));
-            QV('connectbutton2sspan', (termState == false) && (terminalNode.agent != null) && (terminalNode.agent.caps & 2) && (terminalNode.agent.id != 3));
+            QV('connectbutton2sspan', (features2 & 0x00000200) && (termState == false) && (terminalNode.agent != null) && (terminalNode.agent.caps & 2) && (terminalNode.agent.id != 3) && (((features2 & 0x1000000) == 0) || (terminalNode.mtype == 3))); // Local devices have no other way to connect
 
             // Enable buttons
             var online = ((terminalNode.conn & 1) != 0) || (terminalNode.mtype == 3); // If Agent (1) connected, enable Terminal
@@ -6081,7 +6082,7 @@
             QE('p13Connect', online);
             QE('p13Connects', online);
             QV('p13Connect', (files == null) && (filesNode.mtype == 2));
-            QV('p13Connects', (files == null) && (filesNode.agent != null) && (filesNode.agent.id != 3) && (filesNode.agent.id != 4));
+            QV('p13Connects', (files == null) && (features2 & 0x200) && (filesNode.agent != null) && (filesNode.agent.id != 3) && (filesNode.agent.id != 4) && (((features2 & 0x800000) == 0) || (filesNode.mtype == 3))); // Local devices have no other way to connect
             QV('p13Disconnect', files != null);
             if (((samenode == false) || (online == false)) && files) { files.Stop(); files = null; }
             p13setActions();
@@ -6090,7 +6091,7 @@
         function onFilesStateChange(xfiles, state) {
             setSessionActivity();
             QV('p13Connect', (state == 0) && (filesNode.mtype == 2));
-            QV('p13Connects', (state == 0) && (filesNode.agent != null) && (filesNode.agent.id != 3) && (filesNode.agent.id != 4));
+            QV('p13Connects', (state == 0) && (features2 & 0x200) && (filesNode.agent != null) && (filesNode.agent.id != 3) && (filesNode.agent.id != 4) && (((features2 & 0x800000) == 0) || (filesNode.mtype == 3)));
             QV('p13Disconnect', state != 0);
             var str = StatusStrs[state];
             if (state == 3) {
@@ -8346,6 +8347,9 @@
             setDialogMode();
             if (((b & 8) || x) && f) f(x, t);
         }
+
+        // The X hides a dialog and a file transfer goes on without it, but a hidden SSH login would leave its connection waiting
+        function dialoghide() { if (xxdialogTag == 'ssh') { dialogclose(0); } else { setDialogMode(); } }
 
         //
         // Access Control Functions
