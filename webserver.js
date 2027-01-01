@@ -6713,9 +6713,8 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             if ((req.query.meshaction == 'route') && (req.query.nodeid != null)) {
                 var nodeIdSplit = req.query.nodeid.split('/');
                 if ((nodeIdSplit[0] != 'node') || (nodeIdSplit[1] != domain.id)) { try { res.sendStatus(401); } catch (ex) { } return; }
-                obj.db.Get(req.query.nodeid, function (err, nodes) {
-                    if ((err != null) || (nodes.length != 1)) { try { res.sendStatus(401); } catch (ex) { } return; }
-                    var node = nodes[0];
+                obj.GetNodeWithRights(domain, user, req.query.nodeid, function (node, rights, visible) {
+                    if ((node == null) || (visible == false)) { try { res.sendStatus(401); } catch (ex) { } return; }
 
                     // Create the meshaction.txt file for meshcmd.exe
                     var meshaction = {
@@ -10121,11 +10120,11 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
 
     // Remove user rights
     function removeUserRights(rights, user) {
-        if (user.removeRights == null) return rights;
+        if ((rights == 0) || (user.removeRights == null)) return rights; // Without rights there is nothing to restrict, the bits below would count as rights
         var add = 0, substract = 0;
         if ((user.removeRights & 0x00000008) != 0) { substract += 0x00000008; } // No Remote Control
         if ((user.removeRights & 0x00010000) != 0) { add += 0x00010000; } // No Desktop
-        if ((user.removeRights & 0x00000100) != 0) { add += 0x00000100; } // Desktop View Only
+        if (((user.removeRights & 0x00000100) != 0) && ((rights & 8) != 0)) { add += 0x00000100; } // Desktop View Only, without remote control this bit would be a right
         if ((user.removeRights & 0x00000200) != 0) { add += 0x00000200; } // No Terminal
         if ((user.removeRights & 0x00000400) != 0) { add += 0x00000400; } // No Files
         if ((user.removeRights & 0x00400000) != 0) { add += 0x00400000; } // No Registry

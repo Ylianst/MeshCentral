@@ -1112,6 +1112,7 @@ function CreateMeshRelayEx(parent, ws, req, domain, user, cookie) {
                     command.soptions.usages = usages;
                 }
                 if (usages.indexOf(parseInt(obj.req.query.p)) < 0) { console.log('ERR: Invalid protocol usage'); try { obj.close(); } catch (e) { } return; }
+                if (command.value.includes('://')) { console.log('ERR: Invalid relay URL'); try { obj.close(); } catch (e) { } return; } // The agent connects to what follows the last "://", a guest must not set it with the id or protocol.
 
                 if (typeof domain.consentmessages == 'object') {
                     if (typeof domain.consentmessages.title == 'string') { command.soptions.consentTitle = domain.consentmessages.title; }
