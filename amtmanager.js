@@ -2958,6 +2958,7 @@ module.exports.CreateAmtManager = function (parent) {
 
     function activateIntelAmtAcmEx0(dev) {
         if (isAmtDeviceValid(dev) == false) return; // Device no longer exists, ignore this request.
+        if ((dev.mpsConnection.tag.meiState == null) || (dev.mpsConnection.tag.meiState.OsAdmin == null)) { dev.consoleMsg("No local Intel AMT account to activate with."); removeAmtDevice(dev, 45); return; } // The MEI state may have been updated
 
         // Setup the WSMAN stack, no TLS
         var comm = CreateWsmanComm(dev.nodeid, 16992, dev.mpsConnection.tag.meiState.OsAdmin.user, dev.mpsConnection.tag.meiState.OsAdmin.pass, 0, null, dev.mpsConnection); // No TLS
