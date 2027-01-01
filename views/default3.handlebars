@@ -13381,7 +13381,7 @@
             // Show the right buttons
             QV('disconnectbutton2span', (termState == true));
             QV('connectbutton2span', (termState == false) && (terminalNode.agent != null) && (terminalNode.agent.caps & 2) && (terminalNode.mtype != 3));
-            QV('connectbutton2sspan', (features2 & 0x00000200) && (termState == false) && (terminalNode.agent != null) && (terminalNode.agent.caps & 2) && (terminalNode.agent.id != 3) && ((features2 & 0x1000000) == 0));
+            QV('connectbutton2sspan', (features2 & 0x00000200) && (termState == false) && (terminalNode.agent != null) && (terminalNode.agent.caps & 2) && (terminalNode.agent.id != 3) && (((features2 & 0x1000000) == 0) || (terminalNode.mtype == 3))); // Local devices have no other way to connect
             if (terminalNode.mtype == 1) {
                 QV('connectbutton2hspan', (termState == false) && (terminalNode.intelamt != null) && (terminalNode.intelamt.state == 2));
                 QV('terminalSizeDropDown', (termState == false) && (terminalNode.intelamt != null) && (terminalNode.intelamt.state == 2));
@@ -13852,7 +13852,7 @@
             QE('p13Connect', online); QE('p13Connectdrop', online); // Files Connect button and dropdown
             QE('p13Connects', online); QE('p13Connectsdrop', online); // Files SFTP Connect button and dropdown
             QV('p13Connectspan', (files == null) && (filesNode.mtype == 2));
-            QV('p13Connectsspan', (files == null) && ((features2 & 0x200) != 0) && (filesNode.agent != null) && (filesNode.agent.id != 3) && (filesNode.agent.id != 4) && ((features2 & 0x800000) == 0));
+            QV('p13Connectsspan', (files == null) && ((features2 & 0x200) != 0) && (filesNode.agent != null) && (filesNode.agent.id != 3) && (filesNode.agent.id != 4) && (((features2 & 0x800000) == 0) || (filesNode.mtype == 3))); // Local devices have no other way to connect
             QV('p13Disconnect', files != null);
             p13setActions();
         }
@@ -13860,7 +13860,7 @@
         function onFilesStateChange(xfiles, state) {
             setSessionActivity();
             QV('p13Connectspan', (state == 0) && (filesNode.mtype == 2)); // Files Connect button and dropdown
-            QV('p13Connectsspan', (state == 0) && (features2 & 0x200) && (filesNode.agent != null) && (filesNode.agent.id != 3) && (filesNode.agent.id != 4) && ((features2 & 0x800000) == 0));  // Files SFTP Connect button and dropdown
+            QV('p13Connectsspan', (state == 0) && (features2 & 0x200) && (filesNode.agent != null) && (filesNode.agent.id != 3) && (filesNode.agent.id != 4) && (((features2 & 0x800000) == 0) || (filesNode.mtype == 3)));  // Files SFTP Connect button and dropdown
             QV('p13Disconnect', state != 0);
             QV('p13pathrow', state == 3);
             if (state != 3) { QV('p13currentpathinput', false); QV('p13currentpath', true); }
