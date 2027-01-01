@@ -343,6 +343,7 @@
         var twoFactorCookieDays = parseInt('{{{twoFactorCookieDays}}}');
         var authStrategies = '{{{authStrategies}}}'.split(',');
         var tokenTimeout = parseInt('{{{tokenTimeout}}}');
+        var formSubmitted = null;
 
         // Display the right server message
         var messageid = parseInt('{{{messageid}}}');
@@ -431,6 +432,15 @@
 
             window.onresize = center;
             center();
+            // The page submits these forms on Enter, don't let the browser submit them as well
+            Q('password').onkeydown = Q('remail').onkeydown = haltReturn;
+            // Enter counts when it is pressed, a quick typist has the next key down before it is released.
+            // And it counts once, a held down key repeats and Firefox does not always set e.repeat.
+            var lastKey = 0, enterSeen = false;
+            document.addEventListener('keydown', function (e) { if (e.keyCode == 13) { if (lastKey == 13) { haltEvent(e); } enterSeen = true; } lastKey = e.keyCode; }, true);
+            document.addEventListener('keyup', function (e) { if (e.keyCode == 13) { if (enterSeen) { haltEvent(e); } enterSeen = false; lastKey = 0; } }, true);
+            // A double click on a button would send the form twice
+            document.addEventListener('submit', function (e) { if (alreadySent(e.target)) { haltEvent(e); } });
             validateCreate();
             if (loginMode.length != 0) { go(parseInt(loginMode)); } else { go(1); }
             QV('newAccountDiv', (newAccount === '1') || (newAccount === 'true')); // If new accounts are not allowed, don't display the new account link.
@@ -581,6 +591,15 @@
             }
         }
 
+        // Send a form only once, but let a corrected one go out. The server takes 2 to 6 seconds to answer a wrong password.
+        function alreadySent(form) {
+            var data = new URLSearchParams(new FormData(form)).toString();
+            if (formSubmitted == data) return true;
+            formSubmitted = data;
+            setTimeout(function () { if (formSubmitted == data) { formSubmitted = null; } }, 10000); // Not for longer, the visitor can stop loading
+            return false;
+        }
+
         function validateLogin(box, e) {
             setTimeout(function(){
                 setDialogMode(0);
@@ -675,7 +694,7 @@
             if ((e != null) && (e.keyCode == 13)) {
                 if ((box == 4) && (passRequirements.hint !== true)) { box = 5; }
                 if (box == 2) { Q('rapassword1').focus(); }
-                if (box == 3) { Q('rapassword2').focus(); }
+                if ((box == 3) && pass1ok) { Q('rapassword2').focus(); }
                 if (box == 4) { Q('rapasswordhint').focus(); }
                 if ((box == 5) && ok) { Q('resetPassButton').click(); }
             }
@@ -819,7 +838,7 @@
         function statusbox(t, m) { QH('id_dialogMessage', m); setDialogMode(1, t); }
         function getDocWidth() { if (window.innerWidth) return window.innerWidth; if (document.documentElement && document.documentElement.clientWidth && document.documentElement.clientWidth != 0) return document.documentElement.clientWidth; return document.getElementsByTagName('body')[0].clientWidth; }
         function haltEvent(e) { if (e.preventDefault) e.preventDefault(); if (e.stopPropagation) e.stopPropagation(); return false; }
-        function haltReturn(e) { if (e.keyCode == 13) { haltEvent(e); } }
+        function haltReturn(e) { if (e.keyCode == 13) { haltEvent(e); e.target.onkeyup(e); } } // What Enter does in a field is in its onkeyup
         function validateEmail(v) { var emailReg = /^(([^<>()\[\]\\.,;:\s@"]+(\.[^<>()\[\]\\.,;:\s@"]+)*)|(".+"))@((\[[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}])|(([a-zA-Z\-0-9]+\.)+[a-zA-Z]{2,}))$/; return emailReg.test(v); } // New version
         function format(format) { var args = Array.prototype.slice.call(arguments, 1); return format.replace(/{(\d+)}/g, function (match, number) { return typeof args[number] != 'undefined' ? args[number] : match; }); };
         function addHtmlValue(t, v) { return '<table><td style=text-align:left>' + t + '<td><b>' + v + '</b></table>'; }
