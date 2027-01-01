@@ -93,6 +93,7 @@ module.exports.CreateWebRelaySession = function (parent, db, req, args, domain, 
     obj.sessionid = sessionid;
     obj.expireTimer = null;
     obj.mtype = mtype;
+    obj.browsers = {}; // Browsers that opened a link to this session, req.session.b --> true
     var pendingRequests = [];
     var nextTunnelId = 1;
     var tunnels = {};

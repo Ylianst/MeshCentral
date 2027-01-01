@@ -2430,6 +2430,7 @@
         var sessionTime = parseInt('{{{sessiontime}}}');
         var webRelayPort = parseInt('{{{webRelayPort}}}');
         var webRelayDns = '{{{webRelayDns}}}';
+        var webRelayWindows = [];
         var hidePowerTimeline = '{{{hidePowerTimeline}}}';
         var showNotesPanel = '{{{showNotesPanel}}}';
         var sessionRefreshTimer = null;
@@ -4197,6 +4198,14 @@
                         if (node != null) { sshurl += '&name=' + encodeURIComponentEx(node.name); }
                         if (message.localRelay) { sshurl += '&local=1'; }
                         safeNewWindow(sshurl, 'mcssh/' + message.nodeid);
+                    } else if (message.tag == 'webrelay') {
+                        var servername = serverinfo.name;
+                        if ((servername.indexOf('.') == -1) || ((features & 2) != 0)) { servername = window.location.hostname; } // If the server name is not set or it's in LAN-only mode, use the URL hostname as server name.
+                        if (webRelayDns != '') { servername = webRelayDns; }
+                        var url = 'https://' + servername + ':' + webRelayPort + '/control-redirect.ashx?n=' + message.nodeid + '&c=' + message.cookie;
+                        var newWindow = webRelayWindows[message.windowid];
+                        if (newWindow) { newWindow.location = url; } else { safeNewWindow(url, 'WebRelay'); }
+                        delete webRelayWindows[message.windowid];
                     }
                     break;
                 }
@@ -10771,19 +10780,15 @@
         }
 
         function p10WebRouter(nodeid, protocol, port, addr) {
-            var relayid = null;
             var node = getNodeFromId(nodeid);
             if (node.mtype == 3) { // Setup device relay if needed
                 var mesh = meshes[node.meshid];
-                if (mesh && mesh.relayid) { relayid = mesh.relayid; addr = node.host; }
+                if (mesh && mesh.relayid) { nodeid = mesh.relayid; addr = node.host; }
             }
-            var servername = serverinfo.name;
-            if ((servername.indexOf('.') == -1) || ((features & 2) != 0)) { servername = window.location.hostname; } // If the server name is not set or it's in LAN-only mode, use the URL hostname as server name.
-            if (webRelayDns != '') { servername = webRelayDns; }
-            var url = 'https://' + servername + ':' + webRelayPort + '/control-redirect.ashx?n=' + nodeid + '&p=' + port + '&appid=' + protocol + '&c=' + authRelayCookie; // Protocol: 1 = HTTP, 2 = HTTPS
-            if (addr != null) { url += '&addr=' + addr; }
-            if (relayid != null) { url += '&relayid=' + relayid; }
-            safeNewWindow(url, 'WebRelay');
+            var newWindow = window.open('', '_blank'); // The server makes the link, but Safari only opens a window during the click
+            if (newWindow) { newWindow.opener = null; }
+            webRelayWindows.push(newWindow);
+            meshserver.send({ action: 'getcookie', nodeid: nodeid, tcpport: port, tcpaddr: addr, tag: 'webrelay', protocol: protocol, windowid: webRelayWindows.length - 1 }); // Protocol: 1 = HTTP, 2 = HTTPS
             return false;
         }
 

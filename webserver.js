@@ -8370,28 +8370,28 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
 
                         // Decode and check if this relay cookie is valid
                         var userid, domainid, domain, nodeid, addr, port, appid, webSessionId, expire, publicid;
-                        const urlCookie = obj.parent.decodeCookie(req.query.c, parent.loginCookieEncryptionKey, 32); // Allow cookies up to 32 minutes old. The web page will renew this cookie every 30 minutes.
+                        const urlCookie = obj.parent.decodeCookie(req.query.c, parent.loginCookieEncryptionKey, 32); // Allow cookies up to 32 minutes old.
                         if (urlCookie == null) { res.sendStatus(404); return; }
 
                         // Decode the incoming cookie
-                        if ((urlCookie.ruserid != null) && (urlCookie.x != null)) {
-                            if (parent.webserver.destroyedSessions[urlCookie.ruserid + '/' + urlCookie.x] != null) { res.sendStatus(404); return; }
+                        if ((urlCookie.a == 'webrelay') && (urlCookie.x != null)) {
+                            if (parent.webserver.destroyedSessions[urlCookie.uid + '/' + urlCookie.x] != null) { res.sendStatus(404); return; }
 
                             // This is a standard user, figure out what our web relay will be.
                             if (req.session.x != urlCookie.x) { req.session.x = urlCookie.x; } // Set the sessionid if missing
-                            if (req.session.userid != urlCookie.ruserid) { req.session.userid = urlCookie.ruserid; } // Set the session userid if missing
+                            if (req.session.userid != urlCookie.uid) { req.session.userid = urlCookie.uid; } // Set the session userid if missing
                             if (req.session.z) { delete req.session.z; } // Clear the web relay guest session
                             userid = req.session.userid;
                             domainid = userid.split('/')[1];
                             domain = parent.config.domains[domainid];
-                            nodeid = ((req.query.relayid != null) ? req.query.relayid : req.query.n);
-                            addr = (req.query.addr != null) ? req.query.addr : '127.0.0.1';
-                            port = parseInt(req.query.p);
-                            appid = parseInt(req.query.appid);
+                            nodeid = urlCookie.nid;
+                            addr = (urlCookie.addr != null) ? urlCookie.addr : '127.0.0.1';
+                            port = urlCookie.port;
+                            appid = urlCookie.appid;
                             webSessionId = req.session.userid + '/' + req.session.x;
 
                             // Check that all the required arguments are present
-                            if ((req.session.userid == null) || (req.session.x == null) || (req.query.n == null) || (req.query.p == null) || (parent.webserver.destroyedSessions[webSessionId] != null) || ((req.query.appid != 1) && (req.query.appid != 2))) { res.redirect('/'); return; }
+                            if ((req.session.userid == null) || (req.session.x == null) || (nodeid == null) || (port == null) || (parent.webserver.destroyedSessions[webSessionId] != null) || ((appid != 1) && (appid != 2))) { res.redirect('/'); return; }
                             if ((domain == null) || obj.force2factorPending(domain, obj.users[userid], req)) { res.redirect('/'); return; } // 2FA setup is still required for this account
                         } else if (urlCookie.r == 8) {
                             if ((urlCookie.p != 8) && (urlCookie.p != 16)) { res.sendStatus(404); return; }
@@ -8415,6 +8415,9 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                         // No session identifier was setup, exit now
                         if (webSessionId == null) { res.sendStatus(404); return; }
 
+                        // Set a random for this browser, a relay session only answers the browsers that opened a link to it
+                        if (req.session.b == null) { req.session.b = obj.crypto.randomBytes(6).toString('base64'); }
+
                         // Check that we have an exact session on any of the relay DNS names
                         var xrelaySessionId, xrelaySession, freeRelayHost, oldestRelayTime, oldestRelayHost;
                         for (var hostIndex in obj.args.relaydns) {
@@ -8427,14 +8430,15 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                             } else {
                                 // Check if we already have a relay session that matches exactly what we want
                                 if ((xrelaySession.domain.id == domain.id) && (xrelaySession.userid == userid) && (xrelaySession.nodeid == nodeid) && (xrelaySession.addr == addr) && (xrelaySession.port == port) && (xrelaySession.appid == appid)) {
-                                    // We found an exact match, we are all setup already, redirect to root of that DNS name
+                                    // We found an exact match, we are all setup already
                                     if (host == req.hostname) {
                                         // Request was made on the same host, redirect to root.
+                                        xrelaySession.browsers[req.session.b] = true;
                                         res.redirect('/');
                                     } else {
-                                        // Request was made to a different host
+                                        // Request was made to a different host, redirect using the full URL so an HTTP cookie can be created on the other DNS name.
                                         const httpport = ((args.aliasport != null) ? args.aliasport : args.port);
-                                        res.redirect('https://' + host + ((httpport != 443) ? (':' + httpport) : '') + '/');
+                                        res.redirect('https://' + host + ((httpport != 443) ? (':' + httpport) : '') + req.url + '&noredirect=1');
                                     }
                                     return;
                                 }
@@ -8478,6 +8482,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                                 // Create a web relay session
                                 const relaySession = require('./apprelays.js').CreateWebRelaySession(obj, db, req, args, domain, userid, nodeid, addr, port, appid, xrelaySessionId, expire, node.mtype);
                                 relaySession.xpublicid = publicid;
+                                relaySession.browsers[req.session.b] = true;
                                 relaySession.onclose = function (sessionId) {
                                     // Remove the relay session
                                     delete webRelaySessions[sessionId];
@@ -9335,7 +9340,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         else if (req.session.z != null) { webRelaySessionId = req.session.z; }
         if ((webRelaySessionId != null) && (obj.destroyedSessions[webRelaySessionId] == null)) {
             var relaySession = webRelaySessions[webRelaySessionId + '/' + req.hostname];
-            if (relaySession != null) {
+            if ((relaySession != null) && relaySession.browsers[req.session.b]) {
                 // The web relay session is valid, use it
                 relaySession.handleRequest(req, res);
             } else {
@@ -9355,7 +9360,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         else if (req.session.z != null) { webRelaySessionId = req.session.z; }
         if ((webRelaySessionId != null) && (obj.destroyedSessions[webRelaySessionId] == null)) {
             var relaySession = webRelaySessions[webRelaySessionId + '/' + req.hostname];
-            if (relaySession != null) {
+            if ((relaySession != null) && relaySession.browsers[req.session.b]) {
                 // The multi-tunnel session is valid, use it
                 relaySession.handleWebSocket(ws, req);
             } else {
