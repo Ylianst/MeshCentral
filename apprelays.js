@@ -995,6 +995,7 @@ module.exports.CreateMstscRelay = function (parent, db, ws, req, args, domain) {
     // RDP default port is 3389
     ws.on('message', function (data) {
         try {
+            if ((rdpClient == null) && (data.length > 65536)) { obj.close(); return; } // The user is not known yet
             var msg = null;
             try { msg = JSON.parse(data); } catch (ex) { }
             if ((msg == null) || (typeof msg != 'object')) return;

@@ -158,6 +158,12 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
     obj.db = db;
     obj.app = obj.express();
     if (obj.args.agentport) { obj.agentapp = obj.express(); }
+
+    // URL arguments are always strings, the default parser turns "a=1&a=2" into an array and "a[b]=1" into an object. Has to be set before the first use().
+    const parseUrlArgs = function (str) { return Object.fromEntries(new URLSearchParams(str || '')); };
+    obj.app.set('query parser', parseUrlArgs);
+    if (obj.agentapp) { obj.agentapp.set('query parser', parseUrlArgs); }
+
     if (args.compression === true) {
         obj.app.use(require('compression')({ filter: function (req, res) {
             if (req.path == '/devicefile.ashx') return false; // Don't compress device file transfers to show file sizes
@@ -2903,81 +2909,6 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         }
     }
 
-    // Handle password changes
-    function handlePasswordChangeRequest(req, res, direct) {
-        const domain = checkUserIpAddress(req, res);
-        if (domain == null) { return; }
-        if ((domain.auth == 'sspi') || (domain.auth == 'ldap')) { parent.debug('web', 'handlePasswordChangeRequest: failed checks (1).'); res.sendStatus(404); return; }
-        if ((domain.loginkey != null) && (domain.loginkey.indexOf(req.query.key) == -1)) { res.sendStatus(404); return; } // Check 3FA URL key
-        if (req.session.loginToken != null) { res.sendStatus(404); return; } // Do not allow this command when logged in using a login token
-        if (req.body == null) { res.sendStatus(404); return; } // Post body is empty or can't be parsed
-
-        // Check if the user is logged and we have all required parameters
-        if (!req.session || !req.session.userid || !req.body.apassword0 || !req.body.apassword1 || (req.body.apassword1 != req.body.apassword2) || (req.session.userid.split('/')[1] != domain.id)) {
-            parent.debug('web', 'handlePasswordChangeRequest: failed checks (2).');
-            if (direct === true) { handleRootRequestEx(req, res, domain); } else { res.redirect(domain.url + getQueryPortion(req)); }
-            return;
-        }
-
-        // Get the current user
-        var user = obj.users[req.session.userid];
-        if (!user) {
-            parent.debug('web', 'handlePasswordChangeRequest: user not found.');
-            if (direct === true) { handleRootRequestEx(req, res, domain); } else { res.redirect(domain.url + getQueryPortion(req)); }
-            return;
-        }
-
-        // Check account settings locked
-        if ((user.siteadmin != 0xFFFFFFFF) && ((user.siteadmin & 1024) != 0)) {
-            parent.debug('web', 'handlePasswordChangeRequest: account settings locked.');
-            if (direct === true) { handleRootRequestEx(req, res, domain); } else { res.redirect(domain.url + getQueryPortion(req)); }
-            return;
-        }
-
-        // Check old password
-        obj.checkUserPassword(domain, user, req.body.apassword1, function (result) {
-            if (result == true) {
-                // Check if the new password is allowed, only do this if this feature is enabled.
-                parent.checkOldUserPasswords(domain, user, command.newpass, function (result) {
-                    if (result == 1) {
-                        parent.debug('web', 'handlePasswordChangeRequest: old password reuse attempt.');
-                        if (direct === true) { handleRootRequestEx(req, res, domain); } else { res.redirect(domain.url + getQueryPortion(req)); }
-                    } else if (result == 2) {
-                        parent.debug('web', 'handlePasswordChangeRequest: commonly used password use attempt.');
-                        if (direct === true) { handleRootRequestEx(req, res, domain); } else { res.redirect(domain.url + getQueryPortion(req)); }
-                    } else {
-                        // Update the password
-                        require('./pass').hash(req.body.apassword1, function (err, salt, hash, tag) {
-                            const nowSeconds = Math.floor(Date.now() / 1000);
-                            if (err) { parent.debug('web', 'handlePasswordChangeRequest: hash error.'); throw err; }
-                            if (domain.passwordrequirements != null) {
-                                // Save password hint if this feature is enabled
-                                if ((domain.passwordrequirements.hint === true) && (req.body.apasswordhint)) { var hint = req.body.apasswordhint; if (hint.length > 250) hint = hint.substring(0, 250); user.passhint = hint; } else { delete user.passhint; }
-
-                                // Save previous password if this feature is enabled
-                                if ((typeof domain.passwordrequirements.oldpasswordban == 'number') && (domain.passwordrequirements.oldpasswordban > 0)) {
-                                    if (user.oldpasswords == null) { user.oldpasswords = []; }
-                                    user.oldpasswords.push({ salt: user.salt, hash: user.hash, start: user.passchange, end: nowSeconds });
-                                    const extraOldPasswords = user.oldpasswords.length - domain.passwordrequirements.oldpasswordban;
-                                    if (extraOldPasswords > 0) { user.oldpasswords.splice(0, extraOldPasswords); }
-                                }
-                            }
-                            user.salt = salt;
-                            user.hash = hash;
-                            user.passchange = user.access = nowSeconds;
-                            delete user.passtype;
-
-                            obj.db.SetUser(user);
-                            req.session.viewmode = 2;
-                            if (direct === true) { handleRootRequestEx(req, res, domain); } else { res.redirect(domain.url + getQueryPortion(req)); }
-                            obj.parent.DispatchEvent(['*', 'server-users'], obj, { etype: 'user', userid: user._id, username: user.name, action: 'passchange', msg: 'Account password changed: ' + user.name, domain: domain.id });
-                        }, 0);
-                    }
-                });
-            }
-        });
-    }
-
     // Called when a strategy login occurred
     // This is called after a successful Oauth to Twitter, Google, GitHub...
     function handleStrategyLogin(req, res) {
@@ -3476,7 +3407,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 const authRelayCookie = obj.parent.encodeCookie({ ruserid: dbGetFunc.user._id, x: req.session.x }, obj.parent.loginCookieEncryptionKey);
 
                 // Send the main web application
-                var extras = (dbGetFunc.req.query.key != null) ? ('&key=' + dbGetFunc.req.query.key) : '';
+                var extras = (dbGetFunc.req.query.key != null) ? ('&key=' + encodeURIComponent(dbGetFunc.req.query.key)) : '';
                 if ((!obj.args.user) && (obj.args.nousers != true) && (nologout == false)) { logoutcontrols.logoutUrl = (domain.url + 'logout?' + Math.random() + extras); } // If a default user is in use or no user mode, don't display the logout button
                 var httpsPort = ((obj.args.aliasport == null) ? obj.args.port : obj.args.aliasport); // Use HTTPS alias port is specified
 
@@ -3959,7 +3890,6 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 }
                 handleLoginRequest(req, res, true); break;
             }
-            case 'changepassword': { handlePasswordChangeRequest(req, res, true); break; }
             case 'deleteaccount': { handleDeleteAccountRequest(req, res, true); break; }
             case 'createaccount': { handleCreateAccountRequest(req, res, true); break; }
             case 'resetpassword': { handleResetPasswordRequest(req, res, true); break; }
@@ -7753,7 +7683,6 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 obj.app.get(url + 'logout', handleLogoutRequest);
                 obj.app.get(url + 'MeshServerRootCert.cer', handleRootCertRequest);
                 obj.app.get(url + 'manifest.json', handleManifestRequest);
-                obj.app.post(url + 'changepassword', obj.bodyParser.urlencoded({ extended: false }), handlePasswordChangeRequest);
                 obj.app.post(url + 'deleteaccount', obj.bodyParser.urlencoded({ extended: false }), handleDeleteAccountRequest);
                 obj.app.post(url + 'createaccount', obj.bodyParser.urlencoded({ extended: false }), handleCreateAccountRequest);
                 obj.app.post(url + 'resetpassword', obj.bodyParser.urlencoded({ extended: false }), handleResetPasswordRequest);
@@ -9375,6 +9304,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
     function PerformWSSessionInnerAuth(ws, req, domain, func) {
         // When data is received from the web socket
         ws.on('message', function (data) {
+            if (data.length > 65536) { try { ws.close(); } catch (e) { } return; } // Nobody is logged in yet
             var command;
             try { command = JSON.parse(data.toString('utf8')); } catch (e) { return; }
             if (command == null) return;
@@ -9490,7 +9420,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                                                     } else {
                                                         // We are authenticated
                                                         ws._socket.pause();
-                                                        ws.removeAllListeners(['message', 'close', 'error']);
+                                                        ws.removeAllListeners('message');
                                                         func(ws, req, domain, user, authData);
                                                     }
                                                 }
@@ -9507,7 +9437,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                                         } else {
                                             // We are authenticated
                                             ws._socket.pause();
-                                            ws.removeAllListeners(['message', 'close', 'error']);
+                                            ws.removeAllListeners('message');
                                             func(ws, req, domain, user, twoFactorSkip);
                                         }
                                     }
@@ -9563,6 +9493,8 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
 
     // Authenticates a session and forwards. Device share guest cookies are ignored unless allowShareGuest is true.
     function PerformWSSessionAuth(ws, req, noAuthOk, func, allowShareGuest) {
+        if (req.session == null) { req.session = {}; } // The agent port has no sessions
+
         // Check if the session expired
         if ((req.session != null) && (typeof req.session.expire == 'number') && (req.session.expire <= Date.now())) {
             parent.debug('web', 'WSERROR: Session expired.'); try { ws.send(JSON.stringify({ action: 'close', cause: 'expired', msg: 'expired-1' })); ws.close(); } catch (e) { } return;
@@ -11466,10 +11398,11 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             // More arguments are needed
             delete req.query.moreargs;
             const xfunc = function getWebsocketArgsEx(msg) {
+                if (msg.length > 65536) { try { ws.close(); } catch (e) { } return; } // Nobody is logged in yet, the arguments are a few KB at most
                 var command = null;
                 try { command = JSON.parse(msg.toString('utf8')); } catch (e) { return; }
                 if ((command != null) && (command.action === 'urlargs') && (typeof command.args == 'object')) {
-                    for (var i in command.args) { getWebsocketArgsEx.req.query[i] = command.args[i]; }
+                    for (var i in command.args) { if (typeof command.args[i] == 'string') { getWebsocketArgsEx.req.query[i] = command.args[i]; } }
                     ws.removeEventListener('message', getWebsocketArgsEx);
                     getWebsocketArgsEx.func(getWebsocketArgsEx.ws, getWebsocketArgsEx.req);
                 }
