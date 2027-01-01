@@ -2102,7 +2102,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                                             delete user.passtype;
                                             db.SetUser(user);
 
-                                            var targets = ['*', 'server-users'];
+                                            var targets = ['*', 'server-users', user._id];
                                             if (user.groups) { for (var i in user.groups) { targets.push('server-users:' + i); } }
                                             var event = { etype: 'user', userid: user._id, username: user.name, account: parent.CloneSafeUser(user), action: 'accountchange', msgid: 74, msgArgs: [user.name], msg: 'Account password changed: ' + user.name, domain: domain.id };
                                             if(user._id === req.session.userid && req.session.tokenUser != null && req.session.tokenName != null) {
