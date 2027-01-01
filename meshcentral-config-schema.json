@@ -3730,7 +3730,7 @@
                   "idpurl": {
                     "type": "string",
                     "format": "uri",
-                    "description": "JumpCloud IDP URL."
+                    "description": "JumpCloud IDP URL, where a login starts. It is also used when a user opens the server from the JumpCloud portal."
                   },
                   "cert": {
                     "type": "string",
@@ -3793,7 +3793,7 @@
                   "idpurl": {
                     "type": "string",
                     "format": "uri",
-                    "description": "SAML IDP URL."
+                    "description": "SAML IDP URL, where a login starts. It is also used when a user opens the server from the portal of the provider."
                   },
                   "cert": {
                     "type": "string",
