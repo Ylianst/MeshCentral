@@ -6890,7 +6890,14 @@
         function p13gotUploadData(cmd) {
             if ((uploadFile == null) || (parseInt(uploadFile.xfilePtr) != parseInt(cmd.reqid))) { return; }
             switch (cmd.action) {
-                case 'uploadstart': { uploadFile.xdataPriming = 8; p13uploadNextPart(false); break; } // Send 8 more blocks of 16k to fill the websocket.
+                case 'uploadstart': {
+                    if (uploadFile.xfile && (uploadFile.xfile.size == 0)) {
+                        // An empty file: the device created it when it got the upload command, there is no data to send, close it
+                        files.sendText(JSON.stringify({ action: 'uploaddone', reqid: uploadFile.xfilePtr }));
+                        break;
+                    }
+                    uploadFile.xdataPriming = 8; p13uploadNextPart(false); break; // Send 8 more blocks of 16k to fill the websocket.
+                }
                 case 'uploadack': { p13uploadNextPart(false); break; }
                 case 'uploaddone': { if (uploadFile.xfiles.length > uploadFile.xfilePtr + 1) { p13uploadNextFile(); } else { p13uploadFileTransferDone(); } break; }
                 case 'uploaderror': { p13uploadFileCancel(); break; }
