@@ -1931,7 +1931,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
         var xdomain = (domain.dns == null) ? domain.id : '';
         if (xdomain != '') xdomain += '/';
         var url = 'https://' + serverName + ':' + httpsPort + '/' + xdomain + 'sharing?c=' + inviteCookie;
-        if (serverName.split('.') == 1) { url = '/' + xdomain + page + '?c=' + inviteCookie; }
+        if (serverName.split('.') == 1) { url = '/' + xdomain + 'sharing?c=' + inviteCookie; }
 
         // Create a device sharing database entry
         var shareEntry = { _id: 'deviceshare-' + publicid, type: 'deviceshare', nodeid: obj.dbNodeKey, p: flags, domain: domain.id, publicid: publicid, guestName: 'Agent', consent: 0x7F, url: url, extrakey: extrakey };

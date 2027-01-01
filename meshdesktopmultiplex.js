@@ -540,10 +540,10 @@ function CreateDesktopMultiplexor(parent, domain, nodeid, id, func) {
                 if (obj.viewers == null) return;
                 obj.recordingFileWriting = false;
                 if ((obj.viewersOverflowCount < obj.viewers.length) && obj.agent && (obj.agent.paused == true)) { obj.agent.paused = false; obj.agent.ws._socket.resume(); }
-                obj.processAgentData(data);
+                try { obj.processAgentData(data); } catch (ex) { console.log(ex); }
             });
         } else {
-            obj.processViewerData(peer, data);
+            try { obj.processViewerData(peer, data); } catch (ex) { console.log(ex); }
         }
     }
 
@@ -562,7 +562,7 @@ function CreateDesktopMultiplexor(parent, domain, nodeid, id, func) {
             }
             var json = null;
             try { json = JSON.parse(data); } catch (ex) { }
-            if (json == null) return;
+            if ((json == null) || (parent.common.validateJsonObject(json, 64, 4) == false)) return;
             if ((json.type == 'options') && (obj.protocolOptions == null)) { obj.protocolOptions = json; }
             if (json.ctrlChannel == '102938') {
                 if ((json.type == 'lock') && (viewer.viewOnly == false)) { obj.sendToAgent('{"ctrlChannel":"102938","type":"lock"}'); } // Account lock support
@@ -1273,7 +1273,7 @@ function CreateMeshRelayEx2(parent, ws, req, domain, user, cookie) {
     ws.on('error', function (err) {
         //console.log('ws-error', err);
         parent.relaySessionErrorCount++;
-        console.log('Relay error from ' + obj.req.clientIp + ', ' + err.toString().split('\r')[0] + '.');
+        console.log('Relay error from ' + req.clientIp + ', ' + err.toString().split('\r')[0] + '.');
         obj.close();
     });
 

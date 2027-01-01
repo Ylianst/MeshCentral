@@ -37,7 +37,7 @@ module.exports.CreateAmtProvisioningServer = function (parent, config) {
         socket.ra = socket.remoteAddress;
         socket.data = null;
         socket.on('error', function (err) { })
-        socket.on('close', function () { if (this.data != null) { processHelloData(this.data, this.ra); } delete this.ra; this.removeAllListeners(); })
+        socket.on('close', function () { if ((this.data != null) && (this.ra != null)) { processHelloData(this.data, this.ra); } delete this.ra; this.removeAllListeners(); })
         socket.on('data', function (data) {
             if (this.data == null) { this.data = data; } else { Buffer.concat([this.data, data]); }
             var str = this.data.toString();

@@ -502,6 +502,7 @@ function CreateMeshRelayEx(parent, ws, req, domain, user, cookie) {
                     if (recordSession) {
                         // Get the computer name
                         parent.db.Get(obj.req.query.nodeid, function (err, nodes) {
+                            if (obj.id == null) return; // Closed in the meantime
                             var xusername = '', xdevicename = '', xdevicename2 = null, node = null, record = true;
                             if ((nodes != null) && (nodes.length == 1)) { node = nodes[0]; xdevicename2 = node.name; xdevicename = '-' + parent.common.makeFilename(node.name); }
 
@@ -523,7 +524,7 @@ function CreateMeshRelayEx(parent, ws, req, domain, user, cookie) {
                                 // Check if any user groups need to be recorded
                                 if ((record == false) && (domain.sessionrecording.onlyselectedusergroups === true)) {
                                     // Check if there is a usergroup that requires recording of the session
-                                    if ((sessionUser != null) && (sessionUser.links != null) && (sessionUser.links[node.meshid] == null) && (sessionUser.links[node._id] == null)) {
+                                    if ((sessionUser != null) && (node != null) && (sessionUser.links != null) && (sessionUser.links[node.meshid] == null) && (sessionUser.links[node._id] == null)) {
                                         // This user does not have a direct link to the device group or device. Find all user groups the would cause the link.
                                         for (var i in sessionUser.links) {
                                             var ugrp = parent.userGroups[i];
@@ -553,7 +554,7 @@ function CreateMeshRelayEx(parent, ws, req, domain, user, cookie) {
 
                             var now = new Date(Date.now());
                             var xsessionid = obj.id;
-                            if ((typeof xsessionid == 'string') && (xsessionid.startsWith('meshmessenger/node/') == true)) { xsessionid = 'Messenger' }
+                            if ((typeof xsessionid == 'string') && (xsessionid.startsWith('meshmessenger/node/') == true)) { xsessionid = 'Messenger' } else { xsessionid = parent.common.makeFilename(xsessionid); }
                             var recFilename = 'relaysession' + ((domain.id == '') ? '' : '-') + domain.id + '-' + now.getUTCFullYear() + '-' + parent.common.zeroPad(now.getUTCMonth() + 1, 2) + '-' + parent.common.zeroPad(now.getUTCDate(), 2) + '-' + parent.common.zeroPad(now.getUTCHours(), 2) + '-' + parent.common.zeroPad(now.getUTCMinutes(), 2) + '-' + parent.common.zeroPad(now.getUTCSeconds(), 2) + xusername + xdevicename + '-' + xsessionid + (xtextSession ? '.txt' : '.mcrec');
                             var recFullFilename = null;
                             if (domain.sessionrecording.filepath) {
@@ -598,6 +599,7 @@ function CreateMeshRelayEx(parent, ws, req, domain, user, cookie) {
                                     var logfile = { fd: fd, lock: false, filename: recFullFilename, startTime: Date.now(), size: 0, text: xtextSession };
                                     if (node != null) { logfile.nodeid = node._id; logfile.meshid = node.meshid; logfile.name = node.name; logfile.icon = node.icon; }
                                     recordingEntry(logfile, 1, 0, firstBlock, function () {
+                                        if (obj.id == null) { parent.parent.fs.close(fd, function () { }); return; } // Closed in the meantime
                                         try { relayinfo.peer1.ws.logfile = ws.logfile = logfile; } catch (ex) {
                                             try { ws.send('c'); } catch (ex) { } // Send connect to both peers, 'cr' indicates the session is being recorded.
                                             try { relayinfo.peer1.ws.send('c'); } catch (ex) { }
@@ -767,7 +769,7 @@ function CreateMeshRelayEx(parent, ws, req, domain, user, cookie) {
             if ((typeof data == 'string') && (obj.node != null) && (obj.node.pmt != null)) {
                 var command = null;
                 try { command = JSON.parse(data); } catch (ex) { return; }
-                if ((typeof command != 'object') || (command.action != 'chat') || (typeof command.msg != 'string') || (command.msg == '')) return;
+                if ((command == null) || (command.action !== 'chat') || (typeof command.msg != 'string') || (command.msg == '')) return;
 
                 // Store pushed messages
                 if (obj.storedPushedMessages == null) { obj.storedPushedMessages = []; }
@@ -1275,7 +1277,7 @@ function CreateLocalRelayEx(parent, ws, req, domain, user, cookie) {
     // Check for nodeid and tcpport
     if ((req.query == null) || (req.query.nodeid == null) || (req.query.tcpport == null)) { try { ws.close(); parent.parent.debug('relay', 'LocalRelay: Connection with invalid arguments'); } catch (e) { console.log(e); } return; }
     const tcpport = parseInt(req.query.tcpport);
-    if ((typeof tcpport != 'number') || (tcpport < 1) || (tcpport > 65535)) { try { ws.close(); parent.parent.debug('relay', 'LocalRelay: Connection with invalid arguments'); } catch (e) { console.log(e); } return; }
+    if (isNaN(tcpport) || (tcpport < 1) || (tcpport > 65535)) { try { ws.close(); parent.parent.debug('relay', 'LocalRelay: Connection with invalid arguments'); } catch (e) { console.log(e); } return; }
     var nodeidsplit = req.query.nodeid.split('/');
     if ((nodeidsplit.length != 3) || (nodeidsplit[0] != 'node') || (nodeidsplit[1] != domain.id) || (nodeidsplit[2].length < 10)) { try { ws.close(); parent.parent.debug('relay', 'LocalRelay: Connection with invalid arguments'); } catch (e) { console.log(e); } return; }
     obj.nodeid = req.query.nodeid;
@@ -1321,6 +1323,7 @@ function CreateLocalRelayEx(parent, ws, req, domain, user, cookie) {
 
     // Perform data accounting
     function dataAccounting() {
+        if (obj.client == null) return; // Not connected yet
         const datain = ((obj.client.bytesRead - obj.client.bytesReadEx) + (ws._socket.bytesRead - ws._socket.bytesReadEx));
         const dataout = ((obj.client.bytesWritten - obj.client.bytesWrittenEx) + (ws._socket.bytesWritten - ws._socket.bytesWrittenEx));
         obj.client.bytesReadEx = obj.client.bytesRead;
@@ -1396,8 +1399,10 @@ function CreateLocalRelayEx(parent, ws, req, domain, user, cookie) {
         }
 
         parent.db.Get(obj.nodeid, function (err, docs) {
+            if (obj.ws == null) return; // The browser is already gone
             if ((err != null) || (docs == null) || (docs.length != 1)) { try { obj.close(); } catch (e) { } return; } // Disconnect websocket
             const node = docs[0];
+            if ((typeof node.host != 'string') || (node.host.indexOf('\0') >= 0)) { try { obj.close(); } catch (e) { } return; } // Not a valid host name
             obj.host = node.host;
             obj.meshid = node.meshid;
 

@@ -238,7 +238,7 @@ module.exports.CreateMeshDeviceFile = function (parent, ws, res, req, domain, us
                     var cmd = null;
                     try { cmd = JSON.parse(data); } catch (ex) { }
                     if ((cmd == null) || (typeof cmd.op == 'string')) {
-                        if (cmd.op == 'ok') {
+                        if ((cmd != null) && (cmd.op == 'ok')) {
                             setContentDispositionHeader(this.res, 'application/octet-stream', this.file, cmd.size, 'file.bin');
                         } else {
                             try { this.res.sendStatus(401); } catch (ex) { }

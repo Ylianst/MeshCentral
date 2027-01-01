@@ -158,7 +158,13 @@ BufferLayer.prototype.startTLS = function(callback) {
 		rejectUnauthorized: false
 	}, (err) => {
 		log.warn(err);
-		callback(err);
+		try {
+			callback(err);
+		}
+		catch (e) {
+			self.socket.destroy();
+			self.emit('error', e);
+		}
 	});
 
     this.secureSocket.on('data', function (data) {

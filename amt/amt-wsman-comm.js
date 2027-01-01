@@ -171,7 +171,7 @@ var CreateWsmanComm = function (host, port, user, pass, tls, tlsoptions, mpsConn
     }
 
     // Parse the HTTP digest header and return a list of key & values.
-    obj.parseDigest = function (header) { return correctedQuoteSplit(header.substring(7)).reduce(function (obj, s) { var parts = s.trim().split('='); obj[parts[0]] = parts[1].replace(new RegExp('\"', 'g'), ''); return obj; }, {}) }
+    obj.parseDigest = function (header) { return correctedQuoteSplit((header || '').substring(7)).reduce(function (obj, s) { var parts = s.trim().split('='); if (parts.length > 1) { obj[parts[0]] = parts[1].replace(new RegExp('\"', 'g'), ''); } return obj; }, {}) }
 
     // Split a string on quotes but do not do it when in quotes
     function correctedQuoteSplit(str) { return str.split(',').reduce(function (a, c) { if (a.ic) { a.st[a.st.length - 1] += ',' + c } else { a.st.push(c) } if (c.split('"').length % 2 == 0) { a.ic = !a.ic } return a; }, { st: [], ic: false }).st }
@@ -411,6 +411,7 @@ var CreateWsmanComm = function (host, port, user, pass, tls, tlsoptions, mpsConn
                     if (clen < 0) return; // Chunk length not found, exit now and get more data.
                     // Chunk length if found, lets see if we can get the data.
                     csize = parseInt(obj.socketAccumulator.substring(0, clen), 16);
+                    if (isNaN(csize) || (csize < 0)) { obj.xxOnSocketClosed(); return; } // Not a valid chunk length
                     if (obj.socketAccumulator.length < clen + 2 + csize + 2) return;
                     // We got a chunk with all of the data, handle the chunck now.
                     var data = obj.socketAccumulator.substring(clen + 2, clen + 2 + csize);
@@ -422,6 +423,7 @@ var CreateWsmanComm = function (host, port, user, pass, tls, tlsoptions, mpsConn
                     obj.xxProcessHttpResponse(obj.socketXHeader, obj.socketData);
                     obj.socketParseState = 0;
                     obj.socketHeader = null;
+                    if (obj.socket == null) return; // Closed while handling the response
                 }
             }
         }

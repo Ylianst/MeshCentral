@@ -496,7 +496,8 @@ module.exports.pluginHandler = function (parent) {
                 var plugin = (docs != null) ? docs[0] : null;
                 if (plugin == null) { reject("Unknown plugin."); return; }
                 if (plugin.versionHistoryUrl == null) { reject("No version history available for this plugin."); return; }
-                var q = new URL(plugin.versionHistoryUrl);
+                var q = null;
+                try { q = new URL(plugin.versionHistoryUrl); } catch (ex) { reject("Invalid version history address."); return; }
                 var http = (q.protocol == 'http:') ? require('http') : require('https');
                 var opts = {
                     path: q.pathname,

@@ -434,7 +434,10 @@ function CreateRaritanKX3Manager(parent, hostname, port, username, password) {
         if (newState == 0) { obj.ports = []; obj.portCount = 0; obj.deviceCount = 0; }
     }
 
-    function connect() {
+    // The host name, port or user name of the device group may not be valid
+    function connect() { try { connectEx(); } catch (ex) { setState(0); } }
+
+    function connectEx() {
         if (obj.state != 0) return;
         setState(1); // 1 = Connecting
         obj.authCookie = null;
@@ -637,7 +640,10 @@ function CreateRaritanKX3Manager(parent, hostname, port, username, password) {
         return ((char >= 'A') && (char <= 'Z')) || ((char >= 'a') && (char <= 'z')) || ((char >= '0') && (char <= '9'));
     }
 
-    obj.fetch = function (url, postdata, tag, func) {
+    // The device supplies parts of the URL
+    obj.fetch = function (url, postdata, tag, func) { try { fetchEx(url, postdata, tag, func); } catch (ex) { setState(0); } }
+
+    function fetchEx(url, postdata, tag, func) {
         if (obj.state == 0) return;
 
         var data = [];
@@ -806,6 +812,7 @@ function CreateRaritanKX3Manager(parent, hostname, port, username, password) {
                     this.wsBrowser._socket.resume();
                 });
                 reqinfo.kvmport.wsClient.on('message', function (data) { // Make sure to handle flow control.
+                    if (this.wsBrowser == null) return; // The browser is gone, but the KVM still sends until it closes
                     //console.log('KVM switch data', data, data.length, data.toString('hex'));
 
                     // If the data start with 0x21 and 0x41 followed by {SHA256}, store the authenticate nonce
@@ -924,7 +931,7 @@ function CreateWebPowerSwitch(parent, hostname, port, username, password) {
                     setState(2); // 2 = Connected
                     const updatedPorts = [];
                     for (var i = 0; i < (rdata2.length / 2); i++) {
-                        const portname = rdata2[i * 2];
+                        const portname = (typeof rdata2[i * 2] == 'string') ? rdata2[i * 2] : ('Outlet ' + (i + 1));
                         const portstate = rdata2[(i * 2) + 1];
                         var portchanged = false;
                         if (obj.ports[i] == null) {
@@ -961,7 +968,10 @@ function CreateWebPowerSwitch(parent, hostname, port, username, password) {
         });
     }
 
-    obj.fetch = function (url, method, data, tag, func) {
+    // The host name, port or user name of the device group may not be valid
+    obj.fetch = function (url, method, data, tag, func) { try { fetchEx(url, method, data, tag, func); } catch (ex) { setState(0); } }
+
+    function fetchEx(url, method, data, tag, func) {
         if (obj.state == 0) return;
         if (typeof data == 'string') { data = Buffer.from(data); }
 
@@ -1126,6 +1136,7 @@ function CreateMiniRouter(parent, nodeid, targetHost, targetPort) {
             socket.relaySocket.tcpSocket = socket;
             socket.relaySocket.on('open', function () { parent.parent.debug('relay', 'MiniRouter: Relay websocket open'); });
             socket.relaySocket.on('message', function (data) { // Make sure to handle flow control.
+                if (this.tcpSocket == null) return; // Already closed
                 if (!this.active) {
                     if (data == 'c') {
                         // Relay Web socket is connected, start data relay

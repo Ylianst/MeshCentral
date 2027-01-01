@@ -1933,7 +1933,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                                 var user = { type: 'user', _id: 'user/' + domain.id + '/' + req.body.username.toLowerCase(), name: req.body.username, email: req.body.email, creation: Math.floor(Date.now() / 1000), login: Math.floor(Date.now() / 1000), access: Math.floor(Date.now() / 1000), domain: domain.id };
                                 if (domain.newaccountsrights) { user.siteadmin = domain.newaccountsrights; }
                                 if (obj.common.validateStrArray(domain.newaccountrealms)) { user.groups = domain.newaccountrealms; }
-                                if ((domain.passwordrequirements != null) && (domain.passwordrequirements.hint === true) && (req.body.apasswordhint)) { var hint = req.body.apasswordhint; if (hint.length > 250) { hint = hint.substring(0, 250); } user.passhint = hint; }
+                                if ((domain.passwordrequirements != null) && (domain.passwordrequirements.hint === true) && (req.body.apasswordhint) && (typeof req.body.apasswordhint == 'string')) { var hint = req.body.apasswordhint; if (hint.length > 250) { hint = hint.substring(0, 250); } user.passhint = hint; }
                                 if (domainUserCount == 0) { user.siteadmin = 4294967295; /*if (domain.newaccounts === 2) { delete domain.newaccounts; }*/ } // If this is the first user, give the account site admin.
 
                                 // Auto-join any user groups
@@ -2049,7 +2049,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
 
                             if (domain.passwordrequirements != null) {
                                 // Save password hint if this feature is enabled
-                                if ((domain.passwordrequirements.hint === true) && (req.body.apasswordhint)) { var hint = req.body.apasswordhint; if (hint.length > 250) hint = hint.substring(0, 250); user.passhint = hint; } else { delete user.passhint; }
+                                if ((domain.passwordrequirements.hint === true) && (req.body.rpasswordhint)) { var hint = req.body.rpasswordhint; if (hint.length > 250) hint = hint.substring(0, 250); user.passhint = hint; } else { delete user.passhint; }
 
                                 // Save previous password if this feature is enabled
                                 if ((typeof domain.passwordrequirements.oldpasswordban == 'number') && (domain.passwordrequirements.oldpasswordban > 0)) {
@@ -2589,7 +2589,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
 
             // Generate a cookie and respond
             var cookie = parent.encodeCookie({ userid: user._id, domainid: user.domain, nodeid: node._id, tcpport: port }, parent.loginCookieEncryptionKey);
-            render(req, res, getRenderPage(page, req, domain), getRenderArgs({ cookie: cookie, name: encodeURIComponent(node.name).replace(/'/g, '%27'), serverCredentials: serverCredentials, features: features }, req, domain));
+            render(req, res, getRenderPage(page, req, domain), getRenderArgs({ cookie: cookie, name: encodeURIComponent(String(node.name).toWellFormed()).replace(/'/g, '%27'), serverCredentials: serverCredentials, features: features }, req, domain));
         });
     }
 
@@ -4774,7 +4774,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                     var httpsPort = ((obj.args.aliasport == null) ? obj.args.port : obj.args.aliasport); // Use HTTPS alias port is specified
                     parent.debug('web', 'handleSharingRequest: Sending guest sharing page for \"' + c.uid + '\", guest \"' + c.gn + '\".');
                     res.set({ 'Cache-Control': 'no-store' });
-                    render(req, res, getRenderPage('sharing', req, domain), getRenderArgs({ authCookie: authCookie, authRelayCookie: '', domainurl: encodeURIComponent(domain.url).replace(/'/g, '%27'), nodeid: c.nid, agentId: (node.agent != null) ? node.agent.id : 0, serverDnsName: obj.getWebServerName(domain, req), serverRedirPort: args.redirport, serverPublicPort: httpsPort, expire: c.expire, viewOnly: (c.vo == 1) ? 1 : 0, nodeName: encodeURIComponent(node.name).replace(/'/g, '%27'), features: c.p, features2: features2 }, req, domain));
+                    render(req, res, getRenderPage('sharing', req, domain), getRenderArgs({ authCookie: authCookie, authRelayCookie: '', domainurl: encodeURIComponent(domain.url).replace(/'/g, '%27'), nodeid: c.nid, agentId: (node.agent != null) ? node.agent.id : 0, serverDnsName: obj.getWebServerName(domain, req), serverRedirPort: args.redirport, serverPublicPort: httpsPort, expire: c.expire, viewOnly: (c.vo == 1) ? 1 : 0, nodeName: encodeURIComponent(String(node.name).toWellFormed()).replace(/'/g, '%27'), features: c.p, features2: features2 }, req, domain));
                 }
             });
         });
@@ -5292,7 +5292,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
 
                     // See if we need to create the folder
                     var domainx = 'domain';
-                    if (domain.id.length > 0) { domainx = 'domain-' + usersplit[1]; }
+                    if (domain.id.length > 0) { domainx = 'domain-' + domain.id; }
                     try { obj.fs.mkdirSync(obj.parent.filespath); } catch (ex) { }
                     try { obj.fs.mkdirSync(obj.parent.path.join(obj.parent.filespath, domainx)); } catch (ex) { }
                     try { obj.fs.mkdirSync(xfile.fullpath); } catch (ex) { }
@@ -5594,7 +5594,8 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                         try { obj.fs.mkdirSync(parent.recordpath); } catch (e) { }
                         recFullFilename = obj.path.join(parent.recordpath, recFilename);
                     }
-                    var fd = obj.fs.openSync(recFullFilename, 'w');
+                    var fd = null;
+                    try { fd = obj.fs.openSync(recFullFilename, 'w'); } catch (ex) { parent.debug('relay', 'Relay: Unable to record to file: ' + recFullFilename); }
                     if (fd != null) {
                         // Write the recording file header
                         parent.debug('relay', 'Relay: Started recording to file: ' + recFullFilename);
@@ -5772,31 +5773,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                         delete ws.forwardclient;
                     }
 
-                    // Close the recording file
-                    if (ws.logfile != null) {
-                        setTimeout(function(){ // wait 5 seconds before finishing file for some reason?
-                            obj.meshRelayHandler.recordingEntry(ws.logfile, 3, 0, 'MeshCentralMCREC', function (logfile, ws) {
-                                obj.fs.close(logfile.fd);
-                                parent.debug('relay', 'Relay: Finished recording to file: ' + ws.logfile.filename);
-                                // Compute session length
-                                var sessionLength = null;
-                                if (ws.logfile.startTime != null) { sessionLength = Math.round((Date.now() - ws.logfile.startTime) / 1000) - 5; }
-                                // Add a event entry about this recording
-                                var basefile = parent.path.basename(ws.logfile.filename);
-                                var event = { etype: 'relay', action: 'recording', domain: domain.id, nodeid: ws.logfile.nodeid, msg: "Finished recording session" + (sessionLength ? (', ' + sessionLength + ' second(s)') : ''), filename: basefile, size: ws.logfile.size };
-                                if (user) { event.userids = [user._id]; } else if (peer.user) { event.userids = [peer.user._id]; }
-                                var xprotocol = (((ws.logfile.req == null) || (ws.logfile.req.query == null)) ? null : (ws.logfile.req.query.p == 2) ? 101 : 100);
-                                if (xprotocol != null) { event.protocol = parseInt(xprotocol); }
-                                var mesh = obj.meshes[ws.logfile.meshid];
-                                if (mesh != null) { event.meshname = mesh.name; event.meshid = mesh._id; }
-                                if (ws.logfile.startTime) { event.startTime = ws.logfile.startTime; event.lengthTime = sessionLength; }
-                                if (ws.logfile.name) { event.name = ws.logfile.name; }
-                                if (ws.logfile.icon) { event.icon = ws.logfile.icon; }
-                                obj.parent.DispatchEvent(['*', 'recording', ws.logfile.nodeid, ws.logfile.meshid], obj, event);
-                                delete ws.logfile;
-                            }, ws);
-                        }, 5000);
-                    }
+                    // The close event comes next, it closes the recording file
                 });
 
                 // If the web socket is closed, close the associated TCP connection.
@@ -5900,31 +5877,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                     }
                     if (ws.forwardclient) { try { ws.forwardclient.destroy(); } catch (e) { } }
 
-                    // Close the recording file
-                    if (ws.logfile != null) {
-                        setTimeout(function(){ // wait 5 seconds before finishing file for some reason?
-                            obj.meshRelayHandler.recordingEntry(ws.logfile, 3, 0, 'MeshCentralMCREC', function (logfile, ws) {
-                                obj.fs.close(logfile.fd);
-                                parent.debug('relay', 'Relay: Finished recording to file: ' + ws.logfile.filename);
-                                // Compute session length
-                                var sessionLength = null;
-                                if (ws.logfile.startTime != null) { sessionLength = Math.round((Date.now() - ws.logfile.startTime) / 1000); }
-                                // Add a event entry about this recording
-                                var basefile = parent.path.basename(ws.logfile.filename);
-                                var event = { etype: 'relay', action: 'recording', domain: domain.id, nodeid: ws.logfile.nodeid, msg: "Finished recording session" + (sessionLength ? (', ' + sessionLength + ' second(s)') : ''), filename: basefile, size: ws.logfile.size };
-                                if (user) { event.userids = [user._id]; } else if (peer.user) { event.userids = [peer.user._id]; }
-                                var xprotocol = (((ws.logfile.req == null) || (ws.logfile.req.query == null)) ? null : (ws.logfile.req.query.p == 2) ? 101 : 100);
-                                if (xprotocol != null) { event.protocol = parseInt(xprotocol); }
-                                var mesh = obj.meshes[ws.logfile.meshid];
-                                if (mesh != null) { event.meshname = mesh.name; event.meshid = mesh._id; }
-                                if (ws.logfile.startTime) { event.startTime = ws.logfile.startTime; event.lengthTime = sessionLength; }
-                                if (ws.logfile.name) { event.name = ws.logfile.name; }
-                                if (ws.logfile.icon) { event.icon = ws.logfile.icon; }
-                                obj.parent.DispatchEvent(['*', 'recording', ws.logfile.nodeid, ws.logfile.meshid], obj, event);
-                                delete ws.logfile;
-                            }, ws);
-                        }, 5000);
-                    }
+                    // The close event comes next, it closes the recording file
                 });
 
                 // If the web socket is closed, close the associated TCP connection.
@@ -6274,7 +6227,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 var authstr = req.headers.authorization;
                 if (authstr.substring(0, 7) == 'Digest ') {
                     var auth = obj.common.parseNameValueList(obj.common.quoteSplit(authstr.substring(7)));
-                    if ((req.url === auth.uri) && (obj.httpAuthRealm === auth.realm) && (auth.opaque === obj.crypto.createHmac('SHA384', obj.httpAuthRandom).update(auth.nonce).digest('hex'))) {
+                    if ((auth.username != null) && (req.url === auth.uri) && (obj.httpAuthRealm === auth.realm) && (auth.opaque === obj.crypto.createHmac('SHA384', obj.httpAuthRandom).update(auth.nonce).digest('hex'))) {
 
                         // Read the data, we need to get the arg field
                         var eventData = '';
@@ -7466,6 +7419,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             if ((obj.webRelayRouter != null) && (obj.args.relaydns.indexOf(req.hostname) >= 0)) { handleWebRelayWebSocket(ws, req); return; }
             return next();
         });
+        if (obj.agentapp) { obj.agentapp.ws('/*', function (ws, req, next) { ws.on('error', function (err) { parent.debug('web', 'AGENT PORT WSERR: ' + err); }); return next(); }); }
 
         // Add HTTP security headers to all responses
         obj.app.use(async function (req, res, next) {

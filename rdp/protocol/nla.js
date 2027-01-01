@@ -263,7 +263,7 @@ function decodeTargetInfo(targetInfoBuf) {
     while (true) {
         type = targetInfoBuf.readInt16LE(ptr);
         if (type == 0) break;
-        len = targetInfoBuf.readInt16LE(ptr + 2);
+        len = targetInfoBuf.readUInt16LE(ptr + 2);
         r[type] = targetInfoBuf.slice(ptr + 4, ptr + 4 + len);
         ptr += (4 + len);
     }

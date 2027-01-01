@@ -2060,7 +2060,7 @@ module.exports.CreateDB = function (parent, func) {
                     return common.aceUnEscapeAllFieldNames(performTypedRecordDecrypt(docs));
                 }).then(function (docs) { func(null, docs); }, func);
             };
-            obj.GetAllIdsOfType = function (ids, domain, type, func) { obj.file.query('meshcentral').filter('_id', 'in', ids).filter('domain', '==', domain).filter('type', '==', type).get(function (snapshots) { const docs = []; for (var i in snapshots) { docs.push(snapshots[i].val()); } func(null, performTypedRecordDecrypt(docs)); }); };
+            obj.GetAllIdsOfType = function (ids, domain, type, func) { if (ids.length == 0) { func(null, []); return; } obj.file.query('meshcentral').filter('_id', 'in', ids).filter('domain', '==', domain).filter('type', '==', type).get(function (snapshots) { const docs = []; for (var i in snapshots) { docs.push(snapshots[i].val()); } func(null, performTypedRecordDecrypt(docs)); }); };
             obj.GetUserWithEmail = function (domain, email, func) { obj.file.query('meshcentral').filter('type', '==', 'user').filter('domain', '==', domain).filter('email', '==', email).get({ exclude: ['type'] }, function (snapshots) { const docs = []; for (var i in snapshots) { docs.push(snapshots[i].val()); } func(null, performTypedRecordDecrypt(docs)); }); };
             obj.GetUserWithVerifiedEmail = function (domain, email, func) { obj.file.query('meshcentral').filter('type', '==', 'user').filter('domain', '==', domain).filter('email', '==', email).filter('emailVerified', '==', true).get({ exclude: ['type'] }, function (snapshots) { const docs = []; for (var i in snapshots) { docs.push(snapshots[i].val()); } func(null, performTypedRecordDecrypt(docs)); }); };
             obj.Remove = function (id, func) { obj.file.ref('meshcentral').child(encodeURIComponent(id)).remove().then(function () { if (func) { func(); } }); };
@@ -2879,7 +2879,7 @@ module.exports.CreateDB = function (parent, func) {
                 obj.Set = function (data, func) {
                     obj.dbCounters.fileSet++;
                     data = common.escapeLinksFieldNameEx(data);
-                    obj.file.replaceOne({ _id: data._id }, performTypedRecordEncrypt(data), { upsert: true }, func);
+                    obj.file.replaceOne({ _id: data._id }, performTypedRecordEncrypt(data), { upsert: true }, func || mongoDbWriteCompleted);
                 };
                 obj.Get = function (id, func) {
                     if (arguments.length > 2) {
@@ -3004,7 +3004,7 @@ module.exports.CreateDB = function (parent, func) {
                     }
                 };
             } else {
-                obj.StoreEvent = function (event, func) { obj.dbCounters.eventsSet++; obj.eventsfile.insertOne(event, func); };
+                obj.StoreEvent = function (event, func) { obj.dbCounters.eventsSet++; obj.eventsfile.insertOne(event, func || mongoDbWriteCompleted); };
             }
 
             obj.GetEvents = function (ids, domain, filter, func) {
@@ -3206,7 +3206,7 @@ module.exports.CreateDB = function (parent, func) {
 
             // Database actions on the events collection
             obj.GetAllEvents = function (func) { obj.eventsfile.find({}, func); };
-            obj.StoreEvent = function (event, func) { obj.eventsfile.insert(event, func); };
+            obj.StoreEvent = function (event, func) { obj.eventsfile.insert(event, func || function (err) { if (err) { parent.logError('Unable to store event: ' + err); } }); }; // Without a callback, a failed insert is a promise rejection that nothing handles
             obj.GetEvents = function (ids, domain, filter, func) {
                 var finddata = { domain: domain, ids: { $in: ids } };
                 if (filter != null) finddata.action = filter; 
@@ -3662,6 +3662,9 @@ module.exports.CreateDB = function (parent, func) {
             obj.file.deleteMany({ _id: { $in: findlist } }, { multi: true }, fileBulkRemoveCompleted);
         }
     }
+
+    // Callback for MongoDB writes that have none, without it a failed write is a promise rejection that nothing handles.
+    function mongoDbWriteCompleted(err) { if (err) { parent.logError('MongoDB write failed: ' + err); } }
 
     // MongoDB pending bulk write operation, perform fast bulk document replacement.
     function fileBulkWriteCompleted(err) {
