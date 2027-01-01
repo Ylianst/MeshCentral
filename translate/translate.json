@@ -8743,6 +8743,36 @@
       ]
     },
     {
+      "bs": "Ažuriranje agenta nije instalirano: {0}",
+      "ca": "Actualització de l'agent no instal·lada: {0}",
+      "cs": "Aktualizace agenta nebyla nainstalována: {0}",
+      "da": "Agentopdatering ikke installeret: {0}",
+      "de": "Aktualisierung des Agents nicht installiert: {0}",
+      "en": "Agent update not installed: {0}",
+      "es": "Actualización del agente no instalada: {0}",
+      "fi": "Agenttipäivitystä ei asennettu: {0}",
+      "fr": "Mise à jour de l'agent non installée : {0}",
+      "hi": "एजेंट अपडेट इंस्टॉल नहीं हुआ: {0}",
+      "hu": "Az agent frissítése nem lett telepítve: {0}",
+      "it": "Aggiornamento dell'agente non installato: {0}",
+      "ja": "エージェントの更新がインストールされませんでした：{0}",
+      "ko": "에이전트 업데이트가 설치되지 않았습니다: {0}",
+      "nl": "Agent update niet geïnstalleerd: {0}",
+      "pl": "Aktualizacja agenta nie została zainstalowana: {0}",
+      "pt": "Atualização do agente não instalada: {0}",
+      "pt-br": "Atualização do agente não instalada: {0}",
+      "ru": "Обновление агента не установлено: {0}",
+      "sv": "Agentuppdatering inte installerad: {0}",
+      "tr": "Aracı güncellemesi yüklenmedi: {0}",
+      "uk": "Оновлення агента не встановлено: {0}",
+      "zh-chs": "代理更新未安装：{0}",
+      "zh-cht": "代理更新未安裝：{0}",
+      "xloc": [
+        "default.handlebars->121->2941",
+        "default3.handlebars->123->2953"
+      ]
+    },
+    {
       "bs": "Agenti",
       "ca": "Agents",
       "cs": "Agenti",
