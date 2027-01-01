@@ -1323,7 +1323,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                 parent.agentStats.invalidJsonCount++;
                 parent.setAgentIssue(obj, "invalidJson (" + str.length + "): " + str);
                 parent.parent.debug('agent', 'Unable to parse agent JSON (' + obj.remoteaddrport + ')');
-                console.log('Unable to parse agent JSON (' + obj.remoteaddrport + '): ' + str, ex);
+                console.log(('Unable to parse agent JSON (' + obj.remoteaddrport + '): ' + str + ', ' + ex).replace(/[\u0000-\u001F\u007F-\u009F]+/g, ' '));
                 return;
             }
             if (typeof command != 'object') { return; }

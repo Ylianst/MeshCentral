@@ -7236,13 +7236,13 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 // See how we will convert UTC time to local time
                 var localTimeOffset = 0;
                 var timeConversionSystem = 0;
-                if ((req.query.l != null) && (req.query.tz != null)) {
+                if (obj.common.validateLocale(req.query.l, req.query.tz)) {
                     timeConversionSystem = 1;
                 } else if (req.query.tf != null) {
                     // Get local time offset (bad way)
                     timeConversionSystem = 2;
                     localTimeOffset = parseInt(req.query.tf);
-                    if (isNaN(localTimeOffset)) { localTimeOffset = 0; }
+                    if (isNaN(localTimeOffset) || (Math.abs(localTimeOffset) > 1440)) { localTimeOffset = 0; }
                 }
 
                 // Get the list of power events and send them
@@ -7260,7 +7260,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                             if (timeConversionSystem == 1) { // Good way
                                 localTime = new Date(timedoc.getTime()).toLocaleString(req.query.l, { timeZone: req.query.tz })
                             } else if (timeConversionSystem == 2) { // Bad way
-                                localTime = new Date(timedoc.getTime() + (localTimeOffset * 60000)).toISOString();
+                                localTime = new Date(timedoc.getTime() - (localTimeOffset * 60000)).toISOString();
                                 localTime = localTime.substring(0, localTime.length - 1);
                             }
                             if (docs[i].oldPower != null) {

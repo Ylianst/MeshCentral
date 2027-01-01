@@ -747,7 +747,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
     } catch (ex) { console.log(ex); }
 
     // Commands still accepted while force2factor requires this account to set up a second factor: account security plus what the pages need to stay connected
-    const force2factorCommands = ['ping', 'pong', 'close', 'urlargs', 'userWebState', 'changelang', 'previousLogins', 'changepassword', 'changeemail', 'verifyemail', 'verifyPhone', 'confirmPhone', 'removePhone', 'verifyMessaging', 'confirmMessaging', 'removeMessaging', 'otpemail', 'otpduo', 'otpauth-request', 'otpauth-setup', 'otpauth-clear', 'otpauth-getpasswords', 'otp-hkey-get', 'otp-hkey-remove', 'otp-hkey-yubikey-add', 'otpdev-clear', 'otpdev-set', 'webauthn-startregister', 'webauthn-endregister'];
+    const force2factorCommands = ['ping', 'pong', 'close', 'userWebState', 'changelang', 'previousLogins', 'changepassword', 'changeemail', 'verifyemail', 'verifyPhone', 'confirmPhone', 'removePhone', 'verifyMessaging', 'confirmMessaging', 'removeMessaging', 'otpemail', 'otpduo', 'otpauth-request', 'otpauth-setup', 'otpauth-clear', 'otpauth-getpasswords', 'otp-hkey-get', 'otp-hkey-remove', 'otp-hkey-yubikey-add', 'otpdev-clear', 'otpdev-set', 'webauthn-startregister', 'webauthn-endregister'];
 
     // Process incoming web socket data from the browser
     function processWebSocketData(msg) {
@@ -766,7 +766,8 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
         if (commandHandler != null) { 
             try { commandHandler(command); return; }
             catch (e) {
-                console.log('Unhandled error while processing ' + command.action + ' for user ' + user.name + ':\n' + e);
+                // User names and errors can have line breaks
+                console.log(('Unhandled error while processing ' + command.action + ' for user ' + user.name + ': ' + e).replace(/[\u0000-\u001F\u007F-\u009F]+/g, ' '));
                 parent.parent.logError(e.stack); return; // todo: remove returns when switch is gone
             }
         } else { }
@@ -4547,7 +4548,6 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
 
                 // Handle any errors
                 if (err != null) {
-                    console.log(err, command.meshid);
                     if (command.responseid != null) { try { ws.send(JSON.stringify({ action: 'createInviteLink', responseid: command.responseid, result: err })); } catch (ex) { } }
                     break;
                 }
@@ -5574,6 +5574,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
             case 'getDeviceDetails': {
                 if ((common.validateStrArray(command.nodeids, 1) == false) && (command.nodeids != null)) break; // Check nodeids
                 if (common.validateString(command.type, 3, 4) == false) break; // Check type
+                if (common.validateLocale(command.l, command.tz) == false) { delete command.tz; } // Unknown language or time zone, leave the time as a number
                 
                 const links = parent.GetAllMeshIdWithRights(user);
                 const extraids = getUserExtraIds();
@@ -6085,7 +6086,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
             }
             default: {
                 // Unknown user action
-                console.log('Unknown action from user ' + user.name + ': ' + command.action + '.');
+                parent.parent.debug('user', 'Unknown action from user ' + user.name + ': ' + command.action + '.');
                 break;
             }
         }
@@ -6119,7 +6120,6 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
         'ping': serverCommandPing,
         'pong': serverCommandPong,
         'powertimeline': serverCommandPowerTimeline,
-        'print': serverCommandPrint,
         'removePhone': serverCommandRemovePhone,
         'removeMessaging': serverCommandRemoveMessaging,
         'removeuserfromusergroup': serverCommandRemoveUserFromUserGroup,
@@ -6142,7 +6142,6 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
         'trafficstats': serverCommandTrafficStats,
         'updateAgents': serverCommandUpdateAgents,
         'updateUserImage': serverCommandUpdateUserImage,
-        'urlargs': serverCommandUrlArgs,
         'users': serverCommandUsers,
         'verifyemail': serverCommandVerifyEmail,
         'verifyPhone': serverCommandVerifyPhone,
@@ -7332,8 +7331,6 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
         });
     }
 
-    function serverCommandPrint(command) { console.log(command.value); }
-
     function serverCommandRemovePhone(command) {
         // Do not allow this command when logged in using a login token
         if (req.session.loginToken != null) return;
@@ -7451,6 +7448,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
         if (common.validateInt(command.type, 1, 4) == false) return; // Validate type
         if (common.validateInt(command.groupBy, 1, 3) == false) return; // Validate groupBy: 1 = User, 2 = Device, 3 = Day
         if ((typeof command.start != 'number') || (typeof command.end != 'number') || (command.start >= command.end)) return; // Validate start and end time
+        if (common.validateLocale(command.l, command.tz) == false) { delete command.tz; } // Unknown language or time zone, group by the day in UTC
         const manageAllDeviceGroups = ((user.siteadmin == 0xFFFFFFFF) && (parent.parent.config.settings.managealldevicegroups.indexOf(user._id) >= 0 || (user.links && Object.keys(user.links).some(key => parent.parent.config.settings.managealldevicegroups.indexOf(key) >= 0))));
         if ((command.devGroup != null) && (manageAllDeviceGroups == false) && ((user.links == null) || (user.links[command.devGroup] == null))) return; // Asking for a device group that is not allowed
 
@@ -7693,11 +7691,6 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
             if (db.changeStream) { event.noact = 1; } // If DB change stream is active, don't use this event to change the user. Another event will come.
             parent.parent.DispatchEvent(targets, obj, event);
         }
-    }
-
-    function serverCommandUrlArgs(command) {
-        console.log(req.query);
-        console.log(command.args);
     }
 
     function serverCommandUsers(command) {
@@ -8701,7 +8694,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     if ((typeof command.l == 'string') && (typeof command.tz == 'string')) {
                         day = new Date(docs[i].time).toLocaleDateString(command.l, { timeZone: command.tz });
                     } else {
-                        day = docs[i].time; // TODO
+                        day = new Date(docs[i].time).toISOString().substring(0, 10);
                     }
                     if (data.groups[day] == null) { data.groups[day] = { entries: [] }; }
                     data.groups[day].entries.push(entry);
@@ -8805,7 +8798,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     if ((typeof command.l == 'string') && (typeof command.tz == 'string')) {
                         day = new Date(docs[i].time).toLocaleDateString(command.l, { timeZone: command.tz });
                     } else {
-                        day = docs[i].time; // TODO
+                        day = new Date(docs[i].time).toISOString().substring(0, 10);
                     }
                     if (data.groups[day] == null) { data.groups[day] = { entries: [] }; }
                     const entry = { time: docs[i].time.valueOf(), userid: docs[i].userid, ip: docs[i].msgArgs[0], browser: docs[i].msgArgs[1], os: docs[i].msgArgs[2], twofactor: docs[i].twoFactorType ? docs[i].twoFactorType : '' };

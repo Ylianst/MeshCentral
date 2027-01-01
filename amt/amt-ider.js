@@ -158,7 +158,7 @@ module.exports.CreateAmtIderSession = function (parent, db, ws, req, args, domai
             }
             default: {
                 // Unknown user action
-                console.log('Unknown IDER action from user ' + user.name + ': ' + command.action + '.');
+                parent.parent.debug('user', 'Unknown IDER action from user ' + user.name + ': ' + command.action + '.');
                 break;
             }
         }

@@ -1111,7 +1111,7 @@ module.exports.CreateMstscRelay = function (parent, db, ws, req, args, domain) {
                 case 'disconnect': { obj.close(); break; }
             }
         } catch (ex) {
-            console.log('RdpMessageException', msg, ex);
+            console.log('RdpMessageException', ex);
             obj.close();
         }
     });

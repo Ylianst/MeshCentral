@@ -233,6 +233,7 @@ module.exports.validateEmail = function (email, minlen, maxlen) { if (module.exp
 // SSO identifiers like '~oidc:xxx' must stay valid, so this is not IsFilenameValid(): it only rejects empty, '.', '..', path separators and NUL.
 module.exports.validateObjectIdSegment = function (x) { return ((typeof x == 'string') && (x.length > 0) && (x != '.') && (x != '..') && (x.indexOf('/') == -1) && (x.indexOf('\\') == -1) && (x.indexOf('\0') == -1)); };
 module.exports.validateUsername = function (username, minlen, maxlen) { return (module.exports.validateString(username, minlen, maxlen) && (username.indexOf(' ') == -1) && (username.indexOf('"') == -1) && (username.indexOf(',') == -1) && (username.indexOf('/') == -1) && (username.indexOf('\\') == -1)); };
+module.exports.validateLocale = function (lang, tz) { if ((typeof lang != 'string') || (typeof tz != 'string')) return false; try { new Date().toLocaleString(lang, { timeZone: tz }); return true; } catch (ex) { return false; } }; // toLocaleString() throws if it does not know one of them
 // Notification text is shown as is by the agent, so keep it on one line and use typographic look-alikes for quotes, backquotes, dollar signs and backslashes.
 module.exports.plainNotificationText = function (str, maxlen) {
     const wide = function (c) { return String.fromCharCode(c.charCodeAt(0) + 0xFEE0); }; // Full width version of an ASCII character
