@@ -6455,7 +6455,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             // Change the .msh file into JSON format and merge it into the install script
             var tokens, msh = {}, meshsettingslines = meshsettings.split('\r').join('').split('\n');
             for (var i in meshsettingslines) { tokens = meshsettingslines[i].split('='); if (tokens.length == 2) { msh[tokens[0]] = tokens[1]; } }
-            var js = scriptInfo.data.replace('var msh = {};', 'var msh = ' + JSON.stringify(msh) + ';');
+            var js = scriptInfo.data.replace('var msh = {};', function () { return 'var msh = ' + JSON.stringify(msh) + ';'; }); // Of a text, replace() would change a "$$" or "$&" in the group name
 
             // Get the agent filename
             var meshagentFilename = 'meshagent';

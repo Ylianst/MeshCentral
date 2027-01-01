@@ -687,10 +687,11 @@ function CreateRaritanKX3Manager(parent, hostname, port, username, password) {
                 // Since our cookies can't be read from the html page for security, we embed a dummy cookie into the page.
                 data = data.replace('module$js$helper$Extensions.Utils.getCookieValue("pp_session_id")', '"DUMMCOOKIEY"');
                 // Add the connection information directly into the file. Device supplied values are serialised with
-                // JSON.stringify so a port name or id with quotes still works.
-                data = data.replace('\'use strict\';', '\'use strict\';' + IPKVM_STORAGE_SHIM + 'sessionStorage.setItem("portPermission","CCC");sessionStorage.setItem("appId","1638838693725_3965868704642470");sessionStorage.setItem("portId",' + JSON.stringify(String(xreqinfo.kvmport.portid)) + ');sessionStorage.setItem("channelName",' + JSON.stringify(String(xreqinfo.kvmport.name)) + ');sessionStorage.setItem("portType",' + JSON.stringify(String(xreqinfo.kvmport.portType)) + ');sessionStorage.setItem("portNo",' + JSON.stringify(String(xreqinfo.kvmport.portNo)) + ');');
+                // JSON.stringify so a port name or id with quotes still works. The replacements are functions, of a text
+                // replace() would change "$$" to "$", and the access token of the page can have that.
+                data = data.replace('\'use strict\';', function () { return '\'use strict\';' + IPKVM_STORAGE_SHIM + 'sessionStorage.setItem("portPermission","CCC");sessionStorage.setItem("appId","1638838693725_3965868704642470");sessionStorage.setItem("portId",' + JSON.stringify(String(xreqinfo.kvmport.portid)) + ');sessionStorage.setItem("channelName",' + JSON.stringify(String(xreqinfo.kvmport.name)) + ');sessionStorage.setItem("portType",' + JSON.stringify(String(xreqinfo.kvmport.portType)) + ');sessionStorage.setItem("portNo",' + JSON.stringify(String(xreqinfo.kvmport.portNo)) + ');'; });
                 // Replace the WebSocket code in one of the files to make it work with our server (keeps the domain prefix and access token).
-                data = data.replace('b=new WebSocket(e+"//"+c+"/"+g);', 'b=new WebSocket(e+"//"+c+' + JSON.stringify(xreqinfo.preurl + '/') + '+g);');
+                data = data.replace('b=new WebSocket(e+"//"+c+"/"+g);', function () { return 'b=new WebSocket(e+"//"+c+' + JSON.stringify(xreqinfo.preurl + '/') + '+g);'; });
             } else if ((typeof ctype == 'string') && (ctype.toLowerCase().indexOf('text/html') >= 0)) {
                 // Device pages may use web storage before js_kvm_client runs; storage is unavailable in a sandboxed origin.
                 data = data.toString();
