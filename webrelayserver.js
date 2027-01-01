@@ -77,7 +77,7 @@ module.exports.CreateWebRelayServer = function (parent, db, args, certificates, 
 
         // Setup cookie session
         const sessionOptions = {
-            name: 'xid', // Recommended security practice to not use the default cookie name
+            name: 'xrid', // Not the same name as the web server, cookies are shared between the ports of a hostname
             httpOnly: true,
             keys: keygrip,
             secure: (args.tlsoffload == null), // Use this cookie only over TLS (Check this: https://expressjs.com/en/guide/behind-proxies.html)
@@ -153,6 +153,7 @@ module.exports.CreateWebRelayServer = function (parent, db, args, certificates, 
                     var relaySession = relaySessions[webSessionId];
                     if (relaySession != null) {
                         // The web relay session is valid, use it
+                        req.session.t = Math.floor(Date.now() / 60e3); // Extend the session time by forcing a change to the session every minute.
                         relaySession.handleRequest(req, res);
                     } else {
                         // No web relay ession with this relay identifier, close the HTTP request.
