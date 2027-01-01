@@ -38255,6 +38255,7 @@
       "zh-chs": "服务器所需的混合",
       "zh-cht": "服務器所需的混合",
       "xloc": [
+        "default-mobile.handlebars->55->648",
         "default.handlebars->121->1418",
         "default3.handlebars->123->1433"
       ]
@@ -39566,6 +39567,7 @@
       "zh-chs": "不一致的标志",
       "zh-cht": "不一致的標誌",
       "xloc": [
+        "default-mobile.handlebars->55->647",
         "default.handlebars->121->1417",
         "default3.handlebars->123->1432"
       ]
@@ -53365,6 +53367,7 @@
       "zh-chs": "不支持 NLA",
       "zh-cht": "不支持 NLA",
       "xloc": [
+        "default-mobile.handlebars->55->643",
         "default.handlebars->121->1413",
         "default3.handlebars->123->1428"
       ]
@@ -63157,6 +63160,7 @@
       "zh-chs": "协议协商失败 ({0})",
       "zh-cht": "協議協商失敗 ({0})",
       "xloc": [
+        "default-mobile.handlebars->55->642",
         "default.handlebars->121->1412",
         "default3.handlebars->123->1427"
       ]
@@ -70900,6 +70904,7 @@
       "zh-chs": "SSL 证书不在服务器上",
       "zh-cht": "SSL 證書不在服務器上",
       "xloc": [
+        "default-mobile.handlebars->55->646",
         "default.handlebars->121->1416",
         "default3.handlebars->123->1431"
       ]
@@ -70930,6 +70935,7 @@
       "zh-chs": "服务器不允许 SSL",
       "zh-cht": "服務器不允許 SSL",
       "xloc": [
+        "default-mobile.handlebars->55->645",
         "default.handlebars->121->1415",
         "default3.handlebars->123->1430"
       ]
@@ -70960,6 +70966,7 @@
       "zh-chs": "服务器需要 SSL",
       "zh-cht": "服務器需要 SSL",
       "xloc": [
+        "default-mobile.handlebars->55->644",
         "default.handlebars->121->1414",
         "default3.handlebars->123->1429"
       ]
@@ -70990,6 +70997,7 @@
       "zh-chs": "服务器需要具有用户身份验证的 SSL",
       "zh-cht": "服務器需要具有用戶身份驗證的 SSL",
       "xloc": [
+        "default-mobile.handlebars->55->649",
         "default.handlebars->121->1419",
         "default3.handlebars->123->1434"
       ]
@@ -85238,6 +85246,7 @@
       "zh-chs": "无法捕捉显示",
       "zh-cht": "無法捕獲顯示",
       "xloc": [
+        "default-mobile.handlebars->55->641",
         "default.handlebars->121->1411",
         "default3.handlebars->123->1426"
       ]
