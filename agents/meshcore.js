@@ -24,6 +24,7 @@ if (process.platform == 'win32' && require('user-sessions').getDomain == null) {
 }
 
 var promise = require('promise');
+var forwardViewOnlyCommand = require('kvm-view-only');
 
 // Mesh Rights
 var MNG_ERROR = 65;
@@ -4069,9 +4070,11 @@ function onTunnelData(data)
                     this.httprequest.desktop.kvm.users = [this.httprequest.username];
                 }
 
+                // Only remote-control sessions pipe browser input directly to KVM.
+                // View-only sessions filter binary commands in the transport's data handler.
                 this.desktop.viewOnly = (this.httprequest.desktopviewonly == true) || !server_hasControlRights(this.httprequest);
                 if (!this.desktop.viewOnly) {
-                    this.pipe(this.desktop.kvm, { dataTypeSkip: 1, end: false });
+                    this.pipe(this.desktop.kvm, { dataTypeSkip: 1, end: false }); // 0 = binary, 1 = text. Leave text for the control channel.
                 }
 
                 // Perform notification if needed. Toast messages may not be supported on all platforms.
@@ -4702,7 +4705,7 @@ function deleteFolderRecursive(path, rec) {
 function onTunnelWebRTCControlData(data) {
     if (typeof data != 'string') {
         if (this.websocket && this.websocket.desktop && this.websocket.desktop.viewOnlyInput === this) {
-            require('kvm-view-only')(this.websocket.desktop.kvm, data);
+            forwardViewOnlyCommand(this.websocket.desktop.kvm, data);
         }
         return;
     }
@@ -4759,7 +4762,7 @@ function onTunnelControlData(data, ws) {
     var obj;
     if (ws == null) { ws = this; }
     if (ws.desktop && ws.desktop.viewOnlyInput === ws && Buffer.isBuffer(data)) {
-        require('kvm-view-only')(ws.desktop.kvm, data);
+        forwardViewOnlyCommand(ws.desktop.kvm, data);
         return;
     }
     if (typeof data == 'string') { try { obj = JSON.parse(data); } catch (ex) { sendConsoleText('Invalid control JSON: ' + data); return; } }
@@ -4881,8 +4884,10 @@ function onTunnelControlData(data, ws) {
                 // Switch the user input from websocket to webrtc at this point.
                 ws.unpipe(ws.httprequest.desktop.kvm);
                 if (ws.desktop.viewOnly) {
+                    // Move the approved input source without opening an unfiltered KVM pipe.
                     if (ws.desktop.viewOnlyInput === ws) { ws.desktop.viewOnlyInput = ws.webrtc.rtcchannel; }
                 } else {
+                    // Remote control: pipe binary input to KVM, keeping text for WebRTC control messages.
                     try { ws.webrtc.rtcchannel.pipe(ws.desktop.kvm, { dataTypeSkip: 1, end: false }); } catch (ex) { sendConsoleText('EX2'); }
                 }
                 ws.resume(); // Resume the websocket to keep receiving control data
