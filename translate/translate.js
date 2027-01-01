@@ -381,7 +381,7 @@ async function startEx(argv) {
                                 collapseInlineTagWhitespace: false, // This is not good.
                                 collapseWhitespace: true,
                                 minifyCSS: true,
-                                minifyJS: true,
+                                minifyJS: { compress: { evaluate: false } }, // The server fills in "{{{name}}}" later, a condition on it has to stay.
                                 removeComments: true,
                                 removeOptionalTags: true,
                                 removeEmptyAttributes: true,
@@ -465,7 +465,7 @@ async function startEx(argv) {
                         collapseInlineTagWhitespace: false, // This is not good.
                         collapseWhitespace: true,
                         minifyCSS: true,
-                        minifyJS: true,
+                        minifyJS: { compress: { evaluate: false } }, // The server fills in "{{{name}}}" later, a condition on it has to stay.
                         removeComments: true,
                         removeOptionalTags: true,
                         removeEmptyAttributes: true,
@@ -543,7 +543,7 @@ async function startEx(argv) {
                 collapseInlineTagWhitespace: false, // This is not good.
                 collapseWhitespace: true,
                 minifyCSS: true,
-                minifyJS: true,
+                minifyJS: { compress: { evaluate: false } }, // The server fills in "{{{name}}}" later, a condition on it has to stay.
                 removeComments: true,
                 removeOptionalTags: true,
                 removeEmptyAttributes: true,
@@ -1034,7 +1034,7 @@ async function translateFromHtml(lang, file, createSubDir) {
                 collapseInlineTagWhitespace: false, // This is not good.
                 collapseWhitespace: true,
                 minifyCSS: true,
-                minifyJS: true,
+                minifyJS: { compress: { evaluate: false } }, // The server fills in "{{{name}}}" later, a condition on it has to stay.
                 removeComments: true,
                 removeOptionalTags: true,
                 removeEmptyAttributes: true,
