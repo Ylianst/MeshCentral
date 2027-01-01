@@ -3799,12 +3799,12 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                             } else if (command.type == 'tiny') {
                                 // Send the tiny core to the agent
                                 parent.sendMeshAgentCore(user, domain, node._id, 'tiny');
-                            } else if ((command.type == 'custom') && (common.validateString(command.path, 1, 2048) == true)) {
-                                // Send a mesh agent core to the mesh agent
+                            } else if ((command.type == 'custom') && (rights == MESHRIGHT_ADMIN) && (common.validateString(command.path, 1, 2048) == true)) {
+                                // Send a mesh agent core to the mesh agent, this needs full rights on the device just like uploadmeshcorefile.ashx
                                 var file = parent.getServerFilePath(user, domain, command.path);
                                 if (file != null) {
                                     fs.readFile(file.fullpath, 'utf8', function (err, data) {
-                                        if (err != null) {
+                                        if (err == null) {
                                             data = common.IntToStr(0) + data; // Add the 4 bytes encoding type & flags (Set to 0 for raw)
                                             parent.sendMeshAgentCore(user, domain, node._id, 'custom', data);
                                         }
