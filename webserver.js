@@ -6936,6 +6936,22 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         return obj.certificates.CommonName;
     }
 
+    // Return true if a page of another web site sent this request. Our own forms have "Origin: null" because of the referrer policy, so only Sec-Fetch-Site can tell.
+    // Desktop apps, older browsers and plain HTTP connections don't have this header.
+    function isRequestFromOtherSite(domain, req) {
+        if (['cross-site', 'same-site'].indexOf(req.headers['sec-fetch-site']) == -1) return false;
+        if ((domain.allowedorigin !== true) && !Array.isArray(domain.allowedorigin)) return true; // No default list here, web pages of relayed devices can have our own hostname
+        return (obj.CheckWebServerOriginName(domain, { headers: { origin: req.headers.origin || req.headers.referer || 'null' } }) == false); // Links have no origin header
+    }
+
+    // For addresses that only our own web pages use
+    function refuseOtherSites(req, res, next) {
+        if (isRequestFromOtherSite(getDomain(req), req) == false) { next(); return; }
+        parent.debug('web', 'refuseOtherSites: ' + req.path + ' from another web site, ' + (req.headers.origin || req.headers.referer));
+        req.session = {}; // The request can come without our session cookie, don't replace the one this browser has
+        res.sendStatus(401);
+    }
+
     // Return true if this is an allowed HTTP request origin hostname.
     obj.CheckWebServerOriginName = function (domain, req) {
         if (domain.allowedorigin === true) return true; // Ignore origin
@@ -7742,6 +7758,9 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                     obj.app.get(url, handleRootRequest);
                     obj.app.post(url, obj.bodyParser.urlencoded({ extended: false }), handleRootPostRequest);
                 }
+                // Has to be in front of the handlers of these addresses
+                obj.app.post([url + 'restoreserver.ashx', url + 'uploadfile.ashx', url + 'uploadfilebatch.ashx', url + 'uploadmeshcorefile.ashx', url + 'oneclickrecovery.ashx', url + 'customiconupload.ashx', url + 'customicondelete.ashx', url + 'translations', url + 'pluginadmin.ashx'], refuseOtherSites);
+                obj.app.get(url + 'backup.zip', refuseOtherSites);
                 obj.app.get(url + 'refresh.ashx', function (req, res) { res.sendStatus(200); });
                 if ((domain.myserver !== false) && ((domain.myserver == null) || (domain.myserver.backup === true))) { obj.app.get(url + 'backup.zip', handleBackupRequest); }
                 if ((domain.myserver !== false) && ((domain.myserver == null) || (domain.myserver.restore === true))) { obj.app.post(url + 'restoreserver.ashx', obj.bodyParser.urlencoded({ extended: false }), handleRestoreRequest); }
