@@ -948,6 +948,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                     // IIS default clear or weak password hashing (SHA-1)
                     require('./pass').iishash(user.passtype, pass, user.salt, function (err, hash) {
                         if (err) return fn(err);
+                        if (obj.users[user._id] !== user) { fn(new Error('cannot find user')); return; } // The account was removed in the meantime
                         if (hash == user.hash) {
                             // Update the password to the stronger format.
                             require('./pass').hash(pass, function (err, salt, hash, tag) { if (err) throw err; user.salt = salt; user.hash = hash; delete user.passtype; obj.db.SetUser(user); }, 0);
@@ -960,6 +961,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                     // Default strong password hashing (pbkdf2 SHA384)
                     require('./pass').hash(pass, user.salt, function (err, hash, tag) {
                         if (err) return fn(err);
+                        if (obj.users[user._id] !== user) { fn(new Error('cannot find user')); return; } // The account was removed in the meantime
                         if (hash == user.hash) {
                             if ((user.siteadmin) && (user.siteadmin != 0xFFFFFFFF) && (user.siteadmin & 32) != 0) { fn('locked'); return; }
                             return fn(null, user._id);
@@ -1966,6 +1968,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                                 // Create a user, generate a salt and hash the password
                                 require('./pass').hash(req.body.password1, function (err, salt, hash, tag) {
                                     if (err) throw err;
+                                    if (obj.users[user._id] !== user) return; // The account was removed in the meantime
                                     user.salt = salt;
                                     user.hash = hash;
                                     delete user.passtype;
@@ -2046,6 +2049,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                         require('./pass').hash(req.body.rpassword1, function (err, salt, hash, tag) {
                             const nowSeconds = Math.floor(Date.now() / 1000);
                             if (err) { parent.debug('web', 'handleResetPasswordRequest: hash error.'); throw err; }
+                            if (obj.users[userid] !== user) { parent.debug('web', 'handleResetPasswordRequest: user not found.'); res.sendStatus(404); return; } // The account was removed in the meantime
 
                             if (domain.passwordrequirements != null) {
                                 // Save password hint if this feature is enabled
@@ -2289,6 +2293,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         } else {
             // Check is email already exists
             obj.db.GetUserWithVerifiedEmail(domain.id, email, function (err, docs) {
+                if (obj.users[req.session.cuserid] == null) { parent.debug('web', 'handleCheckAccountEmailRequest: user not found.'); res.sendStatus(404); return; } // The account was removed in the meantime
                 if ((err != null) || ((docs.length > 0) && (docs.find(function (u) { return (u._id === req.session.cuserid); }) < 0))) {
                     // Email already exists
                     req.session.messageid = 102; // Existing account with this email address.
@@ -2354,6 +2359,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                                                 parent.debug('web', 'handleCheckMailRequest: email already in use.');
                                                 render(req, res, getRenderPage((domain.sitestyle >= 2) ? 'message2' : 'message', req, domain), getRenderArgs({ titleid: 1, msgid: 5, domainurl: encodeURIComponent(domain.url).replace(/'/g, '%27'), arg1: encodeURIComponent(user.email).replace(/'/g, '%27') }, req, domain));
                                             } else {
+                                                if (obj.users[user._id] == null) { parent.debug('web', 'handleCheckMailRequest: user not found.'); res.sendStatus(404); return; } // The account was removed in the meantime
                                                 parent.debug('web', 'handleCheckMailRequest: email verification success.');
 
                                                 // Set the verified flag
@@ -2392,6 +2398,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
 
                                                     // Change the password
                                                     var userinfo = obj.users[user._id];
+                                                    if (userinfo == null) { parent.debug('web', 'handleCheckMailRequest: user not found.'); res.sendStatus(404); return; } // The account was removed in the meantime
                                                     userinfo.salt = salt;
                                                     userinfo.hash = hash;
                                                     delete userinfo.passtype;
@@ -2815,11 +2822,11 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 } catch (e) { }
 
                 // Remove the user
-                obj.db.Remove(deluser._id);
-                delete obj.users[deluser._id];
+                obj.db.RemoveUser(deluser._id, deluser.creation);
                 req.session = null;
-                if (direct === true) { handleRootRequestEx(req, res, domain); } else { res.redirect(domain.url + getQueryPortion(req)); }
+                res.redirect(domain.url + getQueryPortion(req)); // Not handleRootRequestEx(), it needs a session
                 obj.parent.DispatchEvent(['*', 'server-users'], obj, { etype: 'user', userid: deluser._id, username: deluser.name, action: 'accountremove', msg: 'Account removed', domain: domain.id });
+                obj.parent.DispatchEvent([deluser._id], obj, 'close');
                 parent.debug('web', 'handleDeleteAccountRequest: removed user.');
             } else {
                 parent.debug('web', 'handleDeleteAccountRequest: auth failed.');

@@ -475,6 +475,7 @@ module.exports.CreateMultiServer = function (parent, args) {
                 break;
             }
             case 'bus': {
+                if ((msg.event.account != null) && obj.parent.db.IsUserRemoved(msg.event.account)) break; // The peer server sent this before it knew
                 obj.parent.DispatchEvent(msg.ids, null, msg.event, true); // Dispatch the peer event
                 break;
             }
@@ -518,6 +519,10 @@ module.exports.CreateMultiServer = function (parent, args) {
                     }
                 }
                 obj.parent.webserver.recountSessions(msg.sessionid); // Recount a specific user
+                break;
+            }
+            case 'removeUser': {
+                obj.parent.db.RemoveUser(msg.userid, msg.creation, true);
                 break;
             }
             case 'SetConnectivityState': {
