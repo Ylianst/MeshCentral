@@ -321,13 +321,16 @@ module.exports.CreateServer = function (parent) {
 
     // Send a message with a HTTPS request, func is only called once because an error can still follow the response
     function sendHttpsMessage(url, options, body, func) {
-        const req = require('https').request(url, options, function (res) {
-            parent.debug('email', 'Messaging result: ' + res.statusCode);
-            res.resume();
-            if (func != null) { func(res.statusCode == 200); func = null; }
-        });
-        req.on('error', function (err) { parent.debug('email', 'Messaging error: ' + err.code); if (func != null) { func(false, err.code); func = null; } });
-        req.end(body);
+        const onError = function (err) { parent.debug('email', 'Messaging error: ' + err.code); if (func != null) { func(false, err.code); func = null; } };
+        try {
+            const req = require('https').request(url, options, function (res) {
+                parent.debug('email', 'Messaging result: ' + res.statusCode);
+                res.resume();
+                if (func != null) { func(res.statusCode == 200); func = null; }
+            });
+            req.on('error', onError);
+            req.end(body);
+        } catch (ex) { onError(ex); } // request() throws when the host in the config is not valid
     }
 
     // Send an user message
@@ -366,7 +369,8 @@ module.exports.CreateServer = function (parent) {
             const data = new URLSearchParams({ token: parent.config.messaging.pushover.token, user: to.substring(9), title: domain.title ? domain.title : 'MeshCentral', message: msg });
             sendHttpsMessage('https://api.pushover.net/1/messages.json', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' } }, data.toString(), func);
         } else if ((to.startsWith('ntfy:')) && (obj.ntfyClient != null)) { // ntfy
-            const url = 'https://' + (((typeof parent.config.messaging.ntfy == 'object') && (typeof parent.config.messaging.ntfy.host == 'string')) ? parent.config.messaging.ntfy.host : 'ntfy.sh') + '/' + encodeURIComponent(to.substring(5));
+            const host = ((typeof parent.config.messaging.ntfy == 'object') && (typeof parent.config.messaging.ntfy.host == 'string')) ? parent.config.messaging.ntfy.host : 'ntfy.sh';
+            const url = 'https://' + host.replace(/^https:\/\/|\/$/gi, '') + '/' + encodeURIComponent(to.substring(5)); // The sample config used to have https:// in the host
             const headers = { 'User-Agent': 'MeshCentral v' + parent.currentVer };
             if (typeof parent.config.messaging.ntfy.authorization  == 'string') { headers['Authorization'] = parent.config.messaging.ntfy.authorization; }
             sendHttpsMessage(url, { method: 'POST', headers: headers }, msg, func);
