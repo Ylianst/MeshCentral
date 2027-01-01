@@ -807,8 +807,6 @@ function agentUpdate_Start(updateurl, updateoptions) {
 // Return p number of spaces 
 function addPad(p, ret) { var r = ''; for (var i = 0; i < p; i++) { r += ret; } return r; }
 
-setInterval(function () { sendConsoleText('Timer!'); }, 2000);
-
 var path =
     {
         join: function () {

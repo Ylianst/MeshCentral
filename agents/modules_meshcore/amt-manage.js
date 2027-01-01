@@ -68,7 +68,7 @@ function AmtManager(agent, db, isdebug) {
                 if (result == null) {
                     obj.state = amtMeiState = -1;
                     if (obj.onStateChange != null) { obj.onStateChange(amtMeiState); }
-                    if (rebindToMeiRetrys < 10) { setTimeout(obj.reset, 10000); }
+                    if (rebindToMeiRetrys < 10) { obj.resetTimer = setTimeout(obj.reset, 10000); } // Keep the reference, or the timer gets garbage collected
                 } else {
                     amtGetVersionResult = result;
                     obj.state = amtMeiState = 2;

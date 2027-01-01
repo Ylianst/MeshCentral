@@ -943,6 +943,7 @@ var networkMonitor = null;
 var nextTunnelIndex = 1;
 var apftunnel = null;
 var tunnelUserCount = { terminal: {}, files: {}, registry: {}, tcp: {}, udp: {}, msg: {} }; // List of userid->count sessions for terminal, files, registry and TCP/UDP routing
+var storeAppRemovals = []; // Keeps the processes and timers of Store app removals, or they get garbage collected
 
 
 // Add to the server event log
@@ -2041,7 +2042,11 @@ function handleServerCommand(data) {
                             "exit"
                         ].join("\r\n");
                         child.stdin.write(script + "\r\n");
-                        setTimeout(function() { if (!child._completed) { child.kill(); sendSoftwareResponse({ error: 'Timeout' }); } }, 60000);
+                        storeAppRemovals.push(child);
+                        child._timer = setTimeout(function() {
+                            storeAppRemovals.splice(storeAppRemovals.indexOf(child), 1);
+                            if (!child._completed) { child.kill(); sendSoftwareResponse({ error: 'Timeout' }); }
+                        }, 60000);
                         sendSoftwareResponse({ status: 'Store app removal started', package: packageName });
                     } catch (ex) {
                         sendSoftwareResponse({ error: ex.toString() });
@@ -7113,7 +7118,9 @@ function processConsoleCommand(cmd, args, rights, sessionid) {
                             "exit"
                         ].join("\r\n");
                         child.stdin.write(script + "\r\n");
-                        setTimeout(function() {
+                        storeAppRemovals.push(child);
+                        child._timer = setTimeout(function() {
+                            storeAppRemovals.splice(storeAppRemovals.indexOf(child), 1);
                             if (!child._completed) {
                                 sendConsoleText(JSON.stringify({ error: 'Timeout after 2 minutes' }), child._sessionid);
                             }
