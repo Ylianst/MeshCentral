@@ -604,8 +604,9 @@ function CreateMeshCentralServer(config, args) {
     };
 
     // Launch MeshCentral as a child server and monitor it.
-    obj.launchChildServer = function (startArgs) {
+    obj.launchChildServer = function (startArgs, updateTried) {
         const child_process = require('child_process');
+        process.env.meshupdatetried = updateTried ? '1' : '0'; // For the server process, see StartEx1b
         const isInspectorAttached = (()=> { try { return require('node:inspector').url() !== undefined; } catch (_) { return false; } }).call();
         const logFromChildProcess = isInspectorAttached ? () => {} : console.log.bind(console);
         if (!startArgs.includes('--disable-proto=delete')) { startArgs.unshift('--disable-proto=delete'); }
@@ -644,7 +645,7 @@ function CreateMeshCentralServer(config, args) {
                     if (!nodeCompatible) {
                         console.log('WARNING: MeshCentral self-update aborted. ' + nodeReason + ' The current version is being kept intact.');
                         // Relaunch the current server so the installation stays intact.
-                        setTimeout(function () { obj.launchChildServer(startArgs); }, 1000);
+                        setTimeout(function () { obj.launchChildServer(startArgs, true); }, 1000);
                         return;
                     }
                     // always use --save-exact - https://stackoverflow.com/a/64507176/1210734
@@ -669,10 +670,10 @@ function CreateMeshCentralServer(config, args) {
                             // Perform NPM cache clean
                             console.log('Cleaning NPM cache...');
                             const xxxprocess = child_process.exec(npmpath + ' cache clean --force', { maxBuffer: Infinity, cwd: obj.parentpath, env: env }, function (error, stdout, stderr) { });
-                            xxxprocess.on('close', function (code) { setTimeout(function () { obj.launchChildServer(startArgs); }, 1000); });
+                            xxxprocess.on('close', function (code) { setTimeout(function () { obj.launchChildServer(startArgs, true); }, 1000); });
                         } else {
                             // Run the updated server
-                            setTimeout(function () { obj.launchChildServer(startArgs); }, 1000);
+                            setTimeout(function () { obj.launchChildServer(startArgs, true); }, 1000);
                         }
                     });
                 });
@@ -762,13 +763,13 @@ function CreateMeshCentralServer(config, args) {
     obj.getLatestServerVersion = function (callback) {
         if (callback == null) return;
         try {
-            if (typeof obj.args.selfupdate == 'string') { callback(getCurrentVersion(), obj.args.selfupdate); return; } // If we are targetting a specific version, return that one as current.
+            const target = (typeof obj.args.selfupdate == 'string') ? ('@' + obj.args.selfupdate + ' version') : ' dist-tags.latest'; // If we are targetting a specific version, see if NPM has that one.
             const child_process = require('child_process');
             const npmpath = ((typeof obj.args.npmpath == 'string') ? obj.args.npmpath : 'npm');
             const npmproxy = ((typeof obj.args.npmproxy == 'string') ? (' --proxy ' + obj.args.npmproxy) : '');
             const env = Object.assign({}, process.env); // Shallow clone
             if (typeof obj.args.npmproxy == 'string') { env['HTTP_PROXY'] = env['HTTPS_PROXY'] = env['http_proxy'] = env['https_proxy'] = obj.args.npmproxy; }
-            const xxprocess = child_process.exec(npmpath + npmproxy + ' view meshcentral dist-tags.latest', { maxBuffer: 512000, cwd: obj.parentpath, env: env }, function (error, stdout, stderr) { });
+            const xxprocess = child_process.exec(npmpath + npmproxy + ' view meshcentral' + target, { maxBuffer: 512000, cwd: obj.parentpath, env: env }, function (error, stdout, stderr) { });
             xxprocess.data = '';
             xxprocess.stdout.on('data', function (data) { xxprocess.data += data; });
             xxprocess.stderr.on('data', function (data) { });
@@ -846,7 +847,7 @@ function CreateMeshCentralServer(config, args) {
             const xxprocess = child_process.exec(npmpath + npmproxy + ' view ' + target + ' engines.node', { maxBuffer: 512000, cwd: obj.parentpath, env: env }, function (error, stdout, stderr) { });
             xxprocess.data = '';
             xxprocess.stdout.on('data', function (data) { xxprocess.data += data; });
-            xxprocess.stderr.on('data', function (data) { xxprocess.data += data; });
+            xxprocess.stderr.on('data', function (data) { });
             xxprocess.on('close', function (code) {
                 var enginesNode = '';
                 if (code == 0) { try { enginesNode = xxprocess.data.split('\r').join('').split('\n').join('').trim(); } catch (ex) { } }
@@ -871,6 +872,20 @@ function CreateMeshCentralServer(config, args) {
                 (code == 0) ? callback(xxprocess.data) : callback('{}');
             });
         } catch (ex) { callback('{}'); }
+    };
+
+    // Check if there is an update that this server can run, the log says why not
+    obj.checkServerUpdate = function (callback) {
+        obj.getLatestServerVersion(function (currentVer, latestVer) {
+            if (!latestVer) { console.log('WARNING: MeshCentral self-update skipped, unable to get ' + ((typeof obj.args.selfupdate == 'string') ? ('version ' + obj.args.selfupdate) : 'the latest version') + ' from npm.'); callback(false); return; }
+            if (currentVer == latestVer) { callback(false); return; }
+            // The parent process checks this too, but only after the server has stopped
+            obj.getServerEngines(latestVer, function (enginesNode) {
+                const canUpdate = common.nodeVersionSatisfies(process.versions.node, enginesNode);
+                if (!canUpdate) { console.log('WARNING: MeshCentral self-update skipped, version ' + latestVer + ' requires Node.js ' + enginesNode + ' but this host is running ' + process.version + '.'); }
+                callback(canUpdate);
+            });
+        });
     };
 
     // Initiate server self-update
@@ -1569,7 +1584,16 @@ function CreateMeshCentralServer(config, args) {
         // If we are targetting a specific version, update now.
         if ((obj.serverSelfWriteAllowed == true) && (typeof obj.args.selfupdate == 'string')) {
             obj.args.selfupdate = obj.args.selfupdate.toLowerCase();
-            if (getCurrentVersion() !== obj.args.selfupdate) { obj.performServerUpdate(); return; } // We are targetting a specific version, run self update now.
+            if (getCurrentVersion() !== obj.args.selfupdate) {
+                if (process.env.meshupdatetried === '0') {
+                    // We are targetting a specific version, run self update now. Don't wait long for NPM, it can take minutes to give up when there is no internet access.
+                    const canUpdate = await Promise.race([new Promise(function (r) { obj.checkServerUpdate(r); }), new Promise(function (r) { setTimeout(r, 30000); })]);
+                    if (canUpdate) { obj.performServerUpdate(); return; }
+                } else {
+                    // The parent process has just tried that, or it's an older one that doesn't say. Trying again now would never end if that version can't be installed.
+                    console.log('WARNING: Unable to update MeshCentral to version ' + obj.args.selfupdate + ', starting version ' + getCurrentVersion() + '. Restart the MeshCentral service to try again.');
+                }
+            }
         }
 
         // Write the server state
@@ -2482,7 +2506,7 @@ function CreateMeshCentralServer(config, args) {
                 if (performSelfUpdate.value > 0) {
                     performSelfUpdate.value--;
                     obj.db.Set(performSelfUpdate);
-                    obj.getLatestServerVersion(function (currentVer, latestVer) { if (currentVer != latestVer) { obj.performServerUpdate(); return; } });
+                    obj.checkServerUpdate(function (canUpdate) { if (canUpdate) { obj.performServerUpdate(); } });
                 } else {
                     checkAutobackup();
                 }

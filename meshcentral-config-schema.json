@@ -511,7 +511,7 @@
             "boolean"
           ],
           "default": false,
-          "description": "When set to true, the server will check for a new version and attempt to self-update automatically a bit after midnight local time every day. If set to a specific version such as \"1.1.21\" the server will immediately update to the specified version on startup if it's not already at this version."
+          "description": "When set to true, the server will check for a new version and attempt to self-update automatically a bit after midnight local time every day. If set to a specific version such as \"1.1.21\" the server will immediately update to the specified version on startup if it's not already at this version. If that version can't be installed, the server starts with the version it has and tries again every day."
         },
         "cleanNpmCacheOnUpdate": {
           "type": "boolean",
