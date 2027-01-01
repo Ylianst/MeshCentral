@@ -234,7 +234,8 @@ function CreateDesktopMultiplexor(parent, domain, nodeid, id, func) {
         if (peer == obj.agent) {
             //console.log('removePeer-agent', obj.nodeid);
             // Agent has disconnected, disconnect everyone.
-            if (obj.viewers != null) { for (var i in obj.viewers) { obj.viewers[i].close(); } }
+            const viewers = obj.viewers.slice(); // Closing a viewer removes it from obj.viewers, so enumerate a copy
+            for (var i in viewers) { viewers[i].close(); }
 
             // Clean up the agent
             obj.agent = null;
