@@ -1523,6 +1523,7 @@ function handleServerCommand(data) {
                                 if ((data.protocol == 'kvm') && (tunnels[i].protocol == 2)) { msgid = 134; disconnect = true; }
                                 else if ((data.protocol == 'terminal') && (tunnels[i].protocol == 1)) { msgid = 135; disconnect = true; }
                                 else if ((data.protocol == 'files') && (tunnels[i].protocol == 5)) { msgid = 136; disconnect = true; }
+                                else if ((data.protocol == 'registry') && (tunnels[i].protocol == 4)) { msgid = 174; disconnect = true; }
                                 else if ((data.protocol == 'tcp') && (tunnels[i].tcpport != null)) { msgid = 137; disconnect = true; }
                                 else if ((data.protocol == 'udp') && (tunnels[i].udpport != null)) { msgid = 137; disconnect = true; }
                                 if (disconnect) {
@@ -2650,7 +2651,7 @@ function onTunnelUpgrade(response, s, head)
         if (s.httprequest.userid != null) {
             var userid = getUserIdAndGuestNameFromHttpRequest(s.httprequest);
             if (tunnelUserCount.udp[userid] == null) { tunnelUserCount.udp[userid] = 1; } else { tunnelUserCount.udp[userid]++; }
-            try { mesh.SendCommand({ action: 'sessions', type: 'udp', value: tunnelUserCount.tcp }); } catch (ex) { }
+            try { mesh.SendCommand({ action: 'sessions', type: 'udp', value: tunnelUserCount.udp }); } catch (ex) { }
             broadcastSessionsToRegisteredApps();
         }
     }
