@@ -7484,6 +7484,24 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 }
             }
 
+            // Check if the login token of this session expired or was removed
+            if (typeof req.session.loginToken == 'string') {
+                if (req.ws != null) { req.ws._socket.pause(); } // Hold this websocket until we are ready, or its first messages are lost
+                const tokenValid = await checkSessionLoginToken(req.session);
+                if (req.ws != null) {
+                    if (req.ws.readyState != 1) return; // This websocket closed in the meantime
+                    req.ws._socket.resume();
+                }
+                if (tokenValid == false) {
+                    delete req.session.userid;
+                    delete req.session.ip;
+                    delete req.session.t;
+                    delete req.session.x;
+                    delete req.session.loginToken;
+                    delete req.session.expire;
+                }
+            }
+
             // Remove legacy values from the session to keep the session as small as possible
             delete req.session.u2f;
             delete req.session.domainid;
@@ -11495,6 +11513,16 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         var toRemove = [], t = Date.now() - (2 * 60 * 60 * 1000);
         for (var i in obj.destroyedSessions) { if (obj.destroyedSessions[i] < t) { toRemove.push(i); } }
         for (var i in toRemove) { delete obj.destroyedSessions[toRemove[i]]; }
+    }
+
+    // Check that the login token of this session did not expire and was not removed
+    function checkSessionLoginToken(session) {
+        return new Promise(function (resolve) {
+            if ((typeof session.expire == 'number') && (session.expire <= Date.now())) { resolve(false); return; }
+            obj.db.Get('logintoken-' + session.loginToken, function (err, docs) {
+                resolve((err == null) && (docs != null) && (docs.length == 1) && (docs[0].tokenUser == session.loginToken));
+            });
+        });
     }
 
     // Check and/or convert the agent color value into a correct string or return empty string.
