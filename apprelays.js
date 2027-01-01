@@ -483,7 +483,8 @@ module.exports.CreateWebRelay = function (parent, db, args, domain, mtype) {
             parent.parent.parent.debug('relay', 'TCP: Connection websocket to ' + url);
             obj.wsClient = new WebSocket(url, options);
             obj.wsClient.on('open', function () { parent.parent.parent.debug('relay', 'TCP: Relay websocket open'); });
-            obj.wsClient.on('message', function (data) { // Make sure to handle flow control.
+            obj.wsClient.on('message', function (data, isBinary) { // Make sure to handle flow control.
+                if (isBinary === false) { data = data.toString(); } // ws 8 delivers text frames as buffers.
                 if (obj.tls) {
                     // WS --> TLS
                     processRawHttpData(data);
