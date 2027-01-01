@@ -5254,6 +5254,32 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         });
     }
 
+    // Store a file, the source is a buffer or the path of another file.
+    // It only gets its name when all of it was written, so a file that is already there is kept when the disk is full.
+    function storeFile(source, targetPath, func) {
+        const partPath = obj.path.join(obj.path.dirname(targetPath), getRandomPassword() + '.part');
+        const done = function (err) { if (err) { obj.fs.unlink(partPath, function () { func(err); }); } else { func(); } };
+        const written = function (err) { if (err) { done(err); } else { obj.fs.rename(partPath, targetPath, done); } };
+        if (typeof source == 'string') { obj.common.copyFile(source, partPath, written); } else { obj.fs.writeFile(partPath, source, written); }
+    }
+
+    // Move an uploaded file from the temporary folder to its place
+    function moveUploadedFile(tempPath, targetPath, func) {
+        const cleanup = function (err) { obj.fs.unlink(tempPath, function () { func(err); }); };
+        obj.fs.rename(tempPath, targetPath, function (err) {
+            // On some Linux, the rename will fail with a "EXDEV" error, do a copy+unlink instead.
+            if (err && (err.code === 'EXDEV')) { storeFile(tempPath, targetPath, cleanup); } else if (err) { cleanup(err); } else { func(); }
+        });
+    }
+
+    // Tell the user that an uploaded file was not stored, there is no file name when the upload could not be received
+    function notifyUploadError(user, err, filename) {
+        const event = { action: 'notify', value: (err.code === 'ENOSPC') ? "Server disk full" : "Unable to save file", nolog: 1, id: Math.random() };
+        if (filename != null) { event.title = event.value; event.value = filename; }
+        parent.debug('web', 'Upload error: ' + err);
+        obj.parent.DispatchEvent([user._id], obj, event);
+    }
+
     function handleUploadFile(req, res) {
         const domain = checkUserIpAddress(req, res);
         if (domain == null) { return; }
@@ -5276,11 +5302,16 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             const user = obj.users[authUserid];
             if ((user == null) || (user.siteadmin & 8) == 0) { res.sendStatus(401); return; } // Check if we have file rights
             if (obj.force2factorPending(domain, user, req)) { res.sendStatus(401); return; } // 2FA setup is still required for this account
+            if (err) { notifyUploadError(user, err); } // For example when the temporary folder is full
 
             if ((fields == null) || (fields.link == null) || (fields.link.length != 1)) { /*console.log('UploadFile, Invalid Fields:', fields, files);*/ console.log('err4'); res.sendStatus(404); return; }
             var xfile = null;
             try { xfile = obj.getServerFilePath(user, domain, decodeURIComponent(fields.link[0])); } catch (ex) { }
             if (xfile == null) { res.sendStatus(404); return; }
+            const uploadDone = function (err, filename) {
+                if (err) { notifyUploadError(user, err, filename); }
+                obj.parent.DispatchEvent([user._id], obj, 'updatefiles'); // Fire an event causing this user to update this files
+            };
             // Get total bytes in the path
             var totalsize = readTotalFileSize(xfile.fullpath);
             if ((xfile.quota == null) || (totalsize < xfile.quota)) { // Check if the quota is not already broken
@@ -5310,9 +5341,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                                 (function (fullpath, filename, filedata) {
                                     obj.fs.mkdir(xfile.fullpath, function () {
                                         // Write the file
-                                        obj.fs.writeFile(obj.path.join(xfile.fullpath, filename), filedata, function () {
-                                            obj.parent.DispatchEvent([user._id], obj, 'updatefiles'); // Fire an event causing this user to update this files
-                                        });
+                                        storeFile(filedata, obj.path.join(xfile.fullpath, filename), function (err) { uploadDone(err, filename); });
                                     });
                                 })(xfile.fullpath, safeName, filedata);
                             } else {
@@ -5326,7 +5355,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                     for (var i in files.files) {
                         var file = files.files[i];
                         var originalFilename = (typeof file.originalFilename === 'string') ? file.originalFilename : '';
-                        var safeOriginalFilename = obj.path.basename(originalFilename);
+                        const safeOriginalFilename = obj.path.basename(originalFilename);
                         var isFilenameAcceptable = (safeOriginalFilename === originalFilename) && obj.common.IsFilenameValid(safeOriginalFilename);
                         const uploadTempPath = resolveSafeUploadTempPath(file.path);
                         if (uploadTempPath == null) { res.sendStatus(400); return; }
@@ -5341,18 +5370,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                             try { obj.fs.mkdirSync(xfile.fullpath); } catch (e) { }
 
                             // Rename the file
-                            obj.fs.rename(uploadTempPath, fpath, function (err) {
-                                if (err && (err.code === 'EXDEV')) {
-                                    // On some Linux, the rename will fail with a "EXDEV" error, do a copy+unlink instead.
-                                    obj.common.copyFile(uploadTempPath, fpath, function (err) {
-                                        obj.fs.unlink(uploadTempPath, function (err) {
-                                            obj.parent.DispatchEvent([user._id], obj, 'updatefiles'); // Fire an event causing this user to update this files
-                                        });
-                                    });
-                                } else {
-                                    obj.parent.DispatchEvent([user._id], obj, 'updatefiles'); // Fire an event causing this user to update this files
-                                }
-                            });
+                            moveUploadedFile(uploadTempPath, fpath, function (err) { uploadDone(err, safeOriginalFilename); });
                         } else {
                             // An empty file field of a form is sent as a part with no file name, skip it without a message.
                             // Otherwise say what was wrong: the file name, or the quota.
@@ -5380,7 +5398,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         if ((req.session != null) && (typeof req.session.userid == 'string')) { authUserid = req.session.userid; }
         const multiparty = require('multiparty');
         const form = new multiparty.Form();
-        form.parse(req, function (err, fields, files) {
+        form.parse(req, async function (err, fields, files) {
             // If an authentication cookie is embedded in the form, use that.
             if ((fields != null) && (fields.auth != null) && (fields.auth.length == 1) && (typeof fields.auth[0] == 'string')) {
                 var loginCookie = obj.parent.decodeCookie(fields.auth[0], obj.parent.loginCookieEncryptionKey, 60); // 60 minute timeout
@@ -5394,6 +5412,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             const user = obj.users[authUserid];
             if (user == null) { parent.debug('web', 'Batch upload error, invalid user.'); res.sendStatus(401); return; } // Check if user exists
             if (obj.force2factorPending(domain, user, req)) { res.sendStatus(401); return; } // 2FA setup is still required for this account
+            if (err) { notifyUploadError(user, err); } // For example when the temporary folder is full
 
             // Get fields
             if ((fields == null) || (fields.nodeIds == null) || (fields.nodeIds.length != 1)) { res.sendStatus(404); return; }
@@ -5416,25 +5435,29 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             try { obj.fs.mkdirSync(serverpath); } catch (ex) { }
 
             // More typical upload method, the file data is in a multipart mime post.
+            const moves = [];
             for (var i in files.files) {
                 var file = files.files[i];
                 // Keep only a plain filename for the temporary target, matching the single-file upload handler above.
                 var originalFilename = (typeof file.originalFilename === 'string') ? file.originalFilename : '';
-                var safeOriginalFilename = obj.path.basename(originalFilename);
+                const safeOriginalFilename = obj.path.basename(originalFilename);
                 if ((safeOriginalFilename !== originalFilename) || (obj.common.IsFilenameValid(safeOriginalFilename) == false)) { res.sendStatus(404); return; }
                 const ftarget = getRandomPassword() + '-' + safeOriginalFilename;
                 const targetPath = obj.path.join(serverpath, ftarget);
                 const uploadTempPath = resolveSafeUploadTempPath(file.path);
                 if (uploadTempPath == null) { res.sendStatus(400); return; }
-                cmd.files.push({ name: safeOriginalFilename, target: ftarget });
                 // Rename the file
-                obj.fs.rename(uploadTempPath, targetPath, function (err) {
-                    if (err && (err.code === 'EXDEV')) {
-                        // On some Linux, the rename will fail with a "EXDEV" error, do a copy+unlink instead.
-                        obj.common.copyFile(uploadTempPath, targetPath, function (err) { obj.fs.unlink(uploadTempPath, function (err) { }); });
-                    }
-                });
+                moves.push(new Promise(function (resolve) {
+                    moveUploadedFile(uploadTempPath, targetPath, function (err) {
+                        if (err) { notifyUploadError(user, err, safeOriginalFilename); }
+                        resolve(err ? null : { name: safeOriginalFilename, target: ftarget });
+                    });
+                }));
             }
+
+            // The agents get the files right away, so wait until all of them are complete
+            cmd.files = (await Promise.all(moves)).filter(function (file) { return file != null; });
+            if (cmd.files.length == 0) { res.send(''); return; }
 
             // Instruct one of more agents to download a URL to a given local drive location.
             var tlsCertHash = null;
