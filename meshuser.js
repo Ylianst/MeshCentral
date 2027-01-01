@@ -5931,7 +5931,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     if (common.validateString(command.nodeid, 1, 1024) == false) { err = 'Invalid device identifier'; } // Check the meshid
                     else if (command.nodeid.indexOf('/') == -1) { command.nodeid = 'node/' + domain.id + '/' + command.nodeid; }
                     const xusersplit = command.xuserid.split('/');
-                    xuser = parent.users[command.xuserid];
+                    xuser = (xusersplit[2] == '~guest') ? user : parent.users[command.xuserid]; // Guests of a device that shares itself have no account
                     if (xuser == null) { err = 'User does not exists'; }
                     else if ((obj.crossDomain !== true) && ((xusersplit.length != 3) || (xusersplit[1] != domain.id))) { err = 'Invalid domain'; } // Invalid domain, operation only valid for current domain
                 } catch (ex) { err = 'Validation exception: ' + ex; }
