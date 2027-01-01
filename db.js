@@ -1709,6 +1709,7 @@ module.exports.CreateDB = function (parent, func) {
             };
             obj.GetAllTypeNoTypeFieldMeshFiltered = function (meshes, extrasids, domain, type, id, skip, limit, filter, func) {
                 if (typeof filter == 'function') { func = filter; filter = null; } // Backwards compatible: filter is optional
+                const exactField = dbExactDeviceField(filter);
                 if (limit == 0) { limit = -1; } // In SQLite, no limit is -1
                 const nameFilter = dbNameFilter(filter), args = [];
                 var q = 'SELECT doc FROM main WHERE ';
@@ -1721,6 +1722,7 @@ module.exports.CreateDB = function (parent, func) {
                     if (dbMatchRealName(domain)) { args.push(like, like); q += ' AND (LOWER(json_extract(doc, \'$.name\')) LIKE $' + (args.length - 1) + ' ESCAPE \'\\\' OR LOWER(json_extract(doc, \'$.rname\')) LIKE $' + args.length + ' ESCAPE \'\\\')'; }
                     else { args.push(like); q += ' AND (LOWER(json_extract(doc, \'$.name\')) LIKE $' + args.length + ' ESCAPE \'\\\')'; }
                 }
+                if (exactField != null) { args.push(filter.value); q += " AND json_extract(doc, '$." + exactField + "') = $" + args.length; }
                 args.push(limit); q += ' ORDER BY LOWER(json_extract(doc, \'$.name\')) LIMIT $' + args.length;
                 args.push(skip); q += ' OFFSET $' + args.length;
                 sqlDbQuery(q, args, function (err, docs) {
@@ -2021,10 +2023,12 @@ module.exports.CreateDB = function (parent, func) {
             }
             obj.GetAllTypeNoTypeFieldMeshFiltered = function (meshes, extrasids, domain, type, id, skip, limit, filter, func) {
                 if (typeof filter == 'function') { func = filter; filter = null; } // Backwards compatible: filter is optional
-                if (meshes.length == 0) { func(null, []); return; }
+                const exactField = dbExactDeviceField(filter);
+                if ((meshes.length == 0) && ((extrasids == null) || ((exactField == null) && !id))) { func(null, []); return; }
                 const nameFilter = dbNameFilter(filter), matchRealName = dbMatchRealName(domain);
                 var query = obj.file.query('meshcentral').sort('name', true).filter('type', '==', type).filter('domain', '==', domain);
                 if (id) { query = query.filter('_id', '==', id); }
+                if (exactField != null) { query = query.filter(exactField, '==', filter.value); }
                 if ((extrasids == null) && ((nameFilter == null) || !matchRealName)) {
                     query = query.skip(skip).take(limit).filter('meshid', 'in', meshes);
                     if (nameFilter != null) { query = query.filter('name', 'like', '*' + nameFilter + '*'); }
@@ -2045,6 +2049,7 @@ module.exports.CreateDB = function (parent, func) {
                             docs.push(x);
                         }
                         const paged = (limit > 0) ? docs.slice(skip, skip + limit) : docs.slice(skip);
+                        if ((exactField != null) || id) { common.aceUnEscapeAllFieldNames(paged); }
                         func(null, performTypedRecordDecrypt(paged));
                     });
                 }
@@ -2328,6 +2333,7 @@ module.exports.CreateDB = function (parent, func) {
             obj.GetAllTypeNoTypeField = function (type, domain, func) { sqlDbQuery('SELECT doc FROM main WHERE type = $1 AND domain = $2', [type, domain], function (err, docs) { if (err == null) { for (var i in docs) { delete docs[i].type } } func(err, performTypedRecordDecrypt(docs)); }); };
             obj.GetAllTypeNoTypeFieldMeshFiltered = function (meshes, extrasids, domain, type, id, skip, limit, filter, func) {
                 if (typeof filter == 'function') { func = filter; filter = null; } // Backwards compatible: filter is optional
+                const exactField = dbExactDeviceField(filter);
                 if (limit == 0) { limit = 0xFFFFFFFF; }
                 const nameFilter = dbNameFilter(filter), args = [];
                 var q = 'SELECT doc FROM main WHERE ';
@@ -2337,6 +2343,7 @@ module.exports.CreateDB = function (parent, func) {
                 args.push(meshes); q += '((extra = ANY ($' + args.length + '))';
                 if ((extrasids != null) || (id && (id != ''))) { args.push((extrasids == null) ? [] : extrasids); q += ' OR (id = ANY ($' + args.length + ')))'; } else { q += ')'; }
                 if (nameFilter != null) { args.push(dbNameFilterLike(nameFilter)); q += dbMatchRealName(domain) ? (' AND (LOWER(doc->>\'name\') LIKE $' + args.length + ' OR LOWER(doc->>\'rname\') LIKE $' + args.length + ')') : (' AND (LOWER(doc->>\'name\') LIKE $' + args.length + ')'); }
+                if (exactField != null) { args.push(filter.value); q += " AND (doc->>'" + exactField + "') COLLATE \"C\" = $" + args.length; }
                 args.push(limit); q += ' ORDER BY LOWER(doc->>\'name\') LIMIT $' + args.length;
                 args.push(skip); q += ' OFFSET $' + args.length;
                 sqlDbQuery(q, args, function (err, docs) { if (err == null) { for (var i in docs) { delete docs[i].type } } func(err, performTypedRecordDecrypt(docs)); });
@@ -2591,6 +2598,7 @@ module.exports.CreateDB = function (parent, func) {
             obj.GetAllTypeNoTypeField = function (type, domain, func) { sqlDbQuery('SELECT doc FROM main WHERE type = ? AND domain = ?', [type, domain], function (err, docs) { if (err == null) { for (var i in docs) { delete docs[i].type } } func(err, performTypedRecordDecrypt(docs)); }); };
             obj.GetAllTypeNoTypeFieldMeshFiltered = function (meshes, extrasids, domain, type, id, skip, limit, filter, func) {
                 if (typeof filter == 'function') { func = filter; filter = null; } // Backwards compatible: filter is optional
+                const exactField = dbExactDeviceField(filter);
                 if (limit == 0) { limit = 0xFFFFFFFF; }
                 if ((meshes == null) || (meshes.length == 0)) { meshes = ''; } // MySQL can't handle a query with IN() on an empty array, we have to use an empty string instead.
                 if ((extrasids == null) || (extrasids.length == 0)) { extrasids = ''; } // MySQL can't handle a query with IN() on an empty array, we have to use an empty string instead.
@@ -2603,6 +2611,7 @@ module.exports.CreateDB = function (parent, func) {
                     if (dbMatchRealName(domain)) { args.push(like, like); q += ' AND (LOWER(JSON_UNQUOTE(JSON_EXTRACT(doc, \'$.name\'))) LIKE ? OR LOWER(JSON_UNQUOTE(JSON_EXTRACT(doc, \'$.rname\'))) LIKE ?)'; }
                     else { args.push(like); q += ' AND LOWER(JSON_UNQUOTE(JSON_EXTRACT(doc, \'$.name\'))) LIKE ?'; }
                 }
+                if (exactField != null) { args.push(filter.value); q += " AND BINARY JSON_UNQUOTE(JSON_EXTRACT(doc, '$." + exactField + "')) = ?"; }
                 args.push(limit, skip); q += ' ORDER BY LOWER(JSON_UNQUOTE(JSON_EXTRACT(doc, \'$.name\'))) LIMIT ? OFFSET ?';
                 sqlDbQuery(q, args, function (err, docs) { if (err == null) { for (var i in docs) { delete docs[i].type } } func(err, performTypedRecordDecrypt(docs)); });
             };
@@ -2909,11 +2918,13 @@ module.exports.CreateDB = function (parent, func) {
             obj.GetAllTypeNoTypeField = function (type, domain, func) { obj.file.find({ type: type, domain: domain }).project({ type: 0 }).toArray(function (err, docs) { func(err, performTypedRecordDecrypt(docs)); }); };
             obj.GetAllTypeNoTypeFieldMeshFiltered = function (meshes, extrasids, domain, type, id, skip, limit, filter, func) {
                 if (typeof filter == 'function') { func = filter; filter = null; } // Backwards compatible: filter is optional
+                const exactField = dbExactDeviceField(filter);
                 const nameFilter = dbNameFilter(filter);
                 const x = (extrasids == null) ? { type: type, domain: domain, meshid: { $in: meshes } } : { type: type, domain: domain, $or: [ { meshid: { $in: meshes } }, { _id: { $in: extrasids } } ] };
                 if (id) { x._id = id; }
+                if (exactField != null) { x[exactField] = filter.value; }
                 dbApplyNameFilter(x, nameFilter, domain);
-                var f = obj.file.find(x, { type: 0 }).collation({ locale: 'en', strength: 2 }).sort({ name: 1 });
+                var f = obj.file.find(x, { type: 0 }).collation((exactField != null) ? { locale: 'simple' } : { locale: 'en', strength: 2 }).sort({ name: 1 });
                 if (skip > 0) f = f.skip(skip); // Skip records
                 if (limit > 0) f = f.limit(limit); // Limit records
                 f.toArray(function (err, docs) { func(err, performTypedRecordDecrypt(docs)); });
@@ -3176,9 +3187,11 @@ module.exports.CreateDB = function (parent, func) {
             };
             obj.GetAllTypeNoTypeFieldMeshFiltered = function (meshes, extrasids, domain, type, id, skip, limit, filter, func) {
                 if (typeof filter == 'function') { func = filter; filter = null; } // Backwards compatible: filter is optional
+                const exactField = dbExactDeviceField(filter);
                 const nameFilter = dbNameFilter(filter);
                 const x = (extrasids == null) ? { type: type, domain: domain, meshid: { $in: meshes } } : { type: type, domain: domain, $or: [{ meshid: { $in: meshes } }, { _id: { $in: extrasids } }] };
                 if (id) { x._id = id; }
+                if (exactField != null) { x[exactField] = filter.value; }
                 dbApplyNameFilter(x, nameFilter, domain);
                 obj.file.find(x).sort({ name: 1 }).skip(skip).limit(limit).exec(function (err, docs) { func(err, performTypedRecordDecrypt(docs)); });
             };
@@ -4569,6 +4582,9 @@ module.exports.CreateDB = function (parent, func) {
         for (var i in arr) { if (x != '') { x += ','; } x += '\'' + String(arr[i]).replace(/'/g, '\'\'') + '\''; }
         return x;
     }
+
+    // The embedding lookup shares the device list's domain and permission predicates.
+    function dbExactDeviceField(filter) { return ((filter != null) && (typeof filter.value == 'string') && ((filter.field == 'name') || (filter.field == 'rname') || (filter.field == 'ip'))) ? filter.field : null; }
 
     // Device name filter used by the device list when paging is enabled (maxDeviceView). Case-insensitive "contains" match.
     function dbNameFilter(filter) { return ((typeof filter == 'string') && (filter.trim() != '')) ? filter.trim().toLowerCase() : null; }
