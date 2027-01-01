@@ -1193,6 +1193,9 @@ if (args['_'].length == 0) {
         }
     }
 
+    // A session with a device can fail in many places, so the exit code is 1 until it worked
+    if ((settings.cmd == 'shell') || (settings.cmd == 'upload') || (settings.cmd == 'download')) { process.exitCode = 1; }
+
     if (ok) {
         if(args.loginpass===true){
             const readline = require('readline');
@@ -1214,6 +1217,7 @@ if (args['_'].length == 0) {
                     case '\u0004': // They've finished entering their password
                         stdin.setRawMode(false);
                         stdin.pause();
+                        stdin.removeAllListeners('data');
                         process.stdout.clearLine(); process.stdout.cursorTo(0);
                         rl.close();
                         serverConnect();
@@ -2104,7 +2108,7 @@ function serverConnect() {
         return siteadmin;
     }
 
-    ws.on('close', function () { process.exit(); });
+    ws.on('close', function () { if (settings.tunnelws != null) { console.log('Connection Closed.'); } process.exit(); });
     ws.on('error', function (err) {
         if (err.code == 'ENOTFOUND') { console.log('Unable to resolve ' + url); }
         else if (err.code == 'ECONNREFUSED') { console.log('Unable to connect to ' + url); }
@@ -2221,7 +2225,7 @@ function serverConnect() {
                     if ((args.id.split('/').length != 3) && (settings.currentDomain != null)) { args.id = 'node/' + settings.currentDomain + '/' + args.id; }
                     var id = getRandomHex(6);
                     ws.send(JSON.stringify({ action: 'msg', nodeid: args.id, type: 'tunnel', usage: 1, value: '*/meshrelay.ashx?p=' + protocol + '&nodeid=' + args.id + '&id=' + id + '&rauth=' + data.rcookie, responseid: 'meshctrl' }));
-                    connectTunnel(url.replace('/control.ashx', '/meshrelay.ashx?browser=1&p=' + protocol + '&nodeid=' + encodeURIComponent(args.id) + '&id=' + id + '&auth=' + data.cookie));
+                    connectTunnel(url.replace('/control.ashx', '/meshrelay.ashx?browser=1&p=' + protocol + '&nodeid=' + encodeURIComponent(args.id) + '&id=' + id + '&auth=' + encodeURIComponent(data.cookie))); // The cookie can have "$$" in it, replace() would make that a single "$"
                 }
                 break;
             }
@@ -2875,6 +2879,7 @@ function connectTunnel(url) {
                     try { ctrlCmd = JSON.parse(data); } catch (ex) { }
                     if ((ctrlCmd != null) && (ctrlCmd.ctrlChannel == '102938') && (ctrlCmd.type != null)) return; // This is a control command, like ping/pong. Ignore it.
                 }
+                process.exitCode = 0; // The shell runs, from here on a closed connection is its normal end
                 process.stdout.write(data);
             } else if (settings.tunnelwsstate == 0) {
                 if (data == 'c') { console.log('Connected.'); } else if (data == 'cr') { console.log('Connected, session is being recorded.'); } else return;
@@ -2890,6 +2895,7 @@ function connectTunnel(url) {
                 process.stdin.unpipe(process.stdout);
                 process.stdout.unpipe(process.stdin);
                 process.stdin.on('data', function (data) { settings.tunnelws.send(Buffer.from(data)); });
+                process.stdin.resume(); // Typing in the password leaves it paused
                 //process.stdin.on('readable', function () { var chunk; while ((chunk = process.stdin.read()) !== null) { settings.tunnelws.send(Buffer.from(chunk)); } });
                 process.stdin.on('end', function () { process.exit(); });
                 process.stdout.on('resize', function () {
@@ -2908,8 +2914,7 @@ function connectTunnel(url) {
                 try { cmd = JSON.parse(rawdata.toString()); } catch (ex) { return; }
                 if (cmd.reqid == 'up') {
                     if ((cmd.action == 'uploadack') || (cmd.action == 'uploadstart')) {
-                        settings.inFlight--;
-                        if (settings.uploadFile == null) { if (settings.inFlight == 0) { process.exit(); } return; } // If the file is closed and there is no more in-flight data, exit.
+                        if (settings.uploadFile == null) return; // Everything is sent, wait for the agent to be done with the file.
                         var loops = (cmd.action == 'uploadstart') ? 16 : 1; // If this is the first data to be sent, hot start now. We are going to have 16 blocks of data in-flight.
                         for (var i = 0; i < loops; i++) {
                             if (settings.uploadFile == null) continue;
@@ -2919,15 +2924,17 @@ function connectTunnel(url) {
                             settings.uploadPtr += len;
                             if (len > 0) {
                                 if ((buf[1] == 0) || (buf[1] == 123)) { start = 0; buf[0] = 0; len++; } // If the buffer starts with 0 or 123, we must add an extra 0 at the start of the buffer
-                                settings.inFlight++;
                                 settings.tunnelws.send(buf.slice(start, start + len));
                             } else {
-                                console.log('Upload done, ' + settings.uploadPtr + ' bytes sent.');
-                                if (settings.uploadFile != null) { require('fs').closeSync(settings.uploadFile); delete settings.uploadFile; }
-                                if (settings.inFlight == 0) { process.exit(); return; } // File is closed, if there is no more in-flight data, exit.
+                                require('fs').closeSync(settings.uploadFile);
+                                delete settings.uploadFile;
+                                settings.tunnelws.send(JSON.stringify({ action: 'uploaddone', reqid: 'up' }));
                             }
                         }
-
+                    } else if (cmd.action == 'uploaddone') {
+                        // The agent has written and closed the file
+                        console.log('Upload done, ' + settings.uploadPtr + ' bytes sent.');
+                        process.exit(0);
                     } else if (cmd.action == 'uploaderror') {
                         if (settings.uploadFile != null) { require('fs').closeSync(settings.uploadFile); }
                         console.log('Upload error.');
@@ -2942,7 +2949,6 @@ function connectTunnel(url) {
                 settings.uploadSize = require('fs').statSync(args.file).size;
                 settings.uploadFile = require('fs').openSync(args.file, 'r');
                 settings.uploadPtr = 0;
-                settings.inFlight = 1;
                 console.log('Uploading...');
                 settings.tunnelws.send(JSON.stringify({ action: 'upload', reqid: 'up', path: args.target, name: require('path').basename(args.file), size: settings.uploadSize }));
             }
@@ -2954,12 +2960,15 @@ function connectTunnel(url) {
             if (settings.tunnelwsstate == 1) {
                 if ((rawdata.length > 0) && (rawdata.toString()[0] != '{')) {
                     // This is binary data, this test is ok because 4 first bytes is a control value.
-                    if ((rawdata.length > 4) && (settings.downloadFile != null)) { settings.downloadSize += (rawdata.length - 4); require('fs').writeSync(settings.downloadFile, rawdata, 4, rawdata.length - 4); }
+                    if ((rawdata.length > 4) && (settings.downloadFile != null)) {
+                        settings.downloadSize += (rawdata.length - 4);
+                        try { require('fs').writeFileSync(settings.downloadFile, rawdata.slice(4)); } catch (ex) { console.log("Unable to write file: " + args.target); process.exit(); return; } // writeSync() can write less than asked for on a full disk
+                    }
                     if ((rawdata[3] & 1) != 0) { // Check end flag
                         // File is done, close everything.
                         if (settings.downloadFile != null) { require('fs').closeSync(settings.downloadFile); }
                         console.log('Download completed, ' + settings.downloadSize + ' bytes written.');
-                        process.exit();
+                        process.exit(0);
                     } else {
                         settings.tunnelws.send(JSON.stringify({ action: 'download', sub: 'ack', id: args.file })); // Send the ACK
                     }
@@ -2970,7 +2979,9 @@ function connectTunnel(url) {
                     if (cmd.action == 'download') {
                         if (cmd.id != args.file) return;
                         if (cmd.sub == 'start') {
-                            if ((args.target.endsWith('\\')) || (args.target.endsWith('/'))) { args.target += path.parse(args.file).name; }
+                            var isFolder = false;
+                            try { isFolder = require('fs').statSync(args.target).isDirectory(); } catch (ex) { }
+                            if (isFolder || (args.target.endsWith('\\')) || (args.target.endsWith('/'))) { args.target = path.join(args.target, path.win32.basename(args.file)); } // The device can be a Windows one when this computer is not
                             try { settings.downloadFile = require('fs').openSync(args.target, 'w'); } catch (ex) { console.log("Unable to create file: " + args.target); process.exit(); return; }
                             settings.downloadSize = 0;
                             settings.tunnelws.send(JSON.stringify({ action: 'download', sub: 'startack', id: args.file }));
