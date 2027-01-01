@@ -965,8 +965,8 @@ module.exports.CreateMstscRelay = function (parent, db, ws, req, args, domain) {
     function saveRdpCredentials() {
         if (domain.allowsavingdevicecredentials == false) return;
         parent.parent.db.Get(obj.nodeid, function (err, nodes) {
-            if ((err != null) || (nodes == null) || (nodes.length != 1)) return;
-            const node = nodes[0];
+            if ((err != null) || (nodes == null) || (nodes.length != 1) || (parent.users[obj.userid] == null)) return;
+            const node = parent.cleanDevice(nodes[0]);
             if (node.rdp == null) { node.rdp = {}; }
 
             // Check if credentials are already set
@@ -981,7 +981,7 @@ module.exports.CreateMstscRelay = function (parent, db, ws, req, args, domain) {
             delete node.rdp.p;
 
             // Save the credentials
-            node.rdp[obj.userid] = { d: obj.infos.domain, u: obj.infos.username, p: obj.infos.password };
+            node.rdp[obj.userid] = { d: obj.infos.domain, u: obj.infos.username, p: obj.infos.password, c: parent.users[obj.userid].creation };
             parent.parent.db.Set(node);
 
             // Event the node change
@@ -1021,7 +1021,7 @@ module.exports.CreateMstscRelay = function (parent, db, ws, req, args, domain) {
                         if ((rights != MESHRIGHT_ADMIN) && ((rights & MESHRIGHT_NODESKTOP) != 0)) { obj.close(); return; }
                         if ((rights != MESHRIGHT_ADMIN) && ((rights & MESHRIGHT_REMOTEVIEWONLY) != 0)) { obj.viewonly = true; }
                         if ((rights != MESHRIGHT_ADMIN) && ((rights & MESHRIGHT_DESKLIMITEDINPUT) != 0)) { obj.limitedinput = true; }
-                        node = parent.common.unEscapeLinksFieldName(node); // unEscape node data for rdp/ssh credentials
+                        node = parent.cleanDevice(parent.common.unEscapeLinksFieldName(node)); // unEscape node data for rdp/ssh credentials
                         obj.mtype = node.mtype; // Store the device group type
                         obj.meshid = node.meshid; // Store the MeshID
 
@@ -1213,8 +1213,8 @@ module.exports.CreateSshRelay = function (parent, db, ws, req, args, domain) {
     function saveSshCredentials(keep) {
         if (((keep != 1) && (keep != 2)) || (domain.allowsavingdevicecredentials == false)) return;
         parent.parent.db.Get(obj.nodeid, function (err, nodes) {
-            if ((err != null) || (nodes == null) || (nodes.length != 1)) return;
-            const node = nodes[0];
+            if ((err != null) || (nodes == null) || (nodes.length != 1) || (parent.users[obj.userid] == null)) return;
+            const node = parent.cleanDevice(nodes[0]);
             if (node.ssh == null) { node.ssh = {}; }
 
             // Check if credentials are the same
@@ -1236,6 +1236,7 @@ module.exports.CreateSshRelay = function (parent, db, ws, req, args, domain) {
                 node.ssh[obj.userid] = { u: obj.username, k: obj.privateKey };
                 if (keep == 2) { node.ssh[obj.userid].kp = obj.privateKeyPass; }
             } else return;
+            node.ssh[obj.userid].c = parent.users[obj.userid].creation;
             parent.parent.db.Set(node);
 
             // Event the node change
@@ -1360,7 +1361,7 @@ module.exports.CreateSshRelay = function (parent, db, ws, req, args, domain) {
                             // Check if we have SSH credentials for this device
                             parent.parent.db.Get(obj.cookie.nodeid, function (err, nodes) {
                                 if ((err != null) || (nodes == null) || (nodes.length != 1)) return;
-                                const node = parent.common.unEscapeLinksFieldName(nodes[0]); // unEscape node data for rdp/ssh credentials
+                                const node = parent.cleanDevice(parent.common.unEscapeLinksFieldName(nodes[0])); // unEscape node data for rdp/ssh credentials
                                 if ((domain.allowsavingdevicecredentials === false) || (node.ssh == null) || (typeof node.ssh != 'object') || (node.ssh[obj.userid] == null) || (typeof node.ssh[obj.userid].u != 'string') || ((typeof node.ssh[obj.userid].p != 'string') && (typeof node.ssh[obj.userid].k != 'string'))) {
                                     // Send a request for SSH authentication
                                     try { ws.send(JSON.stringify({ action: 'sshauth' })) } catch (ex) { }
@@ -1409,7 +1410,7 @@ module.exports.CreateSshRelay = function (parent, db, ws, req, args, domain) {
                         obj.termSize = msg;
                         parent.parent.db.Get(obj.cookie.nodeid, function (err, nodes) {
                             if ((err != null) || (nodes == null) || (nodes.length != 1)) return;
-                            const node = parent.common.unEscapeLinksFieldName(nodes[0]); // unEscape node data for rdp/ssh credentials
+                            const node = parent.cleanDevice(parent.common.unEscapeLinksFieldName(nodes[0])); // unEscape node data for rdp/ssh credentials
                             if ((domain.allowsavingdevicecredentials !== false) && (node.ssh != null) && (node.ssh[obj.userid] != null) && (typeof node.ssh[obj.userid].k == 'string')) {
                                 obj.username = node.ssh[obj.userid].u;
                                 obj.privateKey = node.ssh[obj.userid].k;
@@ -1562,7 +1563,7 @@ module.exports.CreateSshTerminalRelay = function (parent, db, ws, req, domain, u
         if (((keep != 1) && (keep != 2)) || (domain.allowsavingdevicecredentials == false)) return;
         parent.parent.db.Get(obj.nodeid, function (err, nodes) {
             if ((err != null) || (nodes == null) || (nodes.length != 1)) return;
-            const node = nodes[0];
+            const node = parent.cleanDevice(nodes[0]);
             if (node.ssh == null) { node.ssh = {}; }
 
             // Check if credentials are the same
@@ -1584,6 +1585,7 @@ module.exports.CreateSshTerminalRelay = function (parent, db, ws, req, domain, u
                 node.ssh[user._id] = { u: obj.username, k: obj.privateKey };
                 if (keep == 2) { node.ssh[user._id].kp = obj.privateKeyPass; }
             } else return;
+            node.ssh[user._id].c = user.creation;
             parent.parent.db.Set(node);
 
             // Event the node change
@@ -1796,7 +1798,7 @@ module.exports.CreateSshTerminalRelay = function (parent, db, ws, req, domain, u
         // Check permissions
         if ((node == null) || (visible == false) || ((rights & MESHRIGHT_REMOTECONTROL) == 0)) { obj.close(); return; }
         if ((rights != MESHRIGHT_ADMIN) && ((rights & MESHRIGHT_NOTERMINAL) != 0)) { obj.close(); return; }
-        node = parent.common.unEscapeLinksFieldName(node); // unEscape node data for rdp/ssh credentials
+        node = parent.cleanDevice(parent.common.unEscapeLinksFieldName(node)); // unEscape node data for rdp/ssh credentials
         obj.mtype = node.mtype; // Store the device group type
         obj.nodeid = node._id; // Store the NodeID
         obj.meshid = node.meshid; // Store the MeshID
@@ -1917,7 +1919,7 @@ module.exports.CreateSshFilesRelay = function (parent, db, ws, req, domain, user
         if (((keep != 1) && (keep != 2)) || (domain.allowsavingdevicecredentials == false)) return;
         parent.parent.db.Get(obj.nodeid, function (err, nodes) {
             if ((err != null) || (nodes == null) || (nodes.length != 1)) return;
-            const node = nodes[0];
+            const node = parent.cleanDevice(nodes[0]);
             if (node.ssh == null) { node.ssh = {}; }
 
             // Check if credentials are the same
@@ -1939,6 +1941,7 @@ module.exports.CreateSshFilesRelay = function (parent, db, ws, req, domain, user
                 node.ssh[user._id] = { u: obj.username, k: obj.privateKey };
                 if (keep == 2) { node.ssh[user._id].kp = obj.privateKeyPass; }
             } else return;
+            node.ssh[user._id].c = user.creation;
             parent.parent.db.Set(node);
 
             // Event the node change
@@ -2350,7 +2353,7 @@ module.exports.CreateSshFilesRelay = function (parent, db, ws, req, domain, user
         // Check permissions
         if ((node == null) || (visible == false) || ((rights & MESHRIGHT_REMOTECONTROL) == 0)) { obj.close(); return; }
         if ((rights != MESHRIGHT_ADMIN) && ((rights & MESHRIGHT_NOFILES) != 0)) { obj.close(); return; }
-        node = parent.common.unEscapeLinksFieldName(node); // unEscape node data for rdp/ssh credentials
+        node = parent.cleanDevice(parent.common.unEscapeLinksFieldName(node)); // unEscape node data for rdp/ssh credentials
         obj.mtype = node.mtype; // Store the device group type
         obj.nodeid = node._id; // Store the NodeID
         obj.meshid = node.meshid; // Store the MeshID

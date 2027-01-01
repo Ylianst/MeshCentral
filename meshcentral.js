@@ -1825,6 +1825,7 @@ function CreateMeshCentralServer(config, args) {
         obj.db.Get('dbconfig', function (err, dbconfig) {
             if ((dbconfig != null) && (dbconfig.length == 1)) { obj.dbconfig = dbconfig[0]; } else { obj.dbconfig = { _id: 'dbconfig', version: 1 }; }
             if (obj.dbconfig.amtWsEventSecret == null) { obj.crypto.randomBytes(32, function (err, buf) { obj.dbconfig.amtWsEventSecret = buf.toString('hex'); obj.db.Set(obj.dbconfig); }); }
+            else if (obj.dbconfig.savedLoginsTime == null) { obj.dbconfig.savedLoginsTime = Math.floor(Date.now() / 1000); obj.db.Set(obj.dbconfig); } // RDP and SSH logins saved before this don't have the creation time of the account
 
             // This is used by the user to create a username/password for a Intel AMT WSMAN event subscription
             if (obj.args.getwspass) {
