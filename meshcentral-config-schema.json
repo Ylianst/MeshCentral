@@ -1580,7 +1580,7 @@
             ],
             "default": false,
             "uniqueItems": true,
-            "description": "A list of allowed hostnames for HTTP request origin header. If false, a default list is created, if true, all hostnames are allowed.",
+            "description": "A list of allowed hostnames for HTTP request origin header. If false, a default list is created, if true, all hostnames are allowed. Another web site can only send a login (a login form or a user name and password in the URL) if its hostname is in this list or when set to true. The list also needs the hostname of this server.",
             "items": {
               "type": "string"
             }
