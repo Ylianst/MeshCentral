@@ -226,6 +226,7 @@ function dynamic_config() {
     fi
 
     # trustedProxy
+    TRUSTED_PROXY=${TRUSTED_PROXY,,}
     if [[ -n "$TRUSTED_PROXY" ]]; then
         echo "Setting trustedProxy... - $TRUSTED_PROXY"
 
@@ -236,8 +237,9 @@ function dynamic_config() {
                 "$CONFIG_FILE" > temp_config.json && mv temp_config.json "$CONFIG_FILE"
         else
             sed -i 's/"_trustedProxy"/"trustedProxy"/' "$CONFIG_FILE"
-            jq --argjson trusted_proxy "$TRUSTED_PROXY" \
-                '.settings.trustedProxy = $trusted_proxy' \
+            # An address or a name is not JSON, but false and a quoted value are
+            jq --arg trusted_proxy "$TRUSTED_PROXY" \
+                '.settings.trustedProxy = (try ($trusted_proxy | fromjson) catch $trusted_proxy)' \
                 "$CONFIG_FILE" > temp_config.json && mv temp_config.json "$CONFIG_FILE"
         fi
     else
@@ -246,12 +248,14 @@ function dynamic_config() {
     fi
 
     # tlsOffload
+    TLS_OFFLOAD=${TLS_OFFLOAD,,}
     if [[ -n "$TLS_OFFLOAD" ]]; then
         echo "Setting tlsOffload... - $TLS_OFFLOAD"
 
         sed -i 's/"_tlsOffload"/"tlsOffload"/' "$CONFIG_FILE"
+        # true and false are JSON, the address of the TLS offloader is not
         jq --arg tls_offload "$TLS_OFFLOAD" \
-            '.settings.tlsOffload = $tls_offload' \
+            '.settings.tlsOffload = (try ($tls_offload | fromjson) catch $tls_offload)' \
             "$CONFIG_FILE" > temp_config.json && mv temp_config.json "$CONFIG_FILE"
     else
         echo "Invalid or no TLS_OFFLOAD value given, commenting out so default applies... Value(s) given: ${TLS_OFFLOAD:-empty}"

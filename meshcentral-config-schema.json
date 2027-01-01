@@ -1174,7 +1174,7 @@
                 "port": {
                   "type": "integer",
                   "default": 443,
-                  "description": "S3 Endpoint port number, Default is 443"
+                  "description": "S3 Endpoint port number, Default is 443, or 80 if \"ssl\" is false"
                 },
                 "ssl": {
                   "type": "boolean",
@@ -4276,6 +4276,7 @@
                       },
                       "revokeAdmin": {
                         "type": "boolean",
+                        "default": true,
                         "description": "If true, admin privileges will be revoked from users who are NOT a member of at least one of the listed admin groups."
                       },
                       "sync": {

@@ -713,7 +713,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
 
             if (user.siteadmin === SITERIGHT_ADMIN) {
                 // Check if tracing is allowed for this domain
-                if ((domain.myserver !== false) && ((domain.myserver == null) || (domain.myserver.trace === true))) {
+                if ((domain.myserver !== false) && ((domain.myserver == null) || (domain.myserver === true) || (domain.myserver.trace === true))) {
                     // Send server tracing information
                     try { ws.send(JSON.stringify({ action: 'traceinfo', traceSources: parent.parent.debugRemoteSources })); } catch (ex) { }
                 }
@@ -2317,7 +2317,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         else if ((command.meshtype < 1) || (command.meshtype > 4)) { err = 'Invalid group type'; } // Device group types are 1 = AMT, 2 = Agent, 3 = Local
                         else if (((command.meshtype == 3) || (command.meshtype == 4)) && (parent.args.wanonly == true) && (typeof command.relayid != 'string')) { err = 'Invalid group type'; } // Local device group type wihtout relay is not allowed in WAN mode
                         else if (((command.meshtype == 3) || (command.meshtype == 4)) && (parent.args.lanonly == true) && (typeof command.relayid == 'string')) { err = 'Invalid group type'; } // Local device group type with relay is not allowed in WAN mode
-                        else if ((domain.ipkvm == null) && (command.meshtype == 4)) { err = 'Invalid group type'; } // IP KVM device group type is not allowed unless enabled
+                        else if (!domain.ipkvm && (command.meshtype == 4)) { err = 'Invalid group type'; } // IP KVM device group type is not allowed unless enabled
                         else if ((command.parent != null) && (typeof command.parent !== 'string' || !parent.meshes[command.parent] || parent.meshes[command.parent].domain !== domain.id)) { err = 'Invalid parent group'; }
                         if ((err == null) && (command.meshtype == 4)) {
                             if ((command.kvmmodel < 1) || (command.kvmmodel > 2)) { err = 'Invalid KVM model'; }
@@ -5258,7 +5258,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
 
                 // The Google Drive backup settings are server-wide, so use the same domain setting as server backups (My Server backup),
                 // which a server with several domains can turn off for the domains that shouldn't change them.
-                if ((user.siteadmin != SITERIGHT_ADMIN) || (domain.myserver === false) || ((domain.myserver != null) && (domain.myserver.backup !== true)) || (typeof parent.parent.config.settings.autobackup.googledrive != 'object')) return;
+                if ((user.siteadmin != SITERIGHT_ADMIN) || (domain.myserver === false) || ((domain.myserver != null) && (domain.myserver !== true) && (domain.myserver.backup !== true)) || (typeof parent.parent.config.settings.autobackup.googledrive != 'object')) return;
                 if (command.service == 'googleDrive') {
                     if (command.state == 0) {
                         parent.db.Remove('GoogleDriveBackup', function () { try { ws.send(JSON.stringify({ action: 'serverBackup', service: 'googleDrive', state: 1 })); } catch (ex) { } });
@@ -6990,8 +6990,8 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
         // The password set here is used by the next server backup or restore, whoever starts it, so only users who may back up
         // (prepare === true) or restore (otherwise) the server from this domain can set it, or ask if a configured password exists.
         const myserver = domain.myserver;
-        const mayBackup = ((user.siteadmin & SITERIGHT_SERVERBACKUP) != 0) && (myserver !== false) && ((myserver == null) || (myserver.backup === true));
-        const mayRestore = ((user.siteadmin & SITERIGHT_SERVERRESTORE) != 0) && (myserver !== false) && ((myserver == null) || (myserver.restore === true));
+        const mayBackup = ((user.siteadmin & SITERIGHT_SERVERBACKUP) != 0) && (myserver !== false) && ((myserver == null) || (myserver === true) || (myserver.backup === true));
+        const mayRestore = ((user.siteadmin & SITERIGHT_SERVERRESTORE) != 0) && (myserver !== false) && ((myserver == null) || (myserver === true) || (myserver.restore === true));
         if (command.check) {
             if ((mayBackup == false) && (mayRestore == false)) return;
             //check for existing config.json password for requestercheckbox
@@ -7006,7 +7006,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
     // Run a backup for the web UI, then tell the browser it can download it from backup.zip
     async function prepareServerBackup() {
         if ((user.siteadmin & SITERIGHT_SERVERBACKUP) == 0) return;
-        if ((domain.myserver === false) || ((domain.myserver != null) && (domain.myserver.backup !== true))) return;
+        if ((domain.myserver === false) || ((domain.myserver != null) && (domain.myserver !== true) && (domain.myserver.backup !== true))) return;
         if (parent.parent.config.settings.autobackup.backupintervalhours == -1) { obj.send({ action: 'serverbackupready', ok: false, msg: "Backup disabled." }); return; }
         parent.db.performBackup();
         const waitFor = ms => new Promise(res => setTimeout(res, ms));
@@ -7524,7 +7524,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
 
     function serverCommandServerConfig(command) {
         // Load the server config.json. This is a sensitive file so care must be taken to only send to trusted administrators.
-        if (userHasSiteUpdate() && (domain.myserver !== false) && ((domain.myserver == null) || (domain.myserver.config === true))) {
+        if (userHasSiteUpdate() && (domain.myserver !== false) && ((domain.myserver == null) || (domain.myserver === true) || (domain.myserver.config === true))) {
             const configFilePath = common.joinPath(parent.parent.datapath, (parent.parent.args.configfile ? parent.parent.args.configfile : 'config.json'));
             fs.readFile(configFilePath, 'utf8', function (err, data) { obj.send({ action: 'serverconfig', data: data }); });
         }
