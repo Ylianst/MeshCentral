@@ -1933,7 +1933,7 @@
               },
               "reset": {
                 "type": "integer",
-                "description": "Number of days after which the user is required to change the account password."
+                "description": "Number of days after which the user is required to change the account password. Set this to 0 for no limit, LDAP users have none."
               },
               "email2factor": {
                 "type": "boolean",
