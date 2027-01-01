@@ -2779,6 +2779,7 @@ function onTunnelClosed()
     // If there is a upload or download active on this connection, close the file
     if (this.httprequest.uploadFile) { fs.closeSync(this.httprequest.uploadFile); delete this.httprequest.uploadFile; delete this.httprequest.uploadFileid; delete this.httprequest.uploadFilePath; delete this.httprequest.uploadFileSize; }
     if (this.httprequest.downloadFile) { delete this.httprequest.downloadFile; }
+    if (this.filedownload) { try { fs.closeSync(this.filedownload.f); } catch (ex) { } delete this.filedownload; }
 
     // Clean up WebRTC
     if (this.webrtc != null) {
@@ -4517,6 +4518,7 @@ function onTunnelData(data)
                                 }
                             }
                             MeshServerLogEx((cmd.ask == 'coredump') ? 104 : 49, [cmd.path], 'Download: \"' + cmd.path + '\"', this.httprequest);
+                            if (this.filedownload != null) { try { fs.closeSync(this.filedownload.f); } catch (ex) { } }
                             if ((cmd.path == null) || (this.filedownload != null)) { this.write({ action: 'download', sub: 'cancel', id: this.filedownload.id }); delete this.filedownload; }
                             this.filedownload = { id: cmd.id, path: cmd.path, ptr: 0 }
                             try { this.filedownload.f = fs.openSync(this.filedownload.path, 'rbN'); } catch (ex) { this.write({ action: 'download', sub: 'cancel', id: this.filedownload.id }); delete this.filedownload; }
