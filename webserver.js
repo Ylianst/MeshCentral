@@ -1085,6 +1085,19 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         return out;
     }
 
+    // Log the user of this request out, the session will be re-created next request
+    function endSession(req, domain) {
+        if (req.session.userid) {
+            var user = obj.users[req.session.userid];
+            if (user != null) {
+                obj.parent.authLog('https', 'User ' + user.name + ' logout from ' + req.clientIp + ' port ' + req.connection.remotePort, { sessionid: req.session.x, useragent: req.headers['user-agent'] });
+                obj.parent.DispatchEvent(['*'], obj, { etype: 'user', userid: user._id, username: user.name, action: 'logout', msgid: 2, msg: 'Account logout', domain: domain.id });
+            }
+            if (req.session.x) { clearDestroyedSessions(); obj.destroyedSessions[req.session.userid + '/' + req.session.x] = Date.now(); } // Destroy this session
+        }
+        req.session = null;
+    }
+
     function handleLogoutRequest(req, res) {
         const domain = checkUserIpAddress(req, res);
         if (domain == null) { return; }
@@ -1095,19 +1108,10 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         if (domain.userrequiredhttpheader && (typeof domain.userrequiredhttpheader == 'object')) { var ok = false; for (var i in req.headers) { if (domain.userrequiredhttpheader[i.toLowerCase()] == req.headers[i]) { ok = true; } } if (ok == false) { res.sendStatus(404); return; } }
 
         res.set({ 'Cache-Control': 'no-store' });
-        // Destroy the user's session to log them out will be re-created next request
         var userid = req.session.userid;
         var oidcLogoutUrl = null;
         if (userid != null) { oidcLogoutUrl = obj.oidcLogoutUrls[userid]; delete obj.oidcLogoutUrls[userid]; }
-        if (req.session.userid) {
-            var user = obj.users[req.session.userid];
-            if (user != null) {
-                obj.parent.authLog('https', 'User ' + user.name + ' logout from ' + req.clientIp + ' port ' + req.connection.remotePort, { sessionid: req.session.x, useragent: req.headers['user-agent'] });
-                obj.parent.DispatchEvent(['*'], obj, { etype: 'user', userid: user._id, username: user.name, action: 'logout', msgid: 2, msg: 'Account logout', domain: domain.id });
-            }
-            if (req.session.x) { clearDestroyedSessions(); obj.destroyedSessions[req.session.userid + '/' + req.session.x] = Date.now(); } // Destroy this session
-        }
-        req.session = null;
+        endSession(req, domain);
         parent.debug('web', 'handleLogoutRequest: success.');
 
         // If this user was logged in using an authentication strategy and there is a logout URL, use it.
@@ -8057,13 +8061,19 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                         });
                     }
 
+                    // SAML IdPs can also send a logout request to the callback as a GET, the login URL takes it. Other GETs must not start a login, that loops when a proxy turns the POST of the IdP into a GET.
+                    obj.app.get([url + 'auth-saml-callback', url + 'auth-intel-callback', url + 'auth-jumpcloud-callback'], function (req, res, next) {
+                        if (req.query.SAMLRequest) { req.url = req.url.replace(/(auth-\w+)-callback/, '$1'); }
+                        next();
+                    });
+
                     // Generic SAML
                     if ((domain.authstrategies.authStrategyFlags & domainAuthStrategyConsts.saml) != 0) {
                         obj.app.get(url + 'auth-saml', function (req, res, next) {
                             var domain = getDomain(req);
                             if (domain.passport == null) { next(); return; }
-                            // Carry the login page arguments through the IdP round trip, handleStrategyLogin only accepts our own root URL back
-                            if (Object.keys(req.query).length != 0) {
+                            // Carry the login page arguments through the IdP round trip, handleStrategyLogin only accepts our own root URL back. The RelayState of a logout request belongs to the IdP.
+                            if ((Object.keys(req.query).length != 0) && !req.query.SAMLRequest) {
                                 const target = new URL(obj.generateBaseURL(domain, req));
                                 for (var i in req.query) { if ((i != 'RelayState') && (typeof req.query[i] == 'string')) { target.searchParams.set(i, req.query[i]); } }
                                 req.query.RelayState = encodeURIComponent(target.href);
@@ -8683,6 +8693,10 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         passport.serializeUser(function (user, done) { done(null, user.sid); });
         passport.deserializeUser(function (sid, done) { done(null, { sid: sid }); });
         obj.app.use(passport.initialize());
+        obj.app.use(function (req, res, next) { // passport-saml calls this when the IdP logs a user out. The function of passport throws without a callback and doesn't know our session.
+            req.logout = req.logOut = function (options, done) { endSession(req, getDomain(req)); if (typeof options == 'function') { done = options; } if (done) { done(); } };
+            next();
+        });
         obj.app.use(require('connect-flash')());
 
         // Twitter
@@ -8769,16 +8783,18 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 parent.debug('error', 'Missing SAML configuration.');
             } else {
                 const certPath = obj.common.joinPath(obj.parent.datapath, domain.authstrategies.saml.cert);
-                var cert = obj.fs.readFileSync(certPath);
-                if (cert == null) {
-                    parent.debug('error', 'Unable to read SAML IdP certificate: ' + domain.authstrategies.saml.cert);
+                var cert = null;
+                try { cert = obj.fs.readFileSync(certPath); } catch (ex) { }
+                if ((cert == null) || (cert.length == 0)) {
+                    parent.addServerWarning('Unable to read SAML IdP certificate "' + domain.authstrategies.saml.cert + '". SAML has been disabled for this domain.');
+                    delete domain.authstrategies.saml; // No button on the login page
                 } else {
                     var options = { entryPoint: domain.authstrategies.saml.idpurl, issuer: 'meshcentral' };
                     if (typeof domain.authstrategies.saml.callbackurl == 'string') { options.callbackUrl = domain.authstrategies.saml.callbackurl; } else { options.callbackUrl = url + 'auth-saml-callback'; }
                     if (domain.authstrategies.saml.disablerequestedauthncontext != null) { options.disableRequestedAuthnContext = domain.authstrategies.saml.disablerequestedauthncontext; }
                     if (typeof domain.authstrategies.saml.entityid == 'string') { options.issuer = domain.authstrategies.saml.entityid; }
-                    if (typeof domain.authstrategies.saml.acceptedClockSkewMs == 'number') { options.acceptedClockSkewMs = domain.authstrategies.saml.acceptedClockSkewMs; }
-                    if (typeof domain.authstrategies.saml.maxAssertionAgeMs == 'number') { options.maxAssertionAgeMs = domain.authstrategies.saml.maxAssertionAgeMs; }
+                    if (typeof domain.authstrategies.saml.acceptedclockskewms == 'number') { options.acceptedClockSkewMs = domain.authstrategies.saml.acceptedclockskewms; }
+                    if (typeof domain.authstrategies.saml.maxassertionagems == 'number') { options.maxAssertionAgeMs = domain.authstrategies.saml.maxassertionagems; }
                     parent.authLog('setupDomainAuthStrategy', 'Adding SAML SSO with options: ' + JSON.stringify(options));
                     options.cert = cert.toString().split('-----BEGIN CERTIFICATE-----').join('').split('-----END CERTIFICATE-----').join('');
                     const SamlStrategy = require('passport-saml').Strategy;
@@ -8806,14 +8822,18 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             if ((typeof domain.authstrategies.intel.cert != 'string') || (typeof domain.authstrategies.intel.idpurl != 'string')) {
                 parent.debug('error', 'Missing Intel SAML configuration.');
             } else {
-                var cert = obj.fs.readFileSync(obj.common.joinPath(obj.parent.datapath, domain.authstrategies.intel.cert));
-                if (cert == null) {
-                    parent.debug('error', 'Unable to read Intel SAML IdP certificate: ' + domain.authstrategies.intel.cert);
+                var cert = null;
+                try { cert = obj.fs.readFileSync(obj.common.joinPath(obj.parent.datapath, domain.authstrategies.intel.cert)); } catch (ex) { }
+                if ((cert == null) || (cert.length == 0)) {
+                    parent.addServerWarning('Unable to read Intel SAML IdP certificate "' + domain.authstrategies.intel.cert + '". Intel SAML has been disabled for this domain.');
+                    delete domain.authstrategies.intel; // No button on the login page
                 } else {
                     var options = { entryPoint: domain.authstrategies.intel.idpurl, issuer: 'meshcentral' };
                     if (typeof domain.authstrategies.intel.callbackurl == 'string') { options.callbackUrl = domain.authstrategies.intel.callbackurl; } else { options.callbackUrl = url + 'auth-intel-callback'; }
                     if (domain.authstrategies.intel.disablerequestedauthncontext != null) { options.disableRequestedAuthnContext = domain.authstrategies.intel.disablerequestedauthncontext; }
                     if (typeof domain.authstrategies.intel.entityid == 'string') { options.issuer = domain.authstrategies.intel.entityid; }
+                    if (typeof domain.authstrategies.intel.acceptedclockskewms == 'number') { options.acceptedClockSkewMs = domain.authstrategies.intel.acceptedclockskewms; }
+                    if (typeof domain.authstrategies.intel.maxassertionagems == 'number') { options.maxAssertionAgeMs = domain.authstrategies.intel.maxassertionagems; }
                     parent.authLog('setupDomainAuthStrategy', 'Adding Intel SSO with options: ' + JSON.stringify(options));
                     options.cert = cert.toString().split('-----BEGIN CERTIFICATE-----').join('').split('-----END CERTIFICATE-----').join('');
                     const SamlStrategy = require('passport-saml').Strategy;
@@ -8839,13 +8859,18 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             if ((typeof domain.authstrategies.jumpcloud.cert != 'string') || (typeof domain.authstrategies.jumpcloud.idpurl != 'string')) {
                 parent.debug('error', 'Missing JumpCloud SAML configuration.');
             } else {
-                var cert = obj.fs.readFileSync(obj.common.joinPath(obj.parent.datapath, domain.authstrategies.jumpcloud.cert));
-                if (cert == null) {
-                    parent.debug('error', 'Unable to read JumpCloud IdP certificate: ' + domain.authstrategies.jumpcloud.cert);
+                var cert = null;
+                try { cert = obj.fs.readFileSync(obj.common.joinPath(obj.parent.datapath, domain.authstrategies.jumpcloud.cert)); } catch (ex) { }
+                if ((cert == null) || (cert.length == 0)) {
+                    parent.addServerWarning('Unable to read JumpCloud IdP certificate "' + domain.authstrategies.jumpcloud.cert + '". JumpCloud has been disabled for this domain.');
+                    delete domain.authstrategies.jumpcloud; // No button on the login page
                 } else {
                     var options = { entryPoint: domain.authstrategies.jumpcloud.idpurl, issuer: 'meshcentral' };
                     if (typeof domain.authstrategies.jumpcloud.callbackurl == 'string') { options.callbackUrl = domain.authstrategies.jumpcloud.callbackurl; } else { options.callbackUrl = url + 'auth-jumpcloud-callback'; }
+                    if (domain.authstrategies.jumpcloud.disablerequestedauthncontext != null) { options.disableRequestedAuthnContext = domain.authstrategies.jumpcloud.disablerequestedauthncontext; }
                     if (typeof domain.authstrategies.jumpcloud.entityid == 'string') { options.issuer = domain.authstrategies.jumpcloud.entityid; }
+                    if (typeof domain.authstrategies.jumpcloud.acceptedclockskewms == 'number') { options.acceptedClockSkewMs = domain.authstrategies.jumpcloud.acceptedclockskewms; }
+                    if (typeof domain.authstrategies.jumpcloud.maxassertionagems == 'number') { options.maxAssertionAgeMs = domain.authstrategies.jumpcloud.maxassertionagems; }
                     parent.authLog('setupDomainAuthStrategy', 'Adding JumpCloud SSO with options: ' + JSON.stringify(options));
                     options.cert = cert.toString().split('-----BEGIN CERTIFICATE-----').join('').split('-----END CERTIFICATE-----').join('');
                     const SamlStrategy = require('passport-saml').Strategy;
