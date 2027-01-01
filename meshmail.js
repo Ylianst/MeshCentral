@@ -35,7 +35,7 @@ module.exports.CreateMeshMail = function (parent, domain) {
     // Node TLS errors (e.g. SMTP cert mismatch) include the certificate chain, where each X509 cert has an 'issuerCertificate' field pointing back at its issuer, closing the cycle. Plain JSON.stringify throws "Converting circular structure to JSON" and crashes the server. This helper drops cert-related fields and tracks seen objects via a WeakSet.
     function safeStringify(o) { try { const seen = new WeakSet(); return JSON.stringify(o, function (k, v) { if (typeof v === 'object' && v !== null) { if (seen.has(v)) return '[Circular]'; seen.add(v); } if (k === 'issuerCertificate' || k === 'cert' || k === 'raw') return '[Cert]'; return v; }); } catch (ex) { return '[stringify-error: ' + ex.message + ']'; } }
 
-    function EscapeHtml(x) { if (typeof x == 'string') return x.replace(/&/g, '&amp;').replace(/>/g, '&gt;').replace(/</g, '&lt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;'); if (typeof x == "boolean") return x; if (typeof x == "number") return x; }
+    function EscapeHtml(x) { if (typeof x == 'string') return x.replace(/&/g, '&amp;').replace(/>/g, '&gt;').replace(/</g, '&lt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); if (typeof x == "boolean") return x; if (typeof x == "number") return x; }
     //function EscapeHtmlBreaks(x) { if (typeof x == "string") return x.replace(/&/g, '&amp;').replace(/>/g, '&gt;').replace(/</g, '&lt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;').replace(/\r/g, '<br />').replace(/\n/g, '').replace(/\t/g, '&nbsp;&nbsp;'); if (typeof x == "boolean") return x; if (typeof x == "number") return x; }
 
     // Setup where we read our configuration from
@@ -209,6 +209,13 @@ module.exports.CreateMeshMail = function (parent, domain) {
         return text;
     }
 
+    // Options for the HTML part of a mail. The server name is used as it is, it can have HTML in it like on the web pages.
+    function htmlOptions(options) {
+        const r = {};
+        for (var i in options) { r[i] = (i == 'servername') ? options[i] : EscapeHtml(options[i]); }
+        return r;
+    }
+
     // Send a generic email
     obj.sendMail = function (to, subject, text, html) {
         if (obj.config.sendgrid != null) {
@@ -238,7 +245,7 @@ module.exports.CreateMeshMail = function (parent, domain) {
 
                 // Set all the options.
                 var options = { email: email, servername: domain.title ? domain.title : 'MeshCentral', token: token };
-                if (loginkey != null) { options.urlargs1 = '?key=' + loginkey; options.urlargs2 = '&key=' + loginkey; } else { options.urlargs1 = ''; options.urlargs2 = ''; }
+                if (typeof loginkey == 'string') { options.urlargs1 = '?key=' + encodeURIComponent(loginkey); options.urlargs2 = '&key=' + encodeURIComponent(loginkey); } else { options.urlargs1 = ''; options.urlargs2 = ''; }
 
                 // Get from field
                 var from = null;
@@ -246,7 +253,7 @@ module.exports.CreateMeshMail = function (parent, domain) {
                 else if (obj.config.smtp && (typeof obj.config.smtp.from == 'string')) { from = obj.config.smtp.from; }
 
                 // Send the email
-                obj.pendingMails.push({ to: email, from: from, subject: mailReplacements(template.htmlSubject, domain, options), text: mailReplacements(template.txt, domain, options), html: mailReplacements(template.html, domain, options) });
+                obj.pendingMails.push({ to: email, from: from, subject: mailReplacements(template.htmlSubject, domain, options), text: mailReplacements(template.txt, domain, options), html: mailReplacements(template.html, domain, htmlOptions(options)) });
                 sendNextMail();
             }
         });
@@ -271,7 +278,7 @@ module.exports.CreateMeshMail = function (parent, domain) {
 
                 // Set all the options.
                 var options = { username: username, accountname: accountname, email: email, servername: domain.title ? domain.title : 'MeshCentral', password: password };
-                if (loginkey != null) { options.urlargs1 = '?key=' + loginkey; options.urlargs2 = '&key=' + loginkey; } else { options.urlargs1 = ''; options.urlargs2 = ''; }
+                if (typeof loginkey == 'string') { options.urlargs1 = '?key=' + encodeURIComponent(loginkey); options.urlargs2 = '&key=' + encodeURIComponent(loginkey); } else { options.urlargs1 = ''; options.urlargs2 = ''; }
 
                 // Get from field
                 var from = null;
@@ -279,7 +286,7 @@ module.exports.CreateMeshMail = function (parent, domain) {
                 else if (obj.config.smtp && (typeof obj.config.smtp.from == 'string')) { from = obj.config.smtp.from; }
 
                 // Send the email
-                obj.pendingMails.push({ to: email, from: from, subject: mailReplacements(template.htmlSubject, domain, options), text: mailReplacements(template.txt, domain, options), html: mailReplacements(template.html, domain, options) });
+                obj.pendingMails.push({ to: email, from: from, subject: mailReplacements(template.htmlSubject, domain, options), text: mailReplacements(template.txt, domain, options), html: mailReplacements(template.html, domain, htmlOptions(options)) });
                 sendNextMail();
             }
         });
@@ -304,7 +311,7 @@ module.exports.CreateMeshMail = function (parent, domain) {
 
                 // Set all the options.
                 var options = { username: username, email: email, servername: domain.title ? domain.title : 'MeshCentral' };
-                if (loginkey != null) { options.urlargs1 = '?key=' + loginkey; options.urlargs2 = '&key=' + loginkey; } else { options.urlargs1 = ''; options.urlargs2 = ''; }
+                if (typeof loginkey == 'string') { options.urlargs1 = '?key=' + encodeURIComponent(loginkey); options.urlargs2 = '&key=' + encodeURIComponent(loginkey); } else { options.urlargs1 = ''; options.urlargs2 = ''; }
                 options.cookie = obj.parent.encodeCookie({ u: userid, e: email, a: 1 }, obj.mailCookieEncryptionKey);
 
                 // Get from field
@@ -313,7 +320,7 @@ module.exports.CreateMeshMail = function (parent, domain) {
                 else if (obj.config.smtp && (typeof obj.config.smtp.from == 'string')) { from = obj.config.smtp.from; }
 
                 // Send the email
-                obj.pendingMails.push({ to: email, from: from, subject: mailReplacements(template.htmlSubject, domain, options), text: mailReplacements(template.txt, domain, options), html: mailReplacements(template.html, domain, options) });
+                obj.pendingMails.push({ to: email, from: from, subject: mailReplacements(template.htmlSubject, domain, options), text: mailReplacements(template.txt, domain, options), html: mailReplacements(template.html, domain, htmlOptions(options)) });
                 sendNextMail();
             }
         });
@@ -338,7 +345,7 @@ module.exports.CreateMeshMail = function (parent, domain) {
 
                 // Set all the options.
                 var options = { username: username, email: email, servername: domain.title ? domain.title : 'MeshCentral' };
-                if (loginkey != null) { options.urlargs1 = '?key=' + loginkey; options.urlargs2 = '&key=' + loginkey; } else { options.urlargs1 = ''; options.urlargs2 = ''; }
+                if (typeof loginkey == 'string') { options.urlargs1 = '?key=' + encodeURIComponent(loginkey); options.urlargs2 = '&key=' + encodeURIComponent(loginkey); } else { options.urlargs1 = ''; options.urlargs2 = ''; }
                 options.cookie = obj.parent.encodeCookie({ u: userid, e: email, a: 2 }, obj.mailCookieEncryptionKey);
 
                 // Get from field
@@ -347,7 +354,7 @@ module.exports.CreateMeshMail = function (parent, domain) {
                 else if (obj.config.smtp && (typeof obj.config.smtp.from == 'string')) { from = obj.config.smtp.from; }
 
                 // Send the email
-                obj.pendingMails.push({ to: email, from: from, subject: mailReplacements(template.htmlSubject, domain, options), text: mailReplacements(template.txt, domain, options), html: mailReplacements(template.html, domain, options) });
+                obj.pendingMails.push({ to: email, from: from, subject: mailReplacements(template.htmlSubject, domain, options), text: mailReplacements(template.txt, domain, options), html: mailReplacements(template.html, domain, htmlOptions(options)) });
                 sendNextMail();
             }
         });
@@ -372,7 +379,7 @@ module.exports.CreateMeshMail = function (parent, domain) {
 
                 // Set all the template replacement options and generate the final email text (both in txt and html formats).
                 var options = { username: username, name: name, email: email, installflags: flags, msg: msg, meshid: meshid, meshidhex: meshid.split('/')[2], servername: domain.title ? domain.title : 'MeshCentral', assistanttype: (domain.assistanttypeagentinvite ? domain.assistanttypeagentinvite : 0)};
-                if (loginkey != null) { options.urlargs1 = '?key=' + loginkey; options.urlargs2 = '&key=' + loginkey; } else { options.urlargs1 = ''; options.urlargs2 = ''; }
+                if (typeof loginkey == 'string') { options.urlargs1 = '?key=' + encodeURIComponent(loginkey); options.urlargs2 = '&key=' + encodeURIComponent(loginkey); } else { options.urlargs1 = ''; options.urlargs2 = ''; }
                 options.windows = ((os == 0) || (os == 1)) ? 1 : 0;
                 options.linux = ((os == 0) || (os == 2)) ? 1 : 0;
                 options.assistant = ((os == 0) || (os == 5)) ? 1 : 0;
@@ -386,7 +393,7 @@ module.exports.CreateMeshMail = function (parent, domain) {
                 else if (obj.config.smtp && (typeof obj.config.smtp.from == 'string')) { from = obj.config.smtp.from; }
 
                 // Send the email
-                obj.pendingMails.push({ to: email, from: from, subject: mailReplacements(template.htmlSubject, domain, options), text: mailReplacements(template.txt, domain, options), html: mailReplacements(template.html, domain, options) });
+                obj.pendingMails.push({ to: email, from: from, subject: mailReplacements(template.htmlSubject, domain, options), text: mailReplacements(template.txt, domain, options), html: mailReplacements(template.html, domain, htmlOptions(options)) });
                 sendNextMail();
             }
         });
@@ -416,14 +423,14 @@ module.exports.CreateMeshMail = function (parent, domain) {
                     optionsHtml.connections = false;
                     optionsTxt.connections = false;
                 } else {
-                    optionsHtml.connections = connections.join('<br />\r\n');
+                    optionsHtml.connections = connections.map(EscapeHtml).join('<br />\r\n');
                     optionsTxt.connections = connections.join('\r\n');
                 }
                 if ((disconnections == null) || (disconnections.length == 0)) {
                     optionsHtml.disconnections = false;
                     optionsTxt.disconnections = false;
                 } else {
-                    optionsHtml.disconnections = disconnections.join('<br />\r\n');
+                    optionsHtml.disconnections = disconnections.map(EscapeHtml).join('<br />\r\n');
                     optionsTxt.disconnections = disconnections.join('\r\n');
                 }
 
