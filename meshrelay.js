@@ -953,7 +953,7 @@ function CreateMeshRelayEx(parent, ws, req, domain, user, cookie) {
         if ((cookie != null) && (cookie.nodeid != null) && (cookie.tcpport != null) && (cookie.domainid != null)) {
             // We have routing instructions in the cookie, but first, check user access for this node.
             parent.db.Get(cookie.nodeid, function (err, docs) {
-                if (docs.length == 0) { console.log('ERR: Node not found'); try { obj.close(); } catch (e) { } return; } // Disconnect websocket
+                if ((docs == null) || (docs.length == 0)) { console.log('ERR: Node not found'); try { obj.close(); } catch (e) { } return; } // Disconnect websocket
                 const node = docs[0];
 
                 // Check if this user has permission to relay thru this computer (MESHRIGHT_REMOTECONTROL or MESHRIGHT_RELAY rights)
@@ -1006,7 +1006,7 @@ function CreateMeshRelayEx(parent, ws, req, domain, user, cookie) {
             // Device share guest sessions are limited to the shared device and protocol, they can't request TCP/UDP routing.
             if (parent.isDeviceShareGuestCookie(cookie)) { console.log('ERR: Access denied (1)'); try { obj.close(); } catch (ex) { } return obj; }
             parent.db.Get(obj.req.query.nodeid, function (err, docs) {
-                if (docs.length == 0) { console.log('ERR: Node not found'); try { obj.close(); } catch (e) { } return; } // Disconnect websocket
+                if ((docs == null) || (docs.length == 0)) { console.log('ERR: Node not found'); try { obj.close(); } catch (e) { } return; } // Disconnect websocket
                 const node = docs[0];
 
                 // Check if this user has permission to relay thru this computer (MESHRIGHT_REMOTECONTROL or MESHRIGHT_RELAY rights)
@@ -1081,7 +1081,7 @@ function CreateMeshRelayEx(parent, ws, req, domain, user, cookie) {
         } else if ((cookie != null) && (cookie.nid != null) && (typeof cookie.r == 'number') && (typeof cookie.p == 'number') && (typeof cookie.cf == 'number') && (typeof cookie.gn == 'string')) {
             // We have routing instructions in the cookie, but first, check user access for this node.
             parent.db.Get(cookie.nid, function (err, docs) {
-                if (docs.length == 0) { console.log('ERR: Node not found'); try { obj.close(); } catch (e) { } return; } // Disconnect websocket
+                if ((docs == null) || (docs.length == 0)) { console.log('ERR: Node not found'); try { obj.close(); } catch (e) { } return; } // Disconnect websocket
                 const node = docs[0];
 
                 // Check if this user has permission to relay thru this computer (MESHRIGHT_REMOTECONTROL or MESHRIGHT_RELAY rights)
@@ -1148,7 +1148,7 @@ function CreateMeshRelayEx(parent, ws, req, domain, user, cookie) {
                 var nodeSplit = obj.req.query.nodeid.split('/');
                 if ((nodeSplit.length != 3) || (nodeSplit[1] != domain.id)) { console.log('ERR: Invalid NodeID'); try { obj.close(); } catch (e) { } return; }
                 parent.db.Get(obj.req.query.nodeid, function (err, docs) {
-                    if (docs.length == 0) { console.log('ERR: Node not found'); try { obj.close(); } catch (e) { } return; } // Disconnect websocket
+                    if ((docs == null) || (docs.length == 0)) { console.log('ERR: Node not found'); try { obj.close(); } catch (e) { } return; } // Disconnect websocket
                     const node = docs[0];
 
                     // Check if this user has permission to relay thru this computer (MESHRIGHT_REMOTECONTROL or MESHRIGHT_RELAY rights)

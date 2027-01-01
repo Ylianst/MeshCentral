@@ -39,6 +39,7 @@ module.exports.pluginHandler = function (parent) {
     if (typeof obj.loadList != 'object') {
         obj.loadList = {};
         parent.db.getPlugins(function (err, plugins) {
+            parent.db.checkStartupRead(err);
             plugins.forEach(function (plugin) {
                 if ((plugin.status != 1) || (obj.isValidShortName(plugin.shortName) == false)) return;
                 if (obj.fs.existsSync(obj.pluginPath + '/' + plugin.shortName)) {
@@ -331,6 +332,7 @@ module.exports.pluginHandler = function (parent) {
     obj.getPluginLatest = function () {
         return new Promise(function (resolve, reject) {
             parent.db.getPlugins(function (err, plugins) {
+                if (plugins == null) { resolve([]); return; }
                 var proms = [];
                 plugins.forEach(function (curconf) {
                     proms.push(obj.getPluginConfig(curconf.configUrl).catch(e => { return null; }));

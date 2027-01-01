@@ -813,6 +813,12 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
         // Check that the node exists
         db.Get(obj.dbNodeKey, function (err, nodes) {
             if (obj.agentInfo == null) { return; }
+            if (err != null) {
+                // The device may exist, creating it now would replace it. Hold the connection and look again in a moment.
+                parent.parent.debug('agent', 'Unable to read the device, holding connection (' + obj.remoteaddrport + ').');
+                obj.retryTimer = setTimeout(retryAgentConnection, 10000);
+                return;
+            }
             var device, mesh;
 
             // See if this node exists in the database
@@ -1595,8 +1601,8 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                                 saveSysInfo();
                             };
                             if (ttl > 0) {
-                                // Need the previous doc to carry keys forward.
-                                db.Get(command.data._id, function (err, nodes) { updateBLKeys((nodes && nodes.length > 0) ? nodes[0].hardware?.windows?.bitlocker : null); });
+                                // Need the previous doc to carry keys forward. If it can't be read, keep it, the agent sends this again.
+                                db.Get(command.data._id, function (err, nodes) { if (err == null) { updateBLKeys((nodes && nodes.length > 0) ? nodes[0].hardware?.windows?.bitlocker : null); } });
                             } else {
                                 updateBLKeys(null);   // no carry-forward, no previous-doc read needed
                             }
