@@ -6109,6 +6109,7 @@
       "zh-chs": "操作",
       "zh-cht": "指令",
       "xloc": [
+        "agentbuildmanager.js->0->116",
         "default-mobile.handlebars->55->1021",
         "default.handlebars->121->1992",
         "default.handlebars->container->column_l->p42->p42tbl->1->0->8",
@@ -9353,6 +9354,8 @@
       "zh-chs": "代理",
       "zh-cht": "代理",
       "xloc": [
+        "default-mobile.handlebars->container->page_content->column_l->p44->1->1->0->3->0",
+        "default-mobile.handlebars->topMenu->ServerAgentBuilds",
         "default.handlebars->121->2668",
         "default.handlebars->121->3617",
         "default.handlebars->121->622",
@@ -18051,6 +18054,12 @@
       "zh-cht": "關",
       "xloc": [
         "agent-translations.json",
+        "agentbuildmanager.js->0->101",
+        "agentbuildmanager.js->0->120",
+        "agentbuildmanager.js->0->18",
+        "agentbuildmanager.js->0->20",
+        "agentbuildmanager.js->0->21",
+        "agentbuildmanager.js->0->52",
         "default-mobile.handlebars->55->95",
         "default.handlebars->121->1490",
         "default.handlebars->121->1518",
@@ -28554,6 +28563,9 @@
       "zh-chs": "下载",
       "zh-cht": "下載",
       "xloc": [
+        "agentbuildmanager.js->0->103",
+        "agentcatalog.handlebars->agentCatalogContent->7->5->3->1->1->2->0",
+        "agentcatalog.handlebars->agentCatalogContent->9->1->1->5->3->1->1->6->0",
         "default.handlebars->container->column_l->p13->p13toolbar->1->2->1->3",
         "default.handlebars->container->column_l->p5->p5toolbar->1->0->p5filehead->3",
         "default.handlebars->container->column_l->p9->p9toolbar->1->p9toolbar2->1->3",
@@ -50700,6 +50712,11 @@
       "zh-chs": "载入中...",
       "zh-cht": "載入中...",
       "xloc": [
+        "agentbuildmanager.js->0->131",
+        "agentbuildmanager.js->0->164",
+        "agentbuildmanager.js->0->19",
+        "agentbuildmanager.js->0->224",
+        "agentbuildmanager.js->0->41",
         "default-mobile.handlebars->55->109",
         "default-mobile.handlebars->55->329",
         "default.handlebars->121->1360",
@@ -81429,6 +81446,7 @@
       "zh-chs": "显示",
       "zh-cht": "顯示",
       "xloc": [
+        "default-mobile.handlebars->container->page_content->column_l->p44->p44info->p44head->1->0->1->0",
         "default.handlebars->container->column_l->p16->3->1->0->5",
         "default.handlebars->container->column_l->p3->3->1->0->5",
         "default.handlebars->container->column_l->p31->3->1->0->5",
@@ -82804,6 +82822,10 @@
       "zh-chs": "尺寸",
       "zh-cht": "尺寸",
       "xloc": [
+        "agentcatalog.handlebars->agentCatalogContent->7->5->1->0->3",
+        "agentcatalog.handlebars->agentCatalogContent->7->5->3->1->7->0",
+        "agentcatalog.handlebars->agentCatalogContent->9->1->1->5->1->0->3",
+        "agentcatalog.handlebars->agentCatalogContent->9->1->1->5->3->1->7->0",
         "default.handlebars->121->3371",
         "default.handlebars->121->3399",
         "default.handlebars->container->column_l->p1->devListToolbarSpan->1->0->9->devListToolbarSize",
@@ -85687,6 +85709,8 @@
       "zh-chs": "状况",
       "zh-cht": "狀態",
       "xloc": [
+        "agentcatalog.handlebars->agentCatalogContent->9->1->1->5->1->0->4",
+        "agentcatalog.handlebars->agentCatalogContent->9->1->1->5->3->1->9->0",
         "default-mobile.handlebars->55->951",
         "default.handlebars->121->1872",
         "default.handlebars->121->3298",
@@ -97283,6 +97307,7 @@
       "zh-chs": "已验证",
       "zh-cht": "已驗證",
       "xloc": [
+        "agentcatalog.handlebars->agentCatalogContent->9->1->1->5->3->1->9->1->1",
         "default.handlebars->121->3300",
         "default3.handlebars->123->3308"
       ]
