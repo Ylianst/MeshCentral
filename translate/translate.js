@@ -1114,6 +1114,47 @@ function translateStrings(name, node) {
     }
 }
 
+// Translation values are stored in the same form as the JavaScript source they replace: escape sequences such as \" or \n are
+// already present and must be kept as they are. Turn a value into a double-quoted JavaScript string literal that keeps those
+// escapes, but can never end the literal early (unescaped " or line breaks), produce an invalid escape (a lone \ at the end,
+// a bad \x or \u sequence), or end the surrounding inline <script> block (</script, <!--).
+// True if the text at position i (just after a '<') is "/script" (any case) or "!--".
+function startsScriptOrComment(value, i) {
+    return (value.substring(i, i + 7).toLowerCase() == '/script') || (value.substring(i, i + 3) == '!--');
+}
+
+function translationToJsStringLiteral(value) {
+    value = String(value);
+    var out = '"', i = 0, len = value.length;
+    while (i < len) {
+        var c = value[i];
+        if (c == '\\') {
+            var n = (i + 1 < len) ? value[i + 1] : null;
+            var keep = 0; // Number of characters of a valid escape sequence to keep as is
+            if ((n == null) || (n == '\r') || (n == '\n') || (n == '\u2028') || (n == '\u2029')) { keep = 0; }
+            else if (n == 'x') { if (/^[0-9a-fA-F]{2}$/.test(value.substring(i + 2, i + 4))) { keep = 4; } }
+            else if (n == 'u') {
+                if (/^[0-9a-fA-F]{4}$/.test(value.substring(i + 2, i + 6))) { keep = 6; }
+                else { var m = /^\{([0-9a-fA-F]{1,6})\}/.exec(value.substring(i + 2)); if ((m != null) && (parseInt(m[1], 16) <= 0x10FFFF)) { keep = 2 + m[0].length; } }
+            }
+            else if (n == '0') { if (!/[0-9]/.test((i + 2 < len) ? value[i + 2] : '')) { keep = 2; } }
+            else if (n == '<') { if (startsScriptOrComment(value, i + 2)) { out += '\\x3C'; i += 2; continue; } keep = 2; } // Keep \< from forming </script or <!--
+            else if (!/[1-9]/.test(n)) { keep = 2; } // \" \' \\ \n \t \/ and other single character escapes
+            if (keep > 0) { out += value.substring(i, i + keep); i += keep; } else { out += '\\\\'; i++; }
+            continue;
+        }
+        if (c == '"') { out += '\\"'; }
+        else if (c == '\n') { out += '\\n'; }
+        else if (c == '\r') { out += '\\r'; }
+        else if (c == '\u2028') { out += '\\u2028'; }
+        else if (c == '\u2029') { out += '\\u2029'; }
+        else if ((c == '<') && startsScriptOrComment(value, i + 1)) { out += '\\x3C'; } // Only </script and <!-- need escaping, other markup is left as is
+        else { out += c; }
+        i++;
+    }
+    return out + '"';
+}
+
 function translateStringsFromJavaScript(name, script) {
     if (performCheck) { log(format('Translating JavaScript of {0} bytes: {1}', script.length, name)); }
     var tokenScript = esprima.tokenize(script, { range: true }), count = 0;
@@ -1124,7 +1165,7 @@ function translateStringsFromJavaScript(name, script) {
             var str = token.value.substring(1, token.value.length - 1);
             if (translationTable[str]) {
                 output.push(script.substring(ptr, token.range[0]));
-                output.push('"' + translationTable[str] + '"');
+                output.push(translationToJsStringLiteral(translationTable[str]));
                 ptr = token.range[1];
             }
         }
