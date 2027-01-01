@@ -24,6 +24,7 @@ if (process.platform == 'win32' && require('user-sessions').getDomain == null) {
 }
 
 var promise = require('promise');
+var forwardViewOnlyCommand = require('kvm-view-only');
 
 // Mesh Rights
 var MNG_ERROR = 65;
@@ -3383,6 +3384,7 @@ function tunnel_kvm_end()
     }
 
     this.httprequest = null;
+    this.desktop.viewOnlyInput = null;
     this.desktop.tunnel = null;
 }
 
@@ -3497,6 +3499,13 @@ function kvm_connectionBarClosed(kvm, bar, state, session, seen, logout, tries) 
     }, (process.platform == 'win32') ? 1000 : 0);
 }
 
+function kvm_startStreaming(ws) {
+    // Don't accept viewer settings until the desktop session has been approved.
+    if (ws.desktop.viewOnly) { ws.desktop.viewOnlyInput = ws; }
+    ws.desktop.kvm.pipe(ws, { dataTypeSkip: 1 });
+    if (ws.httprequest.autolock) { destopLockHelper_pipe(ws.httprequest); }
+}
+
 function kvm_consent_ok(ws) {
     // User Consent Prompt is not required because no user is present
     if (ws.httprequest.consent && (ws.httprequest.consent & 1)){
@@ -3521,10 +3530,7 @@ function kvm_consent_ok(ws) {
             MeshServerLogEx(32, null, "Remote Desktop Connection Bar Failed or not Supported (" + ws.httprequest.remoteaddr + ")", ws.httprequest);
         }
     }
-    ws.httprequest.desktop.kvm.pipe(ws, { dataTypeSkip: 1 });
-    if (ws.httprequest.autolock) {
-        destopLockHelper_pipe(ws.httprequest);
-    }
+    kvm_startStreaming(ws);
 }
 
 function kvm_consent_ask(ws){
@@ -3619,11 +3625,7 @@ function kvm_consentpromise_resolved(always)
             }
         }
     }
-    this.ws.httprequest.desktop.kvm.pipe(this.ws, { dataTypeSkip: 1 });
-    if (this.ws.httprequest.autolock)
-    {
-        destopLockHelper_pipe(this.ws.httprequest);
-    }
+    kvm_startStreaming(this.ws);
     this.ws.resume();
     this.ws = null;
 }
@@ -4068,16 +4070,11 @@ function onTunnelData(data)
                     this.httprequest.desktop.kvm.users = [this.httprequest.username];
                 }
 
-                if ((this.httprequest.desktopviewonly != true) && ((this.httprequest.rights == 0xFFFFFFFF) || (((this.httprequest.rights & MESHRIGHT_REMOTECONTROL) != 0) && ((this.httprequest.rights & MESHRIGHT_REMOTEVIEW) == 0))))
-                {
-                    // If we have remote control rights, pipe the KVM input
-                    this.pipe(this.httprequest.desktop.kvm, { dataTypeSkip: 1, end: false }); // 0 = Binary, 1 = Text. Pipe the Browser --> KVM input.
-                }
-                else
-                {
-                    // We need to only pipe non-mouse & non-keyboard inputs.
-                    // sendConsoleText('Warning: No Remote Desktop Input Rights.');
-                    // TODO!!!
+                // Only remote-control sessions pipe browser input directly to KVM.
+                // View-only sessions filter binary commands in the transport's data handler.
+                this.desktop.viewOnly = (this.httprequest.desktopviewonly == true) || !server_hasControlRights(this.httprequest);
+                if (!this.desktop.viewOnly) {
+                    this.pipe(this.desktop.kvm, { dataTypeSkip: 1, end: false }); // 0 = binary, 1 = text. Leave text for the control channel.
                 }
 
                 // Perform notification if needed. Toast messages may not be supported on all platforms.
@@ -4706,7 +4703,12 @@ function deleteFolderRecursive(path, rec) {
 
 // Called when receiving control data on WebRTC
 function onTunnelWebRTCControlData(data) {
-    if (typeof data != 'string') return;
+    if (typeof data != 'string') {
+        if (this.websocket && this.websocket.desktop && this.websocket.desktop.viewOnlyInput === this) {
+            forwardViewOnlyCommand(this.websocket.desktop.kvm, data);
+        }
+        return;
+    }
     var obj;
     try { obj = JSON.parse(data); } catch (ex) { sendConsoleText('Invalid control JSON on WebRTC: ' + data); return; }
     if (obj.type == 'close') {
@@ -4722,6 +4724,7 @@ function tunnel_webrtc_onEnd()
     //sendConsoleText('Tunnel #' + this.websocket.tunnel.index + ' WebRTC data channel closed');
     if (this.websocket.desktop && this.websocket.desktop.kvm)
     {
+        if (this.websocket.desktop.viewOnlyInput === this) { this.websocket.desktop.viewOnlyInput = null; }
         try
         {
             this.unpipe(this.websocket.desktop.kvm);
@@ -4758,6 +4761,10 @@ function tunnel_webrtc_OnFinalized()
 function onTunnelControlData(data, ws) {
     var obj;
     if (ws == null) { ws = this; }
+    if (ws.desktop && ws.desktop.viewOnlyInput === ws && Buffer.isBuffer(data)) {
+        forwardViewOnlyCommand(ws.desktop.kvm, data);
+        return;
+    }
     if (typeof data == 'string') { try { obj = JSON.parse(data); } catch (ex) { sendConsoleText('Invalid control JSON: ' + data); return; } }
     else if (typeof data == 'object') { obj = data; } else { return; }
     //sendConsoleText('onTunnelControlData(' + ws.httprequest.protocol + '): ' + JSON.stringify(data));
@@ -4876,13 +4883,12 @@ function onTunnelControlData(data, ws) {
             { // Desktop
                 // Switch the user input from websocket to webrtc at this point.
                 ws.unpipe(ws.httprequest.desktop.kvm);
-                if ((ws.httprequest.desktopviewonly != true) && ((ws.httprequest.rights == 0xFFFFFFFF) || (((ws.httprequest.rights & MESHRIGHT_REMOTECONTROL) != 0) && ((ws.httprequest.rights & MESHRIGHT_REMOTEVIEW) == 0)))) {
-                    // If we have remote control rights, pipe the KVM input
-                    try { ws.webrtc.rtcchannel.pipe(ws.httprequest.desktop.kvm, { dataTypeSkip: 1, end: false }); } catch (ex) { sendConsoleText('EX2'); } // 0 = Binary, 1 = Text.
+                if (ws.desktop.viewOnly) {
+                    // Move the approved input source without opening an unfiltered KVM pipe.
+                    if (ws.desktop.viewOnlyInput === ws) { ws.desktop.viewOnlyInput = ws.webrtc.rtcchannel; }
                 } else {
-                    // We need to only pipe non-mouse & non-keyboard inputs.
-                    // sendConsoleText('Warning: No Remote Desktop Input Rights.');
-                    // TODO!!!
+                    // Remote control: pipe binary input to KVM, keeping text for WebRTC control messages.
+                    try { ws.webrtc.rtcchannel.pipe(ws.desktop.kvm, { dataTypeSkip: 1, end: false }); } catch (ex) { sendConsoleText('EX2'); }
                 }
                 ws.resume(); // Resume the websocket to keep receiving control data
             }
