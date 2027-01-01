@@ -1591,6 +1591,8 @@ function handleServerCommand(data) {
                             var info = {}; // TODO: Replace with real data. Feel free not to give all values if not available.
                             try {
                                 info = processManager.getProcessInfo(data.pid);
+                                // On Linux these are the lines of /proc/<pid>/status, with sizes in kB
+                                if (process.platform == 'linux') { info = { processName: info.Name, virtualMemorySize: parseInt(info.VmSize) * 1024, peakVirtualMemorySize: parseInt(info.VmPeak) * 1024, workingSet: parseInt(info.VmRSS) * 1024, peakWorkingSet: parseInt(info.VmHWM) * 1024 }; }
                             }catch(e){ }
                             /*
                             info.processUser = "User"; // String

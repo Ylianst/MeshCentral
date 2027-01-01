@@ -2818,7 +2818,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 obj.db.Remove(deluser._id);
                 delete obj.users[deluser._id];
                 req.session = null;
-                if (direct === true) { handleRootRequestEx(req, res, domain); } else { res.redirect(domain.url + getQueryPortion(req)); }
+                res.redirect(domain.url + getQueryPortion(req)); // Not handleRootRequestEx(), it needs a session
                 obj.parent.DispatchEvent(['*', 'server-users'], obj, { etype: 'user', userid: deluser._id, username: deluser.name, action: 'accountremove', msg: 'Account removed', domain: domain.id });
                 parent.debug('web', 'handleDeleteAccountRequest: removed user.');
             } else {

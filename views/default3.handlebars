@@ -3957,7 +3957,7 @@
                                         x += "No information provided";
                                     }
                                     x += '</div>';
-                                    QH('id_dialogOptions', x);
+                                    QH('dialog2', x);
                                 }
                             } else if (message.type === 'deskBackground') {
                                 if (message.data != "") {
@@ -4334,8 +4334,9 @@
                 }
                 case 'webauthn-startregister': {
                     if (xxdialogMode && (xxdialogTag != 'otpauth-hardware-manage')) return;
-                    var x = "Press the key button now." + '<br /><br /><div style=width:100%;text-align:center><img width=120 height=117 src="images/hardware-keypress-120.png" /></div><input id=dp1keyname style=display:none value=' + message.name + ' />';
+                    var x = "Press the key button now." + '<br /><br /><div id=d2keypress style=width:100%;text-align:center><img width=120 height=117 src="images/hardware-keypress-120.png" /></div><input id=dp1keyname style=display:none value=' + message.name + ' />';
                     setModalContent('xxAddAgent', "Add Security Key", x);
+                    var keyPrompt = Q('d2keypress');
                     var publicKey = message.request;
                     message.request.challenge = Uint8Array.from(atob(message.request.challenge), function (c) { return c.charCodeAt(0) })
                     message.request.user.id = Uint8Array.from(atob(message.request.user.id), function (c) { return c.charCodeAt(0) })
@@ -4345,7 +4346,8 @@
                     }, function (error) {
                         // Error
                         console.log("ERROR: " + error);
-                        setModalContent('xxAddAgent', "Add Security Key", "ERROR: " + error);
+                        // By now the dialog can be closed or replaced by another one
+                        if (xxdialogMode && (Q('d2keypress') == keyPrompt)) { setModalContent('xxAddAgent', "Add Security Key", "ERROR: " + error); }
                     });
                     showModal('xxAddAgentModal', 'idx_dlgOkButton');
                     break;
@@ -5239,6 +5241,7 @@
                     x += addHtmlValue("Username", '<i class="fa-regular fa-copy" title="' + "Copy link to clipboard" + '" style="margin:9px;cursor:pointer;float:right" onclick=copyTextToClip2("' + encodeURIComponentEx(message.tokenUser) + '")></i><div class=selecttext style=width:230px;padding:5px;border-radius:5px;font-size:15px>' + EscapeHtml(message.tokenUser) + '</div>');
                     x += addHtmlValue("Password", '<i class="fa-regular fa-copy" title="' + "Copy link to clipboard" + '" style="margin:9px;cursor:pointer;float:right" onclick=copyTextToClip2("' + encodeURIComponentEx(message.tokenPass) + '")></i><div class=selecttext style=width:230px;padding:5px;border-radius:5px;font-size:15px>' + EscapeHtml(message.tokenPass) + '</div>');
                     setModalContent('xxAddAgent', "Login Token Created", x);
+                    showModal('xxAddAgentModal', 'idx_dlgOkButton');
                     QV('idx_dlgOkButton', false);
                     Q('idx_dlgCancelButton').innerHTML = "Close";
                     break;
@@ -5493,6 +5496,7 @@
 
         function ondockeydown(e) {
             setSessionActivity();
+            if (!e.repeat) { xxdialogKey = e.keyCode; }
             if (!xxdialogMode && (xxcurrentView == 11) && desktop && Q('DeskControl').checked) {
                 // Check what keys we are allows to send
                 if (currentNode != null) {
@@ -5543,7 +5547,7 @@
             if (!xxdialogMode && (xxcurrentView == 12) && terminal && (terminal.State == 3) && xterm == null) { return terminal.m.TermHandleKeyUp(e); }
             if (!xxdialogMode && (xxcurrentView == 13) && (e.keyCode == 116) && (p13filetree != null)) { p13folderup(9999); haltEvent(e); return false; } // F5 Refresh on files
             if (!xxdialogMode && (xxcurrentView == 4)) { if (((e.keyCode === 8) && (searchFocus == 0)) || e.keyCode === 27) { return haltEvent(e); } }
-            if (xxdialogMode && (e.keyCode == 27)) { dialogclose(0); }
+            if (xxdialogMode && (e.keyCode == 27) && (xxdialogKey == 27)) { dialogclose(0); }
             if ((e.shiftKey == true) && (e.keyCode == 27)) { dialogclose(0); Q('KvmSearchInput').value = Q('SearchInput').value = ''; mainUpdate(5); if (desktop != null) { connectDesktop(); } if (terminal != null) { connectTerminal(); } if (files != null) { connectFiles(); } go(1); return; } // Shift-ESC: Reset the web page
             if (xxdialogMode || xxcurrentView != 0 || e.ctrlKey == true || (e.altKey == true) || (e.metaKey == true)) return;
             if (Q('viewselect').value < 4) { if (((e.keyCode === 8) && (searchFocus == 0)) || (e.keyCode === 27)) { return haltEvent(e); } }
@@ -7094,6 +7098,7 @@
 
         function setModalContent(modalId, title, bodyContent, size = null) {
             deskDialogReleaseKeys();
+            xxdialogKey = null;
             // Check if the modal elements exist
             var modalConfigurableElement = document.getElementById('xxAddAgentModalConf');
             var modalTitleElement = document.getElementById(modalId + 'Title');
@@ -17375,7 +17380,7 @@
 
             setModalContent('xxAddAgent', "Delete Account", x);
             showModal('xxAddAgentModal', 'idx_dlgOkButton', function () {
-                dialogclose(1);
+                Q('apassword1').form.submit();
             });
 
             account_validateDeleteAccount();
@@ -18289,12 +18294,11 @@
                         }
                     }
                     if (ok == 0) {
-                        setModalContent('xxAddAgent', "User Account Import", 'Unable to import any device.');
+                        messagebox("User Account Import", 'Unable to import any device.');
                     }
                 } else {
-                    setModalContent('xxAddAgent', "Import Intel&reg; AMT Devices", 'Invalid JSON file format.');
+                    messagebox("Import Intel&reg; AMT Devices", 'Invalid JSON file format.');
                 }
-                showModal('xxAddAgentModal', 'idx_dlgOkButton');
             };
             fr.readAsText(Q('d4importFile').files[0]);
         }
@@ -20556,12 +20560,12 @@
                             if ((j[i].email != null) && ((typeof j[i].email != 'string') || (j[i].email.length < 1) || (j[i].email.length > 128))) { ok = false; }
                         }
                         if (ok == false) {
-                            setModalContent('xxAddAgent', "User Account Import", "Invalid CSV file format.");
+                            messagebox("User Account Import", "Invalid CSV file format.");
                         } else {
                             meshserver.send({ action: 'adduserbatch', users: j });
                         }
                     } else {
-                        setModalContent('xxAddAgent', "User Account Import", "Invalid CSV file format.");
+                        messagebox("User Account Import", "Invalid CSV file format.");
                     }
                 } else {
                     try {
@@ -20580,14 +20584,13 @@
                             if ((j[i].email != null) && ((typeof j[i].email != 'string') || (j[i].email.length < 1) || (j[i].email.length > 128))) { ok = false; }
                         }
                         if (ok == false) {
-                            setModalContent('xxAddAgent', "User Account Import", "Invalid JSON file format.");
+                            messagebox("User Account Import", "Invalid JSON file format.");
                         } else {
                             meshserver.send({ action: 'adduserbatch', users: j });
                         }
                     } else {
-                        setModalContent('xxAddAgent', "User Account Import", "Invalid JSON file format.");
+                        messagebox("User Account Import", "Invalid JSON file format.");
                     }
-                    showModal('xxAddAgentModal', 'idx_dlgOkButton');
                 }
             };
             fr.readAsText(Q('d4importFile').files[0]);
@@ -23722,6 +23725,7 @@
         var xxdialogFunc;
         var xxdialogButtons;
         var xxdialogTag;
+        var xxdialogKey; // Last key pressed since the dialog got its content. One that opened the dialog, or that a list or an IME took, still goes up in it.
         var xxcurrentView = -1;
 
         // Display a dialog box
@@ -23756,8 +23760,9 @@
 
         function dialogclose(x) {
             setSessionActivity();
-            var f = xxdialogFunc, b = xxdialogButtons, t = xxdialogTag;
-            if (((b & 8) || x) && f) f(x, t);
+            if (!x) { hideModal(); xxdialogMode = 0; return; }
+            if (window.event && (window.event.keyCode == 13) && (xxdialogKey != 13)) return;
+            if (xxModal && xxModal._isShown) { Q('idx_dlgOkButton').click(); }
         }
 
         function center() {

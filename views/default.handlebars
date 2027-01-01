@@ -3415,20 +3415,22 @@
                 }
                 case 'webauthn-startregister': {
                     if (xxdialogMode && (xxdialogTag != 'otpauth-hardware-manage')) return;
-                    var x = "Press the key button now." + '<br /><br /><div style=width:100%;text-align:center><img width=120 height=117 src="images/hardware-keypress-120.png" /></div><input id=dp1keyname style=display:none value=' + message.name + ' />';
+                    var x = "Press the key button now." + '<br /><br /><div id=d2keypress style=width:100%;text-align:center><img width=120 height=117 src="images/hardware-keypress-120.png" /></div><input id=dp1keyname style=display:none value=' + message.name + ' />';
                     setDialogMode(2, "Add Security Key", 2, null, x);
 
+                    var keyPrompt = Q('d2keypress');
                     var publicKey = message.request;
                     message.request.challenge = Uint8Array.from(atob(message.request.challenge), function (c) { return c.charCodeAt(0) })
                     message.request.user.id = Uint8Array.from(atob(message.request.user.id), function (c) { return c.charCodeAt(0) })
                     navigator.credentials.create({ publicKey: publicKey }).then(function(newCredentialInfo) {
                         // Public key credential
                         meshserver.send({ action: 'webauthn-endregister', response: { rawId: btoa(String.fromCharCode.apply(null, new Uint8Array(newCredentialInfo.rawId))), response: { attestationObject: btoa(String.fromCharCode.apply(null, new Uint8Array(newCredentialInfo.response.attestationObject))), clientDataJSON: btoa(String.fromCharCode.apply(null, new Uint8Array(newCredentialInfo.response.clientDataJSON))) }, type: newCredentialInfo.type } });
-                        setDialogMode(0);
+                        // By now the dialog can be closed or replaced by another one
+                        if (xxdialogMode && (Q('d2keypress') == keyPrompt)) { setDialogMode(0); }
                     }, function(error) {
                         // Error
                         console.log('ERROR: ' + error);
-                        setDialogMode(2, "Add Security Key", 1, null, "ERROR: " + error);
+                        if (xxdialogMode && (Q('d2keypress') == keyPrompt)) { setDialogMode(2, "Add Security Key", 1, null, "ERROR: " + error); }
                     });
                     break;
                 }
