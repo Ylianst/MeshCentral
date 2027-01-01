@@ -880,6 +880,15 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
 
                 // Device already exists, look if changes have occured
                 var changes = [], change = 0, log = 0;
+                if (common.validateJsonObject(device, 64, 4) == false) {
+                    // Older servers stored what an agent sent without this check. Just remove it, the agent sends it again.
+                    if (device.agent) { delete device.agent.core; }
+                    for (var i in device) {
+                        if (typeof device[i] == 'string') { device[i] = device[i].toWellFormed(); } // Not removed, this can be the name
+                        else if (common.validateJsonObject(device[i], 64, 4) == false) { delete device[i]; }
+                    }
+                    change = 1;
+                }
                 if (device.agent == null) { device.agent = { ver: obj.agentInfo.agentVersion, id: obj.agentInfo.agentId, caps: obj.agentInfo.capabilities }; change = 1; }
                 if (device.rname != obj.agentInfo.computerName) { device.rname = obj.agentInfo.computerName; change = 1; changes.push('computer name'); }
                 if (device.agent.ver != obj.agentInfo.agentVersion) { device.agent.ver = obj.agentInfo.agentVersion; change = 1; changes.push('agent version'); }
@@ -1318,7 +1327,10 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
         if (obj.agentInfo == null) return;
         var i, str = msg.toString('utf8'), command = null;
         if (str[0] == '{') {
-            try { command = JSON.parse(str); } catch (ex) {
+            try {
+                command = JSON.parse(str);
+                if (common.validateJsonObject(command, 64, 4) == false) { throw new Error('Invalid object'); }
+            } catch (ex) {
                 // If the command can't be parsed, ignore it.
                 parent.agentStats.invalidJsonCount++;
                 parent.setAgentIssue(obj, "invalidJson (" + str.length + "): " + str);
@@ -1425,6 +1437,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
 
                         // Sent by the agent to update agent network interface information
                         delete command.action;
+                        removeReservedFields(command);
                         command.updateTime = Date.now();
                         command._id = 'if' + obj.dbNodeKey;
                         command.domain = domain.id;
@@ -1446,6 +1459,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                             x.publicip = command.value.ip;
                             x.iploc = command.value.loc + ',' + (Math.floor(Date.now() / 1000));
                             ChangeAgentLocationInfo(x);
+                            removeReservedFields(command.value);
                             command.value._id = 'iploc_' + command.value.ip;
                             command.value.type = 'iploc';
                             command.value.date = Date.now();
@@ -1562,6 +1576,7 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                         if (common.validateObjectForMongo(command.data, 1024) == false) break;
 
                         // Save to database
+                        removeReservedFields(command.data);
                         command.data._id = 'si' + obj.dbNodeKey;
                         command.data.type = 'sysinfo';
                         command.data.domain = domain.id;
@@ -1584,8 +1599,9 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                             var updateBLKeys = function (prevKeys) {
                                 var keys = {};
                                 // Carry forward keys last read within the retention window.
+                                // Without volumes the document is saved as the agent sent it, so these may not be keys at all.
                                 if ((ttl > 0) && prevKeys) {
-                                    for (const id in prevKeys) { if ((command.data.time - prevKeys[id].t) <= ttl) { keys[id] = prevKeys[id]; } }
+                                    for (const id in prevKeys) { if ((prevKeys[id] != null) && common.validateJsonObject(prevKeys[id], 64, 4) && ((command.data.time - prevKeys[id].t) <= ttl)) { keys[id] = prevKeys[id]; } }
                                 }
                                 // Record keys actually read this scan (refreshes the timestamp).
                                 for (const v of Object.values(volumes)) {
@@ -1915,6 +1931,11 @@ module.exports.CreateMeshAgent = function (parent, db, ws, req, args, domain) {
                 parent.parent.pluginHandler.callHook('hook_processAgentData', command, obj, parent);
             }
         }
+    }
+
+    // Remove what an agent must not set on a document stored for it: fields the databases use for lookups or take for encrypted values, and operators.
+    function removeReservedFields(doc) {
+        for (var i in doc) { if ((i[0] == '$') || (['domain', 'meshid', 'nodeid', 'email', 'intelamt', 'amt', 'kvm', '_CRYPT'].indexOf(i) >= 0)) { delete doc[i]; } }
     }
 
     function addGuestSharing(flags, viewOnly, func) {

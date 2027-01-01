@@ -642,6 +642,7 @@ module.exports.CreateDB = function (parent, func) {
         if ((data == null) || (obj.dbRecordsDecryptKey == null) || (typeof data != 'object')) return data;
         for (var i in data) {
             if ((data[i] == null) || (typeof data[i] != 'object')) continue;
+            if (['sysinfo', 'ifinfo', 'iploc'].includes(data[i].type)) continue; // Never encrypted, a _CRYPT in there is from an agent
             data[i] = performPartialRecordDecrypt(data[i]);
             if ((data[i].intelamt != null) && (typeof data[i].intelamt == 'object') && (data[i].intelamt._CRYPT)) { data[i].intelamt = performPartialRecordDecrypt(data[i].intelamt); }
             if ((data[i].amt != null) && (typeof data[i].amt == 'object') && (data[i].amt._CRYPT)) { data[i].amt = performPartialRecordDecrypt(data[i].amt); }
@@ -1556,7 +1557,7 @@ module.exports.CreateDB = function (parent, func) {
                             var docs = [];
                             for (var i in rows) {
                                 if (rows[i].doc) {
-                                    docs.push(performTypedRecordDecrypt((typeof rows[i].doc == 'object') ? rows[i].doc : JSON.parse(rows[i].doc)));
+                                    docs.push((typeof rows[i].doc == 'object') ? rows[i].doc : JSON.parse(rows[i].doc));
                                 } else if ((rows.length == 1) && (rows[i]['COUNT(doc)'] != null)) {
                                     // This is a SELECT COUNT() operation
                                     docs = parseInt(rows[i]['COUNT(doc)']);
@@ -1775,7 +1776,7 @@ module.exports.CreateDB = function (parent, func) {
                 });
             }
             obj.GetUserWithVerifiedEmail = function (domain, email, func) {
-                sqlDbQuery('SELECT doc FROM main WHERE domain = $1 AND extra = $2', [domain, 'email/' + email], function (err, docs) {
+                sqlDbQuery('SELECT doc FROM main WHERE type = \'user\' AND domain = $1 AND extra = $2', [domain, 'email/' + email], function (err, docs) {
                     if (docs != null) { for (var i in docs) { delete docs[i].type; if (docs[i].links != null) { docs[i] = common.unEscapeLinksFieldName(docs[i]); } } }
                     func(err, performTypedRecordDecrypt(docs));
                 });
@@ -2305,6 +2306,8 @@ module.exports.CreateDB = function (parent, func) {
             }
         } else if (obj.databaseType == DB_POSTGRESQL) {
             // Database actions on the main collection (Postgres)
+            // The JSON of a record can have a NUL or half of a surrogate pair, but then doc->> fails for it, and with it the whole device list. Leave them out, $1 keeps escaped backslashes.
+            const toJson = function (doc) { return JSON.stringify(doc).replace(/(\\\\)|\\u(?:0000|d[89a-f]..)/g, '$1'); };
             obj.Set = function (value, func) {
                 obj.dbCounters.fileSet++;
                 var extra = null, extraex = null;
@@ -2312,7 +2315,7 @@ module.exports.CreateDB = function (parent, func) {
                 if (value.meshid) { extra = value.meshid; } else if (value.email) { extra = 'email/' + value.email; } else if (value.nodeid) { extra = value.nodeid; }
                 if ((value.type == 'node') && (value.intelamt != null) && (value.intelamt.uuid != null)) { extraex = 'uuid/' + value.intelamt.uuid; }
                 if (value._id == null) { value._id = require('crypto').randomBytes(16).toString('hex'); }
-                sqlDbQuery('INSERT INTO main VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (id) DO UPDATE SET type = $2, domain = $3, extra = $4, extraex = $5, doc = $6;', [value._id, (value.type ? value.type : null), ((value.domain != null) ? value.domain : null), extra, extraex, performTypedRecordEncrypt(value)], func);
+                sqlDbQuery('INSERT INTO main VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (id) DO UPDATE SET type = $2, domain = $3, extra = $4, extraex = $5, doc = $6;', [value._id, (value.type ? value.type : null), ((value.domain != null) ? value.domain : null), extra, extraex, toJson(performTypedRecordEncrypt(value))], func);
             }
             obj.SetRaw = function (value, func) {
                 obj.dbCounters.fileSet++;
@@ -2320,7 +2323,7 @@ module.exports.CreateDB = function (parent, func) {
                 if (value.meshid) { extra = value.meshid; } else if (value.email) { extra = 'email/' + value.email; } else if (value.nodeid) { extra = value.nodeid; }
                 if ((value.type == 'node') && (value.intelamt != null) && (value.intelamt.uuid != null)) { extraex = 'uuid/' + value.intelamt.uuid; }
                 if (value._id == null) { value._id = require('crypto').randomBytes(16).toString('hex'); }
-                sqlDbQuery('INSERT INTO main VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (id) DO UPDATE SET type = $2, domain = $3, extra = $4, extraex = $5, doc = $6;', [value._id, (value.type ? value.type : null), ((value.domain != null) ? value.domain : null), extra, extraex, performTypedRecordEncrypt(value)], func);
+                sqlDbQuery('INSERT INTO main VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (id) DO UPDATE SET type = $2, domain = $3, extra = $4, extraex = $5, doc = $6;', [value._id, (value.type ? value.type : null), ((value.domain != null) ? value.domain : null), extra, extraex, toJson(performTypedRecordEncrypt(value))], func);
             }
             obj.Get = function (_id, func) { sqlDbQuery('SELECT doc FROM main WHERE id = $1', [_id], function (err, docs) { if ((docs != null) && (docs.length > 0) && (docs[0].links != null)) { docs[0] = common.unEscapeLinksFieldName(docs[0]); } func(err, performTypedRecordDecrypt(docs)); }); }
             obj.GetAll = function (func) { sqlDbQuery('SELECT domain, doc FROM main', null, function (err, docs) { func(err, performTypedRecordDecrypt(docs)); }); }
@@ -2363,7 +2366,7 @@ module.exports.CreateDB = function (parent, func) {
             obj.GetAllType = function (type, func) { sqlDbQuery('SELECT doc FROM main WHERE type = $1', [type], function (err, docs) { func(err, performTypedRecordDecrypt(docs)); }); }
             obj.GetAllIdsOfType = function (ids, domain, type, func) { sqlDbQuery('SELECT doc FROM main WHERE (id = ANY ($1)) AND domain = $2 AND type = $3', [ids, domain, type], function (err, docs) { func(err, performTypedRecordDecrypt(docs)); }); }
             obj.GetUserWithEmail = function (domain, email, func) { sqlDbQuery('SELECT doc FROM main WHERE domain = $1 AND extra = $2', [domain, 'email/' + email], function (err, docs) { func(err, performTypedRecordDecrypt(docs)); }); }
-            obj.GetUserWithVerifiedEmail = function (domain, email, func) { sqlDbQuery('SELECT doc FROM main WHERE domain = $1 AND extra = $2', [domain, 'email/' + email], function (err, docs) { func(err, performTypedRecordDecrypt(docs)); }); }
+            obj.GetUserWithVerifiedEmail = function (domain, email, func) { sqlDbQuery('SELECT doc FROM main WHERE type = \'user\' AND domain = $1 AND extra = $2', [domain, 'email/' + email], function (err, docs) { func(err, performTypedRecordDecrypt(docs)); }); }
             obj.Remove = function (id, func) { sqlDbQuery('DELETE FROM main WHERE id = $1', [id], func); };
             obj.RemoveAll = function (func) { sqlDbQuery('DELETE FROM main', null, func); };
             obj.RemoveAllOfType = function (type, func) { sqlDbQuery('DELETE FROM main WHERE type = $1', [type], func); };
@@ -2635,7 +2638,7 @@ module.exports.CreateDB = function (parent, func) {
                 sqlDbQuery('SELECT doc FROM main WHERE id IN (?) AND domain = ? AND type = ?', [ids, domain, type], function (err, docs) { func(err, performTypedRecordDecrypt(docs)); });
             }
             obj.GetUserWithEmail = function (domain, email, func) { sqlDbQuery('SELECT doc FROM main WHERE domain = ? AND extra = ?', [domain, 'email/' + email], function (err, docs) { func(err, performTypedRecordDecrypt(docs)); }); }
-            obj.GetUserWithVerifiedEmail = function (domain, email, func) { sqlDbQuery('SELECT doc FROM main WHERE domain = ? AND extra = ?', [domain, 'email/' + email], function (err, docs) { func(err, performTypedRecordDecrypt(docs)); }); }
+            obj.GetUserWithVerifiedEmail = function (domain, email, func) { sqlDbQuery('SELECT doc FROM main WHERE type = "user" AND domain = ? AND extra = ?', [domain, 'email/' + email], function (err, docs) { func(err, performTypedRecordDecrypt(docs)); }); }
             obj.Remove = function (id, func) { sqlDbQuery('DELETE FROM main WHERE id = ?', [id], func); };
             obj.RemoveAll = function (func) { sqlDbQuery('DELETE FROM main', null, func); };
             obj.RemoveAllOfType = function (type, func) { sqlDbQuery('DELETE FROM main WHERE type = ?', [type], func); };
@@ -2879,7 +2882,7 @@ module.exports.CreateDB = function (parent, func) {
                 obj.Set = function (data, func) {
                     obj.dbCounters.fileSet++;
                     data = common.escapeLinksFieldNameEx(data);
-                    obj.file.replaceOne({ _id: data._id }, performTypedRecordEncrypt(data), { upsert: true }, func);
+                    obj.file.replaceOne({ _id: data._id }, performTypedRecordEncrypt(data), { upsert: true }, func || mongoDbWriteCompleted);
                 };
                 obj.Get = function (id, func) {
                     if (arguments.length > 2) {
@@ -3004,7 +3007,7 @@ module.exports.CreateDB = function (parent, func) {
                     }
                 };
             } else {
-                obj.StoreEvent = function (event, func) { obj.dbCounters.eventsSet++; obj.eventsfile.insertOne(event, func); };
+                obj.StoreEvent = function (event, func) { obj.dbCounters.eventsSet++; obj.eventsfile.insertOne(event, func || mongoDbWriteCompleted); };
             }
 
             obj.GetEvents = function (ids, domain, filter, func) {
@@ -3081,7 +3084,7 @@ module.exports.CreateDB = function (parent, func) {
 
             // Database actions on the SMBIOS collection
             obj.GetAllSMBIOS = function (func) { obj.smbiosfile.find({}).toArray(func); };
-            obj.SetSMBIOS = function (smbios, func) { obj.smbiosfile.updateOne({ _id: smbios._id }, { $set: smbios }, { upsert: true }, func); };
+            obj.SetSMBIOS = function (smbios, func) { obj.smbiosfile.updateOne({ _id: smbios._id }, { $set: smbios }, { upsert: true }, func || mongoDbWriteCompleted); };
             obj.RemoveSMBIOS = function (id) { obj.smbiosfile.deleteOne({ _id: id }); };
             obj.GetSMBIOS = function (id, func) { obj.smbiosfile.find({ _id: id }).toArray(func); };
 
@@ -3662,6 +3665,9 @@ module.exports.CreateDB = function (parent, func) {
             obj.file.deleteMany({ _id: { $in: findlist } }, { multi: true }, fileBulkRemoveCompleted);
         }
     }
+
+    // Callback for MongoDB writes that have none, without it a failed write is a promise rejection that nothing handles.
+    function mongoDbWriteCompleted(err) { if (err) { parent.logError('MongoDB write failed: ' + err); } }
 
     // MongoDB pending bulk write operation, perform fast bulk document replacement.
     function fileBulkWriteCompleted(err) {

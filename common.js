@@ -630,6 +630,19 @@ function validateObjectForMongoRec(obj, maxStrLen) {
     return true;
 }
 
+// Check an object that came in as JSON: a toString of its own breaks any comparison or conversion of it, and recursive
+// code like JSON.stringify() can't handle one that is nested too deep. NeDB takes twice as long for every array around a value.
+// encodeURIComponent() fails for text with half of a surrogate pair.
+module.exports.validateJsonObject = function (obj, maxDepth, maxArrays) {
+    if (typeof obj == 'string') return obj.isWellFormed();
+    if ((obj == null) || (typeof obj != 'object')) return true;
+    if (Array.isArray(obj)) { maxArrays--; }
+    if ((maxDepth == 0) || (maxArrays < 0)) return false;
+    if (Array.isArray(obj)) return obj.every(function (x) { return module.exports.validateJsonObject(x, maxDepth - 1, maxArrays); }); // for...in takes gigabytes for a large array
+    for (var i in obj) { if ((i == 'toString') || (module.exports.validateJsonObject(obj[i], maxDepth - 1, maxArrays) == false)) return false; }
+    return true;
+}
+
 // Parse a version string of the type n.n.n.n
 module.exports.parseVersion = function (verstr) {
     if (typeof verstr != 'string') return null;
