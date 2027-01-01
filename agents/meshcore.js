@@ -1478,7 +1478,7 @@ function handleServerCommand(data) {
                                 tunnel.guestuserid = data.guestuserid;
                                 tunnel.guestname = data.guestname;
                                 tunnel.userid = data.userid;
-                                if (server_check_consentTimer(tunnel.userid)) { tunnel.consent = (tunnel.consent & -57); } // Deleting Consent Requirement
+                                if (server_check_consentTimer(getUserIdAndGuestNameFromHttpRequest(tunnel))) { tunnel.consent = (tunnel.consent & -57); } // Deleting Consent Requirement
                                 tunnel.desktopviewonly = data.desktopviewonly;
                                 tunnel.remoteaddr = data.remoteaddr;
                                 tunnel.state = 0;
@@ -2915,7 +2915,7 @@ function terminal_consent_ask(ws) {
     }
     ws.httprequest.tpromise._consent.retPromise = ws.httprequest.tpromise;
     ws.httprequest.tpromise._consent.then(function (always) {
-        if (always && process.platform == 'win32') { server_set_consentTimer(this.retPromise.httprequest.userid); }
+        if (always && process.platform == 'win32') { server_set_consentTimer(getUserIdAndGuestNameFromHttpRequest(this.retPromise.httprequest)); }
         // Success
         MeshServerLogEx(27, null, "Local user accepted remote terminal request (" + this.retPromise.httprequest.remoteaddr + ")", this.retPromise.that.httprequest);
         this.retPromise.that.write(JSON.stringify({ ctrlChannel: '102938', type: 'console', msg: null, msgid: 0 }));
@@ -3586,7 +3586,7 @@ function kvm_consentpromise_rejected(e)
 }
 function kvm_consentpromise_resolved(always)
 {
-    if (always && process.platform=='win32') { server_set_consentTimer(this.ws.httprequest.userid); }
+    if (always && process.platform=='win32') { server_set_consentTimer(getUserIdAndGuestNameFromHttpRequest(this.ws.httprequest)); }
 
     // Success
     this.ws._consentpromise = null;
@@ -3628,8 +3628,17 @@ function kvm_consentpromise_resolved(always)
     this.ws = null;
 }
 
+// Returns true if this user or guest has a files session that is past the user consent
+function files_consent_given(httprequest) {
+    var userid = getUserIdAndGuestNameFromHttpRequest(httprequest);
+    if (userid == null) return false;
+    for (var i in tunnels) { if ((tunnels[i].protocol == 5) && (tunnels[i].consentDone === true) && (getUserIdAndGuestNameFromHttpRequest(tunnels[i]) == userid)) { return true; } }
+    return false;
+}
+
 function files_consent_ok(ws){
     // User Consent Prompt is not required
+    ws.httprequest.consentDone = true;
     if (ws.httprequest.consent && (ws.httprequest.consent & 4)) {
         // User Notifications is required
         MeshServerLogEx(42, null, "Started remote files with toast notification (" + ws.httprequest.remoteaddr + ")", ws.httprequest);
@@ -3691,10 +3700,11 @@ function files_consent_ask(ws){
 
 function files_consentpromise_resolved(always)
 {
-    if (always && process.platform == 'win32') { server_set_consentTimer(this.ws.httprequest.userid); }
+    if (always && process.platform == 'win32') { server_set_consentTimer(getUserIdAndGuestNameFromHttpRequest(this.ws.httprequest)); }
 
     // Success
     this.ws._consentpromise = null;
+    this.ws.httprequest.consentDone = true;
     MeshServerLogEx(40, null, "Starting remote files after local user accepted (" + this.ws.httprequest.remoteaddr + ")", this.ws.httprequest);
     this.ws.write(JSON.stringify({ ctrlChannel: '102938', type: 'console', msg: null }));
     if (this.ws.httprequest.consent && (this.ws.httprequest.consent & 4))
@@ -3789,7 +3799,7 @@ function registry_consent_ask(ws){
 
 function registry_consentpromise_resolved(always)
 {
-    if (always && process.platform == 'win32') { server_set_consentTimer(this.ws.httprequest.userid); }
+    if (always && process.platform == 'win32') { server_set_consentTimer(getUserIdAndGuestNameFromHttpRequest(this.ws.httprequest)); }
     this.ws._consentpromise = null;
     MeshServerLogEx(163, null, "Starting remote registry after local user accepted (" + this.ws.httprequest.remoteaddr + ")", this.ws.httprequest);
     this.ws.write(JSON.stringify({ ctrlChannel: '102938', type: 'console', msg: null }));
@@ -3872,6 +3882,17 @@ function onTunnelData(data)
                     this.httprequest.s.end();
                     sendConsoleText("Error: No files control rights.");
                     return;
+                }
+
+                // Downloads don't prompt the user, the files session they are started from does
+                if (((this.httprequest.consent & 36) != 0) && (files_consent_given(this.httprequest) == false)) {
+                    if (this.httprequest.consent & 32) {
+                        this.httprequest.protocol = 999999;
+                        this.write(JSON.stringify({ op: 'cancel' }));
+                        this.httprequest.s.end();
+                        return;
+                    }
+                    files_consent_ok(this); // Only a notification is required
                 }
 
                 var stats = null;

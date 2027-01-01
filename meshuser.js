@@ -1130,6 +1130,10 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                             if (tlsCertHash != null) { command.servertlshash = Buffer.from(tlsCertHash, 'binary').toString('hex'); }
                         }
 
+                        // The agent tells users and guests apart with these, the server sets them for the guests of a device share
+                        delete command.guestname;
+                        delete command.guestuserid;
+
                         // Add user consent messages
                         command.soptions = {};
                         if (domain.terminal && ((domain.terminal.shellpolicy === 'admin') || (domain.terminal.shellpolicy === 'user'))) { command.soptions.terminalShellPolicy = domain.terminal.shellpolicy; }
