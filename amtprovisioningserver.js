@@ -29,12 +29,71 @@ module.exports.CreateAmtProvisioningServer = function (parent, config) {
     // Check configuration
     if (checkAmtPassword(config.newmebxpassword) == false) { console.log('Invalid MEBx password, must have 1 lower, 1 upper, 1 numeric, 1 non-alpha and be 8 or more in length.'); return null; }
 
+    // Optional IP / CIDR allowlist for the hello listener (settings.amtProvisioningServer.allowedIp).
+    // Same format as the other *AllowedIP settings: a comma-separated string ("10.0.0.0/8,192.168.1.0/24") or an array of strings.
+    // When present, any TCP peer whose source address is not in the list is dropped before any hello is read. Without it, a
+    // warning is logged at startup.
+    obj.allowedip = parseAllowedIpList(config.allowedip);
+    if (obj.allowedip == null) {
+        serverWarning('Intel AMT provisioning server is running without settings.amtProvisioningServer.allowedIp. Any host that can reach port ' + ((typeof config.port == 'number') ? config.port : 9971) + ' can start Intel AMT activation. Set allowedIp to your provisioning subnet(s).');
+    }
+
+    function serverWarning(msg) {
+        if ((parent != null) && (typeof parent.addServerWarning == 'function')) { parent.addServerWarning(msg); } else { console.log('WARNING: ' + msg); }
+    }
+
+    // Returns null when no allowlist is configured, otherwise an array of valid ipcheck entries (possibly empty, which denies all).
+    function parseAllowedIpList(value) {
+        if (value == null) return null;
+        var raw = [];
+        if (typeof value == 'string') { raw = value.split(','); }
+        else if (Array.isArray(value)) { for (var i in value) { if (typeof value[i] == 'string') { raw = raw.concat(value[i].split(',')); } } }
+        else { serverWarning('Invalid settings.amtProvisioningServer.allowedIp, must be a string or an array of strings. All Intel AMT hello connections will be refused.'); return []; }
+        const ipcheck = require('ipcheck');
+        var list = [];
+        for (var j in raw) {
+            var entry = raw[j].split(' ').join('');
+            if (entry == '') continue;
+            if (ipcheck(entry).valid === true) { list.push(entry); } else { serverWarning('Ignoring invalid settings.amtProvisioningServer.allowedIp entry "' + entry + '".'); }
+        }
+        if (list.length == 0) { serverWarning('settings.amtProvisioningServer.allowedIp has no valid entries. All Intel AMT hello connections will be refused.'); }
+        return list;
+    }
+
+    function isHelloPeerAllowed(addr) {
+        if (obj.allowedip == null) return true; // No allowlist configured: preserve existing behaviour (a startup warning was logged).
+        if (typeof addr != 'string') return false;
+        if (addr.startsWith('::ffff:')) { addr = addr.substring(7); }
+        try {
+            const ipcheck = require('ipcheck');
+            for (var i = 0; i < obj.allowedip.length; i++) { if (ipcheck.match(addr, obj.allowedip[i]) === true) return true; }
+        } catch (ex) { return false; }
+        return false;
+    }
+
+    // Returns true when the server currently holds an authenticated Intel AMT connection to this node: either a live CIRA
+    // connection, or the AMT manager is connected to it using the stored credentials. A device that sends a hello is in
+    // pre-provisioning state, so a device that is still provisioned and connected is not expected to send one.
+    // Stored flags/state are not used because they are not cleared when a device is unprovisioned.
+    function isNodeLiveAndProvisioned(nodeid) {
+        try {
+            if ((parent.mpsserver != null) && (typeof parent.mpsserver.GetConnectionToNode == 'function') && (parent.mpsserver.GetConnectionToNode(nodeid, null, true) != null)) return true;
+        } catch (ex) { }
+        if ((parent.amtManager != null) && (parent.amtManager.amtDevices != null)) {
+            var devices = parent.amtManager.amtDevices[nodeid];
+            if (devices != null) { for (var i in devices) { if ((devices[i] != null) && (devices[i].state == 1)) return true; } }
+        }
+        return false;
+    }
+
     // Start the Intel AMT hello server
     var port = 9971;
     if (typeof config.port == 'number') { port = config.port; }
     const net = require('net');
     obj.server = net.createServer(function (socket) {
         socket.ra = socket.remoteAddress;
+        // Enforce the optional provisioning-subnet allowlist as early as possible, before reading any peer data.
+        if (isHelloPeerAllowed(socket.ra) == false) { try { socket.destroy(); } catch (ex) { } return; }
         socket.data = null;
         socket.on('error', function (err) { })
         socket.on('close', function () { if (this.data != null) { processHelloData(this.data, this.ra); } delete this.ra; this.removeAllListeners(); })
@@ -107,6 +166,8 @@ module.exports.CreateAmtProvisioningServer = function (parent, config) {
     function processHelloData(data, addr) {
         // Check if we can parse the incoming data
         if (addr.startsWith('::ffff:')) { addr = addr.substring(7); }
+        // Also check the peer against the configured allowlist here, so direct callers of processHelloData are filtered too.
+        if (isHelloPeerAllowed(addr) == false) { parent.debug('amtsca', addr, 'Rejected hello from non-allowlisted peer: ' + addr); return; }
         if (obj.devices[addr] != null) return; // Device on this address already being activated.
         const dev = parseHelloData(data, addr);
         if (dev == null) { parent.debug('amtsca', addr, 'Got invalid hello from: ' + addr); return; } // Invalid Intel AMT hello
@@ -132,16 +193,27 @@ module.exports.CreateAmtProvisioningServer = function (parent, config) {
         const id = Buffer.from(g + g + g, 'hex').toString('base64').replace(/\+/g, '@').replace(/\//g, '$');
         dev.nodeid = 'node/' + mesh.domain + '/' + id;
 
-        // Attempts reverse DNS loopup on the device IP address
-        const func = function dnsReverseLoopup(err, hostnames) {
-            var hostname = dnsReverseLoopup.addr;
-            if ((err == null) && (hostnames != null) && (hostnames.length > 0)) { hostname = hostnames[0]; }
-            dnsReverseLoopup.dev.aquired.host = hostname;
-            processHelloDataEx1(dnsReverseLoopup.dev);
-        }
-        func.addr = addr;
-        func.dev = dev;
-        require('dns').reverse(addr, func);
+        // Refuse a hello for the GUID of a device the server is currently managing as provisioned, so UpdateDevice() doesn't
+        // replace that node's host, credentials, TLS hash and realm. A device that was really unprovisioned (reset) is no
+        // longer connected, so it can be activated again.
+        parent.db.Get(dev.nodeid, function (err, nodes) {
+            if ((nodes != null) && (nodes.length > 0) && isNodeLiveAndProvisioned(dev.nodeid)) {
+                dev.consoleMsg('Refusing hello: device GUID matches a node that is currently connected and provisioned.');
+                destroyDevice(dev);
+                return;
+            }
+
+            // Attempts reverse DNS loopup on the device IP address
+            const func = function dnsReverseLoopup(err2, hostnames) {
+                var hostname = dnsReverseLoopup.addr;
+                if ((err2 == null) && (hostnames != null) && (hostnames.length > 0)) { hostname = hostnames[0]; }
+                dnsReverseLoopup.dev.aquired.host = hostname;
+                processHelloDataEx1(dnsReverseLoopup.dev);
+            }
+            func.addr = addr;
+            func.dev = dev;
+            require('dns').reverse(addr, func);
+        });
     }
 
     // Check if this device has any way to be activated in ACM using our server certificates.

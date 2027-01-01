@@ -1299,6 +1299,14 @@
             "ip": {
               "type": "string",
               "description": "The IP address of this server. This address will be used when creating the USB setup.bin file to indicate what IP address to send the hello data to."
+            },
+            "allowedIp": {
+              "type": [
+                "string",
+                "array"
+              ],
+              "default": null,
+              "description": "When set, only Intel AMT hello connections from these IP addresses or ranges are processed; all others are dropped. Recommended: set it to your provisioning subnet(s). Example: \"10.0.0.0/8,192.168.1.0/24\""
             }
           }
         },
