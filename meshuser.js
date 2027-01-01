@@ -287,24 +287,14 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
         return path;
     }
 
-    // Copy a file using the best technique available
-    function copyFile(src, dest, func, tag) {
-        if (fs.copyFile) {
-            // NodeJS v8.5 and higher
-            fs.copyFile(src, dest, function (err) { func(tag); })
-        } else {
-            // Older NodeJS
-            try {
-                var ss = fs.createReadStream(src), ds = fs.createWriteStream(dest);
-                ss.on('error', function () { func(tag); });
-                ds.on('error', function () { func(tag); });
-                ss.pipe(ds);
-                ds.ss = ss;
-                if (arguments.length == 3 && typeof arguments[2] === 'function') { ds.on('close', arguments[2]); }
-                else if (arguments.length == 4 && typeof arguments[3] === 'function') { ds.on('close', arguments[3]); }
-                ds.on('close', function () { func(tag); });
-            } catch (ex) { }
-        }
+    // Move a file. The original is only removed when all of it was copied.
+    function moveFile(src, dest, func) {
+        fs.rename(src, dest, function (err) {
+            if (err && (err.code === 'EXDEV')) {
+                // The other folder is on a different file system, do a copy+unlink instead.
+                fs.copyFile(src, dest, function (err) { if (err) { func(); } else { fs.unlink(src, func); } });
+            } else { func(); }
+        });
     }
 
     // Route a command to a target node
@@ -1025,7 +1015,8 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                                     var s = parent.path.join(scpath, command.names[i]), d = parent.path.join(path, command.names[i]);
                                     sendUpdate = false;
                                     try { fs.mkdirSync(path); } catch (ex) { } // try to create folder first incase folder is missing
-                                    copyFile(s, d, function (op) { if (op != null) { fs.unlink(op, function (err) { parent.parent.DispatchEvent([user._id], obj, 'updatefiles'); }); } else { parent.parent.DispatchEvent([user._id], obj, 'updatefiles'); } }, ((command.fileop == 'move') ? s : null));
+                                    const done = function () { parent.parent.DispatchEvent([user._id], obj, 'updatefiles'); };
+                                    if (command.fileop == 'move') { moveFile(s, d, done); } else { fs.copyFile(s, d, done); }
                                 }
                             }
                         } else if (command.fileop == 'get') {
