@@ -167,8 +167,11 @@
               "description": "Set true to resolve LOCK TABLE permissions on AWS RDS."
             },
             "ssl": {
-              "type": "object",
-              "description": "SSL Options. Set to true (boolean) for default options.",
+              "type": [
+                "boolean",
+                "object"
+              ],
+              "description": "SSL Options. Set to true (boolean) for default options. Without this the connection is not encrypted, and somebody on the network between MeshCentral and MySQL can get hold of the password. For the certificate that MySQL creates for itself, set caCertPath to its ca.pem and dontCheckServerIdentity to true.",
               "properties": {
                 "caCertPath": {
                   "type": "string",

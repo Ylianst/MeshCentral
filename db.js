@@ -921,6 +921,8 @@ module.exports.CreateDB = function (parent, func) {
         } else if (parent.args.mysql) {
             // Use MySQL
             obj.databaseType = DB_MYSQL;
+            if (connectionObject.ssl === true) { connectionObject.ssl = { verifyIdentity: true }; } // mysql2 only takes an object, and only checks the host name when asked to
+            if (!connectionObject.ssl) { connectionObject.allowPublicKeyRetrieval = true; } // Without this mysql2 refuses the default login of MySQL 8 (caching_sha2_password) when there is no TLS
             var tempDatastore = require('mysql2').createPool(connectionObject);
             tempDatastore.query('CREATE DATABASE IF NOT EXISTS ' + dbname, function (error) {
                 if (error != null) {
