@@ -1261,7 +1261,8 @@ module.exports.CreateSshRelay = function (parent, db, ws, req, args, domain) {
             parent.parent.debug('relay', 'SSH: Connection websocket to ' + url);
             obj.wsClient = new WebSocket(url, options);
             obj.wsClient.on('open', function () { parent.parent.debug('relay', 'SSH: Relay websocket open'); });
-            obj.wsClient.on('message', function (data) { // Make sure to handle flow control.
+            obj.wsClient.on('message', function (data, isBinary) { // Make sure to handle flow control.
+                if (isBinary === false) { data = data.toString(); } // ws 8 delivers text frames as buffers.
                 if (obj.relayActive == false) {
                     if ((data == 'c') || (data == 'cr')) {
                         obj.relayActive = true;
@@ -1606,7 +1607,8 @@ module.exports.CreateSshTerminalRelay = function (parent, db, ws, req, domain, u
             parent.parent.debug('relay', 'SSH: Connection websocket to ' + url);
             obj.wsClient = new WebSocket(url, options);
             obj.wsClient.on('open', function () { parent.parent.debug('relay', 'SSH: Relay websocket open'); });
-            obj.wsClient.on('message', function (data) { // Make sure to handle flow control.
+            obj.wsClient.on('message', function (data, isBinary) { // Make sure to handle flow control.
+                if (isBinary === false) { data = data.toString(); } // ws 8 delivers text frames as buffers.
                 if (obj.relayActive == false) {
                     if ((data == 'c') || (data == 'cr')) {
                         obj.relayActive = true;
@@ -1960,7 +1962,8 @@ module.exports.CreateSshFilesRelay = function (parent, db, ws, req, domain, user
             parent.parent.debug('relay', 'SSH: Connection websocket to ' + url);
             obj.wsClient = new WebSocket(url, options);
             obj.wsClient.on('open', function () { parent.parent.debug('relay', 'SSH: Relay websocket open'); });
-            obj.wsClient.on('message', function (data) { // Make sure to handle flow control.
+            obj.wsClient.on('message', function (data, isBinary) { // Make sure to handle flow control.
+                if (isBinary === false) { data = data.toString(); } // ws 8 delivers text frames as buffers.
                 if (obj.relayActive == false) {
                     if ((data == 'c') || (data == 'cr')) {
                         obj.relayActive = true;
