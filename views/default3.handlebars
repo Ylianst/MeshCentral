@@ -7178,6 +7178,7 @@
                 QE(id, (id != 'idx_dlgDeleteButton' ? true : false));
                 QV(id, (id != 'idx_dlgDeleteButton' ? true : false));
             });
+            xxdialogFunc = null;
             var showCount = (xxModal._showCount = (xxModal._showCount || 0) + 1);
             if (!xxModal._isShown) { xxModal.show(); }
             document.getElementById(okButtonId).onclick = function () {
@@ -23729,29 +23730,43 @@
         function setDialogMode(x, y, b, f, c, tag) {
             setSessionActivity();
             QV('uiMenu', false);
-            if (x) { deskDialogReleaseKeys(); }
+            if (x) {
+                if (c && (x != 2)) { QH('id_dialogMessage', c); }
+                setModalContent('xxAddAgent', y || Q('xxAddAgentTitle').innerHTML, (c && (x == 2)) ? ('<div id=id_dialogOptions>' + c + '</div>') : x);
+            }
             xxdialogMode = x;
-            xxdialogFunc = f;
+            xxdialogFunc = null;
             xxdialogButtons = b;
             xxdialogTag = tag;
-
-            // Reset dialog size
-            //QS('dialog').width = QS('dialog').top = QS('dialog').left = QS('dialog').right = QS('dialog').bottom = null;
-
-            //QE('idx_dlgOkButton', true);
-            //QV('idx_dlgOkButton', b & 1);
-            //QV('idx_dlgCancelButton', b & 2);
-            //Q('idx_dlgCancelButton').value = ((b == 2) ? "Close" : "Cancel");
-            QV('id_dialogclose', (b & 2) || (b & 8));
-            QV('idx_dlgDeleteButton', b & 4);
-            QV('idx_dlgButtonBar', b & 7);
-            QV('idx_dlgMoreButtons', b & 16);
-            if (y) QH('xxAddAgentTitle', y);
-            for (var i = 1; i < 24; i++) { QV('dialog' + i, i == x); } // Edit this line when more dialogs are added
-            QV('dialog', x);
-            if (c) { if (x == 2) { QH('id_dialogOptions', c); } else { QH('id_dialogMessage', c); } }
-            if (x == 0) { hideModal(); }
             MoreToggle(false);
+            if (!x) {
+                QV('idx_dlgDeleteButton', false);
+                for (var i = 1; i < 24; i++) { QV('dialog' + i, false); } // Edit this line when more dialogs are added
+                hideModal();
+                return;
+            }
+
+            // Call back once, on cancel (0) only if the buttons include 8, and not after another dialog has taken the place of this one
+            var done = xxdialogFunc = function (r) {
+                if (xxdialogFunc != done) return;
+                xxdialogFunc = null;
+                if (f && (r || (b & 8))) { xxdialogMode = 0; f(r, tag); }
+            };
+            var show = function () {
+                if (xxdialogFunc != done) return;
+                xxdialogMode = x;
+                showModal('xxAddAgentModal', 'idx_dlgOkButton', function () { done(1); });
+                xxdialogFunc = done;
+                QV('idx_dlgOkButton', b & 1);
+                QV('idx_dlgCancelButton', b & 2);
+                QV('idx_dlgDeleteButton', b & 4);
+                QE('idx_dlgDeleteButton', b & 4);
+                Q('idx_dlgDeleteButton').onclick = function () { hideModal(); done(2); };
+                // Cancel, the X and Escape. This dialog still counts as open during the event, so call back after it.
+                Q('xxAddAgentModal').addEventListener('hide.bs.modal', function () { setTimeout(function () { done(0); }, 0); }, { once: true });
+            };
+            // Plugins use the fields right after this call, so only the display waits for a dialog that is still closing
+            if ((xxModal != null) && (xxModalHidePending || (xxModalShown && !xxModal._isShown))) { xxModalPendingOpen = show; } else { show(); }
         }
 
         function dialogclose(x) {
@@ -24035,7 +24050,6 @@
                     }
                 };
                 var vers_not_compat = ' [ <span onclick="return setDialogMode(2, \'Compatibility Issue\', 1, null, \'This plugin version is not compatible with your MeshCentral installation, please upgrade MeshCentral first.\');" title="' + "Version incompatible, please upgrade your MeshCentral installation first" + '" style="cursor: pointer; color:red;"> ! </span> ]';
-                var vers_not_compat = ' [ <span onclick="return setModalContent(\'xxAddAgent\', \'Compatibility Issue\', \'This plugin version is not compatible with your MeshCentral installation, please upgrade MeshCentral first.\');showModal(\'xxAddAgentModal\', \'idx_dlgOkButton\');" title="' + "Version incompatible, please upgrade your MeshCentral installation first" + '" style="cursor: pointer; color:red;"> ! </span> ]';
 
                 var tbl = Q('p42tbl');
                 installedPluginList.forEach(function (p) {
