@@ -1490,7 +1490,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                 var user = obj.users[userid];
 
                 // Check if we are in maintenance mode
-                if ((parent.config.settings.maintenancemode != null) && (user.siteadmin != 4294967295)) {
+                if (parent.config.settings.maintenancemode && (user.siteadmin != 4294967295)) {
                     req.session.messageid = 115; // Server under maintenance
                     req.session.loginmode = 1;
                     if (direct === true) { handleRootRequestEx(req, res, domain); } else { res.redirect(domain.url + getQueryPortion(req)); }
@@ -1826,7 +1826,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         if (req.body == null) { res.sendStatus(404); return; } // Post body is empty or can't be parsed
 
         // Check if we are in maintenance mode
-        if (parent.config.settings.maintenancemode != null) {
+        if (parent.config.settings.maintenancemode) {
             req.session.messageid = 115; // Server under maintenance
             req.session.loginmode = 1;
             if (direct === true) { handleRootRequestEx(req, res, domain); } else { res.redirect(domain.url + getQueryPortion(req)); }
@@ -2470,7 +2470,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         if ((domain.loginkey != null) && (domain.loginkey.indexOf(req.query.key) == -1)) { res.sendStatus(404); return; } // Check 3FA URL key
 
         // Check if we are in maintenance mode
-        if ((parent.config.settings.maintenancemode != null) && (req.query.loginscreen !== '1')) {
+        if (parent.config.settings.maintenancemode && (req.query.loginscreen !== '1')) {
             render(req, res, getRenderPage((domain.sitestyle >= 2) ? 'message2' : 'message', req, domain), getRenderArgs({ titleid: 3, msgid: 13, domainurl: encodeURIComponent(domain.url).replace(/'/g, '%27') }, req, domain));
             return;
         }
@@ -3232,7 +3232,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         if ((req.session != null) && (typeof req.session.expire == 'number') && ((req.session.expire - Date.now()) <= 0)) { for (var i in req.session) { delete req.session[i]; } }
 
         // Check if we are in maintenance mode
-        if ((parent.config.settings.maintenancemode != null) && (req.query.loginscreen !== '1')) {
+        if (parent.config.settings.maintenancemode && (req.query.loginscreen !== '1')) {
             parent.debug('web', 'handleLoginRequest: Server under maintenance.');
             render(req, res, getRenderPage((domain.sitestyle >= 2) ? 'message2' : 'message', req, domain), getRenderArgs({ titleid: 3, msgid: 13, domainurl: encodeURIComponent(domain.url).replace(/'/g, '%27') }, req, domain));
             return;
@@ -3415,7 +3415,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             const user = obj.users[req.session.userid];
 
             // Check if we are in maintenance mode
-            if ((parent.config.settings.maintenancemode != null) && (user.siteadmin != 4294967295)) {
+            if (parent.config.settings.maintenancemode && (user.siteadmin != 4294967295)) {
                 req.session.messageid = 115; // Server under maintenance
                 req.session.loginmode = 1;
                 res.redirect(domain.url);
@@ -3743,7 +3743,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         // Check if we are allowed to create new users using the login screen
         var newAccountsAllowed = true;
         if ((domain.newaccounts !== 1) && (domain.newaccounts !== true)) { for (var i in obj.users) { if (obj.users[i].domain == domain.id) { newAccountsAllowed = false; break; } } }
-        if (parent.config.settings.maintenancemode != null) { newAccountsAllowed = false; }
+        if (parent.config.settings.maintenancemode) { newAccountsAllowed = false; }
 
         // Encrypt the hardware key challenge state if needed
         var hwstate = null;
@@ -3973,7 +3973,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
     obj.isTrustedCert = function (domain) {
         if ((domain != null) && (typeof domain.trustedcert == 'boolean')) return domain.trustedcert; // If the status of the cert specified, use that.
         if (typeof obj.args.trustedcert == 'boolean') return obj.args.trustedcert; // If the status of the cert specified, use that.
-        if (obj.args.tlsoffload != null) return true; // We are using TLS offload, a real cert is likely used.
+        if (obj.args.tlsoffload) return true; // We are using TLS offload, a real cert is likely used.
         if (obj.parent.config.letsencrypt != null) return (obj.parent.config.letsencrypt.production === true); // We are using Let's Encrypt, real cert in use if production is set to true.
         if ((typeof obj.certificates.WebIssuer == 'string') && (obj.certificates.WebIssuer.indexOf('MeshCentralRoot-') == 0)) return false; // Our cert is issued by self-signed cert.
         if (obj.certificates.CommonName.indexOf('.') == -1) return false; // Our cert is named with a fake name
@@ -4118,7 +4118,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         parent.debug('web', 'handleMessengerRequest()');
 
         // Check if we are in maintenance mode
-        if (parent.config.settings.maintenancemode != null) {
+        if (parent.config.settings.maintenancemode) {
             render(req, res, getRenderPage((domain.sitestyle >= 2) ? 'message2' : 'message', req, domain), getRenderArgs({ titleid: 3, msgid: 13, domainurl: encodeURIComponent(domain.url).replace(/'/g, '%27') }, req, domain));
             return;
         }
@@ -4171,7 +4171,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         parent.debug('web', 'handleMessengerImageRequest()');
 
         // Check if we are in maintenance mode
-        if (parent.config.settings.maintenancemode != null) { res.sendStatus(404); return; }
+        if (parent.config.settings.maintenancemode) { res.sendStatus(404); return; }
 
         //res.set({ 'Cache-Control': 'max-age=86400' }); // 1 day
         if (domain.meshmessengerpicture) {
@@ -7427,7 +7427,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             name: 'xid', // Recommended security practice to not use the default cookie name
             httpOnly: true,
             keys: keygrip,
-            secure: (obj.args.tlsoffload == null), // Use this cookie only over TLS (Check this: https://expressjs.com/en/guide/behind-proxies.html)
+            secure: !obj.args.tlsoffload, // Use this cookie only over TLS (Check this: https://expressjs.com/en/guide/behind-proxies.html)
             sameSite: (obj.args.sessionsamesite ? obj.args.sessionsamesite : 'lax')
         }
         if (obj.args.sessiontime != null) { sessionOptions.maxAge = (obj.args.sessiontime * 60000); } // sessiontime is minutes
@@ -7729,7 +7729,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
             if (parent.pluginHandler != null) {
                 parent.pluginHandler.callHook('hook_setupHttpHandlers', obj, parent);
             }
-            if (parent.multiServer != null) { obj.app.ws('/meshserver.ashx', function (ws, req) { parent.multiServer.CreatePeerInServer(parent.multiServer, ws, req, obj.args.tlsoffload == null); }); }
+            if (parent.multiServer != null) { obj.app.ws('/meshserver.ashx', function (ws, req) { parent.multiServer.CreatePeerInServer(parent.multiServer, ws, req, !obj.args.tlsoffload); }); }
             for (var i in parent.config.domains) {
                 if ((parent.config.domains[i].dns != null) || (parent.config.domains[i].share != null)) { continue; } // This is a subdomain with a DNS name, no added HTTP bindings needed.
                 var domain = parent.config.domains[i];
