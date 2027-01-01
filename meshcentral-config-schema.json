@@ -1935,6 +1935,11 @@
                 "type": "integer",
                 "description": "Number of days after which the user is required to change the account password."
               },
+              "hint": {
+                "type": "boolean",
+                "default": false,
+                "description": "When set to true, users can save a password hint, shown on the login page after a wrong password. Anybody who knows the username can read it."
+              },
               "email2factor": {
                 "type": "boolean",
                 "default": true,

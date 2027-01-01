@@ -817,15 +817,17 @@
             var emailok = (validateEmail(Q('aemail').value) == true);
             var pass1ok = (Q('apassword1').value.length > 0);
             var pass2ok = (Q('apassword2').value.length > 0) && (Q('apassword2').value == Q('apassword1').value);
+            var hintok = (passRequirements.hint !== true) || !pass1ok || (Q('apasswordhint').value != Q('apassword1').value);
             var newAccOk = (newAccountPass == 0) || (Q('anewaccountpass').value.length > 0);
             var newCaptchaOk = (newAccountCaptcha == '') || (Q('anewaccountcaptcha').value.length > 0);
-            var ok = (userok && emailok && pass1ok && pass2ok && newAccOk);
+            var ok = (userok && emailok && pass1ok && pass2ok && hintok && newAccOk);
 
             // Color the fields
             QS('nuUser').color = userok ? 'black' : '#7b241c';
             QS('nuEmail').color = emailok ? 'black' : '#7b241c';
             QS('nuPass1').color = pass1ok ? 'black' : '#7b241c';
             QS('nuPass2').color = pass2ok ? 'black' : '#7b241c';
+            QS('nuHint').color = hintok ? 'black' : '#7b241c';
             QS('nuToken').color = newAccOk ? 'black' : '#7b241c';
             QS('nuCaptcha').color = newCaptchaOk ? 'black' : '#7b241c';
 
@@ -861,7 +863,7 @@
                 if ((box == 2) && emailok) { Q('apassword1').focus(); }
                 if ((box == 3) && pass1ok) { Q('apassword2').focus(); }
                 if ((box == 4) && pass2ok) { if (passRequirements.hint === true) { Q('apasswordhint').focus(); } else { box = 5; } }
-                if (box == 5) { if (newAccountPass == 1) { Q('anewaccountpass').focus(); } else { box = 6; } }
+                if ((box == 5) && hintok) { if (newAccountPass == 1) { Q('anewaccountpass').focus(); } else { box = 6; } }
                 if (box == 6) { if (newAccountCaptcha != '') { Q('anewaccountcaptcha').focus(); } else { box = 7; } }
                 if (box == 7) { Q('createButton').click(); }
             }
@@ -872,11 +874,13 @@
             setDialogMode(0);
             var pass1ok = (Q('rapassword1').value.length > 0);
             var pass2ok = (Q('rapassword2').value.length > 0) && (Q('rapassword2').value == Q('rapassword1').value);
-            var ok = (pass1ok && pass2ok);
+            var hintok = (passRequirements.hint !== true) || !pass1ok || (Q('rapasswordhint').value != Q('rapassword1').value);
+            var ok = (pass1ok && pass2ok && hintok);
 
             // Color the fields
             QS('rnuPass1').color = pass1ok ? 'black' : '#7b241c';
             QS('rnuPass2').color = pass2ok ? 'black' : '#7b241c';
+            QS('rnuHint').color = hintok ? 'black' : '#7b241c';
 
             if (Q('rapassword1').value == '') {
                 QH('rpassWarning', '');
