@@ -174,9 +174,11 @@ function CreateDesktopMultiplexor(parent, domain, nodeid, id, func) {
                 }
             }
 
-            startRecording(domain, startRecord, function () {
+            startRecording(domain, startRecord, function (recording) {
+                if (peer.req == null) return; // This connection was closed.
+
                 // Indicated we are connected
-                obj.sendToViewer(peer, obj.recordingFile ? 'cr' : 'c');
+                obj.sendToViewer(peer, recording ? 'cr' : 'c');
 
                 // If the agent sent display information or console message, send it to the viewer
                 if (obj.lastDisplayInfoData != null) { obj.sendToViewer(peer, obj.lastDisplayInfoData); }
@@ -373,6 +375,7 @@ function CreateDesktopMultiplexor(parent, domain, nodeid, id, func) {
 
         parent.parent.debug('relay', 'DesktopRelay: Disposing desktop multiplexor');
     }
+    obj.dispose = dispose;
 
     // Send data to the agent or queue it up for sending
     obj.sendToAgent = function (data) {
@@ -853,8 +856,8 @@ function CreateDesktopMultiplexor(parent, domain, nodeid, id, func) {
             recFullFilename = parent.parent.path.join(parent.parent.recordpath, recFilename);
         }
         parent.parent.fs.open(recFullFilename, 'w', function (err, fd) {
-            delete obj.pendingRecording;
             if (err != null) {
+                delete obj.pendingRecording;
                 parent.parent.debug('relay', 'Relay: Unable to record to file: ' + recFullFilename);
                 func(false);
                 return;
@@ -864,6 +867,12 @@ function CreateDesktopMultiplexor(parent, domain, nodeid, id, func) {
             var metadata = { magic: 'MeshCentralRelaySession', ver: 1, nodeid: obj.nodeid, meshid: obj.meshid, time: new Date().toLocaleString(), protocol: 2, devicename: obj.name, devicegroup: obj.meshname };
             var firstBlock = JSON.stringify(metadata);
             recordingEntry(fd, 1, 0, firstBlock, function () {
+                delete obj.pendingRecording;
+                if (obj.viewers == null) {
+                    // This session was closed, there is nothing in the recording. A new session can already use a file with the same name.
+                    try { parent.parent.fs.closeSync(fd); if (parent.desktoprelays[obj.nodeid] == null) { parent.parent.fs.unlinkSync(recFullFilename); } } catch (ex) { }
+                    return;
+                }
                 obj.recordingFile = { fd: fd, filename: recFullFilename };
                 obj.recordingFileWriting = false;
                 func(true);
@@ -1229,10 +1238,16 @@ function CreateMeshRelayEx2(parent, ws, req, domain, user, cookie) {
         // Create if needed and add this peer to the desktop multiplexor
         obj.deskMultiplexor = parent.desktoprelays[obj.nodeid];
         if (obj.deskMultiplexor == null) {
-            parent.desktoprelays[obj.nodeid] = 1; // Indicate that the creating of the desktop multiplexor is pending.
+            const nodeid = obj.nodeid; // Not in obj anymore if this connection is closed in the meantime.
+            parent.desktoprelays[nodeid] = 1; // Indicate that the creating of the desktop multiplexor is pending.
             parent.parent.debug('relay', 'DesktopRelay: Creating new desktop multiplexor');
-            CreateDesktopMultiplexor(parent, domain, obj.nodeid, obj.id, function (deskMultiplexor) {
-                if (deskMultiplexor != null) {
+            CreateDesktopMultiplexor(parent, domain, nodeid, obj.id, function (deskMultiplexor) {
+                if ((deskMultiplexor != null) && (obj.req == null)) {
+                    // This connection was closed, the next one creates a new desktop multiplexor.
+                    delete parent.desktoprelays[nodeid];
+                    deskMultiplexor.dispose();
+                    ws._socket.resume();
+                } else if (deskMultiplexor != null) {
                     // Desktop multiplexor was created, use it.
                     obj.deskMultiplexor = deskMultiplexor;
                     parent.desktoprelays[obj.nodeid] = obj.deskMultiplexor;
@@ -1240,7 +1255,7 @@ function CreateMeshRelayEx2(parent, ws, req, domain, user, cookie) {
                     ws._socket.resume(); // Release the traffic
                 } else {
                     // An error has occured, close this connection
-                    delete parent.desktoprelays[obj.nodeid];
+                    delete parent.desktoprelays[nodeid];
                     ws.close();
                 }
             });
@@ -1265,15 +1280,15 @@ function CreateMeshRelayEx2(parent, ws, req, domain, user, cookie) {
         this._socket.bytesReadEx = this._socket.bytesRead;
         this._socket.bytesWrittenEx = this._socket.bytesWritten;
 
-        // If this data was received by the agent, decode it.
-        if (this.me.deskMultiplexor != null) { this.me.deskMultiplexor.processData(this.me, data); }
+        // If this data was received by the agent, decode it. The desktop multiplexor is 1 while it is being created.
+        if ((this.me.deskMultiplexor != null) && (typeof this.me.deskMultiplexor == 'object')) { this.me.deskMultiplexor.processData(this.me, data); }
     });
 
     // If error, close both sides of the relay.
     ws.on('error', function (err) {
         //console.log('ws-error', err);
         parent.relaySessionErrorCount++;
-        console.log('Relay error from ' + obj.req.clientIp + ', ' + err.toString().split('\r')[0] + '.');
+        console.log('Relay error from ' + req.clientIp + ', ' + err.toString().split('\r')[0] + '.');
         obj.close();
     });
 
