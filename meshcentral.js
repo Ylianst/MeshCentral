@@ -4560,6 +4560,15 @@ function mainStart() {
         var config = getConfig(false);
         if (config == null) { process.exit(); }
 
+        // Apply the domain defaults already here, the options in there can need modules too
+        if (typeof config.domaindefaults == 'object') {
+            if (config.domains[''] == null) { config.domains[''] = {}; }
+            for (var i in config.domains) {
+                if (i.startsWith('_')) continue;
+                for (var j in config.domaindefaults) { if (config.domains[i][j] == null) { config.domains[i][j] = config.domaindefaults[j]; } }
+            }
+        }
+
         // Lowercase the auth value if present
         for (var i in config.domains) { if (typeof config.domains[i].auth == 'string') { config.domains[i].auth = config.domains[i].auth.toLowerCase(); } }
 
@@ -4579,6 +4588,7 @@ function mainStart() {
         var yubikey = false;
         var ssh = false;
         var sessionRecording = false;
+        var desktopMultiplex = (config.settings.desktopmultiplex === true);
         var domainCount = 0;
         var wildleek = false;
         var nodemailer = false;
@@ -4604,6 +4614,7 @@ function mainStart() {
                 if ((typeof config.domains[i].authstrategies.saml == 'object') || (typeof config.domains[i].authstrategies.jumpcloud == 'object')) { passport.push('passport-saml@3.2.4'); }
             }
             if (config.domains[i].sessionrecording != null) { sessionRecording = true; }
+            if (config.domains[i].desktopmultiplex === true) { desktopMultiplex = true; }
             if ((config.domains[i].passwordrequirements != null) && (config.domains[i].passwordrequirements.bancommonpasswords == true)) { wildleek = true; }
             if ((config.domains[i].newaccountscaptcha != null) && (config.domains[i].newaccountscaptcha !== false)) { captcha = true; }
             if ((typeof config.domains[i].duo2factor == 'object') && (passport.indexOf('@duosecurity/duo_universal') == -1)) { passport.push('@duosecurity/duo_universal@2.1.0'); }
@@ -4664,7 +4675,7 @@ function mainStart() {
         }
 
         // Desktop multiplexor support
-        if (config.settings.desktopmultiplex === true) { modules.push('image-size@2.0.2'); }
+        if (desktopMultiplex == true) { modules.push('image-size@2.0.2'); }
 
         // SMS support
         if (config.sms != null) {
