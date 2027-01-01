@@ -7738,6 +7738,7 @@
             }
             setDialogMode(2, "Select a node to place", 3, placeNodeEx, x + '</div>', coords);
             onPlaceNodeInputChange();
+            Q('selectnode-search').focus();
         }
 
         function placeNodeEx(button, coords) {
@@ -9034,6 +9035,7 @@
             x += '<div id=d2httpsPortSelector>' + addHtmlValue("Port", '<input id=d2httpsPort style=float:right;width:250px value=443 onkeyup=showShareDeviceValidate()></input>') + '</div>';
             setDialogMode(2, "Share Device", 3, showShareDeviceEx, x);
             showShareDeviceValidate();
+            Q('d2inviteName').focus();
             var tomorrow = new Date();
             tomorrow.setDate(tomorrow.getDate() + 1);
             var rangeStartTime = flatpickr('#d2timeRangeStartSelector', { 
@@ -9326,6 +9328,7 @@
             if ((node.intelamt.user != null) && (node.intelamt.user != '')) { Q('dp10username').value = node.intelamt.user; } else { Q('dp10username').value = 'admin'; }
             if ((features2 & 1) == 0) { Q('dp10tls').value = node.intelamt.tls; }
             validateDeviceAmtSettings();
+            Q('dp10password').focus();
         }
 
         function validateDeviceAmtSettings() {
@@ -10083,6 +10086,7 @@
             x += addHtmlValue("Working Dir", '<input type=text id=d2workdir style=width:230px maxlength=2048 />');
             x += MoreEnd();
             setDialogMode(2, "RDP Credentials", 19, askRdpCredentialsEx, x);
+            Q('d2domain').focus();
         }
 
         function askRdpCredentialsValidate() {
@@ -10769,6 +10773,7 @@
             setDialogMode(2, "Keyboard Strings Customization", 1, deskCustomizeStringsEx, x);
             deskUpdateStringsList();
             deskCustomizeStringsUpdate();
+            Q('d2shortcutname').focus();
         }
 
         function deskCustomizeStringsUpdate() {
@@ -11609,8 +11614,8 @@
                 x += '</div>';
             }
             setDialogMode(2, "Authentication", 11, func, x, 'ssh');
-            Q('dp2user').focus();
             sshAuthUpdate();
+            Q(j.askkeypass ? 'dp2keypass2' : 'dp2user').focus();
             setTimeout(sshAuthUpdate, 50);
         }
 

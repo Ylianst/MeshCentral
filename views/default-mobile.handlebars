@@ -4236,6 +4236,7 @@
         function deviceToastFunction() {
             if (xxdialogMode) return;
             setDialogMode(2, "Device Toast", 3, deviceToastFunctionEx, '<textarea id=d2devToast style=width:100%;height:80px;resize:none;overflow-y:scroll></textarea>');
+            Q('d2devToast').focus();
         }
 
         function deviceToastFunctionEx() {
@@ -4597,6 +4598,7 @@
             if ((node.intelamt.user != null) && (node.intelamt.user != '')) { Q('dp10username').value = node.intelamt.user; } else { Q('dp10username').value = 'admin'; }
             if ((features2 & 1) == 0) { Q('dp10tls').value = node.intelamt.tls; }
             validateDeviceAmtSettings();
+            Q('dp10password').focus();
         }
 
         function validateDeviceAmtSettings() {
@@ -5492,6 +5494,7 @@
             if (!canSendAndroidInput() || xxdialogMode) return;
             setDialogMode(2, "Type on Android", 3, function () { sendAndroidText(Q('androidRemoteText').value); },
                 '<textarea id="androidRemoteText" maxlength="4096" rows="4" style="width:100%"></textarea>');
+            Q('androidRemoteText').focus();
         }
 
         function canControlAndroidTouch(rights) {
@@ -5794,8 +5797,8 @@
                 x += '</div>';
             }
             setDialogMode(2, "Authentication", 11, func, x, 'ssh');
-            Q('dp2user').focus();
             sshAuthUpdate();
+            Q(j.askkeypass ? 'dp2keypass2' : 'dp2user').focus();
             setTimeout(sshAuthUpdate, 50);
         }
 
