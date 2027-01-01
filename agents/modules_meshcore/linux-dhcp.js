@@ -266,12 +266,12 @@ function info(interfaceName, port)
                 try
                 {
                     var b = createPacket(8, { ciaddress: f[interfaceName][i].address, chaddress: f[interfaceName][i].mac });
-                    _hide(raw(f[interfaceName][i].address, port, b, function infoHandler(msg)
+                    _hide(raw(f[interfaceName][i].address, port || 68, b, function infoHandler(msg)
                     {
                         try
                         {
                             var res = parseDHCP(msg);
-                            if (res.chaddr.toUpperCase() == this.hwaddr.toUpperCase() && res.options != null && res.options.lease != null)
+                            if (res.chaddr.toUpperCase() == this.hwaddr.toUpperCase() && res.options != null && res.options.messageType == 5 && res.xid == b.readUInt32BE(4))
                             {
                                 clearTimeout(this.timeout);
                                 setImmediate(function (s) { try { s.removeAllListeners('message'); } catch (x) { } }, this.socket); // Works around bug in older dgram.js

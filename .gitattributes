@@ -1,1 +1,3 @@
+# Store all text files with LF line endings in the repository, regardless of contributor editor or core.autocrlf.
+* text=auto eol=lf
 *.sh		text eol=lf

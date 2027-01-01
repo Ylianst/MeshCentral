@@ -369,8 +369,13 @@ module.exports.CreateSwarmServer = function (parent, db, args, certificates) {
             info.serialNumber = common.ReadIntX(binarydata, 64); // Block serial number
 
             // Got thru the sub-blocks
-            while (ptr < binarydata.length) {
-                var btyp = common.ReadShort(binarydata, ptr), blen = common.ReadShort(binarydata, ptr + 2), bdata = binarydata.substring(ptr + 4, ptr + 4 + blen);
+            // Each sub-block is [type:2][length:2][data], where length includes the 4 byte sub-block header
+            // (same convention as the outer swarm framing, see ProcessCommand/SendCommand). A length below 4
+            // would not advance the pointer, so stop parsing.
+            while ((ptr + 4) <= binarydata.length) {
+                var btyp = common.ReadShort(binarydata, ptr), blen = common.ReadShort(binarydata, ptr + 2);
+                if (blen < 4) break;
+                var bdata = binarydata.substring(ptr + 4, ptr + 4 + blen);
                 switch (btyp) {
                     case 1: { // PBST_COMPUTERINFO
                         info.agenttype = common.ReadShortX(bdata, 0);

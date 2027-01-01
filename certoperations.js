@@ -550,7 +550,8 @@ module.exports.CertificateOperations = function (parent) {
             // Read the certificate from HTTPS
             if (hostname == null) { hostname = u.hostname; }
             parent.debug('cert', "loadCertificate() - Loading certificate from " + u.hostname + ":" + (u.port ? u.port : 443) + ", Hostname: " + hostname + "...");
-            const tlssocket = obj.tls.connect((u.port ? u.port : 443), u.hostname, { servername: hostname, rejectUnauthorized: false }, function () {
+            // NodeJS 25 and up throw if the TLS server name is an IP address, which it is when the server certificate is for an IP.
+            const tlssocket = obj.tls.connect((u.port ? u.port : 443), u.hostname, { servername: (require('net').isIP(hostname) ? undefined : hostname), rejectUnauthorized: false }, function () {
                 this.xxcert = this.getPeerCertificate();
                 parent.debug('cert', "loadCertificate() - TLS connected, " + ((this.xxcert != null) ? "got certificate." : "no certificate."));
                 try { this.destroy(); } catch (ex) { }
