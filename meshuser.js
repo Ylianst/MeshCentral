@@ -8257,40 +8257,34 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
     }
 
     function serverUserCommandServerUpdate(cmdData) {
-        cmdData.result = 'Performing server update...';
-        var version = null;
+        if (parent.parent.serverSelfWriteAllowed != true) { cmdData.result = 'Server self-update not possible.'; return; }
+        const version = cmdData.cmdargs['_'][0];
 
-        if (cmdData.cmdargs['_'].length > 0) {
-            version = cmdData.cmdargs['_'][0];
+        function reply(value) { obj.send({ action: 'serverconsole', value: value, tag: cmdData.command.tag }); }
+        function update(newVersion) {
+            if (common.versionAtLeast(parent.parent.currentVer, newVersion)) { reply('Version ' + newVersion + ' is not newer than the current version ' + parent.parent.currentVer + '. Aborting update'); }
+            else { parent.parent.performServerUpdate(newVersion); }
+        }
+        reply('Performing server update...');
 
-            // This call is SLOW. We only want to validate version if we have to
-            if (version != 'stable' && version != 'latest') {
-                parent.parent.getServerVersions((data) => {
-                    var versions = JSON.parse(data);
-
-                    if (versions.includes(version)) {
-                        if (parent.parent.performServerUpdate(version) == false) { 
-                            try { 
-                                ws.send(JSON.stringify({ action: 'serverconsole',
-                                                         value: 'Server self-update not possible.'}));
-                            } catch (ex) { }
-                        }
-                    } else {
-                        try { 
-                            ws.send(JSON.stringify({ action: 'serverconsole',
-                                                     value: 'Invalid version. Aborting update'}));
-                        } catch (ex) { }
-                    }
-                });
-            } else {
-                if (parent.parent.performServerUpdate(version) == false) { 
-                    cmdData.result = 'Server self-update not possible.';
-                }
-            }  
+        if (version == null) {
+            parent.parent.performServerUpdate();
+        } else if ((version == 'stable') || (version == 'latest')) {
+            // The parent process only accepts version numbers, get the one behind the tag
+            parent.parent.getServerTags(function (tags) {
+                if (tags[version] == null) { reply('Unable to get the ' + version + ' version from npm. Aborting update'); }
+                else if (tags[version + 'UpdateOk'] === false) { reply('Version ' + tags[version] + ' requires Node.js ' + tags[version + 'EnginesNode'] + ' but the running Node.js version is ' + tags.hostNodeVersion + '. Aborting update'); }
+                else { update(tags[version]); }
+            });
         } else {
-            if (parent.parent.performServerUpdate(version) == false) { 
-                cmdData.result = 'Server self-update not possible.';
-            }
+            // This call is SLOW. We only want to validate version if we have to
+            parent.parent.getServerVersions(function (data) {
+                var versions = null;
+                try { versions = JSON.parse(data); } catch (ex) { }
+                if (Array.isArray(versions) == false) { reply('Unable to get the list of versions from npm. Aborting update'); }
+                else if (versions.includes(version) == false) { reply('Invalid version. Aborting update'); }
+                else { update(version); }
+            });
         }
     }
 
