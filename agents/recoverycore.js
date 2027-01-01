@@ -887,6 +887,47 @@ require('MeshAgent').on('Connected', function () {
     });
 });
 
+// See if a file has a byte at this position. Its size does not always tell: Windows has the size of the link for a symbolic link, and files in /sys end before their size.
+function hasByteAt(path, position) {
+    var f = fs.openSync(path, 'rbN'), len = fs.readSync(f, Buffer.alloc(1), 0, 1, position);
+    fs.closeSync(f);
+    return (len == 1);
+}
+
+// The end of a file is only written when it is closed, and nothing is thrown if that fails. See if all of it is there.
+function isFileComplete(path, size) {
+    var stats = fs.statSync(path);
+    return (!stats.isFile() || (stats.size >= size) || hasByteAt(path, size - 1));
+}
+
+// Copy a file and return false if the copy is too short. The agent copies what fits on the disk and throws nothing.
+function copyFile(sc, ds) {
+    var size = fs.statSync(sc).size; // Before the copy, the file may still grow
+    fs.copyFileSync(sc, ds);
+    if (isFileComplete(ds, size)) { return true; }
+    if (hasByteAt(sc, fs.statSync(ds).size)) { fs.unlinkSync(ds); } // The original goes on here, so remove the part
+    return false;
+}
+
+// Move a file, the original is only removed if there is a copy of it.
+function moveFile(sc, ds) {
+    var mtime = fs.statSync(sc).mtime;
+    if (copyFile(sc, ds) == false) { fs.renameSync(sc, ds); return; } // Works without space on the same disk
+    if (fs.statSync(sc).mtime == mtime) { fs.unlinkSync(sc); } // If the copy changed it, both paths are the same file
+}
+
+// The file of an upload can't be completed. Remove what is there of it and tell the other side.
+function uploadFailed(ws) {
+    var tunnel = ws.httprequest;
+    try { fs.closeSync(tunnel.uploadFile); } catch (e) { }
+    try { fs.unlinkSync(tunnel.uploadFilePath); } catch (e) { }
+    ws.write(Buffer.from(JSON.stringify({ action: 'uploaderror', reqid: tunnel.uploadFileid })));
+    delete tunnel.uploadFile;
+    delete tunnel.uploadFileid;
+    delete tunnel.uploadFilePath;
+    delete tunnel.uploadFileSize;
+}
+
 // Called when receiving control data on websocket
 function onTunnelControlData(data, ws) {
     var obj;
@@ -1014,8 +1055,9 @@ require('MeshAgent').AddCommandHandler(function (data)
                                                 if (tunnels[this.httprequest.index] == null) return; // Stop duplicate calls.
 
                                                 // If there is a upload or download active on this connection, close the file
-                                                if (this.httprequest.uploadFile) { fs.closeSync(this.httprequest.uploadFile); delete this.httprequest.uploadFile; delete this.httprequest.uploadFileid; delete this.httprequest.uploadFilePath; }
+                                                if (this.httprequest.uploadFile) { fs.closeSync(this.httprequest.uploadFile); delete this.httprequest.uploadFile; delete this.httprequest.uploadFileid; delete this.httprequest.uploadFilePath; delete this.httprequest.uploadFileSize; }
                                                 if (this.httprequest.downloadFile) { delete this.httprequest.downloadFile; }
+                                                if (this.filedownload) { try { fs.closeSync(this.filedownload.f); } catch (e) { } delete this.filedownload; }
 
                                                 //sendConsoleText("Tunnel #" + this.httprequest.index + " closed.", this.httprequest.sessionid);
                                                 delete tunnels[this.httprequest.index];
@@ -1026,14 +1068,11 @@ require('MeshAgent').AddCommandHandler(function (data)
                                             s.on('data', function (data) {
                                                 // If this is upload data, save it to file
                                                 if ((this.httprequest.uploadFile) && (typeof data == 'object') && (data[0] != 123)) {
-                                                    // Save the data to file being uploaded.
-                                                    if (data[0] == 0) {
-                                                        // If data starts with zero, skip the first byte. This is used to escape binary file data from JSON.
-                                                        try { fs.writeSync(this.httprequest.uploadFile, data, 1, data.length - 1); } catch (e) { sendConsoleText('FileUpload Error'); this.write(Buffer.from(JSON.stringify({ action: 'uploaderror' }))); return; } // Write to the file, if there is a problem, error out.
-                                                    } else {
-                                                        // If data does not start with zero, save as-is.
-                                                        try { fs.writeSync(this.httprequest.uploadFile, data); } catch (e) { sendConsoleText('FileUpload Error'); this.write(Buffer.from(JSON.stringify({ action: 'uploaderror' }))); return; } // Write to the file, if there is a problem, error out.
-                                                    }
+                                                    // If data starts with zero, skip the first byte. This is used to escape binary file data from JSON.
+                                                    var offset = (data[0] == 0) ? 1 : 0, len = data.length - offset, written = 0;
+                                                    this.httprequest.uploadFileSize += len;
+                                                    try { written = fs.writeSync(this.httprequest.uploadFile, data, offset, len); } catch (e) { }
+                                                    if (written < len) { uploadFailed(this); return; } // On a full disk nothing is thrown, less is written.
                                                     this.write(Buffer.from(JSON.stringify({ action: 'uploadack', reqid: this.httprequest.uploadFileid }))); // Ask for more data.
                                                     return;
                                                 }
@@ -1131,6 +1170,7 @@ require('MeshAgent').AddCommandHandler(function (data)
                                                     }
                                                     else if (this.httprequest.protocol == 5) {
                                                         // Process files commands
+                                                        if ((typeof data == 'object') && (data[0] != 123)) { return; } // This is data of an upload that failed, don't take it for a command.
                                                         var cmd = null;
                                                         try { cmd = JSON.parse(data); } catch (e) { };
                                                         if (cmd == null) { return; }
@@ -1202,12 +1242,13 @@ require('MeshAgent').AddCommandHandler(function (data)
                                                                             }
                                                                         }
                                                                         MeshServerLogEx((cmd.ask == 'coredump') ? 104 : 49, [cmd.path], 'Download: \"' + cmd.path + '\"', this.httprequest);
+                                                                        if (this.filedownload != null) { try { fs.closeSync(this.filedownload.f); } catch (e) { } }
                                                                         if ((cmd.path == null) || (this.filedownload != null)) { this.write({ action: 'download', sub: 'cancel', id: this.filedownload.id }); delete this.filedownload; }
                                                                         this.filedownload = { id: cmd.id, path: cmd.path, ptr: 0 }
                                                                         try { this.filedownload.f = fs.openSync(this.filedownload.path, 'rbN'); } catch (e) { this.write({ action: 'download', sub: 'cancel', id: this.filedownload.id }); delete this.filedownload; }
                                                                         if (this.filedownload) { this.write({ action: 'download', sub: 'start', id: cmd.id }); }
                                                                     } else if ((this.filedownload != null) && (cmd.id == this.filedownload.id)) { // Download commands
-                                                                        if (cmd.sub == 'startack') { sendNextBlock = ((typeof cmd.ack == 'number') ? cmd.ack : 8); } else if (cmd.sub == 'stop') { delete this.filedownload; } else if (cmd.sub == 'ack') { sendNextBlock = 1; }
+                                                                        if (cmd.sub == 'startack') { sendNextBlock = ((typeof cmd.ack == 'number') ? cmd.ack : 8); } else if ((cmd.sub == 'cancel') || (cmd.sub == 'stop')) { try { fs.closeSync(this.filedownload.f); } catch (e) { } delete this.filedownload; } else if (cmd.sub == 'ack') { sendNextBlock = 1; }
                                                                     }
                                                                     // Send the next download block(s)
                                                                     while (sendNextBlock > 0) {
@@ -1227,8 +1268,10 @@ require('MeshAgent').AddCommandHandler(function (data)
                                                                     if (cmd.path == undefined) break;
                                                                     var filepath = cmd.name ? pathjoin(cmd.path, cmd.name) : cmd.path;
                                                                     this.httprequest.uploadFilePath = filepath;
+                                                                    this.httprequest.uploadFileSize = 0;
+                                                                    if (cmd.append) { try { this.httprequest.uploadFileSize = fs.statSync(filepath).size; } catch (e) { } }
                                                                     MeshServerLogEx(50, [filepath], 'Upload: \"' + filepath + '\"', this.httprequest);
-                                                                    try { this.httprequest.uploadFile = fs.openSync(filepath, 'wbN'); } catch (e) { this.write(Buffer.from(JSON.stringify({ action: 'uploaderror', reqid: cmd.reqid }))); break; }
+                                                                    try { this.httprequest.uploadFile = fs.openSync(filepath, cmd.append ? 'abN' : 'wbN'); } catch (e) { this.write(Buffer.from(JSON.stringify({ action: 'uploaderror', reqid: cmd.reqid }))); break; }
                                                                     this.httprequest.uploadFileid = cmd.reqid;
                                                                     if (this.httprequest.uploadFile) { this.write(Buffer.from(JSON.stringify({ action: 'uploadstart', reqid: this.httprequest.uploadFileid }))); }
                                                                     break;
@@ -1238,10 +1281,14 @@ require('MeshAgent').AddCommandHandler(function (data)
                                                                     // Indicates that an upload is done
                                                                     if (this.httprequest.uploadFile) {
                                                                         fs.closeSync(this.httprequest.uploadFile);
+                                                                        var complete = true;
+                                                                        try { complete = isFileComplete(this.httprequest.uploadFilePath, this.httprequest.uploadFileSize); } catch (e) { }
+                                                                        if (complete == false) { uploadFailed(this); break; }
                                                                         this.write(Buffer.from(JSON.stringify({ action: 'uploaddone', reqid: this.httprequest.uploadFileid }))); // Indicate that we closed the file.
                                                                         delete this.httprequest.uploadFile;
                                                                         delete this.httprequest.uploadFileid;
                                                                         delete this.httprequest.uploadFilePath;
+                                                                        delete this.httprequest.uploadFileSize;
                                                                     }
                                                                     break;
                                                                 }
@@ -1250,19 +1297,29 @@ require('MeshAgent').AddCommandHandler(function (data)
                                                                     // Indicates that an upload is canceled
                                                                     if (this.httprequest.uploadFile) {
                                                                         fs.closeSync(this.httprequest.uploadFile);
-                                                                        fs.unlinkSync(this.httprequest.uploadFilePath);
+                                                                        try { fs.unlinkSync(this.httprequest.uploadFilePath); } catch (e) { }
                                                                         this.write(Buffer.from(JSON.stringify({ action: 'uploadcancel', reqid: this.httprequest.uploadFileid }))); // Indicate that we closed the file.
                                                                         delete this.httprequest.uploadFile;
                                                                         delete this.httprequest.uploadFileid;
                                                                         delete this.httprequest.uploadFilePath;
+                                                                        delete this.httprequest.uploadFileSize;
                                                                     }
+                                                                    break;
+                                                                }
+                                                            case 'uploadhash':
+                                                                {
+                                                                    // Hash a file
+                                                                    var filepath = cmd.name ? pathjoin(cmd.path, cmd.name) : cmd.path;
+                                                                    var h = null;
+                                                                    try { h = getSHA384FileHash(filepath); } catch (e) { }
+                                                                    this.write(Buffer.from(JSON.stringify({ action: 'uploadhash', reqid: cmd.reqid, path: cmd.path, name: cmd.name, tag: cmd.tag, hash: (h ? h.toString('hex') : null) })));
                                                                     break;
                                                                 }
                                                             case 'copy': {
                                                                 // Copy a bunch of files from scpath to dspath
                                                                 for (var i in cmd.names) {
                                                                     var sc = path.join(cmd.scpath, cmd.names[i]), ds = path.join(cmd.dspath, cmd.names[i]);
-                                                                    if (sc != ds) { try { fs.copyFileSync(sc, ds); } catch (e) { } }
+                                                                    if (sc != ds) { try { copyFile(sc, ds); } catch (e) { } }
                                                                 }
                                                                 break;
                                                             }
@@ -1270,7 +1327,7 @@ require('MeshAgent').AddCommandHandler(function (data)
                                                                 // Move a bunch of files from scpath to dspath
                                                                 for (var i in cmd.names) {
                                                                     var sc = path.join(cmd.scpath, cmd.names[i]), ds = path.join(cmd.dspath, cmd.names[i]);
-                                                                    if (sc != ds) { try { fs.copyFileSync(sc, ds); fs.unlinkSync(sc); } catch (e) { } }
+                                                                    if (sc != ds) { try { moveFile(sc, ds); } catch (e) { } }
                                                                 }
                                                                 break;
                                                             }
