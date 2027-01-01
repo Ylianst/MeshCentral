@@ -3241,7 +3241,12 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         // If set and there is no user logged in, redirect the root page. Make sure not to redirect if /login is used
         if ((typeof domain.unknownuserrootredirect == 'string') && ((req.session == null) || (req.session.userid == null))) {
             var q = new URL(req.url, 'http://localhost');
-            if (!q.pathname.endsWith('/login')) { res.redirect(domain.unknownuserrootredirect + getQueryPortion(req)); return; }
+            if (!q.pathname.endsWith('/login')) {
+                // If there is a message for the user, the login page shows it. An authentication provider would only send the user back here.
+                const target = ((req.session != null) && (req.session.messageid != null)) ? (domain.url + 'login') : domain.unknownuserrootredirect;
+                res.redirect(target + getQueryPortion(req));
+                return;
+            }
         }
 
         if ((domain.sspi != null) && ((req.query.login == null) || (obj.parent.loginCookieEncryptionKey == null))) {
@@ -3446,7 +3451,9 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
                     delete dbGetFunc.req.session.passhint;
                     delete dbGetFunc.req.session.cuserid;
                     dbGetFunc.req.session.messageid = 110; // Account locked.
-                    dbGetFunc.res.redirect(domain.url + getQueryPortion(dbGetFunc.req)); // BAD***
+                    if (dbGetFunc.req.method == 'HEAD') { dbGetFunc.res.end(); return; } // Disconnected pages use HEAD to check if the server is back, keep the message for the page they load next.
+                    if (dbGetFunc.req.path.endsWith('/login')) { handleRootRequestLogin(dbGetFunc.req, dbGetFunc.res, domain, '', passRequirements); return; } // SSPI and login cookies sign the user in on this page too, another redirect would never end.
+                    dbGetFunc.res.redirect(domain.url + 'login' + getQueryPortion(dbGetFunc.req)); // Not the root page, unknownUserRootRedirect can lead to a provider that signs the user in again.
                     return;
                 }
 
