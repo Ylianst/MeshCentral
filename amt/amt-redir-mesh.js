@@ -102,6 +102,7 @@ module.exports.CreateAmtRedirect = function (module, domain, user, webserver, me
 
             obj.amtuser = node.intelamt.user;
             obj.amtpass = node.intelamt.pass;
+            if ((typeof obj.amtuser != 'string') || (typeof obj.amtpass != 'string')) { console.log('ERR: No Intel AMT credentials'); obj.Stop(); return; }
 
             // Check if this user has permission to manage this computer
             var rights = webserver.GetNodeRights(user, node.meshid, node._id);
@@ -488,6 +489,7 @@ module.exports.CreateAmtRedirect = function (module, domain, user, webserver, me
     }
     
     obj.xxSend = function (x) {
+        if (obj.forwardclient == null) return;
         if (typeof x == 'string') {
             if (obj.redirTrace) { console.log("REDIR-SEND(" + x.length + "): " + Buffer.from(x, 'binary').toString('hex'), typeof x); }
             //obj.Debug("Send(" + x.length + "): " + webserver.common.rstr2hex(x));

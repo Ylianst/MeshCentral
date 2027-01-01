@@ -7449,7 +7449,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
 
     function serverCommandReport(command) {
         if (common.validateInt(command.type, 1, 4) == false) return; // Validate type
-        if (common.validateInt(command.groupBy, 1, 3) == false) return; // Validate groupBy: 1 = User, 2 = Device, 3 = Day
+        if ([1, 2, 3].indexOf(command.groupBy) < 0) return; // Validate groupBy: 1 = User, 2 = Device, 3 = Day
         if ((typeof command.start != 'number') || (typeof command.end != 'number') || (command.start >= command.end)) return; // Validate start and end time
         const manageAllDeviceGroups = ((user.siteadmin == 0xFFFFFFFF) && (parent.parent.config.settings.managealldevicegroups.indexOf(user._id) >= 0 || (user.links && Object.keys(user.links).some(key => parent.parent.config.settings.managealldevicegroups.indexOf(key) >= 0))));
         if ((command.devGroup != null) && (manageAllDeviceGroups == false) && ((user.links == null) || (user.links[command.devGroup] == null))) return; // Asking for a device group that is not allowed
@@ -8765,6 +8765,8 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
 
 
     function userLoginReport(command) {
+        if (command.groupBy == 2) { command.groupBy = 1; } // Logins have no device, group them by user
+
         // If we are not user administrator on this site, only search for events with our own user id.
         var ids = [user._id]; // If we are nto user administrator, only count our own traffic.
         if ((user.siteadmin & SITERIGHT_MANAGEUSERS) != 0) { ids = ['*']; } // If user administrator, count traffic of all users.

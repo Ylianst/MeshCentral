@@ -72,7 +72,7 @@ module.exports.CreateAmtIderSession = function (parent, db, ws, req, args, domai
     function processWebSocketData(msg) {
         var command, i = 0, mesh = null, meshid = null, nodeid = null, meshlinks = null, change = 0;
         try { command = JSON.parse(msg.toString('utf8')); } catch (e) { return; }
-        if (common.validateString(command.action, 3, 32) == false) return; // Action must be a string between 3 and 32 chars
+        if ((command == null) || (common.validateString(command.action, 3, 32) == false)) return; // Action must be a string between 3 and 32 chars
 
         switch (command.action) {
             case 'ping': { try { ws.send(JSON.stringify({ action: 'pong' })); } catch (ex) { } break; }
@@ -122,10 +122,11 @@ module.exports.CreateAmtIderSession = function (parent, db, ws, req, args, domai
                 break;
             }
             case 'dialogResponse': {
-                if (command.args.ider == 1) { // Start IDER Session
+                if ((command.args != null) && (command.args.ider === 1) && (obj.ider == null)) { // Start IDER Session, one at a time
                     // Decode and validate file paths
-                    if ((command.args.floppyPath != null) && (typeof command.args.floppyPath != 'string')) { command.args.floppyPath = null; } else { command.args.floppyPath = decodeURIComponent(command.args.floppyPath); }
-                    if ((command.args.cdromPath != null) && (typeof command.args.cdromPath != 'string')) { command.args.cdromPath = null; } else { command.args.cdromPath = decodeURIComponent(command.args.cdromPath); }
+                    command.args.floppyPath = decodePath(command.args.floppyPath);
+                    command.args.cdromPath = decodePath(command.args.cdromPath);
+                    if (typeof command.args.iderStart == 'object') { delete command.args.iderStart; }
                     // TODO: Double check that "." or ".." are not used.
                     if ((command.args.floppyPath != null) && (command.args.floppyPath.indexOf('..') >= 0)) { delete command.args.floppyPath; }
                     if ((command.args.cdromPath != null) && (command.args.cdromPath.indexOf('..') >= 0)) { delete command.args.cdromPath; }
@@ -148,7 +149,7 @@ module.exports.CreateAmtIderSession = function (parent, db, ws, req, args, domai
                     var iderError = obj.ider.m.diskSetup(floppyPath, cdromPath);
 
                     // Error with the disk images, unable to start IDER
-                    if (iderError != 0) { try { ws.send(JSON.stringify({ action: 'error', code: iderError })); } catch (ex) { } break; }
+                    if (iderError != 0) { obj.ider.m.Stop(); obj.ider = null; try { ws.send(JSON.stringify({ action: 'error', code: iderError })); } catch (ex) { } break; }
 
                     // Start the IDER session
                     obj.ider.Start(req.query.host, req.query.port, req.query.tls);
@@ -181,11 +182,14 @@ module.exports.CreateAmtIderSession = function (parent, db, ws, req, args, domai
         try { ws.send(JSON.stringify({ action: 'stats', mode: mode, dev: dev, total: total, start: start, len: len, toAmt: obj.ider.m.bytesToAmt, fromAmt: obj.ider.m.bytesFromAmt })); } catch (ex) { }
     }
 
+    // Decode a file path from the browser, null if this is not possible
+    function decodePath(p) { try { return (typeof p == 'string') ? decodeURIComponent(p) : null; } catch (ex) { return null; } }
+
     // Recursivly read all of the files in a fonder
     function readFsRec(dir, func) {
         var results = [];
         fs.readdir(dir, function (err, list) {
-            if (err) return func(err);
+            if (err) return func(err, results);
             var pending = list.length;
             if (!pending) return func(null, results);
             list.forEach(function (file) {
