@@ -2967,6 +2967,10 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     // This is to change device guest sharing to the new device group
                     var changeDeviceShareMeshIdNodeCount = command.nodeids.length;
                     var changeDeviceShareMeshIdNodeList = [];
+                    function changeDeviceShareMeshIdDone() {
+                        if (--changeDeviceShareMeshIdNodeCount > 0) return;
+                        if (changeDeviceShareMeshIdNodeList.length > 0) { changeDeviceShareMeshId(changeDeviceShareMeshIdNodeList, command.meshid); }
+                    }
 
                     // For each nodeid, change the group
                     for (var i = 0; i < command.nodeids.length; i++) {
@@ -2976,15 +2980,15 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         // Get the node and the rights for this node
                         parent.GetNodeWithRights(domain, user, xnodeid, function (node, rights, visible) {
                             // Check if we found this device
-                            if (node == null) { if (command.responseid != null) { try { ws.send(JSON.stringify({ action: 'changeDeviceMesh', responseid: command.responseid, result: 'Device not found' })); } catch (ex) { } } changeDeviceShareMeshIdNodeCount--; return; }
+                            if (node == null) { if (command.responseid != null) { try { ws.send(JSON.stringify({ action: 'changeDeviceMesh', responseid: command.responseid, result: 'Device not found' })); } catch (ex) { } } changeDeviceShareMeshIdDone(); return; }
 
                             // Check if already in the right mesh
-                            if (node.meshid == command.meshid) { if (command.responseid != null) { try { ws.send(JSON.stringify({ action: 'changeDeviceMesh', responseid: command.responseid, result: 'Device already in correct group' })); } catch (ex) { } } changeDeviceShareMeshIdNodeCount--; return; }
+                            if (node.meshid == command.meshid) { if (command.responseid != null) { try { ws.send(JSON.stringify({ action: 'changeDeviceMesh', responseid: command.responseid, result: 'Device already in correct group' })); } catch (ex) { } } changeDeviceShareMeshIdDone(); return; }
 
                             // Make sure both source and target mesh are the same type
-                            try { if (parent.meshes[node.meshid].mtype != parent.meshes[command.meshid].mtype) { changeDeviceShareMeshIdNodeCount--; return; } } catch (e) {
+                            try { if (parent.meshes[node.meshid].mtype != parent.meshes[command.meshid].mtype) { changeDeviceShareMeshIdDone(); return; } } catch (e) {
                                 if (command.responseid != null) { try { ws.send(JSON.stringify({ action: 'changeDeviceMesh', responseid: command.responseid, result: 'Device groups are of different types' })); } catch (ex) { } }
-                                changeDeviceShareMeshIdNodeCount--;
+                                changeDeviceShareMeshIdDone();
                                 return;
                             };
 
@@ -2992,14 +2996,13 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                             const targetMeshRights = parent.GetMeshRights(user, command.meshid);
                             if (((rights & MESHRIGHT_EDITMESH) == 0) || ((targetMeshRights & MESHRIGHT_EDITMESH) == 0)) {
                                 if (command.responseid != null) { try { ws.send(JSON.stringify({ action: 'changeDeviceMesh', responseid: command.responseid, result: 'Permission denied' })); } catch (ex) { } }
-                                changeDeviceShareMeshIdNodeCount--;
+                                changeDeviceShareMeshIdDone();
                                 return;
                             }
 
                             // Perform the switch, start by saving the node with the new meshid.
                             changeDeviceShareMeshIdNodeList.push(node._id);
-                            changeDeviceShareMeshIdNodeCount--;
-                            if (changeDeviceShareMeshIdNodeCount == 0) { changeDeviceShareMeshId(changeDeviceShareMeshIdNodeList, command.meshid); }
+                            changeDeviceShareMeshIdDone();
                             const oldMeshId = node.meshid;
                             node.meshid = command.meshid;
                             db.Set(parent.cleanDevice(node));
