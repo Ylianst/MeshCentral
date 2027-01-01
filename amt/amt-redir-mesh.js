@@ -222,6 +222,8 @@ module.exports.CreateAmtRedirect = function (module, domain, user, webserver, me
 
             // If Intel AMT direct connection is possible, option a direct socket
             if ((conn & 4) != 0) {   // We got a new web socket connection, initiate a TCP connection to the target Intel AMT host/port.
+                // Don't use the stored credentials against a host set by a user without full rights until its identity is verified (amtmanager.js).
+                if (node.intelamt.hostunverified) { console.log('ERR: Intel AMT host not verified'); obj.Stop(); return; }
                 Debug(1, 'Opening Intel AMT transport connection to ' + nodeid + '.');
 
                 // Compute target port

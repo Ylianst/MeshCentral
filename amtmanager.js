@@ -688,6 +688,47 @@ module.exports.CreateAmtManager = function (parent) {
         }
     }
 
+    // Normalize a GUID string for comparison (hex digits only, lower case).
+    function normalizeGuid(g) { return (typeof g == 'string') ? g.toLowerCase().replace(/[^0-9a-f]/g, '') : ''; }
+
+    // True if this user/pass is the credential stored on the node.
+    function isStoredCredential(dev, user, pass) {
+        return (dev.intelamt != null) && (typeof dev.intelamt.user == 'string') && (typeof dev.intelamt.pass == 'string') && (dev.intelamt.user != '') && (dev.intelamt.user === user) && (dev.intelamt.pass === pass);
+    }
+
+    // The identity recorded for this node: the AMT UUID reported by the agent, or the platform GUID we recorded on a trusted contact.
+    function knownIdentity(dev) {
+        if (dev.intelamt == null) return '';
+        var id = normalizeGuid(dev.intelamt.uuid);
+        if (id.length != 32) { id = normalizeGuid(dev.intelamt.platformguid); }
+        return (id.length == 32) ? id : '';
+    }
+
+    // A LAN identity check is needed when the credential is not bound to the node, when the host was changed by a user
+    // without full rights (intelamt.hostunverified), or when no identity is recorded yet (so one can be recorded).
+    function lanIdentityCheckNeeded(dev, user, pass) {
+        if ((dev.intelamt != null) && (dev.intelamt.hostunverified)) return true;
+        if (isStoredCredential(dev, user, pass) == false) return true;
+        return (knownIdentity(dev) == '');
+    }
+
+    // Decide if a LAN device that accepted our credentials is the device this node refers to.
+    // pg is the PlatformGUID returned by the device (null if it could not be read).
+    function checkLanIdentity(dev, pg, usedStored) {
+        var known = knownIdentity(dev), unverifiedHost = ((dev.intelamt != null) && (dev.intelamt.hostunverified)) ? true : false;
+        var pgRaw = normalizeGuid(pg), pgStr = (pgRaw.length == 32) ? normalizeGuid(guidToStr(pgRaw)) : '';
+        if (dev.aquired == null) { dev.aquired = {}; }
+        if (known != '') {
+            if ((pgRaw.length != 32) || ((known != pgStr) && (known != pgRaw))) return false; // A different device, or unknown identity
+            if (unverifiedHost) { dev.aquired.hostverified = true; } // The host change is confirmed by the device identity
+            return true;
+        }
+        // No identity recorded for this node. Only a host set by someone with full rights is trusted (previous behaviour).
+        if (unverifiedHost) return false;
+        if (pgStr != '') { dev.aquired.platformguid = pgStr; } // Record it so later host changes can be verified
+        return true;
+    }
+
     function attemptLocalConnectResponse(stack, name, responses, status) {
         const dev = stack.dev;
         parent.debug('amt', dev.name, "Initial Contact Response", status);
@@ -700,6 +741,25 @@ module.exports.CreateAmtManager = function (parent) {
 
         // Check the response
         if ((status == 200) && (responses['AMT_GeneralSettings'] != null) && (responses['IPS_HostBasedSetupService'] != null) && (responses['IPS_HostBasedSetupService'].response != null) && (responses['IPS_HostBasedSetupService'].response != null) && (stack.wsman.comm.digestRealm == responses['AMT_GeneralSettings'].response.DigestRealm)) {
+            // On a LAN connection the host was typed in by a user, so before trusting a credential that is not already bound to
+            // this node (group policy password, domain adminAccounts, password history), or any credential after a host change
+            // by a user without full rights, check the device identity (platform GUID) against what we know for this node.
+            if ((dev.connType == 3) && (dev.lanIdentityChecked !== true) && lanIdentityCheckNeeded(dev, stack.wsman.comm.user, stack.wsman.comm.pass)) {
+                var usedStored = isStoredCredential(dev, stack.wsman.comm.user, stack.wsman.comm.pass);
+                dev.amtstack.Get('CIM_ComputerSystemPackage', function (stack2, name2, response2, status2) {
+                    if (isAmtDeviceValid(dev) == false) return; // Device no longer exists, ignore this request.
+                    var pg = ((status2 == 200) && (response2 != null) && (response2.Body != null) && (typeof response2.Body.PlatformGUID == 'string')) ? response2.Body.PlatformGUID : null;
+                    if (checkLanIdentity(dev, pg, usedStored) == false) {
+                        dev.consoleMsg("Intel AMT device identity could not be verified for this host, not using these credentials.");
+                        removeAmtDevice(dev, 17);
+                        return;
+                    }
+                    dev.lanIdentityChecked = true;
+                    attemptLocalConnectResponse(stack, name, responses, status);
+                });
+                return;
+            }
+
             // Everything looks good
             dev.consoleMsg(stack.wsman.comm.xtls ? "Intel AMT connected with TLS." : "Intel AMT connected.");
             dev.state = 1;
@@ -843,6 +903,8 @@ module.exports.CreateAmtManager = function (parent) {
             if ((typeof dev.aquired.hash == 'string') && (dev.aquired.hash != device.intelamt.hash)) { change = 1; log = 1; device.intelamt.hash = dev.aquired.hash; changes.push('AMT hash'); }
             if ((typeof dev.aquired.tls == 'number') && (dev.aquired.tls != device.intelamt.tls)) { change = 1; log = 1; device.intelamt.tls = dev.aquired.tls; /*changes.push('AMT TLS');*/ }
             if ((typeof dev.aquired.state == 'number') && (dev.aquired.state != device.intelamt.state)) { change = 1; log = 1; device.intelamt.state = dev.aquired.state; changes.push('AMT state'); }
+            if ((typeof dev.aquired.platformguid == 'string') && (device.intelamt.platformguid == null)) { change = 1; device.intelamt.platformguid = dev.aquired.platformguid; }
+            if ((dev.aquired.hostverified === true) && (device.intelamt.hostunverified != null)) { change = 1; delete device.intelamt.hostunverified; delete dev.aquired.hostverified; if (dev.intelamt != null) { delete dev.intelamt.hostunverified; } }
 
             // Intel AMT Warning Flags: 1 = Unknown credentials, 2 = Realm Mismatch, 4 = TLS Cert Mismatch, 8 = Trying credentials
             if ((typeof dev.aquired.warn == 'number')) {
