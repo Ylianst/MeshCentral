@@ -122,6 +122,10 @@ module.exports.CreateWebRelaySession = function (parent, db, req, args, domain, 
     obj.closed = false;
     obj.onclose = null;
 
+    // Close this session when the account is removed or locked
+    parent.parent.AddEventDispatch([userid], obj);
+    obj.HandleEvent = function (source, event) { if (event == 'close') { close(); } }
+
     // Check if any tunnels need to be cleaned up
     obj.checkTimeout = function () {
         const limit = Date.now() - (5 * 60 * 1000); // This is 5 minutes before current time
@@ -236,6 +240,9 @@ module.exports.CreateWebRelaySession = function (parent, db, req, args, domain, 
 
         // Clear the time if present
         if (obj.expireTimer != null) { clearTimeout(obj.expireTimer); delete obj.expireTimer; }
+
+        // Unsubscribe
+        parent.parent.RemoveEventDispatch([userid], obj);
 
         // Close all tunnels
         for (var i in tunnels) { tunnels[i].close(); }
@@ -1024,6 +1031,7 @@ module.exports.CreateMstscRelay = function (parent, db, ws, req, args, domain) {
                         node = parent.common.unEscapeLinksFieldName(node); // unEscape node data for rdp/ssh credentials
                         obj.mtype = node.mtype; // Store the device group type
                         obj.meshid = node.meshid; // Store the MeshID
+                        parent.closeOnRightsLoss(ws._socket, parent.users[obj.userid], node._id);
 
                         // Check if we need to relay thru a different agent
                         const mesh = parent.meshes[obj.meshid];
@@ -1459,6 +1467,7 @@ module.exports.CreateSshRelay = function (parent, db, ws, req, args, domain) {
         obj.nodeid = node._id; // Store the NodeID
         obj.meshid = node.meshid; // Store the MeshID
         obj.mtype = node.mtype; // Store the device group type
+        parent.closeOnRightsLoss(ws._socket, parent.users[obj.userid], node._id);
 
         // Check if we need to relay thru a different agent
         const mesh = parent.meshes[obj.meshid];

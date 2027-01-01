@@ -9755,6 +9755,7 @@
         function updateDesktopButtons() {
             var deskState = 0;
             if (desktop != null) { deskState = desktop.State; }
+            if (currentNode == null) return; // The device can be gone before its session ends
             var rights = GetNodeRights(currentNode);
             var mtype = (currentNode.agent == 1) ? 1 : 2;
 
@@ -12971,6 +12972,7 @@
         }
 
         function p13setActions() {
+            if (currentNode == null) return; // The device can be gone before its session ends
             var advancedFeatures = ((currentNode.agent != null) && ((currentNode.agent.id != 14 && currentNode.agent.id != 46))); // Reduce file feature on some devices.
             if (p13filetree == null) {
                 QE('p13DeleteFileButton', false);

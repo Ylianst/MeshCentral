@@ -1442,7 +1442,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     db.Remove('im' + deluser._id);  // Remove image for this user
 
                     // Delete any login tokens
-                    parent.parent.db.GetAllTypeNodeFiltered(['logintoken-' + deluser._id], domain.id, 'logintoken', null, function (err, docs) {
+                    parent.parent.db.GetAllTypeNodeFiltered(['logintoken-' + deluser._id], deluserdomain.id, 'logintoken', null, function (err, docs) {
                         if ((err == null) && (docs != null)) { for (var i = 0; i < docs.length; i++) { parent.parent.db.Remove(docs[i]._id, function () { }); } }
                     });
 
