@@ -11116,9 +11116,9 @@
                     if (desktop == null) { QH('DeskParent', '<canvas id=Desk oncontextmenu="return false" onmousedown=dmousedown(event) onmouseup=dmouseup(event) onmousemove=dmousemove(event) ontouchstart=dtouchstart(event) ontouchmove=dtouchmove(event) ontouchend=dtouchend(event) ontouchcancel=dtouchcancel(event)></canvas>'); }
                     desktopNode = currentNode;
                 }
-                // Setup the mouse wheel
-                Q('Desk').addEventListener('DOMMouseScroll', function (e) { return dmousewheel(e); });
-                Q('Desk').addEventListener('mousewheel', function (e) { return dmousewheel(e); });
+                // Setup the mouse wheel. Pass the function itself, so a reused canvas does not get it twice
+                Q('Desk').addEventListener('DOMMouseScroll', dmousewheel);
+                Q('Desk').addEventListener('mousewheel', dmousewheel);
             }
             desktopNode = currentNode;
             if (desktop) { desktop.m.onDisplayinfo = deskDisplayInfo; deskDisplayInfo(desktop.m, desktop.m.displays, desktop.m.selectedDisplay); }

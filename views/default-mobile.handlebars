@@ -1003,7 +1003,7 @@
                         </div>
                         <div id=deskarea3 style="position:absolute;top:32px;width:100%;height:calc(100% - 64px);background-color:#000;text-align:center">
                             <div id=DeskParent style="height:100%">
-                                <canvas id=Desk width=640 height=200 style="width:100%;-ms-touch-action:none;margin-left:0px" oncontextmenu="return false" onmousedown=dmousedown(event) onmouseup=dmouseup(event) onmousemove=dmousemove(event) onmousewheel=dmousewheel(event) ontouchstart=dtouchstart(event) ontouchmove=dtouchmove(event) ontouchend=dtouchend(event)></canvas>
+                                <canvas id=Desk width=640 height=200 style="width:100%;-ms-touch-action:none;margin-left:0px" oncontextmenu="return false" onmousedown=dmousedown(event) onmouseup=dmouseup(event) onmousemove=dmousemove(event) ontouchstart=dtouchstart(event) ontouchmove=dtouchmove(event) ontouchend=dtouchend(event)></canvas>
                             </div>
                             <div id=p11DeskConsoleMsg style="display:none;cursor:pointer;position:absolute;left:30px;top:17px;color:yellow;background-color:rgba(0,0,0,0.6);padding:10px;border-radius:5px;text-align:left" onclick=p11clearConsoleMsg()></div>
                             <div id=p11DeskSessionSelector style="display:none;position:absolute;left:30px;top:17px;right:30px;bottom:17px;overflow-y:auto"></div>
@@ -4755,17 +4755,17 @@
         var desktopNode;
         var desktopsettings = { encoding: 2, showfocus: false, showmouse: true, showcad: true, quality: 40, scaling: 1024, framerate: 50, autolock: false, agentencoding: 4 };
         function setupDesktop() {
-            // Setup the remote desktop
-            if ((desktopNode != currentNode) && (desktop != null)) { desktop.Stop(); desktopNode = null; desktop = null; }
+            // Setup the remote desktop. The node objects are replaced when the device list reloads, so compare the _id
+            if ((desktop != null) && (desktopNode._id != currentNode._id)) { desktop.Stop(); desktopNode = null; desktop = null; }
 
             // If the device desktop is already connected in multi-desktop, use that.
             if ((desktopNode != currentNode) || (desktop == null)) {
                 // Device is not already connected, just setup a blank canvas
                 //QH('DeskParent', '<canvas id=Desk width=640 height=200 style="width:100%;-ms-touch-action:none;margin-left:0px" oncontextmenu="return false" onmousedown=dmousedown(event) onmouseup=dmouseup(event) onmousemove=dmousemove(event)></canvas>');
                 desktopNode = currentNode;
-                // Setup the mouse wheel
-                Q('Desk').addEventListener('DOMMouseScroll', function (e) { return dmousewheel(e); });
-                Q('Desk').addEventListener('mousewheel', function (e) { return dmousewheel(e); });
+                // Setup the mouse wheel. Pass the function itself, so a reused canvas does not get it twice
+                Q('Desk').addEventListener('DOMMouseScroll', dmousewheel);
+                Q('Desk').addEventListener('mousewheel', dmousewheel);
             }
             desktopNode = currentNode;
             updateDesktopButtons();
@@ -5670,7 +5670,7 @@
         var terminalNode;
         function setupTerminal() {
             // Setup the terminal
-            if ((terminalNode != currentNode) && (terminal != null)) { terminal.Stop(); terminal = null; }
+            if ((terminal != null) && (terminalNode._id != currentNode._id)) { terminal.Stop(); terminal = null; }
             terminalNode = currentNode;
             updateTerminalButtons();
         }
@@ -6076,7 +6076,7 @@
         var filesNode;
         function setupFiles() {
             // Setup the files tab
-            var samenode = (filesNode == currentNode);
+            var samenode = (filesNode != null) && (filesNode._id == currentNode._id);
             filesNode = currentNode;
             var online = ((filesNode.conn & 1) != 0) || (filesNode.mtype == 3); // If Agent (1) connected, enable Terminal
             QE('p13Connect', online);
