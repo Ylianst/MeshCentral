@@ -9105,8 +9105,8 @@
         function getCurrentNode() { return currentNode; };
         function gotoDevice(nodeid, panel, refresh, event) {
             if (event && ((event.which == 3) || (event.button == 2))) return; // ignore right click events here as handled elsewhere
-            // Remind the user to verify the email address
-            if ((userinfo.emailVerified !== true) && (serverinfo.emailcheck == true) && (userinfo.siteadmin != 0xFFFFFFFF)) {
+            // Remind the user to verify the email address, accounts of a login provider can use their devices without it
+            if ((userinfo.emailVerified !== true) && (serverinfo.emailcheck == true) && (userinfo.siteadmin != 0xFFFFFFFF) && (userinfo._id.split('/')[2].startsWith('~') == false)) {
                 setModalContent('xxAddAgent', "Account Security", "Unable to access this feature until a email address is verified. This is required for password recovery. Go to the \"My Account\" tab to change and verify an email address.");
                 showModal('xxAddAgentModal', 'idx_dlgOkButton');
                 return;
