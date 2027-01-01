@@ -3153,10 +3153,10 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                             parent.parent.DispatchEvent(parent.CreateNodeDispatchTargets(node.meshid, node._id), obj, event);
 
                             // Disconnect all connections if needed
-                            var state = parent.parent.GetConnectivityState(nodeid);
+                            var state = parent.parent.GetConnectivityState(node._id);
                             if ((state != null) && (state.connectivity != null)) {
-                                if ((state.connectivity & 1) != 0) { parent.wsagents[nodeid].close(); } // Disconnect mesh agent
-                                if ((state.connectivity & 2) != 0) { parent.parent.mpsserver.closeAllForNode(nodeid); } // Disconnect CIRA/Relay/LMS connections
+                                if ((state.connectivity & 1) != 0) { var agent = parent.wsagents[node._id]; if (agent != null) { agent.close(); } } // Disconnect mesh agent, unless it is on a peer server
+                                if ((state.connectivity & 2) != 0) { parent.parent.mpsserver.closeAllForNode(node._id); } // Disconnect CIRA/Relay/LMS connections
                             }
 
                             // Send response if required
@@ -3382,18 +3382,18 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                                     if (command.type == 2) { msgid = 100; } // "Running commands as user if possible"
                                     // Check if this agent is correct for this command type
                                     // command.type 1 = Windows Command, 2 = Windows PowerShell, 3 = Linux/BSD/macOS
-                                    var commandsOk = false;
+                                    var commandsOk = false, cmdType = command.type;
                                     if ((node.agent.id > 0) && (node.agent.id < 5) || (node.agent.id > 41 && node.agent.id < 44)) {
                                         // Windows Agent
                                         if ((command.type == 1) || (command.type == 2)) { commandsOk = true; }
-                                        else if (command.type === 0) { command.type = 1; commandsOk = true; } // Set the default type of this agent
+                                        else if (command.type === 0) { cmdType = 1; commandsOk = true; } // Set the default type of this agent
                                     } else {
                                         // Non-Windows Agent
                                         if (command.type == 3) { commandsOk = true; }
-                                        else if (command.type === 0) { command.type = 3; commandsOk = true; } // Set the default type of this agent
+                                        else if (command.type === 0) { cmdType = 3; commandsOk = true; } // Set the default type of this agent
                                     }
                                     if (commandsOk == true) {
-                                        var theCommand = { action: 'runcommands', type: command.type, cmds: command.cmds, runAsUser: command.runAsUser, reply: command.reply, responseid: command.responseid, sessionid: ws.sessionId };
+                                        var theCommand = { action: 'runcommands', type: cmdType, cmds: command.cmds, runAsUser: command.runAsUser, reply: command.reply, responseid: command.responseid, sessionid: ws.sessionId };
                                         var agent = parent.wsagents[node._id];
                                         if ((agent != null) && (agent.authenticated == 2) && (agent.agentInfo != null)) {
                                             // Send the commands to the agent
@@ -3401,7 +3401,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                                             if (command.responseid != null && command.reply == false) { try { ws.send(JSON.stringify({ action: 'runcommands', responseid: command.responseid, result: 'OK' })); } catch (ex) { } }
                                             // Send out an event that these commands where run on this device
                                             var targets = parent.CreateNodeDispatchTargets(node.meshid, node._id, ['server-users', user._id]);
-                                            var event = { etype: 'node', userid: user._id, username: user.name, nodeid: node._id, action: 'runcommands', msg: 'Running commands', msgid: msgid, cmds: command.cmds, cmdType: command.type, runAsUser: command.runAsUser, domain: domain.id };
+                                            var event = { etype: 'node', userid: user._id, username: user.name, nodeid: node._id, action: 'runcommands', msg: 'Running commands', msgid: msgid, cmds: command.cmds, cmdType: cmdType, runAsUser: command.runAsUser, domain: domain.id };
                                             if(user._id === req.session.userid && req.session.tokenUser != null && req.session.tokenName != null) {
                                                 event.tokenName = req.session.tokenName; event.tokenUser = req.session.tokenUser;
                                             }
@@ -3412,7 +3412,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                                             if (command.responseid != null && command.reply == false) { try { ws.send(JSON.stringify({ action: 'runcommands', responseid: command.responseid, result: 'OK' })); } catch (ex) { } }
                                             // Send out an event that these commands where run on this device
                                             var targets = parent.CreateNodeDispatchTargets(node.meshid, node._id, ['server-users', user._id]);
-                                            var event = { etype: 'node', userid: user._id, username: user.name, nodeid: node._id, action: 'runcommands', msg: 'Running commands', msgid: msgid, cmds: command.cmds, cmdType: command.type, runAsUser: command.runAsUser, domain: domain.id };
+                                            var event = { etype: 'node', userid: user._id, username: user.name, nodeid: node._id, action: 'runcommands', msg: 'Running commands', msgid: msgid, cmds: command.cmds, cmdType: cmdType, runAsUser: command.runAsUser, domain: domain.id };
                                             if(user._id === req.session.userid && req.session.tokenUser != null && req.session.tokenName != null) {
                                                 event.tokenName = req.session.tokenName; event.tokenUser = req.session.tokenUser;
                                             }
