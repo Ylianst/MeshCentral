@@ -420,11 +420,7 @@ function bsd_execv(name, agentfilename, sessionid) {
     child.stdin.write(' }');
     child.stdin.write("}'\nexit\n");
     child.waitExit();
-    if (child.stdout.str.trim() == '') {
-        if (sessionid != null) { sendConsoleText('Self Update failed because cannot find libc.so', sessionid) }
-        sendAgentMessage('Self Update failed because cannot find libc.so', 3);
-        return;
-    }
+    if (child.stdout.str.trim() == '') { child.stdout.str = 'libc.so.7'; } // libc.so is a development file, small installs don't have it
 
     var libc = null;
     try
@@ -586,7 +582,7 @@ function agentUpdate_Start(updateurl, updateoptions) {
                     // Not running in Temp/Console Mode... No Op here....
                 }
             }
-            else
+            else if (process.platform != 'freebsd') // bsd_execv() runs the update in place, this works without a service
             {
                 // Non Windows Self Update
                 try
@@ -667,6 +663,8 @@ function agentUpdate_Start(updateurl, updateoptions) {
                 this._filehash = require('SHA384Stream').create();
                 this._filehash.on('hash', function (h)
                 {
+                    // Check what is on the disk, that is less than what was received when the disk is full
+                    if (process.platform != 'win32') { h = getSHA384FileHash(process.cwd() + agentfilename + '.update'); }
                     if (updateoptions != null && updateoptions.hash != null)
                     {
                         if (updateoptions.hash.toLowerCase() == h.toString('hex').toLowerCase())

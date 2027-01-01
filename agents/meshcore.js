@@ -7347,11 +7347,7 @@ function bsd_execv(name, agentfilename, sessionid) {
     child.stdin.write(' }');
     child.stdin.write("}'\nexit\n");
     child.waitExit();
-    if (child.stdout.str.trim() == '') {
-        if (sessionid != null) { sendConsoleText('Self Update failed because cannot find libc.so', sessionid) }
-        sendAgentMessage('Self Update failed because cannot find libc.so', 3);
-        return;
-    }
+    if (child.stdout.str.trim() == '') { child.stdout.str = 'libc.so.7'; } // libc.so is a development file, small installs don't have it
 
     var libc = null;
     try {
