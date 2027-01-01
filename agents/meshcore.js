@@ -1426,6 +1426,8 @@ function server_hasControlRights(data) {
     return ((data.rights == MESHRIGHT_ADMIN) || (((data.rights & MESHRIGHT_REMOTECONTROL) != 0) && ((data.rights & MESHRIGHT_REMOTEVIEW) == 0)));
 }
 
+var uninstalls = []; // Keeps the processes of running uninstalls, or they get garbage collected and never answer
+
 // Handle a mesh agent command
 function handleServerCommand(data) {
     if (typeof data == 'object') {
@@ -1863,6 +1865,7 @@ function handleServerCommand(data) {
                 var sendSoftwareResponse = function(responseData) {
                     mesh.SendCommand({ 
                         action: 'software', 
+                        type: data.type,
                         value: (typeof responseData === 'string') ? responseData : JSON.stringify(responseData), 
                         sessionid: data.sessionid 
                     });
@@ -1945,17 +1948,20 @@ function handleServerCommand(data) {
                             }
                             uninstallCmd = uninstallCmd.replace(/\s+/g, ' ').trim();
                             var child = child_process.execFile(cmdPath, ['cmd', '/c', uninstallCmd], { timeout: 300000 });
+                            uninstalls.push(child);
                             child.stdout.str = ''; child.stderr.str = '';
                             child._cmd = uninstallCmd;
                             child.stdout.on('data', function(c) { this.str += c.toString(); });
                             child.stderr.on('data', function(c) { this.str += c.toString(); });
                             child.on('exit', function(code) {
+                                uninstalls.splice(uninstalls.indexOf(child), 1);
                                 var success = (code === 0 || code === null || code === 3010);
                                 var status = success ? 'SUCCESS' : 'FAILED';
                                 writeLog('UNINSTALL ' + status + ' - ExitCode: ' + code);
                                 var result = { success: success, exitCode: code, command: child._cmd };
                                 if (child.stdout.str) result.stdout = child.stdout.str.trim().substring(0, 500);
                                 if (child.stderr.str) result.stderr = child.stderr.str.trim().substring(0, 500);
+                                if (!success) result.error = 'Exit code ' + code + (result.stderr ? ', ' + result.stderr : '');
                                 sendSoftwareResponse(result);
                             });
                             sendSoftwareResponse({ status: 'Silent uninstall started', command: uninstallCmd });
@@ -1986,7 +1992,10 @@ function handleServerCommand(data) {
                             if (!child._completed && this.str.indexOf(completionMarker) >= 0) {
                                 child._completed = true;
                                 var output = this.str.split(completionMarker)[0].trim();
-                                sendSoftwareResponse({ status: 'Finished', output: output });
+                                var failed = /^ERROR: (.*)$/m.exec(output);
+                                var result = { success: !failed && (output.indexOf('SUCCESS: ') >= 0), status: 'Finished', output: output };
+                                if (!result.success) result.error = failed ? failed[1] : 'No matching packages found';
+                                sendSoftwareResponse(result);
                             }
                         });
                         child.stderr.on('data', function(c) { this.str += c.toString(); });
@@ -6967,6 +6976,7 @@ function processConsoleCommand(cmd, args, rights, sessionid) {
                         uninstallCmd = uninstallCmd.replace(/\s+/g, ' ').trim();
                         writeLog('UNINSTALL EXEC - Modified: ' + uninstallCmd.replace(/\\/g, '/'));
                         var child = child_process.execFile(cmdPath, ['cmd', '/c', uninstallCmd], { timeout: 300000 });
+                        uninstalls.push(child);
                         child.stdout.str = '';
                         child.stderr.str = '';
                         child._sessionid = sessionid;
@@ -6976,6 +6986,7 @@ function processConsoleCommand(cmd, args, rights, sessionid) {
                         child.stdout.on('data', function(c) { this.str += c.toString(); });
                         child.stderr.on('data', function(c) { this.str += c.toString(); });
                         child.on('exit', function(code) {
+                            uninstalls.splice(uninstalls.indexOf(child), 1);
                             var success = (code === 0 || code === null || code === 3010);
                             var status = success ? 'SUCCESS' : 'FAILED';
                             child._writeLog('UNINSTALL ' + status + ' - ExitCode: ' + code);
