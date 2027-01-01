@@ -20963,6 +20963,7 @@
                 if (x && !xxdialogMode && desktop.m.handleReleaseKeys) { desktop.m.handleReleaseKeys(); }
             }
             xxdialogMode = x;
+            if (x) { window.xxdialogNew = true; }
             xxdialogFunc = f;
             xxdialogButtons = b;
             xxdialogTag = tag;

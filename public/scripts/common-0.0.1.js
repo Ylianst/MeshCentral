@@ -22,6 +22,18 @@ function QVH(x, y) { try { y ? Q(x).classList.remove('visually-hidden') : Q(x).c
 // Move cursor to end of input box
 function inputBoxFocus(x) { Q(x).focus(); var v = Q(x).value; Q(x).value = ''; Q(x).value = v; }
 
+// When OK opens another dialog, the second click of a double click must not land in it. The pages set xxdialogNew when they fill a dialog,
+// on window, so that their dialogs still open with an older copy of this file from a cache.
+// Safari on iOS counts every tap as a first click, so on touch screens the time between them decides.
+var xxdialogNew = false, xxlastClick = 0;
+document.addEventListener('click', function (e) {
+  var again = (e.detail > 1) || ((e.detail == 1) && (navigator.maxTouchPoints > 0) && (e.timeStamp - xxlastClick < 350));
+  xxlastClick = e.timeStamp;
+  if (!again || !xxdialogNew) { xxdialogNew = false; return; }
+  e.preventDefault();
+  e.stopImmediatePropagation(); // Bootstrap closes dialogs from document too
+}, true);
+
 // Binary encoding and decoding functions
 function ReadShort(v, p) { return (v.charCodeAt(p) << 8) + v.charCodeAt(p + 1); }
 function ReadShortX(v, p) { return (v.charCodeAt(p + 1) << 8) + v.charCodeAt(p); }
