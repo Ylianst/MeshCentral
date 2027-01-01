@@ -154,23 +154,35 @@ if (process.platform == 'win32' && seccenter != null)
     var j = { status: getStatus, products: products };
     require('events').EventEmitter.call(j, true)
         .createEvent('changed');
-    j._H = require('_GenericMarshal').CreatePointer();
-    j._EV = require('_GenericMarshal').GetGenericGlobalCallback(1);
-    j._EV.parent = j;
-    j._EV.on('GlobalCallback', function (p)
+    // Windows calls its own SetEvent() here, so no agent callback is used and no windows thread runs agent code or waits for it
+    var GM = require('_GenericMarshal');
+    j._k32 = GM.CreateNativeProxy('kernel32.dll');
+    j._k32.CreateMethod('CloseHandle');
+    j._k32.CreateMethod('CreateEventA');
+    j._k32.CreateMethod('GetModuleHandleA');
+    j._k32.CreateMethod('GetProcAddress');
+
+    j._changeEvent = j._k32.CreateEventA(0, 0, 0, 0);
+    j._setEvent = j._k32.GetProcAddress(j._k32.GetModuleHandleA(GM.CreateVariable('kernel32.dll')), GM.CreateVariable('SetEvent'));
+    j._descriptors = require('DescriptorEvents');
+    j._waiter = j._descriptors.addDescriptor(j._changeEvent, { metadata: 'win-securitycenter' });
+    j._waiter.parent = j;
+    j._waiter.on('signaled', function (status)
     {
-        if (!this.ObjectToPtr_Verify(this.parent, p)) { return; } // This event is not for us
-        this.parent.emit('changed');
+        if (status != 'NONE') { return (false); }
+        try { this.parent.emit('changed'); } catch (e) { }
+        return (true); // Keep waiting for the next change
     });
+    j._H = GM.CreatePointer();
+    j._registered = seccenter.WscRegisterForChanges(0, j._H, j._setEvent, j._changeEvent).Val == 0;
+    if (j._registered) { j._H = j._H.Deref(); }
+
     j.on('~', function ()
     {
-        if (seccenter.WscUnRegisterChanges(this._H).Val == 0) { }
+        if (this._registered) { seccenter.WscUnRegisterChanges(this._H); }
+        this._descriptors.removeDescriptor(this._changeEvent);
+        this._k32.CloseHandle(this._changeEvent);
     });
-
-    if (seccenter.WscRegisterForChanges(0, j._H, j._EV, require('_GenericMarshal').ObjectToPtr(j)).Val == 0)
-    {
-        j._H = j._H.Deref();
-    }
     module.exports = j;
 }
 else
