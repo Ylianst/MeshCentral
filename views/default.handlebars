@@ -20981,6 +20981,7 @@
             if (y) QH('id_dialogtitle', y);
             for (var i = 1; i < 24; i++) { QV('dialog' + i, i == x); } // Edit this line when more dialogs are added
             QV('dialog', x);
+            Q('dialogBody').scrollTop = 0; // Browsers keep the position of the last dialog
             if (c) { if (x == 2) { QH('id_dialogOptions', c); } else { QH('id_dialogMessage', c); } }
             MoreToggle(false);
         }
