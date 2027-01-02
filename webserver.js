@@ -363,6 +363,7 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
     obj.wsagentsDisconnectionsTimer = null;
     obj.duplicateAgentsLog = {};
     obj.agentsOnHold = {};            // Error --> Number of agent connections held because of it
+    obj.agentUpdatePreflights = {};   // NodeId --> Agent update test { hash, ok, time }, or { hash, tries } while it has no result
     obj.wssessions = {};              // UserId --> Array Of Sessions
     obj.wssessions2 = {};             // "UserId + SessionRnd" --> Session  (Note that the SessionId is the UserId + / + SessionRnd)
     obj.wsPeerSessions = {};          // ServerId --> Array Of "UserId + SessionRnd"
@@ -548,6 +549,8 @@ module.exports.CreateWebServer = function (parent, db, args, certificates, doneF
         agentClose: 0,
         agentBinaryUpdate: 0,
         agentMeshCoreBinaryUpdate: 0,
+        agentUpdatePreflightCount: 0,
+        agentUpdateHeldCount: 0,
         coreIsStableCount: 0,
         verifiedAgentConnectionCount: 0,
         clearingCoreCount: 0,

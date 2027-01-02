@@ -537,6 +537,14 @@ function isControlChannelCert(cert) {
 function agentUpdate_Start(updateurl, updateoptions) {
     // If this value is null
     var sessionid = (updateoptions != null) ? updateoptions.sessionid : null; // If this is null, messages will be broadcast. Otherwise they will be unicasted
+    // The server puts the normal core back once it is told that the update stopped. It holds the update for a day when the file failed, after an error it tries again on the next connect.
+    function updateStopped(result, reason, archid)
+    {
+        agentUpdate_Start._selfupdate = null;
+        if ((updateoptions != null) && (updateoptions.hash != null)) { try { require('MeshAgent').SendCommand({ action: 'agentpreflight', hash: updateoptions.hash, result: result, reason: reason, archid: archid }); } catch (e) { } }
+        sendConsoleText('Self Update stopped, ' + reason, sessionid);
+        sendAgentMessage('Self Update stopped, ' + reason, 3);
+    }
 
     // If the url starts with *, switch it to use the same protoco, host and port as the control channel.
     if (updateurl != null) {
@@ -631,6 +639,8 @@ function agentUpdate_Start(updateurl, updateoptions) {
                 }
             }
             options.checkServerIdentity.servertlshash = (updateoptions != null ? updateoptions.tlshash : null);
+            // Closed after the download, Linux agents built since September 2026 abort when a connection that is kept open times out (MeshAgent#447)
+            options.agent = require('https').Agent({ keepAlive: false });
             agentUpdate_Start._selfupdate = require('https').get(options);
             agentUpdate_Start._selfupdate.on('error', function (e) {
                 sendConsoleText('Self Update failed, because there was a problem trying to download the update from ' + updateurl, sessionid);
@@ -642,7 +652,7 @@ function agentUpdate_Start(updateurl, updateoptions) {
                 if (img.statusCode != 200)
                 {
                     // Saving an error page fails the hash check, or replaces the agent when there is no hash to check
-                    // The agent discards the unread body, abort() here would pool a dead socket and hang the next download
+                    // The agent discards the unread body
                     agentUpdate_Start._selfupdate = null;
                     sendConsoleText('Self Update failed, because the server replied with HTTP ' + img.statusCode + ', URL: ' + (updateurl != null ? updateurl : options.path), sessionid);
                     sendAgentMessage('Self Update failed, because the server replied with HTTP ' + img.statusCode + ', URL: ' + (updateurl != null ? updateurl : options.path), 3);
@@ -663,7 +673,18 @@ function agentUpdate_Start(updateurl, updateoptions) {
                     return;
                 }
                 var self = this;
-                this._file = require('fs').createWriteStream(agentfilename + (process.platform=='win32'?'.update.exe':'.update'), { flags: 'wb' });
+                try
+                {
+                    // Not inherited by child processes: one started during the download would keep the file open and it could not be run
+                    var updatepath = agentfilename + (process.platform=='win32'?'.update.exe':'.update');
+                    try { this._file = require('fs').createWriteStream(updatepath, { flags: (process.platform=='win32'?'wbN':'wbe') }); }
+                    catch (e) { this._file = require('fs').createWriteStream(updatepath, { flags: 'wb' }); } // An agent that opens every file that way can refuse the extra flag
+                }
+                catch (e)
+                {
+                    updateStopped('error', 'the file could not be saved');
+                    return;
+                }
                 this._filehash = require('SHA384Stream').create();
                 this._filehash.on('hash', function (h)
                 {
@@ -717,53 +738,72 @@ function agentUpdate_Start(updateurl, updateoptions) {
                     // Send an indication to the server that we got the update download correctly.
                     try { require('MeshAgent').SendCommand({ action: 'agentupdatedownloaded' }); } catch (e) { }
 
-                    if (sessionid != null) { sendConsoleText('Updating and restarting agent...', sessionid); }
-                    if (process.platform == 'win32')
+                    // The file replaces the running agent only once it has started on this device.
+                    var updatefile = process.cwd() + agentfilename + (process.platform == 'win32' ? '.update.exe' : '.update');
+                    var updateCheck = null;
+                    if ((updateoptions == null) || (updateoptions.check !== false)) { try { updateCheck = require('agent-update-check').check; } catch (e) { } }
+
+                    // A core bundled without the check, or a server with the test turned off, installs the file the way it did before the check existed
+                    if (updateCheck == null) { updateCheck = function (filename, archids, func) { func(null, null); }; }
+                    var checking = updateCheck(updatefile, (updateoptions != null) ? updateoptions.archids : null, function (error, archid)
                     {
-                        // Use _wexecve() equivalent to perform the update
-                        windows_execve(name, agentfilename, sessionid);
-                    }
-                    else
-                    {
-                        var m = require('fs').statSync(process.execPath).mode;
-                        require('fs').chmodSync(process.cwd() + agentfilename + '.update', m);
-
-                        // remove binary
-                        require('fs').unlinkSync(process.execPath);
-
-                        // copy update
-                        require('fs').copyFileSync(process.cwd() + agentfilename + '.update', process.execPath);
-                        require('fs').chmodSync(process.execPath, m);
-
-                        // erase update
-                        require('fs').unlinkSync(process.cwd() + agentfilename + '.update');
-
-                        switch (process.platform)
+                        if (error != null)
                         {
-                            case 'freebsd':
-                                bsd_execv(name, agentfilename, sessionid);
-                                break;
-                            case 'linux':
-                                linux_execv(name, agentfilename, sessionid);
-                                break;
-                            default:
-                                try
-                                {
-                                    // restart service
-                                    var s = require('service-manager').manager.getService(name);
-                                    s.restart();
-                                }
-                                catch (zz)
-                                {
-                                    if (zz.toString() != 'waitExit() aborted because thread is exiting')
-                                    {
-                                        sendConsoleText('Self Update encountered an error trying to restart service', sessionid);
-                                        sendAgentMessage('Self Update encountered an error trying to restart service', 3);
-                                    }
-                                }
-                                break;
+                            try { require('fs').unlinkSync(updatefile); } catch (e) { }
+                            updateStopped('failed', error, archid);
+                            return;
                         }
-                    }
+
+                        if (sessionid != null) { sendConsoleText('Updating and restarting agent...', sessionid); }
+                        if (process.platform == 'win32')
+                        {
+                            // Use _wexecve() equivalent to perform the update
+                            windows_execve(name, agentfilename, sessionid);
+                        }
+                        else
+                        {
+                            var m = require('fs').statSync(process.execPath).mode;
+                            require('fs').chmodSync(process.cwd() + agentfilename + '.update', m);
+
+                            // remove binary
+                            require('fs').unlinkSync(process.execPath);
+
+                            // copy update
+                            require('fs').copyFileSync(process.cwd() + agentfilename + '.update', process.execPath);
+                            require('fs').chmodSync(process.execPath, m);
+
+                            // erase update
+                            require('fs').unlinkSync(process.cwd() + agentfilename + '.update');
+
+                            switch (process.platform)
+                            {
+                                case 'freebsd':
+                                    bsd_execv(name, agentfilename, sessionid);
+                                    break;
+                                case 'linux':
+                                    linux_execv(name, agentfilename, sessionid);
+                                    break;
+                                default:
+                                    try
+                                    {
+                                        // restart service
+                                        var s = require('service-manager').manager.getService(name);
+                                        s.restart();
+                                    }
+                                    catch (zz)
+                                    {
+                                        if (zz.toString() != 'waitExit() aborted because thread is exiting')
+                                        {
+                                            sendConsoleText('Self Update encountered an error trying to restart service', sessionid);
+                                            sendAgentMessage('Self Update encountered an error trying to restart service', 3);
+                                        }
+                                    }
+                                    break;
+                            }
+                        }
+                    });
+                    // A check that was already running on this file reports when it is done
+                    if ((checking === false) && (sessionid != null)) { sendConsoleText('Self update already in progress...', sessionid); }
                 });
 
                 if (!needStreamFix)
@@ -806,8 +846,6 @@ function agentUpdate_Start(updateurl, updateoptions) {
 
 // Return p number of spaces 
 function addPad(p, ret) { var r = ''; for (var i = 0; i < p; i++) { r += ret; } return r; }
-
-setInterval(function () { sendConsoleText('Timer!'); }, 2000);
 
 var path =
     {
@@ -956,7 +994,7 @@ require('MeshAgent').AddCommandHandler(function (data)
         // If this is a console command, parse it and call the console handler
         switch (data.action) {
             case 'agentupdate':
-                agentUpdate_Start(data.url, { hash: data.hash, tlshash: data.servertlshash, sessionid: data.sessionid });
+                agentUpdate_Start(data.url, { hash: data.hash, tlshash: data.servertlshash, sessionid: data.sessionid, archids: data.archids, check: data.check });
                 break;
             case 'msg':
                 {
