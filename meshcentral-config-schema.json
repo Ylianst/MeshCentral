@@ -4826,7 +4826,7 @@
           "properties": {
             "host": {
               "type": "string",
-              "description": "Host name of the ntfy server."
+              "description": "Host name of the ntfy server. HTTPS is used unless it starts with http://. Ex: http://192.168.1.10:8080"
             },
             "userurl": {
               "type": "string",

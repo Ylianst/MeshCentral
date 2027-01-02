@@ -319,18 +319,20 @@ module.exports.CreateServer = function (parent) {
         try { await obj.xmppClient.send(message); if (func != null) { func(true); } } catch (ex) { parent.debug('email', 'XMPP error: ' + ex); if (func != null) { func(false, ex); } }
     }
 
-    // Send a message with a HTTPS request, func is only called once because an error can still follow the response
-    function sendHttpsMessage(url, options, body, func) {
+    // Send a message with a HTTP or HTTPS request, func is only called once because an error can still follow the response
+    function sendHttpMessage(url, options, body, func) {
         const onError = function (err) { parent.debug('email', 'Messaging error: ' + err.code); if (func != null) { func(false, err.code); func = null; } };
         try {
-            const req = require('https').request(url, options, function (res) {
+            url = new URL(url); // Throws when the host in the config is not valid
+            const http = (url.protocol == 'http:') ? require('http') : require('https');
+            const req = http.request(url, options, function (res) {
                 parent.debug('email', 'Messaging result: ' + res.statusCode);
                 res.resume();
                 if (func != null) { func(res.statusCode == 200); func = null; }
             });
             req.on('error', onError);
             req.end(body);
-        } catch (ex) { onError(ex); } // request() throws when the host in the config is not valid
+        } catch (ex) { onError(ex); }
     }
 
     // Send an user message
@@ -354,26 +356,26 @@ module.exports.CreateServer = function (parent) {
             var toData = to.substring(10).split('|');
             if ((toData[0] == 'signal') && (toData.length == 3)) {
                 var url = 'https://signal.callmebot.com/signal/send.php?phone=' + encodeURIComponent(toData[1]) + '&apikey=' + encodeURIComponent(toData[2]) + '&text=' + encodeURIComponent(msg);
-                sendHttpsMessage(url, { method: 'GET' }, null, func);
+                sendHttpMessage(url, { method: 'GET' }, null, func);
             } else if ((toData[0] == 'whatsapp') && (toData.length == 3)) {
                 var url = 'https://api.callmebot.com/whatsapp.php?phone=' + encodeURIComponent(toData[1]) + '&apikey=' + encodeURIComponent(toData[2]) + '&text=' + encodeURIComponent(msg);
-                sendHttpsMessage(url, { method: 'GET' }, null, func);
+                sendHttpMessage(url, { method: 'GET' }, null, func);
             } else if ((toData[0] == 'facebook') && (toData.length == 2)) {
                 var url = 'https://api.callmebot.com/facebook/send.php?apikey=' + encodeURIComponent(toData[1]) + '&text=' + encodeURIComponent(msg);
-                sendHttpsMessage(url, { method: 'GET' }, null, func);
+                sendHttpMessage(url, { method: 'GET' }, null, func);
             } else if ((toData[0] == 'telegram') && (toData.length == 2)) {
                 var url = 'https://api.callmebot.com/text.php?user=' + encodeURIComponent(toData[1]) + '&text=' + encodeURIComponent(msg);
-                sendHttpsMessage(url, { method: 'GET' }, null, func);
+                sendHttpMessage(url, { method: 'GET' }, null, func);
             }
         } else if ((to.startsWith('pushover:')) && (obj.pushoverClient != null)) { // Pushover
             const data = new URLSearchParams({ token: parent.config.messaging.pushover.token, user: to.substring(9), title: domain.title ? domain.title : 'MeshCentral', message: msg });
-            sendHttpsMessage('https://api.pushover.net/1/messages.json', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' } }, data.toString(), func);
+            sendHttpMessage('https://api.pushover.net/1/messages.json', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' } }, data.toString(), func);
         } else if ((to.startsWith('ntfy:')) && (obj.ntfyClient != null)) { // ntfy
             const host = ((typeof parent.config.messaging.ntfy == 'object') && (typeof parent.config.messaging.ntfy.host == 'string')) ? parent.config.messaging.ntfy.host : 'ntfy.sh';
-            const url = 'https://' + host.replace(/^https:\/\/|\/$/gi, '') + '/' + encodeURIComponent(to.substring(5)); // The sample config used to have https:// in the host
+            const url = (/^https?:\/\//i.test(host) ? '' : 'https://') + host.replace(/\/$/, '') + '/' + encodeURIComponent(to.substring(5)); // The sample config used to have https:// in the host, a self-hosted server can need http://
             const headers = { 'User-Agent': 'MeshCentral v' + parent.currentVer };
             if (typeof parent.config.messaging.ntfy.authorization  == 'string') { headers['Authorization'] = parent.config.messaging.ntfy.authorization; }
-            sendHttpsMessage(url, { method: 'POST', headers: headers }, msg, func);
+            sendHttpMessage(url, { method: 'POST', headers: headers }, msg, func);
         } else if ((to.startsWith('zulip:')) && (obj.zulipClient != null)) { // zulip
             obj.zulipClient.sendMessage({
                 type: 'private',
@@ -382,11 +384,11 @@ module.exports.CreateServer = function (parent) {
                 subject: domain.title ? domain.title : 'MeshCentral'
             }, function (err) { if (func != null) { func(err == null); } });
         }else if ((to.startsWith('slack:')) && (obj.slackClient != null)) { //slack
-            // Slack incoming webhooks are always on hooks.slack.com, so only allow that host.
+            // Slack incoming webhooks are always on https://hooks.slack.com, so only allow that host.
             var slackUrl;
             try { slackUrl = new URL(to.substring(6)); } catch (ex) { if (func != null) { func(false); } return; }
-            if (slackUrl.hostname != 'hooks.slack.com') { if (func != null) { func(false); } return; }
-            sendHttpsMessage(slackUrl, { method: 'POST' }, JSON.stringify({"text": msg }), func);
+            if (slackUrl.origin != 'https://hooks.slack.com') { if (func != null) { func(false); } return; }
+            sendHttpMessage(slackUrl, { method: 'POST' }, JSON.stringify({"text": msg }), func);
         } else {
             // No providers found
             if (func != null) { func(false, "No messaging providers found for this message."); }
