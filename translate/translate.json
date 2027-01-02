@@ -69166,6 +69166,36 @@
       ]
     },
     {
+      "bs": "Ponovo pokrenite MeshCentral servis da biste dovršili posljednje ažuriranje.",
+      "ca": "Reinicieu el servei MeshCentral per completar l'última actualització.",
+      "cs": "Restartujte službu MeshCentral, aby se dokončila poslední aktualizace.",
+      "da": "Genstart MeshCentral-tjenesten for at fuldføre den seneste opdatering.",
+      "de": "Starten Sie den MeshCentral-Dienst neu, um die letzte Aktualisierung abzuschließen.",
+      "en": "Restart the MeshCentral service to complete the last update.",
+      "es": "Reinicie el servicio MeshCentral para completar la última actualización.",
+      "fi": "Käynnistä MeshCentral-palvelu uudelleen, jotta viimeisin päivitys valmistuu.",
+      "fr": "Redémarrez le service MeshCentral pour terminer la dernière mise à jour.",
+      "hi": "पिछला अपडेट पूरा करने के लिए MeshCentral सेवा को पुनः आरंभ करें।",
+      "hu": "Indítsa újra a MeshCentral szolgáltatást a legutóbbi frissítés befejezéséhez.",
+      "it": "Riavviare il servizio MeshCentral per completare l'ultimo aggiornamento.",
+      "ja": "前回の更新を完了するには、MeshCentralサービスを再起動してください。",
+      "ko": "마지막 업데이트를 완료하려면 MeshCentral 서비스를 다시 시작하십시오.",
+      "nl": "Herstart de MeshCentral service om de laatste update te voltooien.",
+      "pl": "Uruchom ponownie usługę MeshCentral, aby dokończyć ostatnią aktualizację.",
+      "pt": "Reinicie o serviço MeshCentral para concluir a última atualização.",
+      "pt-br": "Reinicie o serviço MeshCentral para concluir a última atualização.",
+      "ru": "Перезапустите службу MeshCentral, чтобы завершить последнее обновление.",
+      "sv": "Starta om MeshCentral-tjänsten för att slutföra den senaste uppdateringen.",
+      "tr": "Son güncellemeyi tamamlamak için MeshCentral hizmetini yeniden başlatın.",
+      "uk": "Перезапустіть службу MeshCentral, щоб завершити останнє оновлення.",
+      "zh-chs": "请重新启动 MeshCentral 服务以完成上次更新。",
+      "zh-cht": "請重新啟動 MeshCentral 服務以完成上次更新。",
+      "xloc": [
+        "default.handlebars->121->129",
+        "default3.handlebars->123->127"
+      ]
+    },
+    {
       "ca": "Restaura les dreceres de teclat predeterminades",
       "de": "Standard-Tastenkürzel wiederherstellen",
       "en": "Restore Default Keyboard Shortcuts",
