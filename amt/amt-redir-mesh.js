@@ -35,6 +35,7 @@ module.exports.CreateAmtRedirect = function (module, domain, user, webserver, me
     obj.tls = require('tls');
     obj.crypto = require('crypto');
     const constants = require('constants');
+    const amtRelayRights = require('./amt-relay-rights.js');
     obj.socket = null;
     obj.amtuser = null;
     obj.amtpass = null;
@@ -106,6 +107,10 @@ module.exports.CreateAmtRedirect = function (module, domain, user, webserver, me
             // Check if this user has permission to manage this computer
             var rights = webserver.GetNodeRights(user, node.meshid, node._id);
             if (((rights & MESHRIGHT_REMOTECONTROL) == 0) || ((rights != MESHRIGHT_ADMIN) && ((rights & MESHRIGHT_NOAMT) != 0))) { console.log('ERR: Access denied (2)'); obj.Stop(); return; }
+
+            // Check this user may start this redirection type (this module is used for server-side IDE-R, protocol 3).
+            const protocolTags = { 1: 'SOL ', 2: 'KVMR', 3: 'IDER' };
+            if (amtRelayRights.redirProtocolAllowed(rights, protocolTags[obj.protocol]) == false) { console.log('ERR: Access denied (2b)'); obj.Stop(); return; }
 
             // Check what connectivity is available for this node
             var state = meshcentral.GetConnectivityState(nodeid);
