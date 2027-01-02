@@ -1603,7 +1603,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                             var chgusersiteadmin = chguser.siteadminDirect ? chguser.siteadminDirect : 0;
                             if (user.siteadmin === SITERIGHT_ADMIN) { chguser.siteadminDirect = command.siteadmin; parent.ApplyUserGroupSiteRights(chguser); change = 1; }
                             else if (user.siteadmin & 2) {
-                                var mask = 0xFFFFFF1D; // Mask: 2 (User Mangement) + 32 (Account locked) + 64 (No New Groups) + 128 (No Tools)
+                                var mask = (SITERIGHT_ADMIN & ~(SITERIGHT_MANAGEUSERS | SITERIGHT_LOCKED | SITERIGHT_NONEWGROUPS | SITERIGHT_NOMESHCMD )) >>> 0;
                                 if ((user.siteadmin & 256) != 0) { mask -= 256; } // Mask: Manage User Groups
                                 if ((user.siteadmin & 512) != 0) { mask -= 512; } // Mask: Manage Recordings
                                 if (((chgusersiteadmin ^ command.siteadmin) & mask) == 0) { chguser.siteadminDirect = command.siteadmin; parent.ApplyUserGroupSiteRights(chguser); change = 1; }
@@ -1721,7 +1721,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                                 else {
                                     var cloneGroup = parent.userGroups[command.clone];
                                     if ((typeof cloneGroup.siteadmin == 'number') && (user.siteadmin != SITERIGHT_ADMIN)) {
-                                        var mask = 0xFFFFFF1D;
+                                        var mask = (SITERIGHT_ADMIN & ~(SITERIGHT_MANAGEUSERS | SITERIGHT_LOCKED | SITERIGHT_NONEWGROUPS | SITERIGHT_NOMESHCMD )) >>> 0;
                                         if ((user.siteadmin & 256) != 0) { mask -= 256; }
                                         if ((user.siteadmin & 512) != 0) { mask -= 512; }
                                         if ((cloneGroup.siteadmin & mask) != 0) { err = "Permission denied"; }
@@ -1944,7 +1944,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                                 group.siteadmin = command.siteadmin;
                                 siteadminChanged = true;
                             } else if (user.siteadmin & 2) {
-                                var mask = 0xFFFFFF1D;
+                                var mask = (SITERIGHT_ADMIN & ~(SITERIGHT_MANAGEUSERS | SITERIGHT_LOCKED | SITERIGHT_NONEWGROUPS | SITERIGHT_NOMESHCMD )) >>> 0;
                                 if ((user.siteadmin & 256) != 0) { mask -= 256; }
                                 if ((user.siteadmin & 512) != 0) { mask -= 512; }
                                 if (((currentGroupRights ^ command.siteadmin) & mask) == 0) {
