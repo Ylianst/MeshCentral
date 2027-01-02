@@ -38255,6 +38255,7 @@
       "zh-chs": "服务器所需的混合",
       "zh-cht": "服務器所需的混合",
       "xloc": [
+        "default-mobile.handlebars->55->648",
         "default.handlebars->121->1418",
         "default3.handlebars->123->1433"
       ]
@@ -39566,6 +39567,7 @@
       "zh-chs": "不一致的标志",
       "zh-cht": "不一致的標誌",
       "xloc": [
+        "default-mobile.handlebars->55->647",
         "default.handlebars->121->1417",
         "default3.handlebars->123->1432"
       ]
@@ -53365,6 +53367,7 @@
       "zh-chs": "不支持 NLA",
       "zh-cht": "不支持 NLA",
       "xloc": [
+        "default-mobile.handlebars->55->643",
         "default.handlebars->121->1413",
         "default3.handlebars->123->1428"
       ]
@@ -63157,6 +63160,7 @@
       "zh-chs": "协议协商失败 ({0})",
       "zh-cht": "協議協商失敗 ({0})",
       "xloc": [
+        "default-mobile.handlebars->55->642",
         "default.handlebars->121->1412",
         "default3.handlebars->123->1427"
       ]
@@ -66860,6 +66864,37 @@
         "default3.handlebars->container->column_l->p11->p11warning2->3",
         "default3.handlebars->container->column_l->p12->p12warning2->3",
         "sharing.handlebars->p12->p12warning2->3"
+      ]
+    },
+    {
+      "bs": "{0} koristi udaljenu radnu površinu na drugoj sesiji",
+      "ca": "{0} està utilitzant l'escriptori remot en una altra sessió",
+      "cs": "Vzdálenou plochu používá {0} v jiné relaci",
+      "da": "Fjernskrivebordet bruges i en anden session af {0}",
+      "de": "Remotedesktop wird in einer anderen Sitzung von {0} verwendet",
+      "en": "Remote desktop is in use on another session by {0}",
+      "es": "{0} está usando el escritorio remoto en otra sesión",
+      "fi": "{0} käyttää etätyöpöytää toisessa istunnossa",
+      "fr": "Le bureau distant est utilisé dans une autre session par {0}",
+      "hi": "रिमोट डेस्कटॉप किसी अन्य सत्र में {0} द्वारा उपयोग में है",
+      "hu": "A távoli asztalt egy másik munkamenetben {0} használja",
+      "it": "Il desktop remoto è in uso in un'altra sessione da parte di {0}",
+      "ja": "リモートデスクトップは {0} が別のセッションで使用中です",
+      "ko": "{0}이(가) 다른 세션에서 원격 데스크탑을 사용 중입니다",
+      "nl": "Extern bureaublad wordt in een andere sessie gebruikt door {0}",
+      "pl": "Zdalny pulpit jest używany w innej sesji przez {0}",
+      "pt": "A área de trabalho remota está a ser utilizada noutra sessão por {0}",
+      "pt-br": "A área de trabalho remota está em uso em outra sessão por {0}",
+      "ru": "Удаленный рабочий стол используется в другом сеансе пользователем {0}",
+      "sv": "Fjärrskrivbordet används i en annan session av {0}",
+      "tr": "Uzak masaüstü başka bir oturumda {0} tarafından kullanılıyor",
+      "uk": "Віддалена стільниця використовується в іншому сеансі користувачем {0}",
+      "zh-chs": "远程桌面正由 {0} 在另一个会话中使用",
+      "zh-cht": "遠程桌面正由 {0} 在另一個會話中使用",
+      "xloc": [
+        "default-mobile.handlebars->55->648",
+        "default.handlebars->121->1408",
+        "default3.handlebars->123->1415"
       ]
     },
     {
@@ -70869,6 +70904,7 @@
       "zh-chs": "SSL 证书不在服务器上",
       "zh-cht": "SSL 證書不在服務器上",
       "xloc": [
+        "default-mobile.handlebars->55->646",
         "default.handlebars->121->1416",
         "default3.handlebars->123->1431"
       ]
@@ -70899,6 +70935,7 @@
       "zh-chs": "服务器不允许 SSL",
       "zh-cht": "服務器不允許 SSL",
       "xloc": [
+        "default-mobile.handlebars->55->645",
         "default.handlebars->121->1415",
         "default3.handlebars->123->1430"
       ]
@@ -70929,6 +70966,7 @@
       "zh-chs": "服务器需要 SSL",
       "zh-cht": "服務器需要 SSL",
       "xloc": [
+        "default-mobile.handlebars->55->644",
         "default.handlebars->121->1414",
         "default3.handlebars->123->1429"
       ]
@@ -70959,6 +70997,7 @@
       "zh-chs": "服务器需要具有用户身份验证的 SSL",
       "zh-cht": "服務器需要具有用戶身份驗證的 SSL",
       "xloc": [
+        "default-mobile.handlebars->55->649",
         "default.handlebars->121->1419",
         "default3.handlebars->123->1434"
       ]
@@ -85207,6 +85246,7 @@
       "zh-chs": "无法捕捉显示",
       "zh-cht": "無法捕獲顯示",
       "xloc": [
+        "default-mobile.handlebars->55->641",
         "default.handlebars->121->1411",
         "default3.handlebars->123->1426"
       ]
