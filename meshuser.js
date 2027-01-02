@@ -3770,6 +3770,16 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     });
                     break;
                 }
+            case 'agentbuildadmin':
+                {
+                    if (parent.parent.agentBuildAdmin == null) break;
+                    parent.parent.agentBuildAdmin.command(domain, user, command, req.session.loginToken).then(function (result) {
+                        try { ws.send(JSON.stringify({ action: 'agentbuildadmin', requestid: command.requestid, result: result })); } catch (ex) { }
+                    }).catch(function (err) {
+                        try { ws.send(JSON.stringify({ action: 'agentbuildadmin', requestid: command.requestid, error: err.message })); } catch (ex) { }
+                    });
+                    break;
+                }
             case 'uploadagentcore':
                 {
                     if (common.validateString(command.type, 1, 40) == false) break; // Check path

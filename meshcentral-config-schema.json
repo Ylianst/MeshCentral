@@ -615,7 +615,7 @@
               "minimum": 0,
               "maximum": 100,
               "default": 3,
-              "description": "How many of the newest releases per repository to keep a copy of. Older copies are removed; the pinned defaults are never removed. Zero keeps every copy."
+              "description": "How many of the newest releases per repository to keep a copy of. Older copies are removed; the pinned defaults and a copy in use as a server default are never removed. Zero keeps every copy."
             },
             "minFreeSpaceMiB": {
               "type": "integer",
@@ -623,6 +623,23 @@
               "maximum": 1048576,
               "default": 256,
               "description": "Free disk space, in MiB, that must remain after a download. A default file or release copy that would leave less is not downloaded and is reported."
+            }
+          }
+        },
+        "agentBuilds": {
+          "type": "object",
+          "description": "Imports in My Server > Agents. Releases and plain HTTPS addresses need no settings here.",
+          "additionalProperties": false,
+          "properties": {
+            "githubToken": {
+              "type": "string",
+              "description": "GitHub token used to browse and download GitHub Actions artifacts, which GitHub only serves to signed-in clients. It needs Actions read access; Contents read for private releases and Pull requests read for private pull request lookups."
+            },
+            "artifactNames": {
+              "type": "array",
+              "items": { "type": "string" },
+              "default": [ "meshagent*", "meshservice*" ],
+              "description": "Names of the GitHub Actions artifacts offered for import, with * as a wildcard. Workflow runs without a matching artifact are not listed."
             }
           }
         },

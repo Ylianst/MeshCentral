@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="{{lang}}">
+<head><meta charset="utf-8" /><title>Agents</title></head>
+<body>
+    <div id="agentCatalogContent">
+        {{#each catalog.errors}}<p class="agent-error">{{this}}</p>{{/each}}
+        <div id="p44state" data-agent-downloads="{{#if catalog.downloads}}1{{/if}}" data-agent-readonly="{{#if catalog.readOnly}}1{{/if}}">
+            {{#if catalog.readOnly}}<p class="agent-notice">This server is peered. Agent defaults can be viewed here but not changed.</p>{{/if}}
+            {{#if catalog.downloads.activating}}<p class="agent-notice">Loading new default agent files. Refresh to see the updated defaults.</p>{{/if}}
+            {{#each catalog.downloads.updates.repositories}}{{#if latest.updateAvailable}}<p class="agent-notice"><span>Release available:</span> <a href="{{latest.sourceUrl}}" target="_blank" rel="noopener noreferrer">{{repository}} {{latest.tag}}</a> {{#if ../catalog.downloads.updates.fetching}}<span>It is listed below once its files have been copied.</span>{{else}}<span>Import this release to review its files.</span>{{/if}}</p>{{/if}}{{/each}}
+        </div>
+        <p class="agent-note">Builds are the release folders this server keeps and the files you upload or import. One file per agent type is served. Use Manage build to make a build's files the server default; devices of that type update to them the next time they connect.</p>
+        <section style="display:none" data-agent-group="defaults">
+            <h2 class="agent-group-title">Current defaults <span class="agent-muted" data-agent-count></span></h2>
+            {{#if catalog.overrideFolder}}<p class="agent-notice">Agent files in {{catalog.overrideFolder}} take priority over these defaults, including builds set as the server default.</p>{{/if}}
+            <div role="table" aria-label="Current defaults">
+                <div role="rowgroup"><div role="row"><div role="columnheader">Agent file</div><div role="columnheader">Agent type</div><div role="columnheader">Source</div><div role="columnheader" class="agent-number">Size</div><div role="columnheader">Update hash</div></div></div>
+                <div role="rowgroup">
+                {{#each catalog.defaults}}
+                    <div role="row" data-agent-row data-agent-search="{{filename}} {{name}} {{id}} {{source}} {{agentHash}} {{release.tag}} {{build.name}}">
+                        <div role="cell" class="agent-file"><span class="agent-cell-label">Agent file</span>{{filename}}{{#if agentHash}}<div class="agent-file-tools"><a download href="{{@root.catalogUrl}}&default={{id}}">Download</a></div>{{/if}}</div>
+                        <div role="cell"><span class="agent-cell-label">Agent type</span>{{name}} <span class="agent-muted">({{id}})</span></div>
+                        <div role="cell"><span class="agent-cell-label">Source</span>{{#if sourceIs.release}}<span>Release</span>{{#if release}} <a href="{{release.sourceUrl}}" title="{{release.repository}}" target="_blank" rel="noopener noreferrer">{{release.tag}}</a>{{/if}}{{/if}}{{#if sourceIs.build}}<span class="agent-default">Server default</span> <span class="agent-muted">{{build.name}}</span> <button type="button" class="agent-linkbutton" data-file="{{filename}}" data-name="{{name}}" onclick="agentManagerOpen('cleardefault',{filename:this.getAttribute('data-file'),label:this.getAttribute('data-name')+' / '+this.getAttribute('data-file')})">Clear default</button>{{/if}}{{#if sourceIs.folder}}<span>Agents folder</span> <button type="button" class="agent-linkbutton" data-id="{{id}}" data-file="{{filename}}" data-folder="{{@root.catalog.overrideFolder}}" onclick="agentManagerOpen('disableoverride',{agentId:Number(this.getAttribute('data-id')),label:this.getAttribute('data-file'),folder:this.getAttribute('data-folder')})">Stop using this file</button>{{/if}}{{#if sourceIs.other}}<span>Local file</span>{{/if}}{{#if signed}}<div class="agent-muted">Signed by this server</div>{{/if}}</div>
+                        <div role="cell" class="agent-number"><span class="agent-cell-label">Size</span><span data-agent-bytes="{{size}}">{{size}}</span></div>
+                        <div role="cell"><span class="agent-cell-label">Update hash</span>{{#if agentHash}}<details data-agent-detail="hash:{{id}}" ontoggle="agentCatalogToggled(this)"><summary>SHA384</summary><div class="agent-hash"><code>{{agentHash}}</code></div></details>{{else}}<span class="agent-warn">No update hash yet, so devices cannot update to this file.</span>{{/if}}</div>
+                    </div>
+                {{/each}}
+                </div>
+            </div>
+        </section>
+        {{#each catalog.builds}}
+        <section class="agent-build" style="display:none" data-agent-group="builds" data-agent-build="{{id}}" data-agent-name="{{name}} {{repository}}">
+            <div class="agent-build-head">
+                <details class="agent-build-body" data-agent-detail="build:{{id}}" data-agent-expand ontoggle="agentCatalogToggled(this)">
+                    <summary class="agent-build-summary"><b class="agent-build-name" id="agentBuildName-{{id}}">{{name}}</b> {{#if kindIs.release}}{{#if prerelease}}<span class="agent-muted">Prerelease</span>{{else}}<span class="agent-muted">Release</span>{{/if}}{{#if pinned}} <span class="agent-muted">Pinned default release</span>{{/if}}{{/if}}{{#if kindIs.custom}}{{#if channelIs.stable}}<span class="agent-muted">Stable</span>{{/if}}{{#if channelIs.testing}}<span class="agent-muted">Testing</span>{{/if}}{{#if channelIs.nightly}}<span class="agent-muted">Nightly</span>{{/if}}{{#if channelIs.pullrequest}}<span class="agent-muted">Pull request</span>{{/if}}{{#if channelIs.custom}}<span class="agent-muted">Custom</span>{{/if}}{{/if}}{{#if serverDefault}} <span class="agent-default">Server default</span>{{/if}} <span class="agent-muted" data-agent-count></span> <span class="agent-error" data-agent-alert></span></summary>
+                    <details class="agent-provenance" data-agent-detail="source:{{id}}" ontoggle="agentCatalogToggled(this)"><summary>Source and verification</summary>
+                        <div class="agent-hash">Build ID <code class="agent-build-id">{{id}}</code><button type="button" class="agent-linkbutton" onclick="agentManagerCopyBuildId(this)">Copy build ID</button></div>
+                        {{#if kindIs.release}}
+                        {{#if sourceUrl}}<div class="agent-source"><span>GitHub release:</span> <a href="{{sourceUrl}}" target="_blank" rel="noopener noreferrer">{{repository}} {{name}}</a>{{#if date}} <span data-agent-time="{{date}}">{{date}}</span>{{/if}}</div>{{/if}}
+                        {{#if listing}}<div class="agent-source">Each file is checked against the SHA256SUMS the server wrote when it verified the download.</div>{{else}}<div class="agent-source">This folder was supplied by hand and has no SHA256SUMS. Its files are trusted like the agents folder.</div>{{/if}}
+                        {{/if}}
+                        {{#if kindIs.custom}}
+                        {{#if source}}<div class="agent-source"><span>Imported from {{source.kind}}:</span> {{#if source.url}}<a href="{{source.url}}" target="_blank" rel="noopener noreferrer">{{source.repository}}{{#unless source.repository}}{{source.url}}{{/unless}}</a>{{/if}} {{source.tag}}</div>
+                        {{#if source.commit}}<div class="agent-source"><span>Source commit:</span> {{#if source.commitUrl}}<a href="{{source.commitUrl}}" target="_blank" rel="noopener noreferrer">{{source.commit}}</a>{{else}}{{source.commit}}{{/if}}</div>{{/if}}
+                        {{#if source.runId}}<div class="agent-source">{{source.event}} / {{source.branch}} / {{source.headRepository}} / <span>Run {{source.runId}}, attempt {{source.runAttempt}}</span></div>{{/if}}
+                        {{#each source.downloads}}<details data-agent-detail="download:{{../id}}:{{name}}" ontoggle="agentCatalogToggled(this)"><summary>{{name}}: {{#if digestVerified}}<span>Download SHA256 verified</span>{{else}}<span>No expected digest supplied</span>{{/if}}</summary><div class="agent-hash">{{url}}<br>SHA256 <code>{{sha256}}</code></div></details>{{/each}}
+                        <div class="agent-muted">Source details describe where the files were obtained. They do not prove which source code an agent file contains or that it is safe to run.</div>{{/if}}
+                        {{#if workflows}}<div class="agent-source"><span>GitHub Actions:</span> {{#each workflows}}<a href="{{url}}" title="{{id}}" target="_blank" rel="noopener noreferrer">{{name}}</a> {{/each}}</div>{{/if}}
+                        {{#if date}}<div class="agent-source"><span>Added</span> <span data-agent-time="{{date}}">{{date}}</span></div>{{/if}}
+                        <div class="agent-source">The agent types were declared by the uploader.</div>
+                        {{/if}}
+                        <div class="agent-muted">File checks compare the bytes on disk with what was recorded. They do not test an agent on a device.</div>
+                    </details>
+                    <div role="table" aria-labelledby="agentBuildName-{{id}}">
+                        <div role="rowgroup"><div role="row"><div role="columnheader">Agent file</div><div role="columnheader">Agent type</div><div role="columnheader">Requirements</div><div role="columnheader" class="agent-number">Size</div><div role="columnheader">Status</div></div></div>
+                        <div role="rowgroup">
+                        {{#each files}}
+                            <div role="row" data-agent-row data-agent-verify="{{#if usable}}match{{else}}error{{/if}}" data-agent-search="{{../id}} {{filename}} {{served}} {{type}} {{platform}} {{cpu}} {{requirements}} {{sha256}}">
+                                <div role="cell" class="agent-file"><span class="agent-cell-label">Agent file</span>{{filename}}{{#if serverDefault}} <span class="agent-default">Server default</span>{{#if serverDefault.overridden}}<div class="agent-warn">Overridden by the agents folder</div>{{/if}}{{/if}}{{#if usable}}<div class="agent-file-tools"><a download href="{{@root.catalogUrl}}&build={{../id}}&file={{filename}}">Download</a></div>{{/if}}</div>
+                                <div role="cell"><span class="agent-cell-label">Agent type</span>{{#if type}}{{type}} <span class="agent-muted">({{#each ids}}{{#if @index}}, {{/if}}{{this}}{{/each}})</span>{{else}}<span class="agent-warn">No agent type on this server</span>{{/if}}</div>
+                                <div role="cell"><span class="agent-cell-label">Requirements</span>{{#if requirements}}{{requirements}}{{else}}<span class="agent-muted">None recorded</span>{{/if}}</div>
+                                <div role="cell" class="agent-number"><span class="agent-cell-label">Size</span><span data-agent-bytes="{{size}}">{{size}}</span></div>
+                                <div role="cell"><span class="agent-cell-label">Status</span><span class="{{#if usable}}agent-match{{else}}agent-error{{/if}}">{{#if stateIs.verified}}<span>Verified</span>{{/if}}{{#if stateIs.local}}<span>Supplied by hand</span>{{/if}}{{#if stateIs.unlisted}}<span>Not listed in SHA256SUMS</span>{{/if}}{{#if stateIs.mismatch}}<span>Changed since it was recorded</span>{{/if}}{{#if stateIs.unknowntype}}<span>Unknown agent type</span>{{/if}}{{#if stateIs.missing}}<span>Missing file</span>{{/if}}{{#if stateIs.changed}}<span>File changed while reading</span>{{/if}}{{#if stateIs.unreadable}}<span>Unable to read file</span>{{/if}}</span>
+                                    {{#if sha256}}<details data-agent-detail="file:{{../id}}:{{filename}}" ontoggle="agentCatalogToggled(this)"><summary>File details</summary>
+                                        {{#if platform}}<div>{{platform}} / {{cpu}}{{#if signed}} / <span>Signed, signature not verified</span>{{/if}}</div>{{/if}}
+                                        {{#if problem}}<div class="agent-warn">{{problem}}</div>{{/if}}
+                                        <div class="agent-hash">SHA256 <code>{{sha256}}</code></div><div class="agent-hash">SHA384 <code>{{sha384}}</code></div>
+                                    </details>{{/if}}
+                                </div>
+                            </div>
+                        {{/each}}
+                        </div>
+                    </div>
+                </details>
+                {{#unless @root.catalog.readOnly}}<div class="agent-catalog-tools"><button type="button" class="agent-linkbutton" data-build="{{id}}" onclick="agentManagerOpen('manage', {build:this.getAttribute('data-build')})">Manage build</button></div>{{/unless}}
+            </div>
+        </section>
+        {{/each}}
+    </div>
+</body>
+</html>
