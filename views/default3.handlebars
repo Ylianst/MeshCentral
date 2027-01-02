@@ -4568,7 +4568,7 @@
                             var ugroup = usergroups[message.event.ugrpid];
                             if (ugroup == null) {
                                 // This is a new user group for us
-                                usergroups[message.event.ugrpid] = { _id: message.event.ugrpid, name: message.event.name, desc: message.event.desc, domain: message.event.domain, links: message.event.links };
+                                usergroups[message.event.ugrpid] = { _id: message.event.ugrpid, name: message.event.name, desc: message.event.desc, domain: message.event.domain, links: message.event.links, siteadmin: message.event.siteadmin };
                             } else {
                                 // This is an existing user group
                                 ugroup.name = message.event.name;
@@ -4576,6 +4576,7 @@
                                 if (message.event.links) { ugroup.links = message.event.links; } else { delete ugroup.links; }
                                 if (message.event.flags) { ugroup.flags = message.event.flags; } else { delete ugroup.flags; }
                                 if (typeof message.event.consent == 'number') { ugroup.consent = message.event.consent; }
+                                if (typeof message.event.siteadmin == 'number') { ugroup.siteadmin = message.event.siteadmin; }
                             }
                             mainUpdate(4096 + 8192 + 16384);
 
@@ -5914,7 +5915,7 @@
                 }
                 if ((userinfo.siteadmin == 0xFFFFFFFF) || ((userinfo.siteadmin & 128) == 0)) {
                     r += '<a href=# onclick=\'return p10showMeshCmdDialog(0)\' style=cursor:pointer title="' + "Download MeshCmd, a command line tool that performs many functions." + '">' + "MeshCmd" + '</a>&nbsp';
-                    r += '<a href=# onclick=\'return p10showMeshRouterDialog()\' style=cursor:pointer title="' + "Download MeshCentral Router, a TCP port mapping tool." + '">' + "Router" + '</a>&nbsp';
+                    r += '<a href=# onclick=\'return p10showMeshRouterDialog()\' style=cursor:pointer title="' + "Open MeshCentral Router." + '">' + "Router" + '</a>&nbsp';
                 }
                 r += '</div><div style=height:60px></div>';
 
@@ -6272,12 +6273,12 @@
                     x += '<a href=# onclick=p10WebRouter("' + node._id + '",1,' + (node.httpport ? node.httpport : 80) + ')>' + "HTTP" + ((node.httpport && (node.httpport != 80)) ? '/' + node.httpport : '') + '</a>&nbsp;';
                     x += '<a href=# onclick=p10WebRouter("' + node._id + '",2,' + (node.httpsport ? node.httpsport : 443) + ')>' + "HTTPS" + ((node.httspport && (node.httpsport != 443)) ? '/' + node.httpsport : '') + '</a>&nbsp;';
                 }
-                if ((node.agent.id > 0) && (node.agent.id < 5)) {
+                if (((meshrights & 0x02000000) == 0) && (node.agent.id > 0) && (node.agent.id < 5)) {
                     if ((serverinfo.devicemeshrouterlinks == null) || (serverinfo.devicemeshrouterlinks.rdp != false)) {
                         x += '<a href=# cmenu=altPortContextMenu id=rdpMCRouterLink onclick=p10MCRouter("' + node._id + '",3)>' + "RDP" + '</a>&nbsp;';
                     }
                 }
-                if (node.agent.id > 4) {
+                if (((meshrights & 0x02000000) == 0) && (node.agent.id > 4)) {
                     if ((serverinfo.devicemeshrouterlinks == null) || (serverinfo.devicemeshrouterlinks.ssh != false)) {
                         x += '<a href=# onclick=p10MCRouter("' + node._id + '",4,' + (node.sshport ? node.sshport : 22) + ')>' + "SSH" + '</a>&nbsp;';
                     }
@@ -6285,7 +6286,7 @@
                         x += '<a href=# onclick=p10MCRouter("' + node._id + '",5,' + (node.sshport ? node.sshport : 22) + ')>' + "SCP" + '</a>&nbsp;';
                     }
                 }
-                if ((serverinfo.devicemeshrouterlinks != null) && (Array.isArray(serverinfo.devicemeshrouterlinks.extralinks))) {
+                if (((meshrights & 0x02000000) == 0) && (serverinfo.devicemeshrouterlinks != null) && (Array.isArray(serverinfo.devicemeshrouterlinks.extralinks))) {
                     for (var i in serverinfo.devicemeshrouterlinks.extralinks) {
                         var r = serverinfo.devicemeshrouterlinks.extralinks[i], p = '\"' + r.protocol + '\"';
                         if (doesDeviceMatchFilterTags(node, r.filter)) {
@@ -8180,7 +8181,7 @@
                     QV('cxconsole', (consoleRights && (node.mtype == 2) && ((node.agent == null) || (node.agent.caps == null) || ((node.agent.caps & 8) != 0))) && (rights & 8));
                     QV('cxrdp', false); // always have the RDP hidden
                     if ((((node.conn & 1) != 0) || (node.mtype == 3)) && (node.agent) && ((rights & 8) != 0)) {
-                        if ((node.agent.id > 0) && (node.agent.id < 5)) {
+                        if (((rights & 0x02000000) == 0) && (node.agent.id > 0) && (node.agent.id < 5)) {
                             if ((serverinfo.devicemeshrouterlinks == null) || (serverinfo.devicemeshrouterlinks.rdp != false)) {
                                 QV('cxrdp', true);
                             }
@@ -9542,12 +9543,12 @@
                             x += '<a href=# cmenu=httpPortContextMenu onclick=p10WebRouter("' + node._id + '",1,' + (node.httpport ? node.httpport : 80) + ')>' + "HTTP" + ((node.httpport && (node.httpport != 80)) ? '/' + node.httpport : '') + '</a>&nbsp;';
                             x += '<a href=# cmenu=httpsPortContextMenu onclick=p10WebRouter("' + node._id + '",2,' + (node.httpsport ? node.httpsport : 443) + ')>' + "HTTPS" + ((node.httpsport && (node.httpsport != 443)) ? '/' + node.httpsport : '') + '</a>&nbsp;';
                         }
-                        if ((node.agent.id > 0) && (node.agent.id < 5)) {
+                        if (((meshrights & 0x02000000) == 0) && (node.agent.id > 0) && (node.agent.id < 5)) {
                             if ((serverinfo.devicemeshrouterlinks == null) || (serverinfo.devicemeshrouterlinks.rdp != false)) {
                                 x += '<a href=# cmenu=altPortContextMenu id=rdpMCRouterLink onclick=p10MCRouter("' + node._id + '",3) title="' + "Requires installation of MeshCentral Router" + '.">' + "RDP" + ((node.rdpport && (node.rdpport != 3389)) ? '/' + node.rdpport : '') + '</a>&nbsp;';
                             }
                         }
-                        if (node.agent.id > 4) {
+                        if (((meshrights & 0x02000000) == 0) && (node.agent.id > 4)) {
                             if ((serverinfo.devicemeshrouterlinks == null) || (serverinfo.devicemeshrouterlinks.ssh != false)) {
                                 x += '<a href=# cmenu=sshPortContextMenu onclick=p10MCRouter("' + node._id + '",4,' + (node.sshport ? node.sshport : 22) + ') title="' + "Requires installation of MeshCentral Router." + '">' + "SSH" + ((node.sshport && (node.sshport != 22)) ? '/' + node.sshport : '') + '</a>&nbsp;';
                             }
@@ -9555,7 +9556,7 @@
                                 x += '<a href=# cmenu=sshPortContextMenu onclick=p10MCRouter("' + node._id + '",5,' + (node.sshport ? node.sshport : 22) + ') title="' + "Requires installation of MeshCentral Router." + '">' + "SCP" + ((node.sshport && (node.sshport != 22)) ? '/' + node.sshport : '') + '</a>&nbsp;';
                             }
                         }
-                        if ((serverinfo.devicemeshrouterlinks != null) && (Array.isArray(serverinfo.devicemeshrouterlinks.extralinks))) {
+                        if (((meshrights & 0x02000000) == 0) && (serverinfo.devicemeshrouterlinks != null) && (Array.isArray(serverinfo.devicemeshrouterlinks.extralinks))) {
                             for (var i in serverinfo.devicemeshrouterlinks.extralinks) {
                                 var r = serverinfo.devicemeshrouterlinks.extralinks[i], p = '\"' + r.protocol + '\"';;
                                 if (doesDeviceMatchFilterTags(node, r.filter)) {
@@ -9900,6 +9901,7 @@
                 if (rights & 1024) str1.push("No Files");
                 if (rights & 4194304) str1.push("No Registry");
                 if (rights & 8388608) str1.push("No Software");
+                if (rights & 33554432) str1.push("No Port Relay");
                 if (rights & 2048) str1.push("No AMT");
                 if (rights & 4096) str1.push("Limited Input");
                 if (rights & 65536) str1.push("No Desktop");
@@ -9935,6 +9937,7 @@
                 if (rights & 1024) str1.push("No Files");
                 if (rights & 4194304) str1.push("No Registry");
                 if (rights & 8388608) str1.push("No Software");
+                if (rights & 33554432) str1.push("No Port Relay");
                 if (rights & 2048) str1.push("No AMT");
                 if (rights & 4096) str1.push("Limited Input");
                 if (rights & 65536) str1.push("No Desktop");
@@ -10789,6 +10792,7 @@
 
         function p10MCRouter(nodeid, protocol, port, addr, localport) {
             var node = getNodeFromId(nodeid);
+            if ((GetNodeRights(node) & 0x02000000) != 0) { return false; }
             var mesh = meshes[node.meshid];
             if ((protocol == 3) && (port == null)) { if (node.rdpport != null) { port = node.rdpport; } else { port = 3389; } } // Adjust RDP port if needed
             if (node.mtype == 3) { if (mesh && mesh.relayid) { nodeid = mesh.relayid; addr = node.host; } } // Setup device replay if needed
@@ -10893,17 +10897,36 @@
         // Show MeshCentral Router dialog
         function p10showMeshRouterDialog() {
             if (xxdialogMode) return;
-            var x = '<div>' + "MeshCentral Router is a Windows tool for TCP port mapping. You can, for example, RDP into a remote device thru this server." + '</div><br />'; x += '<div class="row mb-1"><div class="col-md-4"><b>Win32 Executable</b></div><div class="col-md-8"><a style="cursor:pointer" onclick="downloadFile(\'meshagents?meshaction=winrouter' + (urlargs.key ? ('&key=' + urlargs.key) : '') + '\',null,true)" class="link-primary">MeshCentralRouter.exe</a></div></div>';
-            x += '<div class="row mb-1"><div class="col-md-4"><b>MacOS Installer</b></div><div class="col-md-8"><a style="cursor:pointer" onclick="downloadFile(\'meshagents?meshaction=macrouter' + (urlargs.key ? ('&key=' + urlargs.key) : '') + '\',null,true)" class="link-primary">MeshCentralRouter.dmg</a></div></div>';
+            var noPortRelay = true;
+            if (userinfo.groupwinsoveruser !== true) {
+                noPortRelay = !((userinfo.siteadmin == 0xFFFFFFFF) || ((userinfo.siteadmin & 128) == 0));
+            } else {
+                for (var meshid in meshes) {
+                    var mesh = meshes[meshid];
+                    var meshrights = GetMeshRights(mesh);
+                    if ((serverinfo.manageAllDeviceGroups || IsMeshViewable(mesh)) && (meshrights != 0) && ((meshrights == 0xFFFFFFFF) || ((meshrights & 0x02000000) == 0))) {
+                        noPortRelay = false;
+                        break;
+                    }
+                }
+            }
+            var x = '';
+            if (noPortRelay == false) {
+                x += '<div>' + "MeshCentral Router is a Windows tool for TCP port mapping. You can, for example, RDP into a remote device thru this server." + '</div><br />';
+                x += '<div class="row mb-1"><div class="col-md-4"><b>Win32 Executable</b></div><div class="col-md-8"><a style="cursor:pointer" onclick="downloadFile(\'meshagents?meshaction=winrouter' + (urlargs.key ? ('&key=' + urlargs.key) : '') + '\',null,true)" class="link-primary">MeshCentralRouter.exe</a></div></div>';
+                x += '<div class="row mb-1"><div class="col-md-4"><b>MacOS Installer</b></div><div class="col-md-8"><a style="cursor:pointer" onclick="downloadFile(\'meshagents?meshaction=macrouter' + (urlargs.key ? ('&key=' + urlargs.key) : '') + '\',null,true)" class="link-primary">MeshCentralRouter.dmg</a></div></div>';
+            }
             var servername = serverinfo.name;
             if ((servername.indexOf('.') == -1) || ((features & 2) != 0)) { servername = window.location.hostname; } // If the server name is not set or it's in LAN-only mode, use the URL hostname as server name.
-            var domainUrlNoSlash = domainUrl.substring(0, domainUrl.length - 1);
             var portStr = (serverinfo.port == 443) ? '' : (':' + serverinfo.port);
             var url = 'mcrouter://' + servername + portStr + domainUrl + 'control.ashx?c=' + authCookie + '&t=' + serverinfo.tlshash + '&l={{{lang}}}' + (urlargs.key ? ('&key=' + urlargs.key) : '');
-            //x += addHtmlValue("Launch", '<a style=cursor:pointer target="mcrouterframe" rel="noreferrer noopener" download href="' + url + '">Start MeshCentral Router</a>');
-            //x += '<br /><div style=width:100%><a style=cursor:pointer target="mcrouterframe" rel="noreferrer noopener" download href="' + url + '">' + "Start MeshCentral Router" + '</a>' + ", for this link to work you must download MeshCentral Router run it and click the install button." + '</div>';
-            x += '<br /><div class="alert alert-info">' + "Run MeshCentral Router and click \"install\" to make it launchable from the browser." + '</div>';
-            x += '<br /><a style=cursor:pointer target="mcrouterframe" rel="noreferrer noopener" href="' + url + '"><input type=button style=width:100%;cursor:pointer value="' + "Launch MeshCentral Router" + '" class="btn btn-primary btn-block" /></a>';
+            if (noPortRelay) {
+                x += '<div class="mb-2"><input type=text class="form-control" readonly value="' + EscapeHtml(url) + '"></div>';
+                x += '<div class="d-flex gap-2"><a class="btn btn-primary" target="mcrouterframe" rel="noreferrer noopener" href="' + url + '">' + "Launch MeshCentral Router" + '</a><button type=button class="btn btn-outline-secondary" onclick=\'copyTextToClip2("' + encodeURIComponentEx(url) + '")\'>' + "Copy URL" + '</button></div>';
+            } else {
+                x += '<br /><div class="alert alert-info">' + "Run MeshCentral Router and click \"install\" to make it launchable from the browser." + '</div>';
+                x += '<br /><div class="d-flex gap-2"><a class="flex-grow-1" style="cursor:pointer" target="mcrouterframe" rel="noreferrer noopener" href="' + url + '"><input type="button" style="width:100%;cursor:pointer" value="' + "Launch MeshCentral Router" + '" class="btn btn-primary" /></a><button type="button" class="btn btn-outline-secondary text-nowrap" onclick=\'copyTextToClip2("' + encodeURIComponentEx(url) + '")\'>' + "Copy URL" + '</button></div>';
+            }
             x += '<iframe class="d-none" name="mcrouterframe"></iframe>';
             setModalContent('xxAddAgent', "MeshCentral Router", x);
             showModal('xxAddAgentModal', 'idx_dlgOkButton');
@@ -18674,6 +18697,7 @@
             x += '<label><input type=checkbox class="form-check-input me-2" onchange=p20validateAddMeshUserDialog() id=p20nofiles style=margin-left:12px>' + "No File Access" + '</label><br>';
             x += '<label><input type=checkbox class="form-check-input me-2" onchange=p20validateAddMeshUserDialog() id=p20noregistry style=margin-left:12px>' + "No Registry Access" + '</label><br>';
             x += '<label><input type=checkbox class="form-check-input me-2" onchange=p20validateAddMeshUserDialog() id=p20nosoftware style=margin-left:12px>' + "No Software" + '</label><br>';
+            x += '<label><input type=checkbox class="form-check-input me-2" onchange=p20validateAddMeshUserDialog() id=p20noportrelay style=margin-left:12px>' + "No Port Relay" + '</label><br>';
             x += '<label><input type=checkbox class="form-check-input me-2" onchange=p20validateAddMeshUserDialog() id=p20noamt style=margin-left:12px>' + "No Intel&reg; AMT" + '</label><br>';
             x += '<label><input type=checkbox class="form-check-input me-2" onchange=p20validateAddMeshUserDialog() id=p20meshagentconsole>' + "Mesh Agent Console" + '</label><br>';
             x += '<label><input type=checkbox class="form-check-input me-2" onchange=p20validateAddMeshUserDialog() id=p20meshserverfiles>' + "Server Files" + '</label><br>';
@@ -18788,6 +18812,7 @@
                     if (urights & 1024) { Q('p20nofiles').checked = true; }
                     if (urights & 4194304) { Q('p20noregistry').checked = true; }
                     if (urights & 8388608) { Q('p20nosoftware').checked = true; }
+                    if (urights & 33554432) { Q('p20noportrelay').checked = true; }
                     if (urights & 2048) { Q('p20noamt').checked = true; }
                     if (urights & 4096) { Q('p20remotelimitedinput').checked = true; }
                 }
@@ -18843,6 +18868,7 @@
                 Q('p20nofiles').checked = ((devrights & 1024) != 0);
                 Q('p20noregistry').checked = ((devrights & 4194304) != 0);
                 Q('p20nosoftware').checked = ((devrights & 8388608) != 0);
+                Q('p20noportrelay').checked = ((devrights & 33554432) != 0);
                 Q('p20noamt').checked = ((devrights & 2048) != 0);
                 Q('p20remotelimitedinput').checked = ((devrights & 4096) != 0);
                 Q('p20limitevents').checked = ((devrights & 8192) != 0);
@@ -18931,6 +18957,7 @@
             QE('p20nofiles', nc && Q('p20remotecontrol').checked);
             QE('p20noregistry', nc && Q('p20remotecontrol').checked);
             QE('p20nosoftware', nc && Q('p20remotecontrol').checked);
+            QE('p20noportrelay', nc && Q('p20remotecontrol').checked);
             QE('p20noamt', nc && Q('p20remotecontrol').checked);
             QE('p20chatnotify', nc);
             QE('p20uninstall', nc);
@@ -18960,6 +18987,7 @@
                 if (Q('p20nofiles').checked == true) meshadmin += 1024;
                 if (Q('p20noregistry').checked == true) meshadmin += 4194304;
                 if (Q('p20nosoftware').checked == true) meshadmin += 8388608;
+                if (Q('p20noportrelay').checked == true) meshadmin += 33554432;
                 if (Q('p20noamt').checked == true) meshadmin += 2048;
                 if ((Q('p20remotelimitedinput').checked == true) && (!Q('p20remoteview').checked)) meshadmin += 4096;
                 if (Q('p20limitevents').checked == true) meshadmin += 8192;
@@ -18974,12 +19002,13 @@
 
             // Clean up incorrect rights. If Remote Control is not selected, remove flags that don't make sense.
             if ((meshadmin & 8) == 0) {
-                // Remove 256, 512, 1024, 2048, 4096, 65536, 4194304, 8388608
+                // Remove access restrictions that require remote control.
                 if (meshadmin & 256) { meshadmin -= 256; }
                 if (meshadmin & 512) { meshadmin -= 512; }
                 if (meshadmin & 1024) { meshadmin -= 1024; }
                 if (meshadmin & 4194304) { meshadmin -= 4194304; }
                 if (meshadmin & 8388608) { meshadmin -= 8388608; }
+                if (meshadmin & 33554432) { meshadmin -= 33554432; }
                 if (meshadmin & 2048) { meshadmin -= 2048; }
                 if (meshadmin & 4096) { meshadmin -= 4096; }
                 if (meshadmin & 65536) { meshadmin -= 65536; }
@@ -19050,6 +19079,7 @@
                     if (((meshrights & 8) != 0) && (meshrights & 1024) != 0) r.push("No Files");
                     if (((meshrights & 8) != 0) && (meshrights & 4194304) != 0) r.push("No Registry");
                     if (((meshrights & 8) != 0) && (meshrights & 8388608) != 0) r.push("No Software");
+                    if (((meshrights & 8) != 0) && (meshrights & 33554432) != 0) r.push("No Port Relay");
                     if (((meshrights & 8) != 0) && (meshrights & 2048) != 0) r.push("No Intel&reg; AMT");
                     if (((meshrights & 8) != 0) && ((meshrights & 4096) != 0) && ((meshrights & 256) == 0)) r.push("Limited Input");
                     if ((meshrights & 8192) != 0) r.push("Self Events Only");
@@ -20764,6 +20794,7 @@
             var x = '';
             x += '<div class="d-inline-flex align-items-center"><label class="form-label me-2"><input type=checkbox onchange=showUserAdminDialogValidate() class="form-check-input me-2" id=ua_fileaccess>' + "Server Files" + '</label>, <input type=number class="me-1 form-control" onchange=showUserAdminDialogValidate() maxlength=10 id=ua_fileaccessquota>' + "k max, blank for default" + '</div><br><hr/>';
             x += '<label><input type=checkbox onchange=showUserAdminDialogValidate() class="form-check-input me-2" id=ua_fulladmin>' + "Full Administrator" + '</label><br>';
+            if (x != '') { x += '<hr/>'; }
             x += '<label><input type=checkbox onchange=showUserAdminDialogValidate() class="form-check-input me-2" id=ua_serverbackup>' + "Server Backup" + '</label><br>';
             x += '<label><input type=checkbox onchange=showUserAdminDialogValidate() class="form-check-input me-2" id=ua_serverrestore>' + "Server Restore" + '</label><br>';
             x += '<label><input type=checkbox onchange=showUserAdminDialogValidate() class="form-check-input me-2" id=ua_serverupdate>' + "Server Updates" + '</label><br></div>';
@@ -20778,39 +20809,41 @@
             x += '<label><input type=checkbox onchange=showUserAdminDialogValidate() class="form-check-input me-2" id=ua_nonewdevices>' + "No New Devices" + '</label><br>';
             x += '<label><input type=checkbox onchange=showUserAdminDialogValidate() class="form-check-input me-2" id=ua_nomeshcmd>' + "No Tools (MeshCmd/Router)" + '</label><br>';
             x += '<label><input type=checkbox onchange=showUserAdminDialogValidate() class="form-check-input me-2" id=ua_locksettings>' + "Lock Account Settings" + '</label><br>';
+            x += '<hr><label><input type=checkbox class="form-check-input me-2" id=ua_groupwinsoveruser>' + "Override with User Group Server Permissions" + '</label><br>';
             x += '</div>';
 
-            setModalContent('xxAddAgent', "Server Permissions", x);
+            setModalContent('xxAddAgent', "User Server Permissions", x);
             showModal('xxAddAgentModal', 'idx_dlgOkButton', function () {
                 showUserAdminDialogEx(2 + (uself ? 0 : 1), user);
             });
 
-            if (user.siteadmin && user.siteadmin != 0) {
-                Q('ua_fulladmin').checked = (user.siteadmin == 0xFFFFFFFF);
-                Q('ua_serverbackup').checked = ((user.siteadmin != 0xFFFFFFFF) && ((user.siteadmin & 1) != 0));       // Server Backup
-                Q('ua_serverrestore').checked = ((user.siteadmin != 0xFFFFFFFF) && ((user.siteadmin & 4) != 0));      // Server Restore
-                Q('ua_fileaccess').checked = ((user.siteadmin != 0xFFFFFFFF) && ((user.siteadmin & 8) != 0));         // Server Files
-                Q('ua_serverupdate').checked = ((user.siteadmin != 0xFFFFFFFF) && ((user.siteadmin & 16) != 0));      // Server Update
-                Q('ua_lockedaccount').checked = ((user.siteadmin != 0xFFFFFFFF) && ((user.siteadmin & 32) != 0));     // Account locked
-                Q('ua_nonewgroups').checked = ((user.siteadmin != 0xFFFFFFFF) && ((user.siteadmin & 64) != 0));       // No New Groups
-                Q('ua_nomeshcmd').checked = ((user.siteadmin != 0xFFFFFFFF) && ((user.siteadmin & 128) != 0));        // No Tools (MeshCMD / Router)
-                Q('ua_locksettings').checked = ((user.siteadmin != 0xFFFFFFFF) && ((user.siteadmin & 1024) != 0));    // Lock account settings
-                Q('ua_nonewdevices').checked = ((user.siteadmin != 0xFFFFFFFF) && ((user.siteadmin & 4096) != 0));    // No New Devices
+            var directSiteadmin = (typeof user.siteadminDirect == 'number') ? user.siteadminDirect : user.siteadmin;
+            if (directSiteadmin && directSiteadmin != 0) {
+                Q('ua_fulladmin').checked = (directSiteadmin == 0xFFFFFFFF);
+                Q('ua_serverbackup').checked = ((directSiteadmin != 0xFFFFFFFF) && ((directSiteadmin & 1) != 0));       // Server Backup
+                Q('ua_serverrestore').checked = ((directSiteadmin != 0xFFFFFFFF) && ((directSiteadmin & 4) != 0));      // Server Restore
+                Q('ua_fileaccess').checked = ((directSiteadmin != 0xFFFFFFFF) && ((directSiteadmin & 8) != 0));         // Server Files
+                Q('ua_serverupdate').checked = ((directSiteadmin != 0xFFFFFFFF) && ((directSiteadmin & 16) != 0));      // Server Update
+                Q('ua_lockedaccount').checked = ((directSiteadmin != 0xFFFFFFFF) && ((directSiteadmin & 32) != 0));     // Account locked
+                Q('ua_nonewgroups').checked = ((directSiteadmin != 0xFFFFFFFF) && ((directSiteadmin & 64) != 0));       // No New Groups
+                Q('ua_nomeshcmd').checked = ((directSiteadmin != 0xFFFFFFFF) && ((directSiteadmin & 128) != 0));        // No Tools (MeshCMD / Router)
+                Q('ua_locksettings').checked = ((directSiteadmin != 0xFFFFFFFF) && ((directSiteadmin & 1024) != 0));    // Lock account settings
+                Q('ua_nonewdevices').checked = ((directSiteadmin != 0xFFFFFFFF) && ((directSiteadmin & 4096) != 0));    // No New Devices
             }
             if ((userinfo.siteadmin & 2) != 0) {
-                Q('ua_manageusers').checked = ((user.siteadmin != 0xFFFFFFFF) && ((user.siteadmin & 2) != 0));        // Manage Users
+                Q('ua_manageusers').checked = ((directSiteadmin != 0xFFFFFFFF) && ((directSiteadmin & 2) != 0));        // Manage Users
                 QE('ua_manageusers', !uself && (userinfo.siteadmin & 2));
             }
             if ((userinfo.siteadmin & 256) != 0) {
-                Q('ua_manageusergroups').checked = ((user.siteadmin != 0xFFFFFFFF) && ((user.siteadmin & 256) != 0)); // Manage User Groups
+                Q('ua_manageusergroups').checked = ((directSiteadmin != 0xFFFFFFFF) && ((directSiteadmin & 256) != 0)); // Manage User Groups
                 QE('ua_manageusergroups', !uself && (userinfo.siteadmin & 256));
             }
             if ((userinfo.siteadmin & 512) != 0) {
-                Q('ua_managerecordings').checked = ((user.siteadmin != 0xFFFFFFFF) && ((user.siteadmin & 512) != 0)); // Manage Recordings
+                Q('ua_managerecordings').checked = ((directSiteadmin != 0xFFFFFFFF) && ((directSiteadmin & 512) != 0)); // Manage Recordings
                 QE('ua_managerecordings', !uself && (userinfo.siteadmin & 512));
             }
             if ((userinfo.siteadmin & 2048) != 0) {
-                Q('ua_allevents').checked = ((user.siteadmin != 0xFFFFFFFF) && ((user.siteadmin & 2048) != 0));       // View all events
+                Q('ua_allevents').checked = ((directSiteadmin != 0xFFFFFFFF) && ((directSiteadmin & 2048) != 0));       // View all events
                 QE('ua_allevents', !uself && (userinfo.siteadmin & 2048));
             }
 
@@ -20831,6 +20864,8 @@
             QE('ua_nomeshcmd', !uself && (userinfo.siteadmin & 2) && (user.siteadmin != 0xFFFFFFFF) && (userinfo._id != user._id));
             QE('ua_nonewdevices', !uself && (userinfo.siteadmin & 2) && (user.siteadmin != 0xFFFFFFFF) && (userinfo._id != user._id));
             QE('ua_locksettings', !uself && (userinfo.siteadmin & 2) && (user.siteadmin != 0xFFFFFFFF) && (userinfo._id != user._id));
+            Q('ua_groupwinsoveruser').checked = (user.groupwinsoveruser === true);
+            QE('ua_groupwinsoveruser', !uself && (userinfo.siteadmin === 0xFFFFFFFF));
             Q('ua_fileaccessquota').value = (user.quota != null) ? (user.quota / 1024) : '';
             showUserAdminDialogValidate();
             return false;
@@ -20873,6 +20908,7 @@
                 if (Q('ua_nonewdevices').checked == true) siteadmin += 4096;
             }
             var x = { action: 'edituser', id: user._id, siteadmin: siteadmin };
+            x.groupwinsoveruser = Q('ua_groupwinsoveruser').checked;
             if (isNaN(quota) == false) { x.quota = (quota * 1024); }
             meshserver.send(x);
         }
@@ -21065,6 +21101,14 @@
                 x += addDeviceAttribute("Description", desc);
             }
 
+            var groupSiteadmin = (typeof group.siteadmin == 'number') ? group.siteadmin : 0;
+            var groupSiteadminText = getUserGroupServerRightsText(groupSiteadmin);
+            if (((userinfo.siteadmin & 2) != 0) && ((userinfo.siteadmin & 256) != 0)) {
+                x += addDeviceAttribute("Server Rights", '<span role=button onclick=p51edituserGroupServerRights()>' + groupSiteadminText + ' <i class="fa-solid fa-pencil fa-xs"/></i></span>');
+            } else {
+                x += addDeviceAttribute("Server Rights", groupSiteadminText);
+            }
+
             // Display features
             if (serverinfo.userGroupsSessionRecording == 1) {
                 var userGroupFeatures = [];
@@ -21196,6 +21240,70 @@
                 for (var i in urlargs) { urlviewmode += ('&' + i + '=' + urlargs[i]); }
                 try { window.history.replaceState({}, document.title, window.location.pathname + urlviewmode); } catch (ex) { }
             }
+        }
+
+        function getUserGroupServerRightsText(siteadmin) {
+            if (siteadmin === 0xFFFFFFFF) return "Full Administrator";
+            var rights = [];
+            if (siteadmin & 1) { rights.push("Server Backup"); }
+            if (siteadmin & 2) { rights.push("Manage Users"); }
+            if (siteadmin & 4) { rights.push("Server Restore"); }
+            if (siteadmin & 8) { rights.push("Server Files"); }
+            if (siteadmin & 16) { rights.push("Server Updates"); }
+            if (siteadmin & 32) { rights.push("Lock Account"); }
+            if (siteadmin & 64) { rights.push("No New Device Groups"); }
+            if (siteadmin & 128) { rights.push("No Tools (MeshCmd/Router)"); }
+            if (siteadmin & 256) { rights.push("Manage User Groups"); }
+            if (siteadmin & 512) { rights.push("Manage Recordings"); }
+            if (siteadmin & 1024) { rights.push("Lock Account Settings"); }
+            if (siteadmin & 2048) { rights.push("View All Events"); }
+            if (siteadmin & 4096) { rights.push("No New Devices"); }
+            return (rights.length > 0) ? rights.join(', ') : '<i>' + "None" + '</i>';
+        }
+
+        function p51edituserGroupServerRights() {
+            if (xxdialogMode || ((userinfo.siteadmin & 2) == 0) || ((userinfo.siteadmin & 256) == 0)) return;
+            var rights = (typeof currentUserGroup.siteadmin == 'number') ? currentUserGroup.siteadmin : 0;
+            var bits = [[1, "Server Backup"], [4, "Server Restore"], [8, "Server Files"], [16, "Server Updates"], [2, "Manage Users"], [256, "Manage User Groups"], [512, "Manage Recordings"], [2048, "View All Events"], [null, ""],[32, "Lock Account"], [64, "No New Device Groups"], [4096, "No New Devices"], [128, "No Tools (MeshCmd/Router)"], [1024, "Lock Account Settings"]];
+            var x = '<label><input type=checkbox class="form-check-input me-2" id=ugsr_fulladmin onchange=p51edituserGroupServerRightsValidate()>' + "Full Administrator" + '</label><br><hr/>';
+            var editMask = 0xFFFFFF1D;
+            if ((userinfo.siteadmin & 256) != 0) { editMask -= 256; }
+            if ((userinfo.siteadmin & 512) != 0) { editMask -= 512; }
+            for (var i in bits) {
+                var bit = bits[i][0];
+                if (bit === null) { x += '<hr/>'; } else {
+                    var disabled = (userinfo.siteadmin != 0xFFFFFFFF) && ((editMask & bit) != 0);
+                    x += '<label><input type=checkbox class="form-check-input me-2" id=ugsr_' + bit + ' onchange=p51edituserGroupServerRightsValidate() ' + ((rights & bit) ? 'checked ' : '') + (disabled ? 'disabled ' : '') + '>' + bits[i][1] + '</label><br>';
+                }
+            }
+            setModalContent('xxAddAgent', "User Group Server Permissions", x);
+            showModal('xxAddAgentModal', 'idx_dlgOkButton', p51edituserGroupServerRightsEx);
+            Q('ugsr_fulladmin').checked = (rights === 0xFFFFFFFF);
+            QE('ugsr_fulladmin', userinfo.siteadmin === 0xFFFFFFFF);
+            p51edituserGroupServerRightsValidate();
+        }
+
+        function p51edituserGroupServerRightsValidate() {
+            if (Q('ugsr_fulladmin') == null) return;
+            var editMask = 0xFFFFFF1D;
+            if ((userinfo.siteadmin & 256) != 0) { editMask -= 256; }
+            if ((userinfo.siteadmin & 512) != 0) { editMask -= 512; }
+            for (var bit of [1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096]) {
+                var checkbox = Q('ugsr_' + bit);
+                if (checkbox != null) { QE('ugsr_' + bit, !Q('ugsr_fulladmin').checked && ((userinfo.siteadmin === 0xFFFFFFFF) || ((editMask & bit) == 0))); }
+            }
+        }
+
+        function p51edituserGroupServerRightsEx() {
+            var siteadmin = 0;
+            if (Q('ugsr_fulladmin').checked) {
+                siteadmin = 0xFFFFFFFF;
+            } else {
+                for (var bit of [1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096]) {
+                    if (Q('ugsr_' + bit).checked) { siteadmin |= bit; }
+                }
+            }
+            meshserver.send({ action: 'editusergroup', ugrpid: currentUserGroup._id, siteadmin: siteadmin });
         }
 
         function p51edituserGroupFeatures() {
@@ -21422,8 +21530,12 @@
             // Server permissions
             var msg = [], premsg = '';
             if ((user.siteadmin != null) && ((user.siteadmin & 32) != 0) && (user.siteadmin != 0xFFFFFFFF)) { premsg = '<img src="images/padlock12.png" height=12 width=8 title="' + "Account is locked" + '" style="margin-top:2px" /> '; msg.push("Locked account"); }
-            if ((user.siteadmin == null) || ((user.siteadmin & (0xFFFFFFFF - 1248)) == 0)) { msg.push("No server rights"); } else if (user.siteadmin == 8) { msg.push("Access to server files"); } else if (user.siteadmin == 0xFFFFFFFF) { msg.push("Full administrator"); } else { msg.push("Partial rights"); }
-            if ((user.siteadmin != null) && (user.siteadmin != 0xFFFFFFFF) && ((user.siteadmin & (64 + 128 + 1024)) != 0)) { msg.push("Restrictions"); }
+            if (user.groupwinsoveruser === true) {
+                msg.push("Managed by group permissions");
+            } else {
+                if ((user.siteadmin == null) || ((user.siteadmin & (0xFFFFFFFF - 1248)) == 0)) { msg.push("No server rights"); } else if (user.siteadmin == 8) { msg.push("Access to server files"); } else if (user.siteadmin == 0xFFFFFFFF) { msg.push("Full administrator"); } else { msg.push("Partial rights"); }
+                if ((user.siteadmin != null) && (user.siteadmin != 0xFFFFFFFF) && ((user.siteadmin & (64 + 128 + 1024)) != 0)) { msg.push("Restrictions"); }
+            }
 
             // Show user attributes
             var x = '<div style=min-height:80px><table style=width:100%>';
@@ -21470,6 +21582,7 @@
                     if ((user.removeRights & 0x00400000) != 0) { userFeatures.push("No Registry"); }
                     if ((user.removeRights & 0x00800000) != 0) { userFeatures.push("No Software"); }
                 }
+                if ((user.removeRights & 0x02000000) != 0) { userFeatures.push("No Port Relay"); }
                 if ((user.removeRights & 0x00000010) != 0) { userFeatures.push("No Console"); }
                 if ((user.removeRights & 0x00008000) != 0) { userFeatures.push("No Uninstall"); }
                 if ((user.removeRights & 0x00020000) != 0) { userFeatures.push("No Remote Command"); }
@@ -21699,6 +21812,7 @@
             x += '<div style=margin-left:8px><label><input type=checkbox id=d20flag5 class="form-check-input me-2" onchange=p20edituserfeaturesValidate() ' + ((removeRights & 0x00000400) ? 'checked' : '') + '>' + "No File Access" + '</label><br></div>';
             x += '<div style=margin-left:8px><label><input type=checkbox id=d20flag12 class="form-check-input me-2" onchange=p20edituserfeaturesValidate() ' + ((removeRights & 0x00400000) ? 'checked' : '') + '>' + "No Registry Access" + '</label><br></div>';
             x += '<div style=margin-left:8px><label><input type=checkbox id=d20flag13 class="form-check-input me-2" onchange=p20edituserfeaturesValidate() ' + ((removeRights & 0x00800000) ? 'checked' : '') + '>' + "No Software" + '</label><br></div>';
+            x += '<div style=margin-left:8px><label><input type=checkbox id=d20flag14 class="form-check-input me-2" onchange=p20edituserfeaturesValidate() ' + ((removeRights & 0x02000000) ? 'checked' : '') + '>' + "No Port Relay" + '</label><br></div>';
             x += '<div><label><input type=checkbox id=d20flag6 class="form-check-input me-2" onchange=p20edituserfeaturesValidate() ' + ((removeRights & 0x00000010) ? 'checked' : '') + '>' + "No Agent Console" + '</label><br></div>';
             x += '<div><label><input type=checkbox id=d20flag8 class="form-check-input me-2" onchange=p20edituserfeaturesValidate() ' + ((removeRights & 0x00008000) ? 'checked' : '') + '>' + "No Uninstall" + '</label><br></div>';
             x += '<div><label><input type=checkbox id=d20flag9 class="form-check-input me-2" onchange=p20edituserfeaturesValidate() ' + ((removeRights & 0x00020000) ? 'checked' : '') + '>' + "No Remote Command" + '</label><br></div>';
@@ -21718,6 +21832,7 @@
             QE('d20flag5', !Q('d20flag7').checked);
             QE('d20flag12', !Q('d20flag7').checked);
             QE('d20flag13', !Q('d20flag7').checked);
+            QE('d20flag14', !Q('d20flag7').checked);
         }
 
         // Send to the server the new user's real name
@@ -21736,6 +21851,7 @@
                 if (Q('d20flag5').checked) { r += 0x00000400; }
                 if (Q('d20flag12').checked) { r += 0x00400000; }
                 if (Q('d20flag13').checked) { r += 0x00800000; }
+                if (Q('d20flag14').checked) { r += 0x02000000; }
             }
             if (Q('d20flag6').checked) { r += 0x00000010; }
             if (Q('d20flag8').checked) { r += 0x00008000; }
@@ -24875,6 +24991,7 @@
             if ((userinfo.removeRights & 0x00000400) != 0) { add += 0x00000400; } // No Files
             if ((userinfo.removeRights & 0x00400000) != 0) { add += 0x00400000; } // No Registry
             if ((userinfo.removeRights & 0x00800000) != 0) { add += 0x00800000; } // No Software
+            if ((userinfo.removeRights & 0x02000000) != 0) { add += 0x02000000; } // No Port Relay
             if ((userinfo.removeRights & 0x00000010) != 0) { substract += 0x00000010; } // No Console
             if ((userinfo.removeRights & 0x00008000) != 0) { substract += 0x00008000; } // No Uninstall
             if ((userinfo.removeRights & 0x00020000) != 0) { substract += 0x00020000; } // No Remote Command

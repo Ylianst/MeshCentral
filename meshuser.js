@@ -61,8 +61,9 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
     const MESHRIGHT_RELAY               = 0x00200000; // 2097152
     const MESHRIGHT_NOREGISTRY          = 0x00400000; // 4194304
     const MESHRIGHT_NOSOFTWARE          = 0x00800000; // 8388608
+    const MESHRIGHT_NOPORTRELAY         = 0x02000000; // 33554432
     const MESHRIGHT_ADMIN               = 0xFFFFFFFF;
-    const MESHRIGHT_RESTRICTIONS        = MESHRIGHT_REMOTEVIEWONLY | MESHRIGHT_NOTERMINAL | MESHRIGHT_NOFILES | MESHRIGHT_NOAMT | MESHRIGHT_DESKLIMITEDINPUT | MESHRIGHT_LIMITEVENTS | MESHRIGHT_NODESKTOP | MESHRIGHT_NOREGISTRY | MESHRIGHT_NOSOFTWARE;
+    const MESHRIGHT_RESTRICTIONS        = MESHRIGHT_REMOTEVIEWONLY | MESHRIGHT_NOTERMINAL | MESHRIGHT_NOFILES | MESHRIGHT_NOAMT | MESHRIGHT_DESKLIMITEDINPUT | MESHRIGHT_LIMITEVENTS | MESHRIGHT_NODESKTOP | MESHRIGHT_NOREGISTRY | MESHRIGHT_NOSOFTWARE | MESHRIGHT_NOPORTRELAY;
 
     // Site rights
     const SITERIGHT_SERVERBACKUP        = 0x00000001; // 1
@@ -1119,6 +1120,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         else if ((url.searchParams.get('p') == '5') || (url.searchParams.get('p') == '10')) { requiredNonRights = MESHRIGHT_NOFILES; }
                         else if (url.searchParams.get('p') == '6') { requiredNonRights = MESHRIGHT_NOSOFTWARE; }
                         else if (isNaN(parseInt(url.searchParams.get('p')))) { requiredNonRights = (MESHRIGHT_NOTERMINAL | MESHRIGHT_NODESKTOP | MESHRIGHT_NOREGISTRY | MESHRIGHT_NOFILES | MESHRIGHT_NOSOFTWARE); } // No protocol in the URL, only route if the user has none of these limitations
+                        if ((command.tcpport != null) || (command.udpport != null) || url.searchParams.has('tcpport') || url.searchParams.has('udpport')) { requiredNonRights = (requiredNonRights | MESHRIGHT_NOPORTRELAY); }
 
                         // If we are using the desktop multiplexor, remove the VIEWONLY limitation. The multiplexor will take care of enforcing that limitation when needed.
                         if (((parent.parent.config.settings.desktopmultiplex === true) || (domain.desktopmultiplex === true)) && (url.searchParams.get('p') == '2')) { routingOptions = { removeViewOnlyLimitation: true }; }
@@ -1550,6 +1552,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     // Edit a user account, may involve changing email or administrator permissions
                     var chguser = parent.users[edituserid];
                     change = 0;
+                    var nodeRightsChanged = false;
                     if (chguser) {
                         // If the target user is admin and we are not admin, no changes can be made.
                         if ((chguser.siteadmin === SITERIGHT_ADMIN) && (user.siteadmin != SITERIGHT_ADMIN)) return;
@@ -1599,21 +1602,28 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         }
                         if ((command.removeRights != null) && (typeof command.removeRights == 'number')) {
                             if (command.removeRights == 0) {
-                                if (chguser.removeRights != null) { delete chguser.removeRights; change = 1; }
+                                if (chguser.removeRights != null) { delete chguser.removeRights; change = 1; nodeRightsChanged = true; }
                             } else {
-                                if (command.removeRights !== chguser.removeRights) { chguser.removeRights = command.removeRights; change = 1; }
+                                if (command.removeRights !== chguser.removeRights) { chguser.removeRights = command.removeRights; change = 1; nodeRightsChanged = true; }
                             } 
                         }
 
                         // Site admins can change any server rights, user managers can only change AccountLock, NoMeshCmd and NoNewGroups
-                        if (common.validateInt(command.siteadmin) && (chguser._id !== user._id) && (chguser.siteadmin != command.siteadmin)) { // We can't change our own siteadmin permissions.
-                            var chgusersiteadmin = chguser.siteadmin ? chguser.siteadmin : 0;
-                            if (user.siteadmin === SITERIGHT_ADMIN) { chguser.siteadmin = command.siteadmin; change = 1; }
+                        if (common.validateInt(command.siteadmin) && (chguser._id !== user._id) && (chguser.siteadminDirect != command.siteadmin)) { // We can't change our own siteadmin permissions.
+                            var chgusersiteadmin = chguser.siteadminDirect ? chguser.siteadminDirect : 0;
+                            if (user.siteadmin === SITERIGHT_ADMIN) { chguser.siteadminDirect = command.siteadmin; parent.ApplyUserGroupSiteRights(chguser); change = 1; }
                             else if (user.siteadmin & 2) {
-                                var mask = 0xFFFFFF1D; // Mask: 2 (User Mangement) + 32 (Account locked) + 64 (No New Groups) + 128 (No Tools)
+                                var mask = (SITERIGHT_ADMIN & ~(SITERIGHT_MANAGEUSERS | SITERIGHT_LOCKED | SITERIGHT_NONEWGROUPS | SITERIGHT_NOMESHCMD )) >>> 0;
                                 if ((user.siteadmin & 256) != 0) { mask -= 256; } // Mask: Manage User Groups
                                 if ((user.siteadmin & 512) != 0) { mask -= 512; } // Mask: Manage Recordings
-                                if (((chgusersiteadmin ^ command.siteadmin) & mask) == 0) { chguser.siteadmin = command.siteadmin; change = 1; }
+                                if (((chgusersiteadmin ^ command.siteadmin) & mask) == 0) { chguser.siteadminDirect = command.siteadmin; parent.ApplyUserGroupSiteRights(chguser); change = 1; }
+                            }
+                        }
+                        if ((typeof command.groupwinsoveruser == 'boolean') && (chguser._id !== user._id) && (chguser.groupwinsoveruser !== command.groupwinsoveruser)) {
+                            if (user.siteadmin === SITERIGHT_ADMIN) {
+                                chguser.groupwinsoveruser = command.groupwinsoveruser;
+                                parent.ApplyUserGroupSiteRights(chguser);
+                                change = 1;
                             }
                         }
 
@@ -1646,6 +1656,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         if (change == 1) {
                             // Update the user
                             db.SetUser(chguser);
+                            if (nodeRightsChanged) { parent.InvalidateNodeCache(chguser); }
                             parent.parent.DispatchEvent([chguser._id], obj, 'resubscribe');
 
                             var targets = ['*', 'server-users', user._id, chguser._id];
@@ -1717,6 +1728,15 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                                 // Get new user group domain
                                 ugrpdomain = parent.parent.config.domains[clonesplit[1]];
                                 if (ugrpdomain == null) { err = "Invalid domain"; }
+                                else {
+                                    var cloneGroup = parent.userGroups[command.clone];
+                                    if ((typeof cloneGroup.siteadmin == 'number') && (user.siteadmin != SITERIGHT_ADMIN)) {
+                                        var mask = (SITERIGHT_ADMIN & ~(SITERIGHT_MANAGEUSERS | SITERIGHT_LOCKED | SITERIGHT_NONEWGROUPS | SITERIGHT_NOMESHCMD )) >>> 0;
+                                        if ((user.siteadmin & 256) != 0) { mask -= 256; }
+                                        if ((user.siteadmin & 512) != 0) { mask -= 512; }
+                                        if ((cloneGroup.siteadmin & mask) != 0) { err = "Permission denied"; }
+                                    }
+                                }
                             }
                         } else {
                             // Get new user group domain
@@ -1742,18 +1762,22 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
 
                         // Create the new device group
                         var ugrp = { type: 'ugrp', _id: ugrpid, name: command.name, desc: command.desc, domain: ugrpdomain.id, links: {} };
+                        parent.userGroups[ugrpid] = ugrp;
 
                         // Clone the existing group if required
                         var pendingDispatchEvents = [];
                         if (command.clone != null) {
                             var cgroup = parent.userGroups[command.clone];
+                            if (typeof cgroup.siteadmin == 'number') { ugrp.siteadmin = cgroup.siteadmin; }
                             if (cgroup.links) {
                                 for (var i in cgroup.links) {
                                     if (i.startsWith('user/')) {
                                         var xuser = parent.users[i];
-                                        if ((xuser != null) && (xuser.links != null)) {
+                                        if (xuser != null) {
+                                            if (xuser.links == null) { xuser.links = {}; }
                                             ugrp.links[i] = { rights: cgroup.links[i].rights };
                                             xuser.links[ugrpid] = { rights: cgroup.links[i].rights };
+                                            parent.ApplyUserGroupSiteRights(xuser);
                                             db.SetUser(xuser);
                                             parent.parent.DispatchEvent([xuser._id], obj, 'resubscribe');
 
@@ -1793,7 +1817,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         if (db.changeStream == false) { parent.userGroups[ugrpid] = ugrp; }
 
                         // Event the user group creation
-                        var event = { etype: 'ugrp', userid: user._id, username: user.name, ugrpid: ugrpid, name: ugrp.name, desc: ugrp.desc, action: 'createusergroup', links: ugrp.links, msgid: 69, msgArgv: [ugrp.name], msg: 'User group created: ' + ugrp.name, domain: ugrpdomain.id };
+                        var event = { etype: 'ugrp', userid: user._id, username: user.name, ugrpid: ugrpid, name: ugrp.name, desc: ugrp.desc, action: 'createusergroup', links: ugrp.links, siteadmin: ugrp.siteadmin, msgid: 69, msgArgv: [ugrp.name], msg: 'User group created: ' + ugrp.name, domain: ugrpdomain.id };
                         if(user._id === req.session.userid && req.session.tokenUser != null && req.session.tokenName != null) {
                             event.tokenName = req.session.tokenName; event.tokenUser = req.session.tokenUser;
                         }
@@ -1856,6 +1880,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                                     var xuser = parent.users[i];
                                     if ((xuser != null) && (xuser.links != null)) {
                                         delete xuser.links[group._id];
+                                        parent.ApplyUserGroupSiteRights(xuser);
                                         db.SetUser(xuser);
                                         parent.parent.DispatchEvent([xuser._id], obj, 'resubscribe');
 
@@ -1922,6 +1947,23 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                         if ((group.membershipType == null) && (common.validateString(command.name, 1, 64) == true) && (command.name != group.name)) { change = 'User group name changed from "' + group.name + '" to "' + command.name + '"'; group.name = command.name; }
                         if ((common.validateString(command.desc, 0, 1024) == true) && (command.desc != group.desc)) { if (change != '') change += ' and description changed'; else change += 'User group "' + group.name + '" description changed'; group.desc = command.desc; }
                         if ((typeof command.consent == 'number') && (command.consent != group.consent)) { if (change != '') change += ' and consent changed'; else change += 'User group "' + group.name + '" consent changed'; group.consent = command.consent; }
+                        var siteadminChanged = false;
+                        if ((Number.isInteger(command.siteadmin) == true) && (common.validateInt(command.siteadmin, 0, 0xFFFFFFFF) == true) && (command.siteadmin != group.siteadmin)) {
+                            var currentGroupRights = (typeof group.siteadmin == 'number') ? group.siteadmin : 0;
+                            if (user.siteadmin === SITERIGHT_ADMIN) {
+                                group.siteadmin = command.siteadmin;
+                                siteadminChanged = true;
+                            } else if (user.siteadmin & 2) {
+                                var mask = (SITERIGHT_ADMIN & ~(SITERIGHT_MANAGEUSERS | SITERIGHT_LOCKED | SITERIGHT_NONEWGROUPS | SITERIGHT_NOMESHCMD )) >>> 0;
+                                if ((user.siteadmin & 256) != 0) { mask -= 256; }
+                                if ((user.siteadmin & 512) != 0) { mask -= 512; }
+                                if (((currentGroupRights ^ command.siteadmin) & mask) == 0) {
+                                    group.siteadmin = command.siteadmin;
+                                    siteadminChanged = true;
+                                }
+                            }
+                            if (siteadminChanged) { change = (change == '') ? 'User group server rights changed.' : (change + ' and server rights changed'); }
+                        }
 
                         if ((command.flags != null) && (typeof command.flags == 'number')) {
                             // Flags: 2 = Session Recording
@@ -1931,12 +1973,27 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
 
                         if (change != '') {
                             db.Set(group);
-                            var event = { etype: 'ugrp', userid: user._id, username: user.name, ugrpid: group._id, name: group.name, desc: group.desc, consent: ((group.consent == null) ? 0 : group.consent), action: 'usergroupchange', links: group.links, flags: group.flags, msg: change, domain: domain.id };
+                            var event = { etype: 'ugrp', userid: user._id, username: user.name, ugrpid: group._id, name: group.name, desc: group.desc, consent: ((group.consent == null) ? 0 : group.consent), action: 'usergroupchange', links: group.links, flags: group.flags, siteadmin: group.siteadmin, msg: change, domain: domain.id };
                             if(user._id === req.session.userid && req.session.tokenUser != null && req.session.tokenName != null) {
                                 event.tokenName = req.session.tokenName; event.tokenUser = req.session.tokenUser;
                             }
                             if (db.changeStream) { event.noact = 1; } // If DB change stream is active, don't use this event to change the mesh. Another event will come.
                             parent.parent.DispatchEvent(['*', group._id, user._id], obj, event);
+                            if (siteadminChanged && group.links != null) {
+                                for (var i in group.links) {
+                                    if (i.startsWith('user/')) {
+                                        var member = parent.users[i];
+                                        if (member != null) {
+                                            parent.ApplyUserGroupSiteRights(member);
+                                            db.SetUser(member);
+                                            parent.parent.DispatchEvent([member._id], obj, 'resubscribe');
+                                            var memberEvent = { etype: 'user', userid: user._id, username: user.name, account: parent.CloneSafeUser(member), action: 'accountchange', msg: 'User group server rights changed: ' + group.name, domain: domain.id };
+                                            if (db.changeStream) { memberEvent.noact = 1; }
+                                            parent.parent.DispatchEvent(['*', 'server-users', member._id], obj, memberEvent);
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                     break;
@@ -6573,8 +6630,9 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
 
                 // Create a new user
                 var newuser = { type: 'user', _id: newuserid, name: newusername, creation: Math.floor(Date.now() / 1000), domain: newuserdomain.id };
-                if (command.siteadmin != null) { newuser.siteadmin = command.siteadmin; }
-                else if (newuserdomain.newaccountsrights) { newuser.siteadmin = newuserdomain.newaccountsrights; }
+                if (command.siteadmin != null) { newuser.siteadmin = newuser.siteadminDirect = command.siteadmin; }
+                else if (newuserdomain.newaccountsrights) { newuser.siteadmin = newuser.siteadminDirect = newuserdomain.newaccountsrights; }
+                if (newuserdomain.newaccountsgroupwinsoveruser === true) { newuser.groupwinsoveruser = true; }
                 if (command.email != null) { newuser.email = command.email.toLowerCase(); if (command.emailVerified === true) { newuser.emailVerified = true; } } // Email
                 if (command.resetNextLogin === true) { newuser.passchange = -1; } else { newuser.passchange = Math.floor(Date.now() / 1000); }
                 if (user.groups) { newuser.groups = user.groups; } // New accounts are automatically part of our groups (Realms).
@@ -6608,6 +6666,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     }
                 }
 
+                parent.ApplyUserGroupSiteRights(newuser);
                 parent.users[newuserid] = newuser;
 
                 // Create a user, generate a salt and hash the password
@@ -6691,7 +6750,8 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     // Check if this is an existing user
                     var newuserid = 'user/' + domain.id + '/' + command.users[i].user.toLowerCase();
                     var newuser = { type: 'user', _id: newuserid, name: command.users[i].user, creation: Math.floor(Date.now() / 1000), domain: domain.id };
-                    if (domain.newaccountsrights) { newuser.siteadmin = domain.newaccountsrights; }
+                    if (domain.newaccountsrights) { newuser.siteadmin = newuser.siteadminDirect = domain.newaccountsrights; }
+                    if (domain.newaccountsgroupwinsoveruser === true) { newuser.groupwinsoveruser = true; }
                     if (common.validateString(command.users[i].realname, 1, 256)) { newuser.realname = command.users[i].realname; }
                     if (command.users[i].email != null) { newuser.email = command.users[i].email.toLowerCase(); if (command.users[i].emailVerified === true) { newuser.emailVerified = true; } } // Email, always lowercase
                     if (command.users[i].resetNextLogin === true) { newuser.passchange = -1; } else { newuser.passchange = Math.floor(Date.now() / 1000); }
@@ -6770,6 +6830,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     // Add usr group to user
                     if (chguser.links == null) { chguser.links = {}; }
                     chguser.links[group._id] = { rights: 1 };
+                    parent.ApplyUserGroupSiteRights(chguser);
                     db.SetUser(chguser);
                     parent.parent.DispatchEvent([chguser._id], obj, 'resubscribe');
 
@@ -7067,6 +7128,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
         if (common.validateString(command.nodeid, 1, 1024) == false) return; // Check nodeid
         parent.GetNodeWithRights(domain, user, command.nodeid, function (node, rights, visible) {
             if ((node == null) || ((rights & MESHRIGHT_REMOTECONTROL) == 0) || (visible == false)) return; // Access denied.
+            if (((rights & MESHRIGHT_NOPORTRELAY) != 0) && (command.tcpport != null)) return; // This user is not allowed to request a TCP relay cookie.
 
             // Add a user authentication cookie to a url
             var cookieContent = { userid: user._id, domainid: user.domain };
@@ -7413,6 +7475,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
 
             if ((chguser.links != null) && (chguser.links[command.ugrpid] != null)) {
                 delete chguser.links[command.ugrpid];
+                parent.ApplyUserGroupSiteRights(chguser);
 
                 // Notify user change
                 var targets = ['*', 'server-users', user._id, chguser._id];

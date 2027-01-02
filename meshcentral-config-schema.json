@@ -1571,7 +1571,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Default server rights assigned to newly created accounts. Accepted values: fulladmin, manageusers, serverbackup, serverrestore, serverupdate, fileaccess, locked, nonewgroups, nonewdevices, notools, usergroups, recordings, locksettings, allevents"
+            "description": "Default server rights assigned to newly created accounts. Accepted values: fulladmin, manageusers, serverbackup, serverrestore, serverupdate, fileaccess, locked, nonewgroups, nonewdevices, notools, usergroups, recordings, locksettings, allevents, groupwinsoveruser. The groupwinsoveruser value makes user group rights override the account's direct rights."
           },
           "allowedOrigin": {
             "type": [
@@ -3488,7 +3488,7 @@
                     "items": {
                       "type": "string"
                     },
-                    "description": "Default server rights assigned to newly created accounts. Accepted values: fulladmin, manageusers, serverbackup, serverrestore, serverupdate, fileaccess, locked, nonewgroups, nonewdevices, notools, usergroups, recordings, locksettings, allevents"
+                    "description": "Default server rights assigned to newly created accounts. Accepted values: fulladmin, manageusers, serverbackup, serverrestore, serverupdate, fileaccess, locked, nonewgroups, nonewdevices, notools, usergroups, recordings, locksettings, allevents, groupwinsoveruser. The groupwinsoveruser value makes user group rights override the account's direct rights."
                   },
                   "clientid": {
                     "type": "string",
@@ -3540,7 +3540,7 @@
                     "items": {
                       "type": "string"
                     },
-                    "description": "Default server rights assigned to newly created accounts. Accepted values: fulladmin, manageusers, serverbackup, serverrestore, serverupdate, fileaccess, locked, nonewgroups, nonewdevices, notools, usergroups, recordings, locksettings, allevents"
+                    "description": "Default server rights assigned to newly created accounts. Accepted values: fulladmin, manageusers, serverbackup, serverrestore, serverupdate, fileaccess, locked, nonewgroups, nonewdevices, notools, usergroups, recordings, locksettings, allevents, groupwinsoveruser. The groupwinsoveruser value makes user group rights override the account's direct rights."
                   },
                   "clientid": {
                     "type": "string",
@@ -3592,7 +3592,7 @@
                     "items": {
                       "type": "string"
                     },
-                    "description": "Default server rights assigned to newly created accounts. Accepted values: fulladmin, manageusers, serverbackup, serverrestore, serverupdate, fileaccess, locked, nonewgroups, nonewdevices, notools, usergroups, recordings, locksettings, allevents"
+                    "description": "Default server rights assigned to newly created accounts. Accepted values: fulladmin, manageusers, serverbackup, serverrestore, serverupdate, fileaccess, locked, nonewgroups, nonewdevices, notools, usergroups, recordings, locksettings, allevents, groupwinsoveruser. The groupwinsoveruser value makes user group rights override the account's direct rights."
                   },
                   "clientid": {
                     "type": "string",
@@ -3664,7 +3664,7 @@
                     "items": {
                       "type": "string"
                     },
-                    "description": "Default server rights assigned to newly created accounts. Accepted values: fulladmin, manageusers, serverbackup, serverrestore, serverupdate, fileaccess, locked, nonewgroups, nonewdevices, notools, usergroups, recordings, locksettings, allevents"
+                    "description": "Default server rights assigned to newly created accounts. Accepted values: fulladmin, manageusers, serverbackup, serverrestore, serverupdate, fileaccess, locked, nonewgroups, nonewdevices, notools, usergroups, recordings, locksettings, allevents, groupwinsoveruser. The groupwinsoveruser value makes user group rights override the account's direct rights."
                   },
                   "clientid": {
                     "type": "string",
@@ -3721,7 +3721,7 @@
                     "items": {
                       "type": "string"
                     },
-                    "description": "Default server rights assigned to newly created accounts. Accepted values: fulladmin, manageusers, serverbackup, serverrestore, serverupdate, fileaccess, locked, nonewgroups, nonewdevices, notools, usergroups, recordings, locksettings, allevents"
+                    "description": "Default server rights assigned to newly created accounts. Accepted values: fulladmin, manageusers, serverbackup, serverrestore, serverupdate, fileaccess, locked, nonewgroups, nonewdevices, notools, usergroups, recordings, locksettings, allevents, groupwinsoveruser. The groupwinsoveruser value makes user group rights override the account's direct rights."
                   },
                   "entityid": {
                     "type": "string",
@@ -3784,7 +3784,7 @@
                     "items": {
                       "type": "string"
                     },
-                    "description": "Default server rights assigned to newly created accounts. Accepted values: fulladmin, manageusers, serverbackup, serverrestore, serverupdate, fileaccess, locked, nonewgroups, nonewdevices, notools, usergroups, recordings, locksettings, allevents"
+                    "description": "Default server rights assigned to newly created accounts. Accepted values: fulladmin, manageusers, serverbackup, serverrestore, serverupdate, fileaccess, locked, nonewgroups, nonewdevices, notools, usergroups, recordings, locksettings, allevents, groupwinsoveruser. The groupwinsoveruser value makes user group rights override the account's direct rights."
                   },
                   "entityid": {
                     "type": "string",
@@ -3875,7 +3875,7 @@
                     "items": {
                       "type": "string"
                     },
-                    "description": "Default server rights assigned to newly created accounts. Accepted values: fulladmin, manageusers, serverbackup, serverrestore, serverupdate, fileaccess, locked, nonewgroups, nonewdevices, notools, usergroups, recordings, locksettings, allevents"
+                    "description": "Default server rights assigned to newly created accounts. Accepted values: fulladmin, manageusers, serverbackup, serverrestore, serverupdate, fileaccess, locked, nonewgroups, nonewdevices, notools, usergroups, recordings, locksettings, allevents. The groupwinsoveruser value makes user group rights override the account's direct rights."
                   },
                   "clientid": {
                     "type": "string",

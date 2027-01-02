@@ -37,6 +37,7 @@ const MESHRIGHT_GUESTSHARING        = 0x00080000; // 524288
 const MESHRIGHT_DEVICEDETAILS       = 0x00100000; // 1048576
 const MESHRIGHT_RELAY               = 0x00200000; // 2097152
 const MESHRIGHT_NOREGISTRY          = 0x00400000; // 4194304
+const MESHRIGHT_NOPORTRELAY         = 0x02000000; // 33554432
 const MESHRIGHT_ADMIN               = 0xFFFFFFFF;
 
 // Protocol:
@@ -959,6 +960,7 @@ function CreateMeshRelayEx(parent, ws, req, domain, user, cookie) {
                 // Check if this user has permission to relay thru this computer (MESHRIGHT_REMOTECONTROL or MESHRIGHT_RELAY rights)
                 const rights = parent.GetNodeRights(obj.user, node.meshid, node._id);
                 if ((obj.nouser !== true) && ((rights & 0x00200008) == 0)) { console.log('ERR: Access denied (1)'); try { obj.close(); } catch (ex) { } return; }
+                if ((obj.nouser !== true) && ((rights & MESHRIGHT_NOPORTRELAY) != 0)) { console.log('ERR: Access denied (3)'); try { obj.close(); } catch (ex) { } return; }
                 if ((obj.nouser !== true) && (isProtocolAllowedByRights(rights, parseInt(obj.req.query.p), true) == false)) { console.log('ERR: Access denied (3)'); try { obj.close(); } catch (ex) { } return; }
 
                 // Set nodeid and meshid
@@ -1012,6 +1014,7 @@ function CreateMeshRelayEx(parent, ws, req, domain, user, cookie) {
                 // Check if this user has permission to relay thru this computer (MESHRIGHT_REMOTECONTROL or MESHRIGHT_RELAY rights)
                 const rights = parent.GetNodeRights(obj.user, node.meshid, node._id);
                 if ((rights & 0x00200008) == 0) { console.log('ERR: Access denied (2)'); try { obj.close(); } catch (ex) { } return; }
+                if ((rights & MESHRIGHT_NOPORTRELAY) != 0) { console.log('ERR: Access denied (3)'); try { obj.close(); } catch (ex) { } return; }
                 if (isProtocolAllowedByRights(rights, parseInt(obj.req.query.p), true) == false) { console.log('ERR: Access denied (3)'); try { obj.close(); } catch (ex) { } return; }
 
                 // Set nodeid and meshid
@@ -1404,6 +1407,7 @@ function CreateLocalRelayEx(parent, ws, req, domain, user, cookie) {
             // Check if this user has permission to relay thru this computer (MESHRIGHT_REMOTECONTROL or MESHRIGHT_RELAY rights)
             const rights = parent.GetNodeRights(obj.user, node.meshid, node._id);
             if ((rights & 0x00200008) == 0) { console.log('ERR: Access denied (2)'); try { obj.close(); } catch (ex) { } return; }
+            if ((rights & MESHRIGHT_NOPORTRELAY) != 0) { console.log('ERR: Access denied (3)'); try { obj.close(); } catch (ex) { } return; }
             if (isProtocolAllowedByRights(rights, parseInt(obj.req.query.p), true) == false) { console.log('ERR: Access denied (3)'); try { obj.close(); } catch (ex) { } return; }
 
             // Setup TCP client
