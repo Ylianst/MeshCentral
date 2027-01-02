@@ -32624,7 +32624,8 @@
       "zh-chs": "本地用户拒绝后无法启动远程注册表",
       "zh-cht": "本機使用者拒絕後無法啟動遠端登錄檔",
       "xloc": [
-        "default.handlebars->121->2798"
+        "default.handlebars->121->2798",
+        "default3.handlebars->123->2818"
       ]
     },
     {
@@ -79163,7 +79164,8 @@
       "zh-chs": "远程注册表已启动，带 Toast 通知",
       "zh-cht": "遠端登錄檔已啟動，帶有 Toast 通知",
       "xloc": [
-        "default.handlebars->121->2799"
+        "default.handlebars->121->2799",
+        "default3.handlebars->123->2819"
       ]
     },
     {
@@ -79198,7 +79200,8 @@
       "zh-chs": "远程注册表已启动，无通知",
       "zh-cht": "遠端登錄檔已啟動，無通知",
       "xloc": [
-        "default.handlebars->121->2800"
+        "default.handlebars->121->2800",
+        "default3.handlebars->123->2820"
       ]
     },
     {
@@ -79353,7 +79356,8 @@
       "zh-chs": "本地用户接受后启动远程注册表",
       "zh-cht": "本機使用者接受後啟動遠端登錄檔",
       "xloc": [
-        "default.handlebars->121->2797"
+        "default.handlebars->121->2797",
+        "default3.handlebars->123->2817"
       ]
     },
     {
