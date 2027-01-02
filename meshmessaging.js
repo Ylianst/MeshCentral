@@ -171,7 +171,7 @@ module.exports.CreateServer = function (parent) {
                     console.log("MeshCentral Telegram client is bot connected.");
                 }
             }
-            setupTelegram();
+            setupTelegram().catch(function (err) { console.log('Telegram error', err); });
         }
     }
 
@@ -181,7 +181,7 @@ module.exports.CreateServer = function (parent) {
         var discordOK = true;
         if (typeof parent.config.messaging.discord.token != 'string') { console.log('Invalid or missing Discord token.'); discordOK = false; }
 
-        if (discordOK) {
+        function setupDiscord() {
             // Setup Discord
             const { Client, GatewayIntentBits } = require('discord.js');
             var discordClient = new Client({
@@ -218,8 +218,12 @@ module.exports.CreateServer = function (parent) {
             });
 
             // Connect Discord client
-            discordClient.login(parent.config.messaging.discord.token);
+            discordClient.login(parent.config.messaging.discord.token).catch(function (err) {
+                console.log('Discord error', err);
+                setTimeout(setupDiscord, 120000); // Discord resets the token of a bot that connects more than 1000 times a day
+            });
         }
+        if (discordOK) { setupDiscord(); }
     }
 
     // XMPP client setup
@@ -239,7 +243,7 @@ module.exports.CreateServer = function (parent) {
                 // await xmpp.send(xml("presence")); const message = xml("message", { type: "chat", to: "username@server.com" }, xml("body", {}, "hello world")); await xmpp.send(message);
                 xmppXml = xml;
                 obj.xmppClient = xmpp;
-                obj.providers += 8; // Enable XMPP messaging
+                obj.providers |= 8; // Enable XMPP messaging, this is called again after each reconnection
                 console.log("MeshCentral XMPP client is connected.");
             });
             xmpp.start().catch(console.error);
@@ -284,36 +288,56 @@ module.exports.CreateServer = function (parent) {
         obj.providers += 256; // Enable slack messaging
     }
 
-    // Send a direct message to a specific userid
-    async function discordSendMsg(userId, message) {
-        const user = await obj.discordClient.users.fetch(userId).catch(function () { return null; });
-        if (!user) return;
-        await user.send(message).catch(function (ex) { console.log('Discord Error', ex); });
+    // Convert a userTag to a userId. We need to query the Discord server to find this information.
+    async function discordFindUserByTag(userTag) {
+        const username = userTag.split('#')[0];
+        const guilds = await obj.discordClient.guilds.fetch();
+        for (const guildInfo of guilds.values()) {
+            const guild = await guildInfo.fetch();
+            const guildMembers = await guild.members.search({ query: username });
+            for (const member of guildMembers.values()) {
+                if ((member.user.username + (member.user.discriminator != '0' ? '#' + member.user.discriminator : '')) == userTag) { return member.id; }
+            }
+        }
+        throw new Error('Discord user not found');
     }
 
-    // Convert a userTag to a userId. We need to query the Discord server to find this information.
-    // Example: findUserByTab('aaaa#0000', function (userid) { sendMsg(userid, 'message'); });
-    async function discordFindUserByTag(userTag, func) {
-        var username = userTag.split('#')[0];
-        const guilds = await obj.discordClient.guilds.fetch();
-        guilds.forEach(async function (value, key) {
-            var guild = await value.fetch();
-            const guildMembers = await guild.members.search({ query: username });
-            guildMembers.forEach(async function (value, key) {
-                if ((value.user.username + (value.user.discriminator != '0' ? '#' + value.user.discriminator : ''))== userTag) { func(key); return; }
-            });
-        });
+    // Send a Discord message
+    async function sendDiscordMessage(to, msg, func) {
+        try {
+            const userid = await discordFindUserByTag(to.substring(8));
+            parent.debug('email', 'Sending Discord message to: ' + to.substring(8) + ', ' + userid + ': ' + msg);
+            const user = await obj.discordClient.users.fetch(userid);
+            await user.send(msg);
+            if (func != null) { func(true); }
+        } catch (ex) { console.log('Discord Error', ex); if (func != null) { func(false, ex.message || ex.code); } }
     }
 
     // Send an XMPP message
     async function sendXmppMessage(to, msg, func) {
         const message = xmppXml('message', { type: 'chat', to: to.substring(5) }, xmppXml('body', {}, msg));
-        await obj.xmppClient.send(message);
-        if (func != null) { func(true); }
+        try { await obj.xmppClient.send(message); if (func != null) { func(true); } } catch (ex) { parent.debug('email', 'XMPP error: ' + ex); if (func != null) { func(false, ex); } }
+    }
+
+    // Send a message with a HTTP or HTTPS request, func is only called once because an error can still follow the response
+    function sendHttpMessage(url, options, body, func) {
+        const onError = function (err) { parent.debug('email', 'Messaging error: ' + err.code); if (func != null) { func(false, err.code); func = null; } };
+        try {
+            url = new URL(url); // Throws when the host in the config is not valid
+            const http = (url.protocol == 'http:') ? require('http') : require('https');
+            const req = http.request(url, options, function (res) {
+                parent.debug('email', 'Messaging result: ' + res.statusCode);
+                res.resume();
+                if (func != null) { func(res.statusCode == 200); func = null; }
+            });
+            req.on('error', onError);
+            req.end(body);
+        } catch (ex) { onError(ex); }
     }
 
     // Send an user message
     obj.sendMessage = function(to, msg, domain, func) {
+        msg = String(msg).toWellFormed(); // encodeURIComponent() throws on half an emoji, which can be the end of a name or a text that was cut
         if ((to.startsWith('telegram:')) && (obj.telegramClient != null)) { // Telegram
             async function sendTelegramMessage(to, msg, func) {
                 if (obj.telegramClient == null) return;
@@ -322,10 +346,7 @@ module.exports.CreateServer = function (parent) {
             }
             sendTelegramMessage(to, msg, func);
         } else if ((to.startsWith('discord:')) && (obj.discordClient != null)) { // Discord
-            discordFindUserByTag(to.substring(8), function (userid) {
-                parent.debug('email', 'Sending Discord message to: ' + to.substring(9) + ', ' + userid + ': ' + msg);
-                discordSendMsg(userid, msg); if (func != null) { func(true); }
-            });
+            sendDiscordMessage(to, msg, func);
         } else if ((to.startsWith('xmpp:')) && (obj.xmppClient != null)) { // XMPP
             parent.debug('email', 'Sending XMPP message to: ' + to.substring(5) + ': ' + msg);
             sendXmppMessage(to, msg, func);
@@ -335,44 +356,39 @@ module.exports.CreateServer = function (parent) {
             var toData = to.substring(10).split('|');
             if ((toData[0] == 'signal') && (toData.length == 3)) {
                 var url = 'https://signal.callmebot.com/signal/send.php?phone=' + encodeURIComponent(toData[1]) + '&apikey=' + encodeURIComponent(toData[2]) + '&text=' + encodeURIComponent(msg);
-                require('https').get(url, function (r) { if (func != null) { func(r.statusCode == 200); } });
+                sendHttpMessage(url, { method: 'GET' }, null, func);
             } else if ((toData[0] == 'whatsapp') && (toData.length == 3)) {
                 var url = 'https://api.callmebot.com/whatsapp.php?phone=' + encodeURIComponent(toData[1]) + '&apikey=' + encodeURIComponent(toData[2]) + '&text=' + encodeURIComponent(msg);
-                require('https').get(url, function (r) { if (func != null) { func(r.statusCode == 200); } });
+                sendHttpMessage(url, { method: 'GET' }, null, func);
             } else if ((toData[0] == 'facebook') && (toData.length == 2)) {
                 var url = 'https://api.callmebot.com/facebook/send.php?apikey=' + encodeURIComponent(toData[1]) + '&text=' + encodeURIComponent(msg);
-                require('https').get(url, function (r) { if (func != null) { func(r.statusCode == 200); } });
+                sendHttpMessage(url, { method: 'GET' }, null, func);
             } else if ((toData[0] == 'telegram') && (toData.length == 2)) {
                 var url = 'https://api.callmebot.com/text.php?user=' + encodeURIComponent(toData[1]) + '&text=' + encodeURIComponent(msg);
-                require('https').get(url, function (r) { if (func != null) { func(r.statusCode == 200); } });
+                sendHttpMessage(url, { method: 'GET' }, null, func);
             }
         } else if ((to.startsWith('pushover:')) && (obj.pushoverClient != null)) { // Pushover
-            const Pushover = require('node-pushover');
-            const push = new Pushover({ token: parent.config.messaging.pushover.token, user: to.substring(9) });
-            push.send(domain.title ? domain.title : 'MeshCentral', msg, function (err, res) { if (func != null) { func(err == null); } });
+            const data = new URLSearchParams({ token: parent.config.messaging.pushover.token, user: to.substring(9), title: domain.title ? domain.title : 'MeshCentral', message: msg });
+            sendHttpMessage('https://api.pushover.net/1/messages.json', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' } }, data.toString(), func);
         } else if ((to.startsWith('ntfy:')) && (obj.ntfyClient != null)) { // ntfy
-            const url = 'https://' + (((typeof parent.config.messaging.ntfy == 'object') && (typeof parent.config.messaging.ntfy.host == 'string')) ? parent.config.messaging.ntfy.host : 'ntfy.sh') + '/' + encodeURIComponent(to.substring(5));
+            const host = ((typeof parent.config.messaging.ntfy == 'object') && (typeof parent.config.messaging.ntfy.host == 'string')) ? parent.config.messaging.ntfy.host : 'ntfy.sh';
+            const url = (/^https?:\/\//i.test(host) ? '' : 'https://') + host.replace(/\/$/, '') + '/' + encodeURIComponent(to.substring(5)); // The sample config used to have https:// in the host, a self-hosted server can need http://
             const headers = { 'User-Agent': 'MeshCentral v' + parent.currentVer };
             if (typeof parent.config.messaging.ntfy.authorization  == 'string') { headers['Authorization'] = parent.config.messaging.ntfy.authorization; }
-            const req = require('https').request(new URL(url), { method: 'POST', headers: headers }, function (res) { if (func != null) { func(res.statusCode == 200); } });
-            req.end(msg);
+            sendHttpMessage(url, { method: 'POST', headers: headers }, msg, func);
         } else if ((to.startsWith('zulip:')) && (obj.zulipClient != null)) { // zulip
             obj.zulipClient.sendMessage({
                 type: 'private',
                 content: msg,
                 to: [ to.substring(6) ],
                 subject: domain.title ? domain.title : 'MeshCentral'
-            });
-            if (func != null) { func(true); }
+            }, function (err) { if (func != null) { func(err == null); } });
         }else if ((to.startsWith('slack:')) && (obj.slackClient != null)) { //slack
-            // Slack incoming webhooks are always on hooks.slack.com, so only allow that host.
+            // Slack incoming webhooks are always on https://hooks.slack.com, so only allow that host.
             var slackUrl;
             try { slackUrl = new URL(to.substring(6)); } catch (ex) { if (func != null) { func(false); } return; }
-            if (slackUrl.hostname != 'hooks.slack.com') { if (func != null) { func(false); } return; }
-            const req = require('https').request(slackUrl, { method: 'POST' }, function (res) { if (func != null) { func(true); } });
-            req.on('error', function (err) { if (func != null) { func(false); } });
-            req.write(JSON.stringify({"text": msg }));
-            req.end();
+            if (slackUrl.origin != 'https://hooks.slack.com') { if (func != null) { func(false); } return; }
+            sendHttpMessage(slackUrl, { method: 'POST' }, JSON.stringify({"text": msg }), func);
         } else {
             // No providers found
             if (func != null) { func(false, "No messaging providers found for this message."); }
