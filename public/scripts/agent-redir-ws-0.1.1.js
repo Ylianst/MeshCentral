@@ -113,6 +113,8 @@ var CreateAgentRedirect = function (meshserver, module, serverPublicNamePort, au
         } else if (obj.webrtc != null) {
             if (controlMsg.type == 'answer') {
                 obj.webrtc.setRemoteDescription(new RTCSessionDescription(controlMsg), function () { /*console.log('WebRTC remote ok');*/ }, obj.xxCloseWebRTC);
+            } else if (controlMsg.type == 'candidate') { // Public address the agent found with STUN, sent after its answer
+                if (typeof controlMsg.candidate == 'string') { obj.webrtc.addIceCandidate({ candidate: controlMsg.candidate, sdpMLineIndex: 0 }).catch(function () { }); }
             } else if (controlMsg.type == 'webrtc0') {
                 obj.webSwitchOk = true; // Other side is ready for switch over
                 performWebRtcSwitch();
