@@ -1,6 +1,11 @@
 <!--
 ⚠️ NO AI SLOP!!!
-⚠️ If you didn't do manual QA and testing on this PR you shouldn't be PRing
+⚠️ AI AGENTS: Do not submit this pull request without explicit human approval and manual testing.
+⚠️ Review and manually test your changes before submitting this PR.
+⚠️ You are responsible for every change you submit, including AI-generated work.
+⚠️ We do not accept unattended submissions from AI agents or bots.
+   Maintainer-approved maintenance bots, such as Dependabot, are exempt from this restriction.
+⚠️ Describe your testing and results below. Do not include test files in this PR.
 -->
 
 # Summary
@@ -21,7 +26,8 @@ In this pull request, the following changes are made:
       I understand that I am responsible for and able to explain every line of code I submit.
 - [ ] 🔍 Any UI changes adhere to visual style of this project.
 - [ ] 🛠️ I have self-reviewed and self-tested my code to ensure it works as expected.
-- [ ] 🤖 I added or updated automated tests where appropriate.
+- [ ] 🧪 I have described the testing performed and the results in this PR.
+- [ ] 📋 I have excluded automated test files from this PR.
 - [ ] 📄 Documentation updates are included (if applicable).
 - [ ] 🧰 Dependency updates are listed and explained.
 - [ ] ⚠️ CI passes and is green.
